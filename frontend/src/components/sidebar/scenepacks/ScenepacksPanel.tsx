@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FaLayerGroup, FaFolderPlus, FaSortAlphaDown, FaSortAlphaUp, FaTrashAlt, FaSearch, FaTimes, FaSpinner, FaFolderOpen } from '../../icons/animated';
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import Tooltip from "../../common/Tooltip";
+import HoverMarqueeText from "../../common/HoverMarqueeText";
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { countPendingForPack, useScenepackPendingStore } from "../../../stores/scenepackPendingStore";
 import { revealScenepackStorage } from "../../../utils/scenepackStorage";
@@ -274,7 +275,11 @@ export function ScenepacksPanel() {
         ) : (
           <FaLayerGroup className="episode-panel-import-icon" aria-hidden="true" />
         )}
-        <span className="episode-panel-episode-name">{sp.name}</span>
+        <HoverMarqueeText
+          text={sp.name}
+          className="episode-panel-episode-name"
+          hoverTargetSelector=".episode-panel-row"
+        />
         {pendingCount > 0 && (
           <Tooltip content={t("scenepacks.row.addingClips", { count: pendingCount })} side="right">
             <FaSpinner className="scenepack-spinner scenepack-row-spinner" aria-hidden="true" />
@@ -347,7 +352,11 @@ export function ScenepacksPanel() {
               ▸
             </button>
           </Tooltip>
-          <span className="episode-panel-folder-name">{folder.name}</span>
+          <HoverMarqueeText
+            text={folder.name}
+            className="episode-panel-folder-name"
+            hoverTargetSelector=".episode-panel-row"
+          />
         </div>
         {isExpanded && (children.length > 0 || items.length > 0) && (
           <div className="episode-panel-folder-children">

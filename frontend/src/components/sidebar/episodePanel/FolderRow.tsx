@@ -1,6 +1,7 @@
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import Tooltip from "../../common/Tooltip";
+import HoverMarqueeText from "../../common/HoverMarqueeText";
 import type { EpisodePanelProps, PointerDragSource } from "../types";
 
 type Folder = EpisodePanelProps["episodeFolders"][number];
@@ -88,10 +89,11 @@ export default function FolderRow({
         </button>
       </Tooltip>
 
-      {/* on the name rather than the whole row, so the caret keeps its own hover */}
-      <Tooltip content={folder.name} side="right" maxWidth={280}>
-        <span className="episode-panel-folder-name">{folder.name}</span>
-      </Tooltip>
+      <HoverMarqueeText
+        text={folder.name}
+        className="episode-panel-folder-name"
+        hoverTargetSelector=".episode-panel-row"
+      />
     </div>
   );
 }

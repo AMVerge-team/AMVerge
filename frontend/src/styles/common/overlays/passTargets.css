@@ -80,7 +80,7 @@
 
 .pass-targets-option-fields {
     display: grid;
-    grid-template-columns: 355px 215px;
+    grid-template-columns: 355px 210px;
     align-items: center;
     gap: 8px 16px;
 }
@@ -92,8 +92,14 @@
     min-width: 0;
 }
 
+.pass-targets-field--model .pass-targets-field-label {
+    width: 88px;
+    text-align: right;
+}
+
 .pass-targets-field--secondary .pass-targets-field-label {
     width: 68px;
+    text-align: right;
 }
 
 .pass-targets-field-label {
@@ -118,8 +124,10 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
+    .pass-targets-field--model .pass-targets-field-label,
     .pass-targets-field--secondary .pass-targets-field-label {
         width: auto;
+        text-align: left;
     }
 
     .pass-targets-dropdown--compact {

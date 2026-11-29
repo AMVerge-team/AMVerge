@@ -69,6 +69,8 @@
 }
 
 .dropdown-item-label {
+  display: block;
+  flex: 1 1 auto;
   min-width: 0;
   font-weight: 400;
   text-transform: uppercase;
@@ -79,6 +81,7 @@
 }
 
 .dropdown-item-description {
+  display: block;
   min-width: 0;
   font-size: 0.74rem;
   line-height: 1.45;
@@ -87,6 +90,17 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.hover-marquee-inner {
+  display: inline-block;
+  min-width: 100%;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.is-marquee-scrolling {
+  text-overflow: clip !important;
 }
 
 .dropdown-item-icon {

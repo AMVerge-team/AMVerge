@@ -303,16 +303,17 @@
     min-width: 0;
 }
 
-/* switches and language picker sit centered, side by side */
+/* switches and language picker stay on one row, tightening their gap and dropdown width as the panel narrows */
 .export-options-row .export-dir-row {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: start;
     justify-content: center;
-    gap: 10px 28px;
+    gap: 10px clamp(6px, calc(12cqi - 24px), 32px);
 }
 
 .export-options-row .export-dir-item {
+    flex: 0 0 auto;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
@@ -320,19 +321,26 @@
 }
 
 .export-options-row .export-dir-item:has(.davinci-export-toggle) {
-    flex-basis: 100%;
-    order: 1;
+    flex: 0 0 auto;
+}
+
+.export-options-row .export-language-option {
+    flex: 0 1 150px;
+    width: clamp(72px, calc(45cqi - 56px), 150px);
+    min-width: 72px;
 }
 
 .export-language-option .audio-stream-field {
     flex-direction: column;
     align-items: center;
     gap: 8px;
-    min-width: 160px;
+    width: 100%;
+    min-width: 0;
 }
 
 .export-language-option .audio-stream-select {
     width: 100%;
+    min-width: 0;
 }
 
 .post-passes-label {
@@ -461,7 +469,8 @@
     font-weight: var(--font-weight-label);
     letter-spacing: normal;
     color: rgba(255, 255, 255, 0.85);
-    text-align: left;
+    text-align: center;
+    white-space: nowrap;
     user-select: none;
 }
 

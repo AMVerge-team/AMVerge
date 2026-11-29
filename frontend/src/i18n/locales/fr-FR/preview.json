@@ -33,7 +33,8 @@
     "exportNow": "Exporter",
     "unknownError": "Échec sans message d'erreur",
     "postPassesHint": "Choose depth map and upscaling options before exporting",
-    "postPassesDisabledHint": "Enable Depth map or Upscaling in Settings > Features first"
+    "postPassesDisabledHint": "Enable Depth map or Upscaling in Settings > Features first",
+    "previewLanguage": "Langue"
   },
   "mergeModal": {
     "title": "Nom du fichier fusionné",

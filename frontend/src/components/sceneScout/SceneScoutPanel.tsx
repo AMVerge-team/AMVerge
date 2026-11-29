@@ -8,6 +8,7 @@ import { DatabaseImportIcon } from "../icons/ToolbarIcons";
 
 import ModalShell from "../common/ModalShell";
 import Tooltip from "../common/Tooltip";
+import HoverMarqueeText from "../common/HoverMarqueeText";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
@@ -269,7 +270,11 @@ export function SceneScoutPanel() {
           onContextMenu={openVideoMenu(database, deleteTargets)}
         >
           <FaVideo className="episode-panel-import-icon scene-scout-row-icon" aria-hidden="true" />
-          <span className="episode-panel-episode-name">{video.name}</span>
+          <HoverMarqueeText
+            text={video.name}
+            className="episode-panel-episode-name"
+            hoverTargetSelector=".episode-panel-row"
+          />
           <span className="episode-panel-count">
             {video.status === "indexing" ? "..." : video.sceneCount}
           </span>
@@ -362,7 +367,11 @@ export function SceneScoutPanel() {
           ) : (
             <FaDatabase className="episode-panel-import-icon scene-scout-row-icon" aria-hidden="true" />
           )}
-          <span className="episode-panel-episode-name">{labelFor(path, database.name)}</span>
+          <HoverMarqueeText
+            text={labelFor(path, database.name)}
+            className="episode-panel-episode-name"
+            hoverTargetSelector=".episode-panel-row"
+          />
           <span className="episode-panel-count">{database.sceneCount}</span>
           {searched && (
             <Tooltip content={hiddenHere > 0 ? `${hiddenHere} episodes hidden from searches` : "Choose which episodes are searched"}>

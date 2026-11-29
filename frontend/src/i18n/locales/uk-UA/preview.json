@@ -26,7 +26,7 @@
     "davinciOff": "Send exported clips to the DaVinci Resolve timeline (Studio only)",
     "davinciAria": "Send exported clips to DaVinci Resolve",
     "previewLanguageAria": "Preview language selector",
-    "previewLanguage": "Preview language",
+    "previewLanguage": "Language",
     "postPasses": "Post-export",
     "postPassesToggle": "Enable post-export passes",
     "postPassesHint": "Choose depth map and upscaling options before exporting",
