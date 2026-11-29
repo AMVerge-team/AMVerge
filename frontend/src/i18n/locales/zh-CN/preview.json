@@ -29,6 +29,8 @@
     "previewLanguage": "",
     "postPasses": "",
     "postPassesToggle": "",
+    "postPassesHint": "",
+    "postPassesDisabledHint": "",
     "configurePostPasses": "",
     "previewLanguageLine1": "预览",
     "previewLanguageLine2": "语言",
