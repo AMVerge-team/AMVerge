@@ -9,7 +9,7 @@ import { pickFlowClip } from "../../../features/sceneScout/pickFlowClip";
 import { ScoutModeTabs } from "../ScoutModeTabs";
 import { ScoutInfoButton } from "../ScoutInfoButton";
 import { ScoutSettingsButton } from "../ScoutSettingsButton";
-import { PreviewToggle, SidebarToggle, usePreviewPaneClearance } from "../PanelToggles";
+import { usePreviewPaneClearance } from "../PanelToggles";
 
 /** the Flow tab's row: pick the clip to continue, or re-run it against the current databases */
 export function SceneScoutFlowToolbar() {
@@ -35,8 +35,6 @@ export function SceneScoutFlowToolbar() {
     <main className="clips-import grid-toolbar events-toolbar-shell scene-scout-toolbar-shell" style={clearOfPreview}>
       <div className="events-toolbar-rows">
         <div className="import-buttons-container events-toolbar-row">
-          <SidebarToggle />
-
           <Tooltip content="Back to Scene Scout home">
             <button
               type="button"
@@ -89,9 +87,6 @@ export function SceneScoutFlowToolbar() {
               <p className="events-error scene-scout-toolbar-error">{flowError}</p>
             </Tooltip>
           )}
-
-          {/* last in the row, over the preview pane it controls, same as the Search tab */}
-          <PreviewToggle />
         </div>
       </div>
     </main>

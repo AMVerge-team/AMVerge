@@ -1,4 +1,3 @@
-import { PanelLeftIcon, PanelRightIcon } from "../icons/chrome/ChromeIcons";
 import { Trans, useTranslation } from "react-i18next";
 import { FaBan, FaBell, FaCalendarPlus, FaDiscord, FaSearch, FaSignOutAlt, FaSyncAlt, FaTimes } from '../icons/animated';
 
@@ -29,10 +28,7 @@ const getSortOptions = (t: Translate): DropdownOption<EventSort>[] => [
 export default function EventsToolbar() {
   const { t } = useTranslation("scout");
   const previewCollapsed = useUIStateStore((s) => s.previewCollapsed);
-  const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
   const previewSplitPct = useUIStateStore((s) => s.previewSplitPct);
-  const sidebarEnabled = useUIStateStore((s) => s.sidebarEnabled);
-  const setSidebarEnabled = useUIStateStore((s) => s.setSidebarEnabled);
 
   const profile = useEventsStore((s) => s.profile);
   const loginPending = useEventsStore((s) => s.loginPending);
@@ -69,18 +65,6 @@ export default function EventsToolbar() {
     >
       <div className="events-toolbar-rows">
         <div className="import-buttons-container events-toolbar-row">
-          <Tooltip content={sidebarEnabled ? t("events.hideEpisodePanel") : t("events.showEpisodePanel")}>
-          <button
-            type="button"
-            className={`import-button panel-toggle-button episode-panel-toggle${sidebarEnabled ? " active" : ""}`}
-            onClick={() => setSidebarEnabled(!sidebarEnabled)}
-            aria-label={sidebarEnabled ? t("events.hideEpisodePanel") : t("events.showEpisodePanel")}
-            aria-pressed={sidebarEnabled}
-          >
-            <PanelLeftIcon filled={sidebarEnabled} />
-          </button>
-        </Tooltip>
-
         <Tooltip
           content={
             isBanned
@@ -181,22 +165,6 @@ export default function EventsToolbar() {
               {loginPending ? t("events.waiting") : t("events.login")}
             </button>
           )}
-
-          {/* Last in the row, so it sits over the pane it controls. */}
-          <Tooltip
-            content={previewCollapsed ? t("panels.showPreviewPanel") : t("panels.hidePreviewPanel")}
-            placement="bottom-end"
-          >
-            <button
-              type="button"
-              className={`import-button panel-toggle-button${previewCollapsed ? "" : " active"}`}
-              onClick={() => setPreviewCollapsed(!previewCollapsed)}
-              aria-label={previewCollapsed ? t("panels.showPreviewPanel") : t("panels.hidePreviewPanel")}
-              aria-pressed={!previewCollapsed}
-            >
-              <PanelRightIcon filled={!previewCollapsed} />
-            </button>
-          </Tooltip>
         </div>
       </div>
 

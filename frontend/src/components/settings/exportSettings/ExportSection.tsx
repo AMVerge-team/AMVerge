@@ -26,9 +26,7 @@ import ProfileActions from "./ProfileActions";
 import ProfileIconPicker from "./ProfileIconPicker";
 import ExportCodecSettings from "./ExportCodecSettings";
 import ExportHardwareSettings from "./ExportHardwareSettings";
-import PostExportPassesSection from "./PostExportPassesSection";
 import SettingsSection from "../../common/SettingsSection";
-import { useFeature } from "../../../features/featureToggles";
 
 function resolveGpuEncoderForCodec(
   codec: ExportProfile["codec"],
@@ -61,11 +59,6 @@ export default function ExportSection() {
   const setOpenFileLocationAfterExport = useGeneralSettingsStore(
     (state) => state.setOpenFileLocationAfterExport
   );
-
-  // with both passes hidden the section would be an empty header
-  const depthFeature = useFeature("depthPass");
-  const upscaleFeature = useFeature("upscalePass");
-  const passesHidden = depthFeature.hidden && upscaleFeature.hidden;
 
   const {
     nvidiaDetection,
@@ -343,15 +336,6 @@ export default function ExportSection() {
           />
         )}
         </SettingsSection>
-
-        {!passesHidden && (
-          <>
-            <div className="settings-section-divider" />
-            <SettingsSection id="export.postPasses" title={t("passes.section")}>
-              <PostExportPassesSection />
-            </SettingsSection>
-          </>
-        )}
       </div>
     </section>
   );

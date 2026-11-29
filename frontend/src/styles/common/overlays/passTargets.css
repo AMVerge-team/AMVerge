@@ -44,6 +44,84 @@
     text-decoration: underline;
 }
 
+.pass-targets-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+}
+
+.pass-targets-option-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: opacity 0.12s ease;
+}
+
+.pass-targets-option-group.is-inactive {
+    opacity: 0.45;
+}
+
+.pass-targets-option-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.pass-targets-option-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.pass-targets-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.pass-targets-field-label {
+    flex: none;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.65);
+    white-space: nowrap;
+}
+
+.pass-targets-dropdown {
+    flex: 1 1 0;
+    min-width: 120px;
+}
+
+.pass-targets-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.pass-targets-checkbox input {
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.pass-targets-option-group.is-inactive .pass-targets-checkbox,
+.pass-targets-option-group.is-inactive .pass-targets-checkbox input {
+    cursor: not-allowed;
+}
+
 .pass-targets-grid {
     flex: 1 1 auto;
     min-height: 0;

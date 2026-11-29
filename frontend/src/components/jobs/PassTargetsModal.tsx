@@ -4,20 +4,34 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
 import { useEscapeToClose } from "../common/useEscapeToClose";
+import Dropdown from "../common/Dropdown";
 import {
   usePassTargetsStore,
   type PassClipPicks,
   type PassTargetKind,
+  type PassTargetsResult,
 } from "../../features/export/passTargets";
+import {
+  DEPTH_COLORMAP_OPTIONS,
+  getDepthEncoderOptions,
+  getUpscaleModelOptions,
+  getUpscaleQualityOptions,
+  type DepthColormap,
+  type DepthEncoder,
+  type UpscaleModel,
+  type UpscaleQuality,
+} from "../../features/export/postPasses";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
+import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { imageThumbnail, mediaSrc } from "../../utils/mediaSrc";
 import { usePreviewTranscode, type PreviewTranscode } from "../../features/preview/usePreviewTranscode";
 import type { ClipItem } from "../../types/domain";
 
-function answerPassTargets(picks: PassClipPicks | null) {
+function answerPassTargets(result: PassTargetsResult | null) {
   const req = usePassTargetsStore.getState().request;
   if (!req) return;
   usePassTargetsStore.setState({ request: null });
-  req.resolve(picks);
+  req.resolve(result);
 }
 
 /** a file the webview can play for the hover: the cut clip (proxied when undecodable), else a short cut of its source range */
@@ -54,12 +68,26 @@ export default function PassTargetsModal() {
 
 function PassTargetsDialog() {
   const { t } = useTranslation("jobs");
+  const { t: tExport } = useTranslation("settingsExport");
   const request = usePassTargetsStore((s) => s.request)!;
   const { clips, kinds, mergeEnabled } = request;
-  const [picks, setPicks] = useState<PassClipPicks>(() => ({
-    depth: new Set(kinds.includes("depth") ? clips.map((c) => c.id) : []),
-    upscale: new Set(kinds.includes("upscale") ? clips.map((c) => c.id) : []),
-  }));
+  const passes = useGeneralSettingsStore((s) => s.postExportPasses);
+  const updatePass = useGeneralSettingsStore((s) => s.updatePostExportPasses);
+
+  const [picks, setPicks] = useState<PassClipPicks>(() => {
+    const initialPasses = useGeneralSettingsStore.getState().postExportPasses;
+    const anyStored = kinds.some((k) => initialPasses[k].enabled);
+    const initialFor = (kind: PassTargetKind) => {
+      if (!kinds.includes(kind)) return new Set<string>();
+      // If the user previously picked passes, restore them; otherwise default to all available passes checked
+      const shouldSelect = anyStored ? initialPasses[kind].enabled : true;
+      return new Set(shouldSelect ? clips.map((c) => c.id) : []);
+    };
+    return {
+      depth: initialFor("depth"),
+      upscale: initialFor("upscale"),
+    };
+  });
   const dialogRef = useRef<HTMLDivElement>(null);
   const transcode = usePreviewTranscode();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -67,6 +95,54 @@ function PassTargetsDialog() {
   const requestedRef = useRef(new Set<string>());
   const cancel = () => answerPassTargets(null);
   useEscapeToClose(cancel, true);
+
+  const depthActive = kinds.includes("depth") && picks.depth.size > 0;
+  const upscaleActive = kinds.includes("upscale") && picks.upscale.size > 0;
+
+  const confirm = async () => {
+    let nextDepthEnabled = depthActive;
+    let nextUpscaleEnabled = upscaleActive;
+    const finalPicks: PassClipPicks = {
+      depth: new Set(picks.depth),
+      upscale: new Set(picks.upscale),
+    };
+
+    // Prompt to install missing AI packs on demand (same flow as Tools / Scene Scout / Features)
+    if (nextDepthEnabled) {
+      const installed = await useAiDepsStore.getState().ensurePack("depth");
+      if (installed) {
+        useGeneralSettingsStore.setState({ depthPassEnabled: true });
+      } else {
+        nextDepthEnabled = false;
+        finalPicks.depth = new Set();
+      }
+    }
+    if (nextUpscaleEnabled) {
+      const installed = await useAiDepsStore.getState().ensurePack("upscale");
+      if (installed) {
+        useGeneralSettingsStore.setState({ upscalePassEnabled: true });
+      } else {
+        nextUpscaleEnabled = false;
+        finalPicks.upscale = new Set();
+      }
+    }
+
+    const current = useGeneralSettingsStore.getState().postExportPasses;
+    // Remember which passes were enabled for next time without forcing the master switch
+    useGeneralSettingsStore.setState((state) => ({
+      postExportPasses: {
+        depth: { ...state.postExportPasses.depth, enabled: nextDepthEnabled },
+        upscale: { ...state.postExportPasses.upscale, enabled: nextUpscaleEnabled },
+      },
+    }));
+    answerPassTargets({
+      picks: finalPicks,
+      passes: {
+        depth: { ...current.depth, enabled: nextDepthEnabled },
+        upscale: { ...current.upscale, enabled: nextUpscaleEnabled },
+      },
+    });
+  };
 
   useEffect(() => {
     dialogRef.current?.focus({ preventScroll: true });
@@ -133,6 +209,75 @@ function PassTargetsDialog() {
           ))}
         </div>
 
+        {(kinds.includes("depth") || kinds.includes("upscale")) && (
+          <div className="pass-targets-options">
+            {kinds.includes("depth") && (
+              <div className={`pass-targets-option-group${depthActive ? "" : " is-inactive"}`}>
+                <span className="pass-targets-option-title">{t("passLabel.depth")}</span>
+                <div className="pass-targets-option-fields">
+                  <label className="pass-targets-field">
+                    <span className="pass-targets-field-label">{tExport("passes.depth.model.label")}</span>
+                    <Dropdown
+                      className="pass-targets-dropdown"
+                      options={getDepthEncoderOptions()}
+                      value={passes.depth.encoder}
+                      onChange={(encoder) => updatePass("depth", { encoder: encoder as DepthEncoder })}
+                      disabled={!depthActive}
+                    />
+                  </label>
+                  <label className="pass-targets-field">
+                    <span className="pass-targets-field-label">{tExport("passes.depth.colormap.label")}</span>
+                    <Dropdown
+                      className="pass-targets-dropdown"
+                      options={DEPTH_COLORMAP_OPTIONS}
+                      value={passes.depth.colormap}
+                      onChange={(colormap) => updatePass("depth", { colormap: colormap as DepthColormap })}
+                      disabled={!depthActive || passes.depth.grayscale}
+                    />
+                  </label>
+                  <label className="pass-targets-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={passes.depth.grayscale}
+                      disabled={!depthActive}
+                      onChange={(e) => updatePass("depth", { grayscale: e.target.checked })}
+                    />
+                    <span>{tExport("passes.depth.grayscale.label")}</span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {kinds.includes("upscale") && (
+              <div className={`pass-targets-option-group${upscaleActive ? "" : " is-inactive"}`}>
+                <span className="pass-targets-option-title">{t("passLabel.upscale")}</span>
+                <div className="pass-targets-option-fields">
+                  <label className="pass-targets-field">
+                    <span className="pass-targets-field-label">{tExport("passes.upscale.model.label")}</span>
+                    <Dropdown
+                      className="pass-targets-dropdown"
+                      options={getUpscaleModelOptions()}
+                      value={passes.upscale.model}
+                      onChange={(model) => updatePass("upscale", { model: model as UpscaleModel })}
+                      disabled={!upscaleActive}
+                    />
+                  </label>
+                  <label className="pass-targets-field">
+                    <span className="pass-targets-field-label">{tExport("passes.upscale.quality.label")}</span>
+                    <Dropdown
+                      className="pass-targets-dropdown"
+                      options={getUpscaleQualityOptions()}
+                      value={passes.upscale.quality}
+                      onChange={(quality) => updatePass("upscale", { quality: quality as UpscaleQuality })}
+                      disabled={!upscaleActive}
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="pass-targets-grid">
           {clips.map((clip, index) => {
             const thumb = imageThumbnail(clip.thumbnail);
@@ -184,7 +329,7 @@ function PassTargetsDialog() {
           <button
             type="button"
             className="episode-modal-btn primary"
-            onClick={() => answerPassTargets(picks)}
+            onClick={() => void confirm()}
           >
             {t("passTargets.export")}
           </button>

@@ -4,9 +4,9 @@ import { listen } from "@tauri-apps/api/event";
 import { t } from "../../i18n";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { usePassRunStore } from "../../stores/passRunStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { AI_PACKS } from "../aiDeps/packs";
 import { passErrorMessage } from "./passErrors";
-import { isFeatureEnabled } from "../featureToggles";
 import {
   anyPassEnabled,
   depthArgs,
@@ -18,8 +18,6 @@ import {
 } from "./postPasses";
 
 type CliPass = PostExportPassKind;
-
-const PASS_FEATURE = { depth: "depthPass", upscale: "upscalePass" } as const;
 
 // the subcommand run_export_pass spawns, for the log's command line
 const CLI_COMMAND: Record<CliPass, string> = { depth: "depth-map", upscale: "upscale" };
@@ -103,13 +101,17 @@ export async function runPostExportPasses(
   };
   const skipped: string[] = [];
   for (const kind of POST_EXPORT_PASS_KINDS) {
-    // a pass switched off in Settings > Features never runs, whatever its own toggle says
-    if (!isFeatureEnabled(PASS_FEATURE[kind])) effective[kind].enabled = false;
     // no file picked for a pass: don't install or ask for its pack
     if (!targets.some((target) => target[kind])) effective[kind].enabled = false;
-    if (effective[kind].enabled && !(await useAiDepsStore.getState().ensurePack(kind))) {
-      effective[kind].enabled = false;
-      skipped.push(t("jobs:passes.skipped", { pass: t(`jobs:passLabel.${kind}`), name: AI_PACKS[kind].dependencyName }));
+    if (effective[kind].enabled) {
+      if (await useAiDepsStore.getState().ensurePack(kind)) {
+        useGeneralSettingsStore.setState(
+          kind === "upscale" ? { upscalePassEnabled: true } : { depthPassEnabled: true },
+        );
+      } else {
+        effective[kind].enabled = false;
+        skipped.push(t("jobs:passes.skipped", { pass: t(`jobs:passLabel.${kind}`), name: AI_PACKS[kind].dependencyName }));
+      }
     }
   }
   if (!anyPassEnabled(effective)) return;

@@ -24,6 +24,7 @@ import {
   getActiveExportProfile,
   getExportProfileSummary,
 } from "../../features/export/profiles.ts";
+import { useFeature } from "../../features/featureToggles.ts";
 
 type PreviewAudioStream = {
   audioStreamIndex: number;
@@ -63,6 +64,11 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const setActiveExportProfileId = useGeneralSettingsStore(s => s.setActiveExportProfileId);
   const mergeClipsEnabled = useGeneralSettingsStore(s => s.mergeClipsEnabled);
   const setMergeClipsEnabled = useGeneralSettingsStore(s => s.setMergeClipsEnabled);
+  const postExportPassesEnabled = useGeneralSettingsStore(s => s.postExportPassesEnabled);
+  const setPostExportPassesEnabled = useGeneralSettingsStore(s => s.setPostExportPassesEnabled);
+  const depthFeature = useFeature("depthPass");
+  const upscaleFeature = useFeature("upscalePass");
+  const postPassesHidden = depthFeature.hidden && upscaleFeature.hidden;
   const davinciExportSelected = useGeneralSettingsStore(s => s.davinciExportSelected);
   const setDavinciExportSelected = useGeneralSettingsStore(s => s.setDavinciExportSelected);
   const previewAudioStreamIndex = useGeneralSettingsStore(s => s.previewAudioStreamIndex);
@@ -511,6 +517,23 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                 onClick={() => setMergeClipsEnabled(!mergeClipsEnabled)}
               />
             </div>
+            {!postPassesHidden && (
+              <div className="export-dir-item export-post-passes-option">
+                <Tooltip content={t("export.postPassesHint")}>
+                  <span className="merge-clips-label" aria-hidden="true">
+                    {t("export.postPasses")}
+                  </span>
+                </Tooltip>
+                <button
+                  type="button"
+                  className="export-merge-switch"
+                  role="switch"
+                  aria-label={t("export.postPassesToggle")}
+                  aria-checked={postExportPassesEnabled}
+                  onClick={() => setPostExportPassesEnabled(!postExportPassesEnabled)}
+                />
+              </div>
+            )}
             {davinciAvailable && (
               <div className="export-dir-item">
                 <Tooltip

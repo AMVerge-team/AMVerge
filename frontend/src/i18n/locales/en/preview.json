@@ -29,6 +29,8 @@
     "previewLanguage": "Preview language",
     "postPasses": "Post-export",
     "postPassesToggle": "Enable post-export passes",
+    "postPassesHint": "Choose depth map and upscaling options before exporting",
+    "postPassesDisabledHint": "Enable Depth map or Upscaling in Settings > Features first",
     "configurePostPasses": "Configure post-export passes in export settings. Turning this off keeps your configuration.",
     "previewLanguageLine1": "PREVIEW",
     "previewLanguageLine2": "LANGUAGE",

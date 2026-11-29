@@ -12,7 +12,7 @@ import { ScoutInfoButton } from "./ScoutInfoButton";
 import { ScoutModeTabs } from "./ScoutModeTabs";
 import { ScoutSettingsButton } from "./ScoutSettingsButton";
 import { useAddEpisodes } from "./useAddEpisodes";
-import { PreviewToggle, SidebarToggle, usePreviewPaneClearance } from "./PanelToggles";
+import { usePreviewPaneClearance } from "./PanelToggles";
 
 /** the Search tab's toolbar (Add Episode, tabs, search settings), in place of home's import row */
 export function SceneScoutToolbar() {
@@ -56,9 +56,6 @@ export function SceneScoutToolbar() {
     <main className="clips-import grid-toolbar events-toolbar-shell scene-scout-toolbar-shell" style={clearOfPreview}>
       <div className="events-toolbar-rows">
         <div className="import-buttons-container events-toolbar-row">
-          {/* first in the row, over the panel it controls, same as home and events */}
-          <SidebarToggle />
-
           <Tooltip content="Back to Scene Scout home">
             <button
               type="button"
@@ -102,9 +99,6 @@ export function SceneScoutToolbar() {
               <p className="events-error scene-scout-toolbar-error">{error || storeError}</p>
             </Tooltip>
           )}
-
-          {/* last in the row, pushed over the preview pane it controls */}
-          <PreviewToggle />
         </div>
 
         {addModal}

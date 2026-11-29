@@ -303,13 +303,13 @@
     min-width: 0;
 }
 
-/* merge switch and language picker sit centered, side by side */
+/* switches and language picker sit centered, side by side */
 .export-options-row .export-dir-row {
     display: flex;
     flex-wrap: wrap;
     align-items: start;
     justify-content: center;
-    gap: 10px 48px;
+    gap: 10px 28px;
 }
 
 .export-options-row .export-dir-item {
@@ -358,11 +358,17 @@
     outline-offset: 3px;
 }
 
-.export-options-row .export-merge-option {
+.export-options-row .export-merge-option,
+.export-options-row .export-post-passes-option {
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
     gap: 8px;
+}
+
+.export-merge-switch:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
 .export-merge-switch {

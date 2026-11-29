@@ -1,4 +1,4 @@
-import { AiSceneDetectionIcon, KeyframeDetectionIcon, PanelLeftIcon, PanelRightIcon } from "../icons/chrome/ChromeIcons";
+import { AiSceneDetectionIcon, KeyframeDetectionIcon } from "../icons/chrome/ChromeIcons";
 import { useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { FaSyncAlt } from '../icons/animated';
@@ -27,9 +27,6 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
   const bgProgress = useAppStateStore((s: any) => s.bgProgress);
   const bgImportProgress = useAppStateStore((s: any) => s.bgImportProgress);
   const previewCollapsed = useUIStateStore((s: any) => s.previewCollapsed);
-  const setPreviewCollapsed = useUIStateStore((s: any) => s.setPreviewCollapsed);
-  const sidebarEnabled = useUIStateStore((s: any) => s.sidebarEnabled);
-  const setSidebarEnabled = useUIStateStore((s: any) => s.setSidebarEnabled);
   const previewSplitPct = useUIStateStore((s: any) => s.previewSplitPct);
   const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
   const sceneDetectionMethod = useGeneralSettingsStore((s) => s.sceneDetectionMethod);
@@ -74,18 +71,6 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
         }
       >
         <div className="import-buttons-container home-toolbar-buttons">
-          <Tooltip content={sidebarEnabled ? t("importButtons.hideEpisodePanel") : t("importButtons.showEpisodePanel")}>
-              <button
-                type="button"
-                className={`import-button panel-toggle-button episode-panel-toggle${sidebarEnabled ? " active" : ""}`}
-                onClick={() => setSidebarEnabled(!sidebarEnabled)}
-                aria-label={sidebarEnabled ? t("importButtons.hideEpisodePanel") : t("importButtons.showEpisodePanel")}
-                aria-pressed={sidebarEnabled}
-              >
-                <PanelLeftIcon filled={sidebarEnabled} />
-              </button>
-            </Tooltip>
-
           {showImportControls && (
             <>
             {/* stays enabled while something runs: importing then asks whether to stop it */}
@@ -211,20 +196,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
           )}
         </div>
         <div className="grid-checkboxes">
-          {/* the span keeps the panel toggle at the row's far end with nothing selected */}
-          {hasSelection ? <SelectionCount /> : <span />}
-
-          <Tooltip content={previewCollapsed ? t("importButtons.showPreviewPanel") : t("importButtons.hidePreviewPanel")} placement="bottom-end">
-            <button
-              type="button"
-              className={`import-button panel-toggle-button${previewCollapsed ? "" : " active"}`}
-              onClick={() => setPreviewCollapsed(!previewCollapsed)}
-              aria-label={previewCollapsed ? t("importButtons.showPreviewPanel") : t("importButtons.hidePreviewPanel")}
-              aria-pressed={!previewCollapsed}
-            >
-              <PanelRightIcon filled={!previewCollapsed} />
-            </button>
-          </Tooltip>
+          {hasSelection ? <SelectionCount /> : null}
         </div>
       </main>
   )
