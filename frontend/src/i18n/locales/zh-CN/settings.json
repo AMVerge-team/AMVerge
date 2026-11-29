@@ -124,6 +124,18 @@
         "description": "将导出的片段直接发送到 DaVinci Resolve 时间线（仅限 Studio 版）。"
       }
     },
+    "sceneScout": {
+      "title": "",
+      "autoUpgrade": {
+        "label": "",
+        "description": ""
+      },
+      "backupBeforeUpgrade": {
+        "label": "",
+        "description": "",
+        "noBackupWarning": ""
+      }
+    },
     "storage": {
       "title": "存储",
       "path": {
