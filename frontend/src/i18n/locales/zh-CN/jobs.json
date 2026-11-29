@@ -188,7 +188,7 @@
     "upscale": "超分辨率"
   },
   "passTargets": {
-    "title": "为每项处理选择片段",
+    "title": "",
     "mergedHint": "为某项处理选中的片段将合并为一个单独的文件",
     "separateHint": "每个选中的片段都会为该处理生成单独的输出文件",
     "all": "全选",
@@ -198,7 +198,9 @@
       "upscale": "超分辨率：已启用"
     },
     "disabled": "已停用",
-    "export": "导出"
+    "export": "导出",
+    "modelSettings": "",
+    "subtitle": ""
   },
   "passes": {
     "title": "导出后处理",
