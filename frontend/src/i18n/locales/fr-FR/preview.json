@@ -29,6 +29,8 @@
     "previewLanguage": "",
     "postPasses": "",
     "postPassesToggle": "",
+    "postPassesHint": "",
+    "postPassesDisabledHint": "",
     "configurePostPasses": "",
     "previewLanguageLine1": "LANGUE DE",
     "previewLanguageLine2": "L'APERÇU",
