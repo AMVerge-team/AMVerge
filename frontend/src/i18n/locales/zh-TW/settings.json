@@ -124,6 +124,18 @@
         "description": ""
       }
     },
+    "sceneScout": {
+      "title": "",
+      "autoUpgrade": {
+        "label": "",
+        "description": ""
+      },
+      "backupBeforeUpgrade": {
+        "label": "",
+        "description": "",
+        "noBackupWarning": ""
+      }
+    },
     "storage": {
       "title": "",
       "path": {
