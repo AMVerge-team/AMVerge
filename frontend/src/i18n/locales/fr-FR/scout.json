@@ -103,7 +103,7 @@
     "inputtedClip": "Clip chargé",
     "previewFailed": "Impossible de préparer un aperçu de ce clip.",
     "preparingPreview": "Préparation de l'aperçu",
-    "inputEpisode": "Charger un épisode",
+    "inputEpisode": "",
     "resizeLabel": "Redimensionner le clip et les résultats"
   },
   "tools": {
