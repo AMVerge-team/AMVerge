@@ -188,7 +188,7 @@
     "upscale": "Upscale"
   },
   "passTargets": {
-    "title": "Alege clipurile pentru fiecare pasaj",
+    "title": "",
     "mergedHint": "Clipurile alese pentru un pasaj sunt imbinate in propriul fisier",
     "separateHint": "Fiecare clip ales primeste propriul fisier de iesire pentru acel pasaj",
     "all": "Toate",
@@ -198,7 +198,9 @@
       "upscale": "Upscale-ul este activat"
     },
     "disabled": "Dezactivat",
-    "export": "Exporta"
+    "export": "Exporta",
+    "modelSettings": "",
+    "subtitle": ""
   },
   "passes": {
     "title": "Pase post-export",
