@@ -188,7 +188,7 @@
     "upscale": ""
   },
   "passTargets": {
-    "title": "Sélectionnez les clips de chaque passe",
+    "title": "",
     "mergedHint": "Les clips sélectionnés pour une passe sont fusionnés dans son propre fichier",
     "separateHint": "Chaque clip sélectionné a son propre fichier de sortie pour cette passe",
     "all": "Tous",
@@ -198,7 +198,9 @@
       "upscale": "Upscale activé"
     },
     "disabled": "Désactivée",
-    "export": "Exporter"
+    "export": "Exporter",
+    "modelSettings": "",
+    "subtitle": ""
   },
   "passes": {
     "title": "Passes après export",
