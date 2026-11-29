@@ -17,7 +17,7 @@ import {
 
 export type ExportFormat = "mp4" | "mov" | "xml";
 export type SceneDetectionMethod = "transnetv2_gpu" | "keyframe_detection";
-export type ScoutIndexingQuality = "fast" | "balanced" | "thorough";
+export type ScoutIndexingQuality = "instant" | "fast" | "balanced" | "thorough";
 export type importMethod = "video_files" | "webp_files";
 
 export type PreviewTranscodeMode = "off" | "hevc" | "always";
@@ -404,6 +404,7 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                         ? persisted.postExportPassesEnabled
                         : anyPassEnabled(normalizePostExportPasses(persisted.postExportPasses)),
                     scoutIndexingQuality:
+                        persisted.scoutIndexingQuality === "instant" ||
                         persisted.scoutIndexingQuality === "fast" ||
                         persisted.scoutIndexingQuality === "balanced" ||
                         persisted.scoutIndexingQuality === "thorough"

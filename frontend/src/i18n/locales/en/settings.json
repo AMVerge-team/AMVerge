@@ -49,6 +49,10 @@
       "1080p": "Full quality, slowest"
     },
     "scoutIndexingQuality": {
+      "instant": {
+        "label": "Instant",
+        "description": "Single sharpest midpoint frame per scene for fastest indexing"
+      },
       "fast": {
         "label": "Fast",
         "description": "Fewer sampled frames per scene for quickest indexing"

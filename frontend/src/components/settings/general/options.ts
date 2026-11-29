@@ -79,6 +79,11 @@ export function previewTranscodeQualityOptions(): DropdownOption<PreviewTranscod
 export function scoutIndexingQualityOptions(): DropdownOption<ScoutIndexingQuality>[] {
   return [
     {
+      value: "instant",
+      label: t("settings:options.scoutIndexingQuality.instant.label"),
+      description: t("settings:options.scoutIndexingQuality.instant.description"),
+    },
+    {
       value: "fast",
       label: t("settings:options.scoutIndexingQuality.fast.label"),
       description: t("settings:options.scoutIndexingQuality.fast.description"),

@@ -450,7 +450,7 @@ pub async fn scout_add_video(
     let method = detector.unwrap_or_else(|| "keyframe_detection".to_string());
     let quality = indexing_quality
         .map(|q| q.trim().to_ascii_lowercase())
-        .filter(|q| matches!(q.as_str(), "fast" | "balanced" | "thorough"))
+        .filter(|q| matches!(q.as_str(), "instant" | "fast" | "balanced" | "thorough"))
         .unwrap_or_else(|| "balanced".to_string());
     let video_name = file_name_only(&video_path);
     let db_name = file_name_only(&database);
