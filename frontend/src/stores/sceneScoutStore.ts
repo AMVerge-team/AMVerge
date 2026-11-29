@@ -903,7 +903,10 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                   if (importAbortRef.current) throw new Error(DETECT_CANCELED);
                 }
                 // Overlap disk clip-cutting of episode i with GPU indexing of episode i+1 (max 1 in-flight cut)
-                pendingCut = cutIntoLibrary(videoPath, folderName, detector, { preserveSceneCache: true }).then(() => {});
+                pendingCut = cutIntoLibrary(videoPath, folderName, detector, {
+                  preserveSceneCache: true,
+                  episodeCacheId,
+                }).then(() => {});
               } else {
                 if (pendingCut) {
                   await pendingCut;

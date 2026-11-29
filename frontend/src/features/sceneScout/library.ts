@@ -126,12 +126,12 @@ export async function cutIntoLibrary(
   videoPath: string,
   folderName: string,
   detection: SceneDetectionMethod,
-  options?: { preserveSceneCache?: boolean }
+  options?: { preserveSceneCache?: boolean; episodeCacheId?: string }
 ): Promise<SceneRange[]> {
   const existingRanges = existingLibraryScenes(videoPath);
   if (existingRanges) return existingRanges;
 
-  const episodeId = buildEpisodeCacheId(videoPath);
+  const episodeId = options?.episodeCacheId || buildEpisodeCacheId(videoPath);
   try {
     const { episodeEntry } = await runImportPipeline(videoPath, episodeId, {
       focusGrid: false,
