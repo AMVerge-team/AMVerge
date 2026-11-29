@@ -17,6 +17,7 @@ import {
 
 export type ExportFormat = "mp4" | "mov" | "xml";
 export type SceneDetectionMethod = "transnetv2_gpu" | "keyframe_detection";
+export type ScoutIndexingQuality = "fast" | "balanced" | "thorough";
 export type importMethod = "video_files" | "webp_files";
 
 export type PreviewTranscodeMode = "off" | "hevc" | "always";
@@ -73,6 +74,7 @@ export type GeneralSettings = {
     davinciExportSelected: boolean;
     scoutAutoUpgradeDatabases: boolean;
     scoutBackupBeforeUpgrade: boolean;
+    scoutIndexingQuality: ScoutIndexingQuality;
 };
 
 export type GeneralSettingsStore = GeneralSettings & {
@@ -107,6 +109,7 @@ export type GeneralSettingsStore = GeneralSettings & {
     setImportMethod: (method: importMethod) => void;
     setPreviewTranscodeMode: (mode: PreviewTranscodeMode) => void;
     setPreviewTranscodeQuality: (quality: PreviewTranscodeQuality) => void;
+    setScoutIndexingQuality: (quality: ScoutIndexingQuality) => void;
     setPostExportPassesEnabled: (enabled: boolean) => void;
     updatePostExportPasses: <K extends PostExportPassKind>(
         pass: K,
@@ -153,6 +156,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     davinciExportSelected: false,
     scoutAutoUpgradeDatabases: false,
     scoutBackupBeforeUpgrade: true,
+    scoutIndexingQuality: "balanced",
 };
 
 const LEGACY_FAST_REMUX_PROFILE_ID = "remux-fast-mov";
@@ -266,6 +270,8 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                 set({ previewTranscodeMode: mode, previewTranscodeModeUserSet: true }),
             setPreviewTranscodeQuality: (quality) =>
                 set({ previewTranscodeQuality: quality }),
+            setScoutIndexingQuality: (quality) =>
+                set({ scoutIndexingQuality: quality }),
             setAudioPlaybackHover: (enabled) =>
                 set({ audioPlaybackHover: enabled }),
             setPreviewAudioEnabled: (enabled) =>
@@ -397,6 +403,12 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                     postExportPassesEnabled: typeof persisted.postExportPassesEnabled === "boolean"
                         ? persisted.postExportPassesEnabled
                         : anyPassEnabled(normalizePostExportPasses(persisted.postExportPasses)),
+                    scoutIndexingQuality:
+                        persisted.scoutIndexingQuality === "fast" ||
+                        persisted.scoutIndexingQuality === "balanced" ||
+                        persisted.scoutIndexingQuality === "thorough"
+                            ? persisted.scoutIndexingQuality
+                            : currentState.scoutIndexingQuality,
                 };
             },
         }

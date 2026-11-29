@@ -442,11 +442,16 @@ pub async fn scout_add_video(
     episode_cache_id: Option<String>,
     episodes_custom_path: Option<String>,
     merge_short: Option<bool>,
+    indexing_quality: Option<String>,
     active_index: State<'_, ActiveScoutIndex>,
     worker_state: State<'_, SceneScoutWorkerState>,
 ) -> Result<u64, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
     let method = detector.unwrap_or_else(|| "keyframe_detection".to_string());
+    let quality = indexing_quality
+        .map(|q| q.trim().to_ascii_lowercase())
+        .filter(|q| matches!(q.as_str(), "fast" | "balanced" | "thorough"))
+        .unwrap_or_else(|| "balanced".to_string());
     let video_name = file_name_only(&video_path);
     let db_name = file_name_only(&database);
     let mut scenes = scenes.filter(|s| !s.is_empty());
@@ -496,6 +501,7 @@ pub async fn scout_add_video(
                 "scenes": scenes,
                 "merge_short": merge_short,
                 "scene_cache_dir": scene_cache_dir,
+                "indexing_quality": quality,
             });
             let res = session.send_request_streaming(req, emit_progress).await;
             active_index.finish(child_pid);
@@ -536,6 +542,8 @@ pub async fn scout_add_video(
         root.as_str(),
         "--detector",
         method.as_str(),
+        "--quality",
+        quality.as_str(),
     ];
     if let Some(file) = &scenes_file {
         args.extend(["--scenes-json", file.path_str()]);

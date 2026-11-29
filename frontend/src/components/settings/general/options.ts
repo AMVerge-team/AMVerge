@@ -5,6 +5,7 @@ import type {
   PreviewTranscodeMode,
   PreviewTranscodeQuality,
   SceneDetectionMethod,
+  ScoutIndexingQuality,
 } from "../../../stores/settingsStore";
 
 function allSceneDetectionOptions(): DropdownOption<SceneDetectionMethod>[] {
@@ -72,5 +73,25 @@ export function previewTranscodeQualityOptions(): DropdownOption<PreviewTranscod
     { value: "480p", label: "480p", trailingLabel: t("settings:options.transcodeQuality.480p") },
     { value: "720p", label: "720p", trailingLabel: t("settings:options.transcodeQuality.720p") },
     { value: "1080p", label: "1080p", trailingLabel: t("settings:options.transcodeQuality.1080p") },
+  ];
+}
+
+export function scoutIndexingQualityOptions(): DropdownOption<ScoutIndexingQuality>[] {
+  return [
+    {
+      value: "fast",
+      label: t("settings:options.scoutIndexingQuality.fast.label"),
+      description: t("settings:options.scoutIndexingQuality.fast.description"),
+    },
+    {
+      value: "balanced",
+      label: t("settings:options.scoutIndexingQuality.balanced.label"),
+      description: t("settings:options.scoutIndexingQuality.balanced.description"),
+    },
+    {
+      value: "thorough",
+      label: t("settings:options.scoutIndexingQuality.thorough.label"),
+      description: t("settings:options.scoutIndexingQuality.thorough.description"),
+    },
   ];
 }

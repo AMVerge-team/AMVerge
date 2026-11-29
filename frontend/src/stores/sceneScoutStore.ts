@@ -882,6 +882,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             });
 
             const existingScenes = precutScenes?.[videoPath] ?? existingLibraryScenes(videoPath);
+            const indexingQuality = useGeneralSettingsStore.getState().scoutIndexingQuality;
             if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
               // run transnetv2 + siglip2 in the warm daemon first, writing .npy cache so cutintolibrary skips torch
               const episodeCacheId = buildEpisodeCacheId(videoPath);
@@ -891,6 +892,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 episodeCacheId,
                 episodesCustomPath,
                 mergeShort: true,
+                indexingQuality,
               });
               if (importAbortRef.current) throw new Error(DETECT_CANCELED);
               appState.setProgress(0);
@@ -908,7 +910,9 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 appState.setProgress(0);
               }
               runsDetection = detector === "transnetv2_gpu" && !scenes;
-              await scoutAddVideo(database, videoPath, detector, customPath(), scenes);
+              await scoutAddVideo(database, videoPath, detector, customPath(), scenes, {
+                indexingQuality,
+              });
             }
             console.log(`SCOUT|queue [${i + 1}/${totalVideos}] completed ${name}`);
           }

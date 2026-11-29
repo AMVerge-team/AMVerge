@@ -47,6 +47,20 @@
       "480p": "Balanced",
       "720p": "Higher quality, slow",
       "1080p": "Full quality, slowest"
+    },
+    "scoutIndexingQuality": {
+      "fast": {
+        "label": "Fast",
+        "description": "Fewer sampled frames per scene for quickest indexing"
+      },
+      "balanced": {
+        "label": "Balanced",
+        "description": "Multi-frame blur rejection and adaptive scene pooling (recommended)"
+      },
+      "thorough": {
+        "label": "Thorough",
+        "description": "Dense frame sampling and stricter clustering for complex scenes"
+      }
     }
   },
   "general": {
@@ -126,6 +140,10 @@
     },
     "sceneScout": {
       "title": "Scene Scout",
+      "indexingQuality": {
+        "label": "Indexing Quality",
+        "description": "How many frames per scene are sampled and pooled when indexing videos. Higher presets improve search accuracy at the cost of slower indexing."
+      },
       "autoUpgrade": {
         "label": "Automatically upgrade older databases",
         "description": "Automatically migrate legacy Scene Scout collections to the newest schema without asking first. Older app versions will no longer be able to read upgraded files."
