@@ -198,7 +198,9 @@
       "upscale": ""
     },
     "disabled": "",
-    "export": ""
+    "export": "",
+    "modelSettings": "",
+    "subtitle": ""
   },
   "passes": {
     "title": "",
