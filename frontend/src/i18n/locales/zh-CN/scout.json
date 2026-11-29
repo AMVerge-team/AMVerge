@@ -103,7 +103,7 @@
     "inputtedClip": "输入片段",
     "previewFailed": "无法生成此片段的预览。",
     "preparingPreview": "正在准备预览",
-    "inputEpisode": "导入视频",
+    "inputEpisode": "",
     "resizeLabel": "调整片段与结果区域的大小"
   },
   "tools": {
