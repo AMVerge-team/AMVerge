@@ -1,4 +1,4 @@
-// requestIdleCallback with a setTimeout fallback, for work that must stay off scroll frames
+// requestidlecallback with a settimeout fallback, for work that must stay off scroll frames
 export type IdleHandle = number;
 
 type IdleWindow = Window & {

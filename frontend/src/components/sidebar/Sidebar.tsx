@@ -1,4 +1,4 @@
-// root sidebar container. composes SidebarNav, conditionally renders EpisodePanel or ScenepacksPanel
+// root sidebar container. composes sidebarnav, conditionally renders episodepanel or scenepackspanel
 import SidebarNav from "./SidebarNav";
 import EpisodePanel from "./episodePanel/EpisodePanel";
 import { ScenepacksPanel } from "./scenepacks/ScenepacksPanel";
@@ -6,7 +6,7 @@ import SceneScoutPanel from "../sceneScout/SceneScoutPanel";
 import { useUIStateStore } from "../../stores/UIStore";
 
 export default function Sidebar() {
-  // panelPage, not activePage: Events has no panel and leaves the open one in place
+  // panelpage, not activepage: events has no panel and leaves the open one in place
   const panelPage = useUIStateStore((s) => s.panelPage);
 
   return (

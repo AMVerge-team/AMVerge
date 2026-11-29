@@ -5,7 +5,7 @@ import { claimProcess } from "../processes/singleProcess";
 import { finishEpisodeClips, hasClipsToFinish, resumableScenes } from "./resumeEpisode";
 
 // one re-encode at a time, in three lanes, highest first:
-// queue: what the user is looking at or asked for (handed-off imports, resume, an opened episode), with progress
+// queue: what the user is looking at or asked for , with progress
 // hits: scene scout results still uncut, so a search's clips are ready first; quiet
 // background: scene scout imports, a few scenes at a time at low priority with rests between; quiet
 
@@ -181,7 +181,7 @@ export async function dropFromReencodeQueue(episodeId: string): Promise<void> {
   await stopRunning(current);
 }
 
-/** empties the queue lane; the caller stops the running resume (App's abort). background cuts carry on later */
+/** empties the queue lane; the caller stops the running resume (app's abort). background cuts carry on later */
 export function clearReencodeQueue() {
   setQueue(() => []);
   hitScenes = new Map();

@@ -6,9 +6,7 @@ export type ProfileIconProps = {
   style?: CSSProperties;
 };
 
-/* ------------------------------------------------------------------ */
-/*  SVG icons – generic workflow + editor logos                        */
-/* ------------------------------------------------------------------ */
+/* svg icons – generic workflow + editor logos */
 
 /** camera/clapperboard – generic "video export" profiles */
 export function IconVideo({ className, style }: ProfileIconProps) {
@@ -33,7 +31,7 @@ export function IconRemux({ className, style }: ProfileIconProps) {
   );
 }
 
-/** Premiere Pro – brand logo path */
+/** premiere pro – brand logo path */
 export function IconPremiere({ className, style }: ProfileIconProps) {
   return (
     <svg className={className} style={style} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -45,7 +43,7 @@ export function IconPremiere({ className, style }: ProfileIconProps) {
   );
 }
 
-/** after Effects – brand logo path */
+/** after effects – brand logo path */
 export function IconAfterEffects({ className, style }: ProfileIconProps) {
   return (
     <svg className={className} style={style} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -57,7 +55,7 @@ export function IconAfterEffects({ className, style }: ProfileIconProps) {
   );
 }
 
-/** DaVinci Resolve – brand logo path */
+/** davinci resolve – brand logo path */
 export function IconResolve({ className, style }: ProfileIconProps) {
   return (
     <svg className={className} style={style} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -69,7 +67,7 @@ export function IconResolve({ className, style }: ProfileIconProps) {
   );
 }
 
-/** CapCut – brand logo path (no gray border) */
+/** capcut – brand logo path (no gray border) */
 export function IconCapCut({ className, style }: ProfileIconProps) {
   return (
     <svg className={className} style={style} viewBox="0 0 512 509.659" xmlns="http://www.w3.org/2000/svg">
@@ -81,10 +79,8 @@ export function IconCapCut({ className, style }: ProfileIconProps) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/*  Text badge icons – codec families                                  */
-/*  Rendered as styled HTML <span> for crisp readability at any size.  */
-/* ------------------------------------------------------------------ */
+/* text badge icons – codec families */
+/* rendered as styled html <span> for crisp readability at any size */
 
 const badgeStyle: CSSProperties = {
   display: "inline-flex",
@@ -105,17 +101,17 @@ export function IconH264({ className, style }: ProfileIconProps) {
   return <span className={`codec-badge ${className || ""}`} style={{ ...badgeStyle, fontSize: "11px", ...style }}>264</span>;
 }
 
-/** h.265 / HEVC codec badge */
+/** h.265 / hevc codec badge */
 export function IconH265({ className, style }: ProfileIconProps) {
   return <span className={`codec-badge ${className || ""}`} style={{ ...badgeStyle, fontSize: "11px", ...style }}>265</span>;
 }
 
-/** ProRes codec badge */
+/** prores codec badge */
 export function IconProRes({ className, style }: ProfileIconProps) {
   return <span className={`codec-badge ${className || ""}`} style={{ ...badgeStyle, fontSize: "10.5px", letterSpacing: "0.02em", ...style }}>PR</span>;
 }
 
-/** DNxHR codec badge */
+/** dnxhr codec badge */
 export function IconDNxHR({ className, style }: ProfileIconProps) {
   return <span className={`codec-badge ${className || ""}`} style={{ ...badgeStyle, fontSize: "9px", letterSpacing: "0.01em", ...style }}>DNx</span>;
 }

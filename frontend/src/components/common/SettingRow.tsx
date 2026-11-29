@@ -4,7 +4,7 @@ type SettingRowProps = {
   label: string;
   description: ReactNode;
   control: ReactNode;
-  /** optional explainer rendered beside the label (see InfoButton) */
+  /** optional explainer rendered beside the label (see infobutton) */
   info?: ReactNode;
   tourTarget?: string;
 };

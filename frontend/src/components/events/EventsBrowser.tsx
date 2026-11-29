@@ -86,7 +86,7 @@ function Section({
   );
 }
 
-/** the Events page's left pane: the grid, or the open event's detail */
+/** the events page's left pane: the grid, or the open event's detail */
 export default function EventsBrowser() {
   const active = useEventsStore((s) => s.active);
   const past = useEventsStore((s) => s.past);
@@ -136,7 +136,7 @@ export default function EventsBrowser() {
 
   const deleteEvent = useEventsStore((s) => s.deleteEvent);
 
-  // NEW! flags captured on mount: marking seen clears the badge while the flags last the visit
+  // new! flags captured on mount: marking seen clears the badge while the flags last the visit
   const markEventsSeen = useEventsStore((s) => s.markEventsSeen);
   const highlightedEventIds = useEventsStore((s) => s.highlightedEventIds);
   const highlighted = useMemo(() => new Set(highlightedEventIds), [highlightedEventIds]);
@@ -155,8 +155,7 @@ export default function EventsBrowser() {
     };
   }, [clearEventHighlights]);
 
-  //
-  // collapsed sections by title, not persisted; "Requested events" starts folded
+  // collapsed sections by title, not persisted; "requested events" starts folded
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["Requested events"]));
   const toggleSection = (title: string) =>
     setCollapsed((previous) => {

@@ -4,7 +4,7 @@ import { useDiscordRPCStatus } from "../../hooks/useDiscordRPC";
 import DiscordPresencePreview from "./DiscordPresencePreview";
 import SettingRow from "../common/SettingRow";
 
-/** Discord being closed is normal, so "waiting" reads as a state, not an error */
+/** discord being closed is normal, so "waiting" reads as a state, not an error */
 function PresencePanel({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation("settings");
   const status = useDiscordRPCStatus();

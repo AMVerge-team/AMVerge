@@ -50,9 +50,9 @@ export default function VideoPlayer({
   const frameRef = useRef<HTMLDivElement | null>(null);
   const volumeRef = useRef<HTMLDivElement | null>(null);
 
-  // writes straight to the setting the panel reads, so it is the same value as Settings > Playback Volume
+  // writes straight to the setting the panel reads, so it is the same value as settings > playback volume
   const setPlaybackVolume = useGeneralSettingsStore((s) => s.setPlaybackVolume);
-  // in the store because PreviewContainer remounts this per clip
+  // in the store because previewcontainer remounts this per clip
   const muted = useGeneralSettingsStore((s) => s.playbackMuted);
   const setMuted = useGeneralSettingsStore((s) => s.setPlaybackMuted);
   const playbackSpeed = useGeneralSettingsStore((s) => s.playbackSpeed);
@@ -74,7 +74,7 @@ export default function VideoPlayer({
   const draggingRef = useRef(false);
   const displayVolume = dragVolume ?? volume;
 
-  // applied on ref attach too, so autoPlay never emits a frame at Chromium's 1.0 default
+  // applied on ref attach too, so autoplay never emits a frame at chromium's 1.0 default
   const setVideoEl = useCallback(
     (el: HTMLVideoElement | null) => {
       videoRef.current = el;
@@ -166,8 +166,7 @@ export default function VideoPlayer({
     return () => document.removeEventListener("pointerup", onPointerUp);
   }, [scheduleHide, commitVolume, dragVolume]);
 
-  //
-  // releases the player on unmount like grid tiles (a detached video keeps playing audio); setup restores src for StrictMode
+  // releases the player on unmount like grid tiles (a detached video keeps playing audio)
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !src) return;

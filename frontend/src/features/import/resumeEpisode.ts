@@ -6,7 +6,7 @@ import { useAppStateStore } from "../../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { createClipPatchBuffer } from "./clipPatchBuffer";
 
-// paused video-mode episodes (unfinished clips, derived, never stored) and finishing them via resume_episode_clips
+// paused video-mode episodes and finishing them via resume_episode_clips
 
 function isUnfinished(clip: ClipItem): boolean {
   if (clip.mergedSrcs?.length) return false;

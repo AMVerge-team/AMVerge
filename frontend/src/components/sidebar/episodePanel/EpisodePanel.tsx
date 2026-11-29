@@ -1,4 +1,4 @@
-// main Episode Panel coordinator. wires together structure, menus, drag/drop, keyboard shortcuts, and UI sections
+// main episode panel coordinator
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -239,7 +239,7 @@ export default function EpisodePanel() {
         await invoke("reveal_in_file_manager", { filePath: directEpisodeFolder });
         return;
       } catch {
-        // fallback to clip paths or videoPath
+        // fallback to clip paths or videopath
       }
     }
 

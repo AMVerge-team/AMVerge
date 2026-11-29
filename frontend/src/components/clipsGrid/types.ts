@@ -54,14 +54,14 @@ export type LazyClipProps = {
   onToggleSelection: (clipId: string, e: React.MouseEvent) => void;
   reportStaggerDemand: (key: string, demand: { order: number; onReady: () => void } | null) => void;
   onDownloadClip: (clip: ClipItem) => void;
-  /** right-click on the tile. only wired up on the Scenepacks page, where it
+  /** right-click on the tile. only wired up on the scenepacks page, where it
    * opens the delete menu */
   onClipContextMenu?: (e: React.MouseEvent, clip: ClipItem) => void;
   // episode-open fade-in delay (ms), null once the entrance window passed
   appearDelayMs: number | null;
-  // false when the grid belongs to a mounted-but-hidden page (e.g. Home behind display:none)
+  // false when the grid belongs to a mounted-but-hidden page (e.g. home behind display:none)
   active?: boolean;
-  // fixed per episode at import: video clips, or WebP previews
+  // fixed per episode at import: video clips, or webp previews
   videoPreviewMode: boolean;
   reportWebpDemand: (
     clipId: string,

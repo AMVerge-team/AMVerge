@@ -49,7 +49,7 @@ pub fn bind_to_app_lifetime(pid: u32) {
     }
 }
 
-/// `Command::output()` with the child bound to the app's lifetime first, for short ffmpeg/ffprobe probes
+/// `command::output()` with the child bound to the app's lifetime first, for short ffmpeg/ffprobe probes
 pub fn output_bound(cmd: &mut Command) -> std::io::Result<std::process::Output> {
     use std::process::Stdio;
     let child = cmd
@@ -137,7 +137,7 @@ pub const KILL_TOOL: &str = "taskkill";
 #[cfg(not(windows))]
 pub const KILL_TOOL: &str = "kill";
 
-/// force-kills `pid` and its tree (taskkill /F /T, or SIGKILL to the group); blocking
+/// force-kills `pid` and its tree (taskkill /f /t, or sigkill to the group); blocking
 pub fn kill_process_tree(pid: u32) -> std::io::Result<std::process::Output> {
     #[cfg(windows)]
     {

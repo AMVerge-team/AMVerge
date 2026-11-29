@@ -13,7 +13,7 @@ pub(crate) struct InstallProgressPayload {
     /// "python" | "torch" | "packages" | "cleanup"
     phase: String,
     percent: u8,
-    /// true while a multi-GB wheel downloads and no real percentage exists
+    /// true while a multi-gb wheel downloads and no real percentage exists
     indeterminate: bool,
     message: String,
 }
@@ -60,9 +60,9 @@ pub(crate) struct LiveStatus {
     percent: u8,
     indeterminate: bool,
     label: String,
-    /// past "Prepared": files are being copied into the env rather than downloaded
+    /// past "prepared": files are being copied into the env rather than downloaded
     installing: bool,
-    /// big wheels uv announced with "Downloading <name>" and has not finished yet
+    /// big wheels uv announced with "downloading <name>" and has not finished yet
     in_flight: Vec<String>,
     total_packages: usize,
     downloaded: usize,
@@ -132,7 +132,7 @@ pub(crate) fn report_uv_progress(app: &AppHandle, pack: &str, line: &str, live: 
         return;
     }
 
-    // "Downloading torch (2.4GiB)": only big wheels get this line, so it names what the wait is for
+    // "downloading torch (2.4gib)": only big wheels get this line, so it names what the wait is for
     if let Some(rest) = line.strip_prefix("Downloading ") {
         if let Some(name) = rest.split_whitespace().next() {
             if !live.in_flight.iter().any(|n| n == name) {
@@ -174,7 +174,7 @@ pub(crate) fn report_uv_progress(app: &AppHandle, pack: &str, line: &str, live: 
     }
 }
 
-/// re-emits the live status every second with how much has been written, so a multi-GB wheel never looks frozen
+/// re-emits the live status every second with how much has been written, so a multi-gb wheel never looks frozen
 pub(crate) struct DiskWatcher {
     stop: Arc<AtomicBool>,
 }
@@ -216,7 +216,7 @@ impl Drop for DiskWatcher {
     }
 }
 
-// uv unpacks into `.tmp*` folders and renames them into place; windows refuses that rename while we hold a handle inside
+// uv unpacks into `.tmp*` folders and renames them into place
 fn is_uv_temp(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy().starts_with(".tmp")
 }

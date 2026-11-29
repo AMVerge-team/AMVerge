@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { ClipItem } from "../types/domain";
 
-/** clips being cut into a Scenepack; not persisted, since a stored pack clip must always own its file */
+/** clips being cut into a scenepack; not persisted, since a stored pack clip must always own its file */
 export type PendingScenepackClip = {
   /** unique per add, so the same clip can be queued twice without colliding */
   key: string;

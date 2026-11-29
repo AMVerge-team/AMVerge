@@ -136,7 +136,7 @@ export function useImportPipeline({ abortedRef }: Params) {
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
         setActiveOperation("import");
-        // batch shows the minimizable full loader; bgImportProgress lets closing the card abort the rest
+        // batch shows the minimizable full loader; bgimportprogress lets closing the card abort the rest
         setLoading(true);
         app.setSelectedClips(new Set());
         app.setFocusedClip(null);

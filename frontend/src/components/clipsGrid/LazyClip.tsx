@@ -87,7 +87,7 @@ export const LazyClip = memo(function LazyClip({
     if (!active) setIsHovered(false);
   }, [active]);
   const isHovered = hovered && !settingsOpen && active;
-  // when this tile is actively playing inside VideoPlayer, mute hover audio so two players never echo
+  // when this tile is actively playing inside videoplayer, mute hover audio so two players never echo
   const hoverAudioActive =
     isHovered && audioPlaybackHover && !(isFocused && !previewCollapsed && active);
   const [showScenepackModal, setShowScenepackModal] = useState(false);
@@ -171,10 +171,10 @@ export const LazyClip = memo(function LazyClip({
     rangeEnd: usesRangePreview ? clip.endSec : undefined,
   });
 
-  // Play a short range preview for uncut scenes. Only hover may fall back to the full source.
+  // play a short range preview for uncut scenes. only hover may fall back to the full source.
   const seekIntoSource = isUncutScene && !source.rangeProxySrc;
 
-  // mount on hover or preview-all only, so live decoders stay bounded; wait for a needed proxy or the clip renders black
+  // mount on hover or preview-all only, so live decoders stay bounded
   const shouldMountVideo =
     active &&
     isVideoPlayable &&
@@ -216,7 +216,7 @@ export const LazyClip = memo(function LazyClip({
 
   const { tone: downloadTone, sample: sampleDownloadTone } = useDownloadTone();
 
-  // all thumbnail and animated-WebP state lives in this hook
+  // all thumbnail and animated-webp state lives in this hook
   const webp = useWebpPreview({
     clip,
     index,
@@ -245,7 +245,7 @@ export const LazyClip = memo(function LazyClip({
     ? clip.thumbnailReady === false || videoThumbFailed
     : clip.thumbnailReady === false || !webp.thumbnailLoaded || webp.thumbnailFailed;
 
-  // Preload thumbnails near the viewport without granting playback there.
+  // preload thumbnails near the viewport without granting playback there
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
@@ -281,7 +281,7 @@ export const LazyClip = memo(function LazyClip({
     if (img?.complete) sampleDownloadTone(img);
   }, [webp.displayThumbnailPath, importToken, showDownloadButton, sampleDownloadTone]);
 
-  // a cached image can finish before onLoad attaches, so the complete case is caught when the ref attaches
+  // a cached image can finish before onload attaches, so the complete case is caught when the ref attaches
   const setThumbnailEl = useCallback(
     (el: HTMLImageElement | null) => {
       thumbnailRef.current = el;
@@ -311,7 +311,7 @@ export const LazyClip = memo(function LazyClip({
   );
 
   const beginHover = () => {
-    // the IntersectionObserver can lag a tick; hovering must mount immediately
+    // the intersectionobserver can lag a tick; hovering must mount immediately
     setIsVisible(true);
     setIsHovered(true);
     setControlsMounted(true);
@@ -323,7 +323,7 @@ export const LazyClip = memo(function LazyClip({
   };
 
   const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    // adding to a pack is a right-click on home; the Scenepacks page has its own menu
+    // adding to a pack is a right-click on home; the scenepacks page has its own menu
     if (activePage === "home" && scenepacksEnabled) {
       e.preventDefault();
       e.stopPropagation();

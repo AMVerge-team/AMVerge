@@ -90,7 +90,7 @@ export default function CommandPalette() {
     setActiveFilter("all");
     setSelectedIndex(0);
     setTimeout(() => inputRef.current?.focus(), FOCUS_DELAY_MS);
-    // databases load when Scene Scout is first visited; the palette lists them too
+    // databases load when scene scout is first visited; the palette lists them too
     if (generalSettings.sceneScoutEnabled) void useSceneScoutStore.getState().loadDatabases();
   }, [open]);
 

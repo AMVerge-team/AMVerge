@@ -11,7 +11,7 @@ import {
   type ScoutVideo,
 } from "./types";
 
-// thin wrappers over the rust commands; `customPath` is passed per call since storage can move while the page is open
+// thin wrappers over the rust commands
 
 export function scoutListDatabases(customPath: string | null): Promise<ScoutDatabase[]> {
   return invoke<ScoutDatabase[]>("scout_list_databases", { customPath });
@@ -135,7 +135,7 @@ export function isScoutCanceled(err: unknown): boolean {
   return String(err) === SCOUT_CANCELED;
 }
 
-/** fills missing thumbnails and redoes low-resolution ones; `reportProgress` streams
+/** fills missing thumbnails and redoes low-resolution ones; `reportprogress` streams
  *  `scout_progress` events and makes the run abortable (the silent backfill passes false) */
 export function scoutGenerateThumbnails(
   database: string,

@@ -29,7 +29,7 @@ import { useFeature } from "../../features/featureToggles.ts";
 type PreviewAudioStream = {
   audioStreamIndex: number;
   label: string;
-  /** just the language name, e.g. "English" */
+  /** just the language name, e.g. "english" */
   languageLabel: string;
   /** the track's own title, which is what tells two same-language tracks apart */
   title: string;
@@ -121,7 +121,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const hasSelectedClips = selectedClips.size > 0;
 
-  // only the focused clip's preview, so grid WebP results don't re-render the panel
+  // only the focused clip's preview, so grid webp results don't re-render the panel
   const previewImageSrc = useScenePreviewStore(s =>
     focusedClipId ? (s.animatedByClipId[focusedClipId] ?? null) : null
   );
@@ -138,7 +138,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const { needed: configuredTranscode, preset: transcodePreset } = usePreviewTranscode();
 
-  // an uncut scene plays straight from its source episode, seeked to its range, which is instant.
+  // an uncut scene plays straight from its source episode, seeked to its range, which is instant
   // only a scout result or a source the webview can't decode (10-bit hevc, xvid) waits on the short
   // x264 range cut; doing that for every uncut clip ran an ffmpeg encode per click during imports
   const sceneRange =
@@ -160,12 +160,12 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     sceneRange !== null && sceneRangeKey !== null && sceneRangeSeekFallbackKey === sceneRangeKey && !sceneRangeFailed;
 
   const previewVideoSrc = sceneRange ? sceneRangeSrc : (sourceClipObj?.clipPath || props.sourceClip);
-  // range previews start at zero like materialized clips; seek fallback plays the full source within [startSec, endSec]
+  // range previews start at zero like materialized clips
   const isCutClip = Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
   const sceneStartTime = isCutClip ? undefined : sourceClipObj?.startSec;
   const sceneEndTime = isCutClip ? undefined : sourceClipObj?.endSec;
 
-  // a non-default Preview Language needs its audio track remuxed in
+  // a non-default preview language needs its audio track remuxed in
   const selectedMappedAudioStreamIndex =
     previewAudioStreamIndex !== null && previewAudioStreamIndex > 0 ? previewAudioStreamIndex : null;
   const [languageProxy, setLanguageProxy] = React.useState<{ key: string; path: string } | null>(null);
@@ -198,7 +198,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       .catch((err) => {
         console.warn("scene range preview failed", err);
         if (cancelled) return;
-        // Missing source files cannot be seeked directly; other failures fall back to seeking in the source.
+        // missing source files cannot be seeked directly; other failures fall back to seeking in the source
         if (String(err).startsWith("Video not found")) {
           setSceneRangeErrorKey(sceneRangeKey);
         } else {
@@ -206,7 +206,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         }
       });
     return () => { cancelled = true; };
-    // sceneRange is rebuilt every render; its key is what identifies it
+    // scenerange is rebuilt every render; its key is what identifies it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneRangeKey, webpPreviewMode, transcodePreset]);
 
@@ -252,11 +252,11 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       ? languageProxySrc
       : (languageProxySrc ?? previewVideoSrc);
 
-  // source-anchored time window for the focused scene (mirrors the grid's WebP window)
+  // source-anchored time window for the focused scene (mirrors the grid's webp window)
   const sourcePath = sourceClipObj ? (sourceClipObj.originalPath || sourceClipObj.src) : null;
   const { start: sceneStart, end: sceneEnd } = clampWebpEnd(sourceClipObj?.startSec, sourceClipObj?.endSec);
 
-  // generate the animated WebP for the focused clip on demand (never play the original video)
+  // generate the animated webp for the focused clip on demand (never play the original video)
   React.useEffect(() => {
     if (!webpPreviewMode) return;
     if (!focusedClipId || !sourcePath || previewImageSrc) return;
@@ -292,7 +292,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     }
   }, [showMergeNameModal]);
 
-  // one clip per source episode, capped: same episode means same tracks, and probing every clip spawns too many ffprobes
+  // one clip per source episode, capped
   const scenepackProbeKey = React.useMemo(() => {
     if (activePageForPreview !== "scenepacks") return "";
     const seen = new Set<string>();

@@ -3,7 +3,7 @@ import { FaTimes } from "../icons/animated";
 import Tooltip from "../common/Tooltip";
 import { useAppStateStore } from "../../stores/appStore";
 
-/** "x N selected" in a grid's toolbar, only there while something is selected */
+/** "x n selected" in a grid's toolbar, only there while something is selected */
 export function SelectionCount() {
   const { t } = useTranslation("library");
   const count = useAppStateStore((s) => s.selectedClips.size);

@@ -1,7 +1,7 @@
-//! Fast read-only `rusqlite` queries for Scene Scout schema v4 databases.
+//! fast read-only `rusqlite` queries for scene scout schema v4 databases
 //!
-//! Avoids spawning Python CLI subprocesses on startup and sidebar refreshes (<1 ms
-//! vs 300-1500 ms). Returns `None` for pre-v4 or unreadable files so callers fall
+//! avoids spawning python cli subprocesses on startup and sidebar refreshes (<1 ms
+//! vs 300-1500 ms). returns `none` for pre-v4 or unreadable files so callers fall
 //! back seamlessly to `amverge scout ... --json`.
 
 use std::collections::{HashMap, HashSet};

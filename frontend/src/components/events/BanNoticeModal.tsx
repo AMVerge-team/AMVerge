@@ -4,7 +4,7 @@ import ModalShell from "../common/ModalShell";
 import { formatDateTimeShort } from "./format";
 import { useEventsStore } from "../../stores/eventsStore";
 
-/** shown once on a hosting ban and again when the disabled Host button is clicked; dismissal is marked seen server-side */
+/** shown once on a hosting ban and again when the disabled host button is clicked */
 export default function BanNoticeModal() {
   const ban = useEventsStore((s) => s.ban);
   const noticeOpen = useEventsStore((s) => s.banNoticeOpen);

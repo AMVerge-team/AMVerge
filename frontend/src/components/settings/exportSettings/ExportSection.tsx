@@ -121,7 +121,7 @@ export default function ExportSection() {
     [parallelLimit, t]
   );
 
-  // syncs the encoder profile to the GPU probe and clamps parallel exports down when the limit shrinks, never up
+  // syncs the encoder profile to the gpu probe and clamps parallel exports down when the limit shrinks, never up
   useEffect(() => {
     if (!gpuProbeComplete || !encodingWorkflow) return;
 
@@ -172,7 +172,7 @@ export default function ExportSection() {
     updateExportProfile,
   ]);
 
-  // codecs that have no GPU encoder path (for example ProRes) must be CPU
+  // codecs that have no gpu encoder path (for example prores) must be cpu
   useEffect(() => {
     if (!encoderLockedToCpu) return;
     if (activeProfile.hardwareMode === "cpu") return;

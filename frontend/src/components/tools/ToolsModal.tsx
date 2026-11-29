@@ -51,7 +51,7 @@ const TABS: { kind: ToolKind; labelKey: string; icon: typeof FaExpand; blurbKey:
 
 
 
-/** whether the kind's AI pack is there; dev builds run from the CLI checkout, so always yes */
+/** whether the kind's ai pack is there; dev builds run from the cli checkout, so always yes */
 function usePackReady(kind: ToolKind): boolean {
   const status = useAiDepsStore((s) => s.status);
   useEffect(() => {
@@ -379,7 +379,7 @@ function ToolsPage() {
   );
 }
 
-/** Tools: one clip in, an upscaled copy or a depth map out, the two played side by side; most of the screen, Menu's shell */
+/** tools: one clip in, an upscaled copy or a depth map out, the two played side by side */
 export default function ToolsModal() {
   const open = useUIStateStore((s) => s.toolsOpen);
   const closeTools = useUIStateStore((s) => s.closeTools);

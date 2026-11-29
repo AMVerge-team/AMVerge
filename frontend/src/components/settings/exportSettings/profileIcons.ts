@@ -41,7 +41,7 @@ export function getCurrentInlineVisibleIconCount(): number {
   return getInlineVisibleIconCount(window.innerWidth);
 }
 
-/** drops missing and duplicate icons and caps the total, built-ins first; every read and save goes through it */
+/** drops missing and duplicate icons and caps the total, built-ins first */
 export function selectFeaturedIcons(
   builtIn: ExportProfileIcon[],
   custom: string[],

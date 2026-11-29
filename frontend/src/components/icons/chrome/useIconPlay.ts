@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useIconHost } from "../animated/useIconHost";
 
 /**
- * The play state of a hand-drawn chrome icon, on the same terms as the
+ * the play state of a hand-drawn chrome icon, on the same terms as the
  * generated pack: hover holds its clip until the pointer leaves, a press
  * runs once and returns on a timer.
  *
- * The timer is not onAnimationComplete: that handler sits on the parent svg,
+ * the timer is not onanimationcomplete: that handler sits on the parent svg,
  * which animates nothing and finishes at once, cutting the children short.
  */
 export function useIconPlay(pressMs: number) {

@@ -40,7 +40,7 @@ function canCopyAudio(codec: string, container: ExportContainer): boolean {
   return ["aac", "ac3", "eac3", "mp3", "alac", "opus"].includes(normalized);
 }
 
-/** A user-selected encode mode wins; only an incompatible audio copy is auto-adjusted. */
+/** a user-selected encode mode wins; only an incompatible audio copy is auto-adjusted */
 export function remuxAudioModeForSource(
   requested: ExportAudioMode,
   container: ExportContainer,
@@ -49,6 +49,6 @@ export function remuxAudioModeForSource(
   if (requested !== "copy" || audioCodecs.every((codec) => canCopyAudio(codec, container))) {
     return requested;
   }
-  // AVI has broad legacy support for MP3; 320 kbps is the user-facing MP3 mode.
+  // avi has broad legacy support for mp3; 320 kbps is the user-facing mp3 mode
   return container === "avi" ? "mp3" : "aac";
 }

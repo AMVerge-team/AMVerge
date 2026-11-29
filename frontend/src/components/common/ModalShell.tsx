@@ -13,7 +13,7 @@ type ModalShellProps = {
   children: ReactNode;
 };
 
-/** full-screen overlay for the settings and menu modals; contents mount a frame later so the overlay paints at once */
+/** full-screen overlay for the settings and menu modals */
 export default function ModalShell({
   open,
   onClose,
@@ -39,7 +39,7 @@ export default function ModalShell({
   return (
     <div
       className="app-modal-overlay"
-      // target check, not stopPropagation, which would also stop the native event outside-click handlers need
+      // target check, not stoppropagation, which would also stop the native event outside-click handlers need
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

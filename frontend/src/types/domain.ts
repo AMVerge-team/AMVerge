@@ -19,7 +19,7 @@ export type ClipItem = {
   score?: number;
   database?: string;
   scoutNeedsThumb?: boolean;
-  /** Scene Scout results: how the scene starts and ends moving */
+  /** scene scout results: how the scene starts and ends moving */
   motion?: SceneMotion | null;
 };
 

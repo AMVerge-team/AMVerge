@@ -1,4 +1,4 @@
-//! the thread owning the connection and every timing (reconnect backoff, 15s activity cap, poll); the UI only pushes a [`Cmd`]
+//! the thread owning the connection and every timing (reconnect backoff, 15s activity cap, poll)
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -11,9 +11,9 @@ use crate::utils::discord_ipc::{DiscordIpc, DiscordUser, CLOSED};
 use super::activity::{build_activity, PresenceUpdate, APP_ID};
 use super::DiscordRpcStatus;
 
-/// Discord's own cap: one activity per 15 s, extra ones are dropped in silence
+/// discord's own cap: one activity per 15 s, extra ones are dropped in silence
 const THROTTLE: Duration = Duration::from_secs(15);
-/// re-publish interval, so a presence Discord dropped comes back; a dead pipe is caught by `poll`
+/// re-publish interval, so a presence discord dropped comes back; a dead pipe is caught by `poll`
 const HEARTBEAT: Duration = Duration::from_secs(60);
 const RECONNECT_MIN: Duration = Duration::from_secs(2);
 const RECONNECT_MAX: Duration = Duration::from_secs(60);
@@ -42,7 +42,7 @@ pub(super) fn run(app: AppHandle, rx: Receiver<Cmd>, status: Arc<Mutex<DiscordRp
     let mut last_sent: Option<Instant> = None;
     let mut retry_at: Option<Instant> = None;
     let mut retry_delay = RECONNECT_MIN;
-    // Some once Discord said READY; the inner option is the account it named
+    // some once discord said ready; the inner option is the account it named
     let mut signed_in: Option<Option<DiscordUser>> = None;
     let mut last_error: Option<String> = None;
     // the activity moved, so the preview needs a fresh snapshot
@@ -100,7 +100,7 @@ pub(super) fn run(app: AppHandle, rx: Receiver<Cmd>, status: Arc<Mutex<DiscordRp
 
         let now = Instant::now();
 
-        // --- notice a pipe that died -----------------------------------------
+        // --- notice a pipe that died
         if client.as_mut().is_some_and(|c| !c.poll()) {
             client = None;
             signed_in = None;
@@ -111,7 +111,7 @@ pub(super) fn run(app: AppHandle, rx: Receiver<Cmd>, status: Arc<Mutex<DiscordRp
             dirty = true;
         }
 
-        // --- connect ---------------------------------------------------------
+        // --- connect
         if enabled && client.is_none() && retry_at.is_some_and(|at| now >= at) {
             match DiscordIpc::connect(APP_ID) {
                 Ok(c) => {
@@ -137,7 +137,7 @@ pub(super) fn run(app: AppHandle, rx: Receiver<Cmd>, status: Arc<Mutex<DiscordRp
             }
         }
 
-        // --- publish ---------------------------------------------------------
+        // --- publish
         if let Some(c) = client.as_mut() {
             let due = last_sent.is_none_or(|at| now.duration_since(at) >= THROTTLE);
             let stale = last_sent.is_some_and(|at| now.duration_since(at) >= HEARTBEAT);

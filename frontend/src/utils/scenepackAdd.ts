@@ -4,7 +4,7 @@ import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
 import { materializeClipsForScenepack } from "./scenepackMaterialize";
 import type { ClipItem } from "../types/domain";
 
-/** adds clips to a pack in the background: placeholders show at once, and a clip persists only once its file exists */
+/** adds clips to a pack in the background */
 export function addClipsToScenepack(
   clips: ClipItem[],
   scenepackId: string,

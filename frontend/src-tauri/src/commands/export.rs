@@ -21,7 +21,7 @@ pub use types::{
     ExportOptionsPayload, GpuEncoderCapabilitiesPayload, NvidiaEncoderDetectionPayload,
 };
 
-/// one clip to export: a whole pre-cut file, or a source range the CLI exports in the chosen mode; sent as `--inputs-json`
+/// one clip to export: a whole pre-cut file, or a source range the cli exports in the chosen mode
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(crate) struct ClipSpec {
     input: String,
@@ -29,12 +29,12 @@ pub(crate) struct ClipSpec {
     start_sec: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     end_sec: Option<f64>,
-    /// the number a separate export's "####" becomes; the CLI uses the position when absent
+    /// the number a separate export's "####" becomes; the cli uses the position when absent
     #[serde(default, skip_serializing_if = "Option::is_none")]
     scene_index: Option<u32>,
 }
 
-/// per-session keyframe scans the CLI reuses across exports; wiped on launch and exit
+/// per-session keyframe scans the cli reuses across exports; wiped on launch and exit
 fn keyframe_cache_dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_cache_dir().ok().map(|dir| dir.join("export_keyframes"))
 }
@@ -87,7 +87,7 @@ fn normalize_save_path(save_path: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// the CLI `--codec`: stream copy for remux, the profile's codec for encode
+/// the cli `--codec`: stream copy for remux, the profile's codec for encode
 fn codec_for(options: Option<&ExportOptionsPayload>) -> String {
     match options {
         Some(o) if o.workflow().contains("remux") => "copy".to_string(),
@@ -96,7 +96,7 @@ fn codec_for(options: Option<&ExportOptionsPayload>) -> String {
     }
 }
 
-/// a concise message from the CLI's structured preflight error, falling back to `message`
+/// a concise message from the cli's structured preflight error, falling back to `message`
 fn cli_error_message(error: &serde_json::Map<String, Value>) -> String {
     if let Some(message) = error.get("message").and_then(Value::as_str) {
         return message.to_string();
@@ -183,8 +183,8 @@ pub async fn export_clips(
         .as_ref()
         .map(|o| o.audio_mode.clone())
         .unwrap_or_else(|| "copy".to_string());
-    // remux profiles set hardware_mode="cpu" in the UI because pure remuxing
-    // doesn't encode; pass "auto" when codec=="copy" so --exact-copy can use NVENC
+    // remux profiles set hardware_mode="cpu" in the ui because pure remuxing
+    // doesn't encode; pass "auto" when codec=="copy" so --exact-copy can use nvenc
     let hardware = if codec == "copy" {
         "auto".to_string()
     } else {
@@ -209,7 +209,7 @@ pub async fn export_clips(
         ),
     );
 
-    // the CLI reads the input clip list from a temp JSON file
+    // the cli reads the input clip list from a temp json file
     let inputs_path = std::env::temp_dir().join(format!("amverge_export_{}.json", std::process::id()));
     std::fs::write(
         &inputs_path,
@@ -311,7 +311,7 @@ pub async fn export_clips(
     })
 }
 
-/// a pass's CLI subcommand and whether it needs the AI env
+/// a pass's cli subcommand and whether it needs the ai env
 fn pass_cli_command(pass: &str) -> Result<(&'static str, bool), String> {
     match pass {
         "depth" => Ok(("depth-map", true)),

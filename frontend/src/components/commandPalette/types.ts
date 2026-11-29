@@ -13,7 +13,7 @@ export interface CommandItem {
   action: () => void;
   /** the feature it belongs to: greyed out while off, left out when disabled features are hidden */
   feature?: FeatureId;
-  /** set by buildCommands when its feature is off */
+  /** set by buildcommands when its feature is off */
   disabled?: boolean;
   preview?: {
     thumbnail?: string | null;

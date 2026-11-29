@@ -296,7 +296,7 @@
     color: #fff;
 }
 
-/* fixed Calibri, never the user's chosen app font: error text has to be read exactly */
+/* fixed calibri, never the user's chosen app font: error text has to be read exactly */
 .events-error {
     margin: 0;
     color: #ff9e9e;

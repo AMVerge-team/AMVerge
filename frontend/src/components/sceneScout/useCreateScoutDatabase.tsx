@@ -6,7 +6,7 @@ import { FaDatabase } from '../icons/animated';
 import ModalShell from "../common/ModalShell";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 
-/** 1-step database creation inside AMVerge's managed Scene Scout folder, with an optional custom file path picker */
+/** 1-step database creation inside amverge's managed scene scout folder, with an optional custom file path picker */
 export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
   const { t } = useTranslation("scout");
   const createDatabase = useSceneScoutStore((s) => s.createDatabase);

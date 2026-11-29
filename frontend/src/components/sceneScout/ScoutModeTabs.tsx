@@ -7,7 +7,7 @@ const TABS: { mode: ScoutMode; labelKey: string; hintKey: string }[] = [
   { mode: "flow", labelKey: "tabs.match", hintKey: "tabs.matchHint" },
 ];
 
-/** Search and Flow are separate tools over the same databases, each with its own results */
+/** search and flow are separate tools over the same databases, each with its own results */
 export function ScoutModeTabs() {
   const { t } = useTranslation("scout");
   const mode = useSceneScoutStore((s) => s.mode);

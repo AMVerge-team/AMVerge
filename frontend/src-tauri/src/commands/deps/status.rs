@@ -17,7 +17,7 @@ use crate::utils::sidecar::{
 
 use super::packs::{GPU_DECODE_MIN_COMPUTE, PACKS};
 
-/// `Absent` claims there is no GPU; `Unknown` admits the probe could not run
+/// `absent` claims there is no gpu; `unknown` admits the probe could not run
 #[derive(Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum GpuProbe {
@@ -38,38 +38,38 @@ pub struct AiEnvStatus {
     /// "cuda" / "cpu" / null when torch is absent
     pub torch_variant: Option<String>,
     pub torch_version: Option<String>,
-    /// amverge version inside the AI env, and the one the sidecar was built with
+    /// amverge version inside the ai env, and the one the sidecar was built with
     pub env_cli_version: Option<String>,
     pub bundled_cli_version: Option<String>,
     /// positively detected. false also covers "could not tell" - see `gpu_probe`
     pub gpu_available: bool,
     /// "detected" / "absent" / "unknown"
     pub gpu_probe: GpuProbe,
-    /// the GPU can run the CUDA 13 build Nelux needs (Turing or newer)
+    /// the gpu can run the cuda 13 build nelux needs (turing or newer)
     pub gpu_decode_supported: bool,
-    /// Nelux is installed, so this env is on the GPU-decode profile
+    /// nelux is installed, so this env is on the gpu-decode profile
     pub gpu_decode_installed: bool,
     /// `major.minor` of the env's interpreter, null when there is no env
     pub env_python_version: Option<String>,
-    /// the env could not be inspected: pack fields unreliable, GPU fields still good
+    /// the env could not be inspected: pack fields unreliable, gpu fields still good
     pub status_error: Option<String>,
-    /// Apple Silicon MPS needs no special wheel, so this can hold when `gpu_available` doesn't
+    /// apple silicon mps needs no special wheel, so this can hold when `gpu_available` doesn't
     pub mps_available: bool,
-    /// the AI venv: torch and every pack's packages
+    /// the ai venv: torch and every pack's packages
     pub env_size_bytes: u64,
-    /// the standalone Python interpreter uv downloaded for that venv
+    /// the standalone python interpreter uv downloaded for that venv
     pub python_size_bytes: u64,
     /// depth / upscale weights the cli downloads into its own config folder
     pub models_size_bytes: u64,
-    /// Scene Scout's SigLIP 2 checkpoint in the shared Hugging Face cache
+    /// scene scout's siglip 2 checkpoint in the shared hugging face cache
     pub scout_model_size_bytes: u64,
-    /// dev builds run against the CLI checkout's venv and never provision this
+    /// dev builds run against the cli checkout's venv and never provision this
     pub managed: bool,
-    /// active folder where AI runtime/models/HF cache live (or will be placed on first install)
+    /// active folder where ai runtime/models/HF cache live (or will be placed on first install)
     pub ai_root_path: String,
-    /// where AI storage defaults for this install location (e.g. `<install_dir>/ai`)
+    /// where ai storage defaults for this install location (e.g. `<install_dir>/ai`)
     pub ai_default_path: String,
-    /// non-null when the user chose a custom AI location in Settings > Storage
+    /// non-null when the user chose a custom ai location in settings > storage
     pub ai_custom_path: Option<String>,
 }
 
@@ -97,7 +97,7 @@ pub(crate) fn uv_command(app: &AppHandle) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// interpreter to inspect: the AI env, else (dev) the CLI checkout's venv
+/// interpreter to inspect: the ai env, else (dev) the cli checkout's venv
 pub(crate) fn status_python(app: &AppHandle) -> Option<PathBuf> {
     if ai_env_ready(app) {
         return ai_env_python(app).ok();
@@ -128,7 +128,7 @@ pub(crate) fn installed_distributions(
         .map_err(|e| format!("Failed to run uv pip list: {e}"))?;
 
     if !output.status.success() {
-        // a venv that can't be listed counts as empty, so the UI offers a reinstall
+        // a venv that can't be listed counts as empty, so the ui offers a reinstall
         return Ok(HashMap::new());
     }
 
@@ -151,9 +151,9 @@ pub(crate) fn installed_distributions(
 /// how much `nvidia-smi` is willing to run for before we give up on it
 const NVIDIA_SMI_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// what one `nvidia-smi -L` attempt told us
+/// what one `nvidia-smi -l` attempt told us
 enum SmiOutcome {
-    /// ran and named at least one GPU
+    /// ran and named at least one gpu
     Listed,
     /// ran cleanly and named none
     Empty,
@@ -163,7 +163,7 @@ enum SmiOutcome {
     Failed(String),
 }
 
-/// PATH first, then the driver's install locations: a GUI process may not inherit PATH
+/// path first, then the driver's install locations: a gui process may not inherit path
 fn nvidia_smi_candidates() -> Vec<PathBuf> {
     #[allow(unused_mut)]
     let mut out = vec![PathBuf::from("nvidia-smi")];
@@ -202,7 +202,7 @@ fn run_nvidia_smi(exe: &Path) -> SmiOutcome {
         Err(e) => return SmiOutcome::Failed(e.to_string()),
     };
 
-    // std has no timeout and a wedged nvidia-smi would hang the call; `-L` output never fills a pipe buffer
+    // std has no timeout and a wedged nvidia-smi would hang the call; `-l` output never fills a pipe buffer
     let start = Instant::now();
     loop {
         match child.try_wait() {
@@ -236,13 +236,13 @@ fn run_nvidia_smi(exe: &Path) -> SmiOutcome {
     }
 }
 
-/// picks the CUDA vs CPU torch wheel, so a wrong answer costs all GPU acceleration
+/// picks the cuda vs cpu torch wheel, so a wrong answer costs all gpu acceleration
 pub(crate) fn nvidia_gpu_probe() -> GpuProbe {
     let mut driver_present = false;
     let mut last_failure = String::new();
 
     for exe in nvidia_smi_candidates() {
-        // a bare name is resolved through PATH; anything else we can check for
+        // a bare name is resolved through path; anything else we can check for
         let on_path = exe.parent().map(|p| p.as_os_str().is_empty()).unwrap_or(true);
         if !on_path && !exe.is_file() {
             continue;
@@ -300,14 +300,14 @@ mod nvidia_probe_tests {
     #[cfg(windows)]
     #[test]
     fn windows_has_absolute_fallbacks() {
-        // the whole point of the fix: PATH alone is not enough
+        // the whole point of the fix: path alone is not enough
         assert!(
             nvidia_smi_candidates().len() > 1,
             "windows must fall back to the driver's install locations"
         );
     }
 
-    /// the fallback that rescues a machine whose PATH lacks nvidia-smi
+    /// the fallback that rescues a machine whose path lacks nvidia-smi
     #[cfg(windows)]
     #[test]
     fn absolute_system32_path_can_be_questioned() {
@@ -325,7 +325,7 @@ mod nvidia_probe_tests {
 
     #[test]
     fn missing_executable_is_not_a_failure() {
-        // NotFound, never Failed: absent is evidence, unrunnable is not
+        // notfound, never failed: absent is evidence, unrunnable is not
         let outcome = run_nvidia_smi(Path::new("amverge-no-such-binary-xyz"));
         assert!(matches!(outcome, SmiOutcome::NotFound));
     }
@@ -378,22 +378,22 @@ pub(crate) fn env_python_version_of(python: &Path) -> Option<String> {
     (!version.is_empty()).then_some(version)
 }
 
-/// MPS ships in the ordinary wheel, so the target tells us all we need
+/// mps ships in the ordinary wheel, so the target tells us all we need
 pub(crate) fn mps_available() -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64"))
 }
 
-/// the cli's weights folder for the active AI location
+/// the cli's weights folder for the active ai location
 pub(crate) fn cli_models_dir(app: &AppHandle) -> Option<PathBuf> {
     cli_models_dir_for_app(app)
 }
 
-/// where transformers keeps SigLIP 2 for the active AI location
+/// where transformers keeps siglip 2 for the active ai location
 pub(crate) fn scout_model_dir(app: &AppHandle) -> Option<PathBuf> {
     scout_model_dir_for_app(app)
 }
 
-/// total size under `path`; symlinks aren't followed, so HF snapshots aren't counted twice
+/// total size under `path`; symlinks aren't followed, so hf snapshots aren't counted twice
 pub(crate) fn dir_size_bytes(path: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(path) else {
         return 0;
@@ -425,7 +425,7 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
 
     if let Some(python) = status_python(app) {
         env_python_version = env_python_version_of(&python);
-        // reported, not propagated: a `?` here made a broken uv look like a missing GPU
+        // reported, not propagated: a `?` here made a broken uv look like a missing gpu
         match installed_distributions(app, &python) {
             Ok(installed) => {
                 for pack in PACKS {
@@ -458,7 +458,7 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
     } else {
         0
     };
-    // everything else the AI features put on disk, which the old total left out
+    // everything else the ai features put on disk, which the old total left out
     let python_size_bytes = uv_python_dir(app).map(|dir| dir_size_bytes(&dir)).unwrap_or(0);
     let models_size_bytes = cli_models_dir(app).map(|dir| dir_size_bytes(&dir)).unwrap_or(0);
     let scout_model_size_bytes = scout_model_dir(app).map(|dir| dir_size_bytes(&dir)).unwrap_or(0);
@@ -509,7 +509,7 @@ mod disk_usage_tests {
     use super::*;
     use crate::utils::sidecar::{legacy_cli_models_dir, legacy_scout_model_dir};
 
-    /// prints what Settings > Storage would report here; ignored since it reads real user folders
+    /// prints what settings > storage would report here; ignored since it reads real user folders
     #[test]
     #[ignore]
     fn print_disk_usage_on_this_machine() {

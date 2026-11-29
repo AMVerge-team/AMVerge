@@ -2,7 +2,7 @@ import type { AiPackId } from "./aiDeps/packs";
 import { useGeneralSettingsStore, type GeneralSettings } from "../stores/settingsStore";
 import { t } from "../i18n";
 
-/** the features switched in Settings > Features; off greys them out (or hides them), AI files are kept */
+/** the features switched in settings > features; off greys them out (or hides them), ai files are kept */
 export type FeatureId = "aiSceneDetection" | "sceneScout" | "scenepacks" | "depthPass" | "upscalePass";
 
 type FeatureDef = {

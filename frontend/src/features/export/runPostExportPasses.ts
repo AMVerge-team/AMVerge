@@ -87,14 +87,14 @@ function buildJobs(
   return { jobs };
 }
 
-/** runs each target's enabled passes in sequence, driving the pass modal; stop is honored between and within jobs */
+/** runs each target's enabled passes in sequence, driving the pass modal */
 export async function runPostExportPasses(
   targets: PassTarget[],
   passes: PostExportPasses,
 ): Promise<void> {
   if (targets.length === 0 || !anyPassEnabled(passes)) return;
 
-  // passes need the AI env, which a removed pack or foreign settings file may lack
+  // passes need the ai env, which a removed pack or foreign settings file may lack
   const effective: PostExportPasses = {
     depth: { ...passes.depth },
     upscale: { ...passes.upscale },
@@ -124,14 +124,14 @@ export async function runPostExportPasses(
   // after begin(), which clears the log
   skipped.forEach((line) => store.pushLog(line, "warn"));
 
-  // the bar shows every progress tick; the log gets one line each time the stage changes ("Downloading…", "Upscaling…")
+  // the bar shows every progress tick
   let lastStage = "";
   const unlisteners = await Promise.all([
     listen<{ pass: string; percent: number; message: string }>("pass_progress", (e) => {
       const { percent, message } = e.payload;
       usePassRunStore.getState().setProgress(percent, message);
       const stage = message.replace(/[\d.]+/g, "#");
-      // the cli's closing "Saved: <path>" and "Error: ..." repeat the ✓ and error lines this loop writes
+      // the cli's closing "saved: <path>" and "error: ..." repeat the ✓ and error lines this loop writes
       if (!message.trim() || stage === lastStage || /^(saved|error):/i.test(message)) return;
       lastStage = stage;
       // the count belongs to the bar: "Upscaling... 1/42" logs as "Upscaling..."

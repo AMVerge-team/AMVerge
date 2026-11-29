@@ -76,7 +76,7 @@
 
 /* side-by-side splitters: one grey line, accent on hover, same as scene scout's panel handle.
    the handle is exactly as tall as its line, so the space above and below is not a grab area.
-   height and top margin come from useViewportAlignedDivider, so every splitter lines up */
+   height and top margin come from useviewportaligneddivider, so every splitter lines up */
 .divider {
     position: relative;
     flex: none;

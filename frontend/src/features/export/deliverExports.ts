@@ -3,13 +3,13 @@ import { detectDavinciResolve, importClipsToDavinci } from "../davinci/resolveIm
 import { useAppStateStore } from "../../stores/appStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 
-/** delivers finished exports to Resolve when its toggle is on, else reveals them; the one seam for every export path */
+/** delivers finished exports to resolve when its toggle is on, else reveals them */
 export async function deliverExportedFiles(files: string[]): Promise<void> {
   if (files.length === 0) return;
 
   const settings = useGeneralSettingsStore.getState();
 
-  // a toggle left on from before Resolve was removed (its settings are hidden then) falls through to the reveal
+  // a toggle left on from before resolve was removed (its settings are hidden then) falls through to the reveal
   if (
     settings.davinciResolveEnabled &&
     settings.davinciExportSelected &&

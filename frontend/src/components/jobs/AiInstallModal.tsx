@@ -25,7 +25,7 @@ function formatDuration(sec: number): string {
   return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
-/** confirm-then-install dialog for an AI pack, opened by `ensurePack`; resolves once installed or declined */
+/** confirm-then-install dialog for an ai pack, opened by `ensurepack`; resolves once installed or declined */
 export default function AiInstallModal() {
   const { t } = useTranslation("jobs");
   const open = useAiDepsStore((s) => s.open);
@@ -42,7 +42,7 @@ export default function AiInstallModal() {
   const conflict = useAiDepsStore((s) => s.conflict);
   const conflictCanceling = useAiDepsStore((s) => s.conflictCanceling);
 
-  // Escape declines the offer, or minimizes a running install rather than abandoning it
+  // escape declines the offer, or minimizes a running install rather than abandoning it
   useEscapeToClose(() => {
     const store = useAiDepsStore.getState();
     if (store.stage === "installing") store.minimize();
@@ -129,7 +129,7 @@ export default function AiInstallModal() {
       : AI_PACKS[pack];
   const sizeMb = estimateDownloadMb(status, pack, gpuPreference);
   const variant = plannedTorchVariant(status, gpuPreference);
-  // "no GPU" is only sayable when the probe actually ran and found none
+  // "no gpu" is only sayable when the probe actually ran and found none
   const gpuUndetermined = status?.gpuProbe === "unknown" || Boolean(status?.statusError);
   const close = () => useAiDepsStore.getState().close();
   const install = () => void useAiDepsStore.getState().startInstall();
@@ -155,7 +155,7 @@ export default function AiInstallModal() {
     }
   };
 
-  // extract speed (e.g. "24.5MB/s" or "12.3 MiB/s") and size (e.g. "450MB / 2.7GB") if present
+  // extract speed (e.g. "24.5MB/s" or "12.3 MiB/s") and size (e.g. "450mb / 2.7gb") if present
   let speedText: string | null = null;
   let transferredText: string | null = null;
 

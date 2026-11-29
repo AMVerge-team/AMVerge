@@ -5,14 +5,14 @@ import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { isFeatureEnabled } from "../featureToggles";
 import { POST_EXPORT_PASS_KINDS, type PostExportPassKind, type PostExportPasses } from "./postPasses";
 
-// which selected clips get each post-export pass; asked in PassTargetsModal before an export starts
+// which selected clips get each post-export pass; asked in passtargetsmodal before an export starts
 
 export type PassTargetKind = PostExportPassKind;
 
 /** clip ids picked for each pass; a pass that won't run has none */
 export type PassClipPicks = Record<PassTargetKind, Set<string>>;
 
-/** passes visible in the Post-Export modal: shown unless hidden by hideDisabledFeatures */
+/** passes visible in the post-export modal: shown unless hidden by hidedisabledfeatures */
 export function visiblePassKinds(): PassTargetKind[] {
   const hideDisabled = useGeneralSettingsStore.getState().hideDisabledFeatures;
   if (!hideDisabled) return [...POST_EXPORT_PASS_KINDS];
@@ -22,7 +22,7 @@ export function visiblePassKinds(): PassTargetKind[] {
   return kinds;
 }
 
-/** the passes that will run: switched on in Settings > Features and in the pass's own toggle */
+/** the passes that will run: switched on in settings > features and in the pass's own toggle */
 export function activePassKinds(passes: PostExportPasses): PassTargetKind[] {
   const kinds: PassTargetKind[] = [];
   if (passes.depth.enabled && isFeatureEnabled("depthPass")) kinds.push("depth");
@@ -49,9 +49,9 @@ function emptyPicks(): PassClipPicks {
 }
 
 /**
- * Opens PassTargetsModal whenever the Post-Export switch is on so the user can choose
- * which clips get depth/upscale and configure pass models. Uninstalled passes prompt
- * to install their AI pack on demand when confirmed. Returns null if cancelled.
+ * opens passtargetsmodal whenever the post-export switch is on so the user can choose
+ * which clips get depth/upscale and configure pass models. uninstalled passes prompt
+ * to install their ai pack on demand when confirmed. returns null if cancelled.
  */
 export function pickPassTargets(
   clips: ClipItem[],

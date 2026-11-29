@@ -22,7 +22,7 @@
 }
 
 /* inline override inside a note: an action, but not important enough to sit
-   beside Install as a second button */
+   beside install as a second button */
 .aid-link-btn {
     padding: 0;
     border: 0;
@@ -73,7 +73,7 @@
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.05);
     color: rgba(255, 255, 255, 0.85);
-    /* Calibri: labels on controls are read, not glanced at like the display type */
+    /* calibri: labels on controls are read, not glanced at like the display type */
     font-family: var(--ui-font);
     font-size: 12px;
     cursor: pointer;
@@ -119,7 +119,7 @@
 }
 
 /* scoped to these rows rather than `.settings-value` itself, which the other
-   settings tabs share. version strings and sizes are read, so Calibri */
+   settings tabs share. version strings and sizes are read, so calibri */
 .aid-pack-row .settings-value {
     font-family: var(--ui-font);
     font-size: 12px;
@@ -184,7 +184,7 @@
     color: var(--accent);
 }
 
-/* Settings > Features storage sizes */
+/* settings > features storage sizes */
 .settings-value.aid-size {
     width: auto;
     font-family: var(--ui-font);

@@ -6,7 +6,7 @@ export type Notice = {
   id: number;
   title: string;
   message: string;
-  /** set for a question: the confirm button's label; a plain notice only has OK */
+  /** set for a question: the confirm button's label; a plain notice only has ok */
   confirmLabel?: string;
   resolve: (confirmed: boolean) => void;
 };
@@ -24,7 +24,7 @@ function push(notice: Omit<Notice, "id" | "resolve">): Promise<boolean> {
   });
 }
 
-/** an OK-only notice; resolves when it is dismissed */
+/** an ok-only notice; resolves when it is dismissed */
 export async function showNotice(title: string, message: string): Promise<void> {
   await push({ title, message });
 }

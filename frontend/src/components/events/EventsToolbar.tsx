@@ -24,7 +24,7 @@ const getSortOptions = (t: Translate): DropdownOption<EventSort>[] => [
   { value: "prize-asc", label: t("events.sort.prizeAsc"), description: t("events.sort.prizeAscDescription") },
 ];
 
-/** the Events page's toolbar in place of the import row: hosting, Discord identity, search, filter */
+/** the events page's toolbar in place of the import row: hosting, discord identity, search, filter */
 export default function EventsToolbar() {
   const { t } = useTranslation("scout");
   const previewCollapsed = useUIStateStore((s) => s.previewCollapsed);

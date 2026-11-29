@@ -43,7 +43,7 @@ export default function SceneScoutPage() {
     }
 
     return () => {
-      // jumping to a library episode via "Show in episode" owns the home grid; restoring the old one would clobber it
+      // jumping to a library episode via "show in episode" owns the home grid
       if (useUIStateStore.getState().pendingEpisodeJump) return;
       const state = useAppStateStore.getState();
       state.setClips(prevClipsRef.current ?? []);

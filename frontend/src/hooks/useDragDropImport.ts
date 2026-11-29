@@ -57,7 +57,7 @@ export default function useDragDropImport({
 
         if (videoFiles.length === 0) return;
 
-        // an open Tools modal takes the first dropped video as its clip; if that tool isn't installed, prompt install instead
+        // an open tools modal takes the first dropped video as its clip
         if (useUIStateStore.getState().toolsOpen) {
           const kind = useToolsStore.getState().kind;
           if (!isToolPackReady(kind)) {
@@ -71,7 +71,7 @@ export default function useDragDropImport({
           return;
         }
 
-        // the Flow tab takes a dropped video as the clip to continue, same as its Import button
+        // the flow tab takes a dropped video as the clip to continue, same as its import button
         const scout = useSceneScoutStore.getState();
         const page = useUIStateStore.getState().activePage;
         if (page === "sceneScout" && scout.mode === "flow") {

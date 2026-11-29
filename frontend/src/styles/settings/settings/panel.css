@@ -178,7 +178,7 @@
     overflow-x: hidden;
     padding-top: 0;
     padding-right: 8px;
-    /* Let WebView's custom scrollbar rules remove the native arrow buttons. */
+    /* let webview's custom scrollbar rules remove the native arrow buttons */
     scrollbar-width: auto;
     scrollbar-color: auto;
 }

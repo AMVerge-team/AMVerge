@@ -21,7 +21,7 @@ export default function Navbar({}: NavbarProps) {
     const setCols = useUIStateStore((s: any) => s.setCols);
     const pinned = useUIStateStore((s: any) => s.pinned);
     const togglePinned = useUIStateStore((s: any) => s.togglePinned);
-    // the same quick navigation that Escape opens
+    // the same quick navigation that escape opens
     const setQuickMenuOpen = useUIStateStore((s) => s.setQuickMenuOpen);
     const activePage = useUIStateStore((s) => s.activePage);
 

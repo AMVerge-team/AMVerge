@@ -1,4 +1,4 @@
-//! wire types: camelCase, matching the cli's json and `frontend/src/features/sceneScout/types.ts`
+//! wire types: camelcase, matching the cli's json and `frontend/src/features/sceneScout/types.ts`
 
 use serde::{Deserialize, Serialize};
 

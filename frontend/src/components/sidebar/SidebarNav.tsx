@@ -1,4 +1,4 @@
-// sidebar navigation buttons. handles switching between top-level pages like Home and Scenepacks
+// sidebar navigation buttons. handles switching between top-level pages like home and scenepacks
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { IconType } from "react-icons";
@@ -17,7 +17,7 @@ import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { featureDef, useFeature, type FeatureId } from "../../features/featureToggles";
 
 const allButtons: { nameKey: string; page: Page; icon: IconType; feature?: FeatureId }[] = [
-  // shown as "Library"; the page id stays "home" so saved ui state keeps working
+  // shown as "library"; the page id stays "home" so saved ui state keeps working
   { nameKey: "sidebar.library", page: "home", icon: IoLibrary },
   { nameKey: "sidebar.scenepacks", page: "scenepacks", icon: FaLayerGroup, feature: "scenepacks" },
   { nameKey: "sidebar.sceneScout", page: "sceneScout", icon: FaSearch, feature: "sceneScout" },
@@ -36,7 +36,7 @@ export default function SidebarNav() {
   const aiStatus = useAiDepsStore(s => s.status);
   const [eventsMenu, setEventsMenu] = useState<{ x: number; y: number } | null>(null);
   const [enablePrompt, setEnablePrompt] = useState<{ id: FeatureId; name: string; page: Page } | null>(null);
-  // a switched-off feature's tab is greyed out, or left out with "Hide disabled features"
+  // a switched-off feature's tab is greyed out, or left out with "hide disabled features"
   const features: Partial<Record<FeatureId, { enabled: boolean; hidden: boolean }>> = {
     scenepacks: useFeature("scenepacks"),
     sceneScout: useFeature("sceneScout"),

@@ -18,9 +18,9 @@ if (navigator.userAgent.includes("Mac OS X")) document.documentElement.dataset.p
 initI18n();
 
 async function maybeCheckForUpdatesOnStartup() {
-  // In dev builds (`import.meta.env.DEV`) or without Tauri internals, skip update checking:
+  // in dev builds (`import.meta.env.DEV`) or without tauri internals, skip update checking:
   // dev mode has no packaged bundle/updater artifacts, and testing unreleased platforms
-  // (like Linux before its first release) would otherwise fail with target not found.
+  // (like linux before its first release) would otherwise fail with target not found
   if (import.meta.env.DEV || typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
     return;
   }
@@ -62,7 +62,7 @@ async function maybeCheckForUpdatesOnStartup() {
 
 void maybeCheckForUpdatesOnStartup();
 
-// applies the theme before the first paint so the splash never flashes the default accent; guarded, App re-applies it
+// applies the theme before the first paint so the splash never flashes the default accent
 async function bootstrap() {
   // the logo font loads before the first paint, or the wordmark flashes in the fallback font
   const logoFont = Promise.race([
@@ -70,10 +70,10 @@ async function bootstrap() {
     new Promise((resolve) => setTimeout(resolve, 1500)),
   ]);
 
-  // the episode list loads from IndexedDB asynchronously; the app reads it on its first render
+  // the episode list loads from indexeddb asynchronously; the app reads it on its first render
   await Promise.all([waitForEpisodes(), logoFont]);
 
-  // before the first render, so every store starts out already holding what came over from V1
+  // before the first render, so every store starts out already holding what came over from v1
   try {
     await importFromV1();
   } catch (err) {

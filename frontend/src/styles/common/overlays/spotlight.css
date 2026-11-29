@@ -158,7 +158,7 @@
     overflow: hidden;
 }
 
-/* fixed Calibri, never the user's chosen app font: results are read, not glanced at */
+/* fixed calibri, never the user's chosen app font: results are read, not glanced at */
 .spotlight-pro-body,
 .spotlight-pro-body * {
     font-family: var(--ui-font);
@@ -241,7 +241,7 @@
     transform: translateX(2px);
 }
 
-/* feature switched off: still listed, clicking opens Settings › Features */
+/* feature switched off: still listed, clicking opens settings › features */
 .spotlight-pro-item.is-disabled {
     opacity: 0.45;
 }
@@ -497,7 +497,7 @@
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(0, 0, 0, 0.45);
     font-size: 0.9rem;
-    /* fixed Calibri, never the user's chosen app font: key hints must stay readable */
+    /* fixed calibri, never the user's chosen app font: key hints must stay readable */
     font-family: var(--ui-font);
     font-size-adjust: none;
 }
@@ -514,7 +514,7 @@
     align-items: center;
 }
 
-/* square keys with the glyph centred; text keys (TAB, ESC) just widen */
+/* square keys with the glyph centred; text keys (tab, esc) just widen */
 .footer-keys kbd {
     display: inline-flex;
     align-items: center;

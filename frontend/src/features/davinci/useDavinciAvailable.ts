@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { detectDavinciResolve } from "./resolveImport";
 
-/** whether Resolve is on this machine (Free and Studio are indistinguishable on disk); the lookup runs once per launch */
+/** whether resolve is on this machine (free and studio are indistinguishable on disk) */
 export function useDavinciInstalled(): boolean {
   const [installed, setInstalled] = useState(false);
 
@@ -19,7 +19,7 @@ export function useDavinciInstalled(): boolean {
   return installed;
 }
 
-/** whether to offer Resolve export: feature on and Resolve installed */
+/** whether to offer resolve export: feature on and resolve installed */
 export function useDavinciAvailable(): boolean {
   const enabled = useGeneralSettingsStore((s) => s.davinciResolveEnabled);
   const installed = useDavinciInstalled();

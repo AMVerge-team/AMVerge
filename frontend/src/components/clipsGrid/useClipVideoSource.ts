@@ -35,7 +35,7 @@ function restartPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
   }, 0);
 }
 
-// which file the <video> plays: the source, an HEVC or audio-mapped proxy, or a merged-clip concat
+// which file the <video> plays: the source, an hevc or audio-mapped proxy, or a merged-clip concat
 export function useClipVideoSource({
   clip,
   index,
@@ -75,7 +75,7 @@ export function useClipVideoSource({
   const selectedMappedAudioStreamIndex =
     previewAudioStreamIndex !== null && previewAudioStreamIndex > 0 ? previewAudioStreamIndex : null;
 
-  // excludes isHovered so hovering does not rebuild the proxy
+  // excludes ishovered so hovering does not rebuild the proxy
   const proxyAudioStreamIndex =
     selectedMappedAudioStreamIndex !== null && audioPlaybackHover ? selectedMappedAudioStreamIndex : null;
   const wantsPlayback = isHovered || staggerReady;
@@ -144,7 +144,7 @@ export function useClipVideoSource({
     setVideoProxy(null);
   }, [clip.src, importToken, previewAudioStreamIndex]);
 
-  // demand registration for the shared HEVC proxy queue
+  // demand registration for the shared hevc proxy queue
   useEffect(() => {
     const clear = () => reportProxyDemand(originalPath, null);
     if (isVideoMode || !gridPreview) {
@@ -152,7 +152,7 @@ export function useClipVideoSource({
       return;
     }
 
-    // gated on decodability, not the transcode preference, or WebP mode would queue encodes it never plays
+    // gated on decodability, not the transcode preference, or webp mode would queue encodes it never plays
     const wantsProxyNow = needsDecodeProxy && isVisible && effectiveSrc === originalPath;
     if (wantsProxyNow) {
       reportProxyDemand(originalPath, { order: index, priority: isHovered });
@@ -182,7 +182,7 @@ export function useClipVideoSource({
 
     const wantsAudioMapped = proxyAudioStreamIndex !== null && isHovered;
     if (!needsPreviewTranscode && !wantsAudioMapped) return;
-    // mirrors shouldMountVideo; keying off visibility queued an encode per tile and froze the app
+    // mirrors shouldmountvideo; keying off visibility queued an encode per tile and froze the app
     if (!wantsPlayback) return;
 
     return queueGridVideoPreview(
@@ -243,7 +243,7 @@ export function useClipVideoSource({
     );
   }, [rangeKey, rangeProxySrc, rangeFailed, clip.src, rangeStart, rangeEnd, transcodePreset, isHovered, wantsPlayback, index]);
 
-  // WebP mode proxies the source video instead
+  // webp mode proxies the source video instead
   useEffect(() => {
     if (isVideoMode) return;
 
@@ -282,7 +282,7 @@ export function useClipVideoSource({
     ensurePreviewProxyPath,
   ]);
 
-  // stream-copy concat preview for merged clips (HEVC is covered by the proxy above)
+  // stream-copy concat preview for merged clips (hevc is covered by the proxy above)
   useEffect(() => {
     if (!mergedSrcsKey || !clip.mergedSrcs) return;
     if (needsDecodeProxy || !isVisible) return;

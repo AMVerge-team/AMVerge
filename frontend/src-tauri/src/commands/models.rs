@@ -1,4 +1,4 @@
-//! AI model weights: a thin bridge over `amverge models --json`, which owns the registries and the download logic
+//! ai model weights: a thin bridge over `amverge models --json`, which owns the registries and the download logic
 
 use std::io::{BufRead, Read};
 use std::process::Stdio;
@@ -10,7 +10,7 @@ use tauri::AppHandle;
 use crate::utils::logging::console_log;
 use crate::utils::sidecar::{amverge_ai_command, amverge_exe_name};
 
-/// one model row from the CLI
+/// one model row from the cli
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInfo {
@@ -22,7 +22,7 @@ pub struct ModelInfo {
     #[serde(default)]
     pub size_bytes: u64,
     pub downloaded: bool,
-    /// short human name for the variant, e.g. "Small"
+    /// short human name for the variant, e.g. "small"
     #[serde(default)]
     pub label: String,
     /// one line on the trade-off this variant makes
@@ -40,7 +40,7 @@ pub struct ModelsListPayload {
     pub upscale: Vec<ModelInfo>,
 }
 
-/// Result of a download/delete action
+/// result of a download/delete action
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelsActionResult {
@@ -50,7 +50,7 @@ pub struct ModelsActionResult {
     pub message: String,
 }
 
-/// the CLI wraps a single action's result in `{"result": {...}}`
+/// the cli wraps a single action's result in `{"result": {...}}`
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ModelsActionResultEnvelope {
@@ -123,7 +123,7 @@ fn run_models(app: &AppHandle, args: &[&str]) -> Result<(String, Vec<String>), S
     Ok((stdout, stderr_lines))
 }
 
-/// the JSON payload from the last lines of stdout, since the ML stack prints notices on import
+/// the json payload from the last lines of stdout, since the ml stack prints notices on import
 fn parse_models_json<T: serde::de::DeserializeOwned>(stdout: &str) -> Result<T, String> {
     if let Ok(parsed) = serde_json::from_str::<T>(stdout.trim()) {
         return Ok(parsed);
@@ -199,7 +199,7 @@ mod models_json_tests {
 
     #[test]
     fn reads_json_after_library_noise() {
-        // the ML stack prints on import, so the payload is only the last line
+        // the ml stack prints on import, so the payload is only the last line
         let stdout = concat!(
             "xFormers not available\n",
             "UserWarning: torch was compiled without flash attention\n",

@@ -1,12 +1,12 @@
 import { create } from "zustand";
 
-/** WebP generation progress for the bg bar, counted per burst; its own store so ticks only re-render the bar */
+/** webp generation progress for the bg bar, counted per burst; its own store so ticks only re-render the bar */
 export type WebpLoadingStore = {
   total: number;
   done: number;
   /** the card is hidden: true while generation is paused */
   dismissed: boolean;
-  /** the episode whose WebP generation was paused by closing the card; no new encodes start while set */
+  /** the episode whose webp generation was paused by closing the card; no new encodes start while set */
   pausedEpisodeId: string | null;
   setProgress: (total: number, done: number) => void;
   pause: (episodeId: string | null) => void;

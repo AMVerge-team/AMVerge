@@ -24,7 +24,7 @@ import {
   type AiPackId,
 } from "../../features/aiDeps/packs";
 
-/** Settings > Features: switch major features on and off; storage breakdown lives in Settings > Storage */
+/** settings > features: switch major features on and off; storage breakdown lives in settings > storage */
 export default function FeaturesSection() {
   const { t } = useTranslation("settingsExport");
   const settings = useGeneralSettingsStore();

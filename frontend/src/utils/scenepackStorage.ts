@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useScenepacksStore } from "../stores/scenepackStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
 
-/** clears Scenepack state and deletes every materialized clip on disk */
+/** clears scenepack state and deletes every materialized clip on disk */
 export async function clearScenepacksStorage(): Promise<void> {
   useScenepacksStore.getState().resetScenepacks();
 

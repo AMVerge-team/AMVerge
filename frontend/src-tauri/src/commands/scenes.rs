@@ -148,7 +148,7 @@ fn build_manifest_from_backend_payload(
     Ok(manifest)
 }
 
-/// a manifest from INITIAL_CLIPS_READY, written before any cut; same shape as the final one, with null clip paths
+/// a manifest from INITIAL_CLIPS_READY, written before any cut
 fn build_preliminary_manifest(
     initial_clips_json: &str,
     video_path: &str,
@@ -260,7 +260,7 @@ pub async fn detect_scenes(
             }
             has_secs && has_frames
         });
-    // TransNetV2 needs the AI env unless .npy scene cache already exists; every other method runs on the sidecar
+    // transnetv2 needs the ai env unless .npy scene cache already exists; every other method runs on the sidecar
     let needs_ai = method == "transnetv2_gpu" && !has_cached_npy;
 
     let mut cmd = if needs_ai {
@@ -287,7 +287,7 @@ pub async fn detect_scenes(
         cmd.current_dir(exe_dir);
     }
 
-    // the CLI picks copy vs re-encode per scene (keyframe-bounded scenes copy, the rest re-encode); nothing to pass here
+    // the cli picks copy vs re-encode per scene (keyframe-bounded scenes copy, the rest re-encode)
     let mut child = cmd
         .arg("backend")
         .arg(&video_path)
@@ -540,7 +540,7 @@ pub async fn load_episode_manifest(
     let content = fs::read_to_string(&manifest_path)
         .map_err(|e| format!("Failed to read manifest '{}': {e}", manifest_path.to_string_lossy()))?;
 
-    // validate JSON shape at read time so frontend always receives parseable content
+    // validate json shape at read time so frontend always receives parseable content
     let _: Value = serde_json::from_str(&content)
         .map_err(|e| format!("Manifest is not valid JSON: {e}"))?;
 
@@ -563,7 +563,7 @@ pub async fn abort_detect_scenes(
     for pid in pids {
         console_log("ABORT", &format!("killing process group pid={pid}"));
 
-        // the whole tree, so the ffmpeg children the Python backend spawned die too
+        // the whole tree, so the ffmpeg children the python backend spawned die too
         let result = kill_process_tree_async(pid).await?;
 
         if result.status.success() {

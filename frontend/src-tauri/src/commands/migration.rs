@@ -1,4 +1,4 @@
-//! first launch after AMVerge 1: imports the settings and episodes V1 1.3.3 exported to `v2-migration.json` (V1 has its own identifier, so its storage is out of V2's reach)
+//! first launch after amverge 1: imports the settings and episodes v1 1.3.3 exported to `v2-migration.json`
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,13 +22,13 @@ const ASSET_DIRS: &[&str] = &["backgrounds", "profile_icons"];
 pub struct V1Source {
     v1_data_dir: String,
     v2_data_dir: String,
-    /// where V1 kept its episode folders (its custom episodes path, else its app data)
+    /// where v1 kept its episode folders (its custom episodes path, else its app data)
     old_episodes_dir: String,
-    /// where they go in V2: the same custom root if V1 had one, else V2's app data
+    /// where they go in v2: the same custom root if v1 had one, else v2's app data
     new_episodes_dir: String,
-    /// what the bridge release exported; None when the user came straight from 1.3.2 or older
+    /// what the bridge release exported; none when the user came straight from 1.3.2 or older
     migration: Option<Value>,
-    /// with no export, the episodes rebuilt from V1's folders on disk
+    /// with no export, the episodes rebuilt from v1's folders on disk
     recovered: Vec<RecoveredEpisode>,
 }
 
@@ -51,7 +51,7 @@ pub struct RecoveredClip {
 #[derive(Deserialize)]
 pub struct V1EpisodeMove {
     id: String,
-    /// V2 manifest for the episode, written into its folder after the move
+    /// v2 manifest for the episode, written into its folder after the move
     manifest: Value,
 }
 
@@ -69,7 +69,7 @@ fn v1_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     v1_dir_beside(&v2_data_dir(app)?)
 }
 
-/// V1's custom episodes path, read out of the settings the bridge exported
+/// v1's custom episodes path, read out of the settings the bridge exported
 fn v1_custom_episodes_path(migration: Option<&Value>) -> Option<String> {
     let raw = migration?
         .get("localStorage")?
@@ -80,7 +80,7 @@ fn v1_custom_episodes_path(migration: Option<&Value>) -> Option<String> {
     (!path.is_empty()).then(|| path.to_string())
 }
 
-/// what there is to import from V1, or None when there is nothing (fresh install, or done already)
+/// what there is to import from v1, or none when there is nothing (fresh install, or done already)
 #[tauri::command]
 pub fn v1_migration_source(
     app: AppHandle,
@@ -99,7 +99,7 @@ pub fn v1_migration_source(
         .ok()
         .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
 
-    // V1's custom path held episode folders directly; when V2 already has its own settings, land in V2's root instead
+    // v1's custom path held episode folders directly
     let v1_custom = v1_custom_episodes_path(migration.as_ref());
     let old_episodes_dir = match &v1_custom {
         Some(path) => PathBuf::from(path),
@@ -127,7 +127,7 @@ pub fn v1_migration_source(
     }))
 }
 
-/// rebuilds V1 episodes from their folders: V1 cut each scene to `<video name>_NNNN.mp4` with a matching `.jpg`
+/// rebuilds v1 episodes from their folders
 fn recover_episodes(episodes_dir: &Path) -> Vec<RecoveredEpisode> {
     let Ok(entries) = fs::read_dir(episodes_dir) else {
         return Vec::new();
@@ -172,7 +172,7 @@ fn recover_episode(dir: &Path) -> Option<RecoveredEpisode> {
     Some(RecoveredEpisode { id, name, imported_at, clips })
 }
 
-/// `Name_0007.mp4` gives `Name`; anything else (previews, proxies) gives None
+/// `Name_0007.mp4` gives `name`; anything else (previews, proxies) gives none
 fn scene_clip_prefix(path: &Path) -> Option<String> {
     if path.extension()?.to_str()? != "mp4" {
         return None;
@@ -183,7 +183,7 @@ fn scene_clip_prefix(path: &Path) -> Option<String> {
     (is_index && !name.is_empty()).then(|| name.to_string())
 }
 
-/// moves V1's episode folders and assets into V2 and marks the import done; called even with no episodes, for the marker
+/// moves v1's episode folders and assets into v2 and marks the import done
 #[tauri::command]
 pub async fn import_v1_files(
     app: AppHandle,
@@ -239,12 +239,12 @@ fn move_episode(
     if src != dest {
         move_entry(&src, &dest, leftovers)?;
     }
-    // the manifest is what V2 recognizes an episode folder by (storage moves, cache clears)
+    // the manifest is what v2 recognizes an episode folder by (storage moves, cache clears)
     let manifest = serde_json::to_string_pretty(&episode.manifest).map_err(|e| e.to_string())?;
     fs::write(dest.join("manifest.json"), manifest).map_err(|e| e.to_string())
 }
 
-/// deletes V1's leftover app data on a launch after the import finished
+/// deletes v1's leftover app data on a launch after the import finished
 pub fn remove_v1_data_in_background(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -255,14 +255,14 @@ pub fn remove_v1_data_in_background(app: &AppHandle) {
 }
 
 fn remove_v1_data(app: &AppHandle) -> Result<(), String> {
-    // dev builds run beside a real V1 install on the developer's PC
+    // dev builds run beside a real v1 install on the developer's pc
     if cfg!(debug_assertions) || !v2_data_dir(app)?.join(IMPORTED_MARKER).exists() {
         return Ok(());
     }
     let roaming = v1_data_dir(app)?;
     let local = v1_dir_beside(&app.path().app_local_data_dir().map_err(|e| e.to_string())?)?;
 
-    // an episode that didn't move would be lost, so any file left in V1's episodes keeps everything
+    // an episode that didn't move would be lost, so any file left in v1's episodes keeps everything
     if has_files(&roaming.join("episodes")) {
         return Err("episodes that didn't move are still in its episodes folder".to_string());
     }
@@ -273,13 +273,13 @@ fn remove_v1_data(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// V1's folder next to one of V2's (same parent, V1's identifier)
+/// v1's folder next to one of v2's (same parent, v1's identifier)
 fn v1_dir_beside(v2_dir: &Path) -> Result<PathBuf, String> {
     let parent = v2_dir.parent().ok_or("app data dir has no parent")?;
     Ok(parent.join(V1_IDENTIFIER))
 }
 
-/// recursive delete, refused for any folder not named exactly like V1's
+/// recursive delete, refused for any folder not named exactly like v1's
 fn remove_v1_dir(dir: &Path) -> Result<(), String> {
     if dir.file_name().and_then(|name| name.to_str()) != Some(V1_IDENTIFIER) {
         return Err(format!("refused to delete {}", dir.display()));
@@ -302,7 +302,7 @@ fn has_files(dir: &Path) -> bool {
     })
 }
 
-/// copies, never moves: V1's settings still point here until V1 is uninstalled
+/// copies, never moves: v1's settings still point here until v1 is uninstalled
 fn copy_assets(src: &Path, dest: &Path) -> Result<(), String> {
     if !src.is_dir() {
         return Ok(());

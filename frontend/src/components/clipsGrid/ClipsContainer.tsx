@@ -1,4 +1,4 @@
-/** the clips grid: layout, selection, and the props each LazyClip tile gets */
+/** the clips grid: layout, selection, and the props each lazyclip tile gets */
 import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -57,12 +57,12 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const setSelectedClips = useAppStateStore((state) => state.setSelectedClips);
   const setLoading = useAppStateStore((state) => state.setLoading);
 
-  // right-click menu for Scenepack clips; targets resolve at open time so label and action agree
+  // right-click menu for scenepack clips; targets resolve at open time so label and action agree
   const [clipMenu, setClipMenu] = useState<{
     x: number;
     y: number;
     targets: ClipItem[];
-    /** flow: the one-item menu where no Scenepack picker opens (Scene Scout, or Scenepacks off) */
+    /** flow: the one-item menu where no scenepack picker opens (scene scout, or scenepacks off) */
     kind: "scenepack" | "flow";
   } | null>(null);
 
@@ -71,7 +71,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   // one field, not the whole settings store, so a settings change doesn't re-render the grid
   const episodesPath = useGeneralSettingsStore((state) => state.episodesPath);
   const openedEpisodeId = useEpisodePanelRuntimeStore((state) => state.openedEpisodeId);
-  // just the opened episode's import method: the whole list changes on every import frame, even for other episodes
+  // just the opened episode's import method
   const openedImportMethod = useEpisodePanelRuntimeStore(
     (state) => state.episodes.find((e) => e.id === state.openedEpisodeId)?.importMethod
   );
@@ -91,7 +91,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       if (activePage !== "scenepacks") {
         const hasShowInEpisode =
           activePage === "sceneScout" && libraryClipFor(clip.src, clip.startSec ?? 0) !== null;
-        // the menu has Find clips that flow, Show in episode (Scene Scout), and Open in Tools
+        // the menu has find clips that flow, show in episode (scene scout), and open in tools
         if (!canFindFlowFrom(clip, activePage, sceneScoutEnabled) && !flowSourceForClip(clip) && !hasShowInEpisode) return;
         event.preventDefault();
         event.stopPropagation();
@@ -116,7 +116,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     [activePage, sceneScoutEnabled, setSelectedClips],
   );
 
-  // one clip only: Tools takes a single input, never a batch
+  // one clip only: tools takes a single input, never a batch
   const openInToolsItem = (targets: ClipItem[]) => {
     const clip = targets.length === 1 ? targets[0] : null;
     const found = clip ? flowSourceForClip(clip) : null;
@@ -148,7 +148,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     const scenepackId = useScenepacksStore.getState().openedScenepackId;
     if (!scenepackId) return;
 
-    // sceneIndex is the clip's position in the pack, which is what the store removes by
+    // sceneindex is the clip's position in the pack, which is what the store removes by
     await removeClipsFromScenepack(
       scenepackId,
       menu.targets.map((c) => ({ index: c.sceneIndex ?? 0, clipPath: c.clipPath })),
@@ -186,7 +186,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
 
   // proxy queue: manages HEVC/H.264 proxy generation and prioritization
   const { requestProxySequential, reportProxyDemand } = useViewportAwareProxyQueue();
-  // WebP queue: generates scene previews using viewport/hover priority
+  // webp queue: generates scene previews using viewport/hover priority
   const { reportWebpDemand, primeFromDiskCache, resetWebpQueue } = useViewportAwareWebpQueue({
     episodeCacheId: openedEpisodeId,
     customPath: episodesPath,
@@ -359,7 +359,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const restoringScrollRef = useRef(false);
   const scrollSaveTimerRef = useRef<number | null>(null);
 
-  // debounced, since the store writes to localStorage; the episode is read now so a quick switch can't save under the next one
+  // debounced, since the store writes to localstorage
   const rememberEpisodeScroll = useCallback((top: number) => {
     const ui = useUIStateStore.getState();
     const episodeId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
@@ -386,7 +386,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       noteGridScroll();
       // the open's fade-in would animate every row scrolled into view on top of mounting it
       setTilesAppearing(false);
-      // skeletons replace the grid while loading and clamp scrollTop, so ignore those events
+      // skeletons replace the grid while loading and clamp scrolltop, so ignore those events
       if (loadingReplacesGrid(useAppStateStore.getState())) return;
       // switching episodes clamps the offset on the way, which must not overwrite where it was left
       if (restoringScrollRef.current) return;
@@ -440,7 +440,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     lastScrollTopRef.current = 0;
     containerRef.current?.scrollTo({ top: 0 });
     resetWebpQueue();
-    // every fresh episode view starts with Preview All off
+    // every fresh episode view starts with preview all off
     useUIStateStore.getState().setGridPreview(false);
   }, [importToken, resetWebpQueue]);
 
@@ -480,7 +480,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     };
   }, [importToken, openedEpisodeId]);
 
-  // "Show in episode" jump: wait until the target episode's grid renders, then scroll to that clip's row
+  // "show in episode" jump: wait until the target episode's grid renders, then scroll to that clip's row
   useEffect(() => {
     if (!active || activePage !== "home" || !pendingEpisodeJump || pendingEpisodeJump.episodeId !== openedEpisodeId) {
       return;
@@ -530,7 +530,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     if (!openedEpisodeId) resetWebpQueue();
   }, [openedEpisodeId, resetWebpQueue]);
 
-  // registers every clip, not just mounted tiles, so the loading total is the episode's (after the reset effect above)
+  // registers every clip, not just mounted tiles, so the loading total is the episode's
   useEffect(() => {
     if (episodeVideoPreview) return;
     // read, don't subscribe; clips with a preview are skipped so the total doesn't shrink as you scroll
@@ -549,7 +549,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const [introHold, setIntroHold] = useState(() => !useIntroStore.getState().splashDone);
   const [slowAppear, setSlowAppear] = useState(false);
 
-  // tiles fade in when an episode opens; the class is removed after, or display:none page switches would replay it
+  // tiles fade in when an episode opens
   const [tilesAppearing, setTilesAppearing] = useState(() => !introHold);
 
   useEffect(() => {
@@ -583,10 +583,10 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     [tilesAppearing, slowAppear, gridColumns]
   );
 
-  // wait until this page is visible before priming disk WebP previews
+  // wait until this page is visible before priming disk webp previews
   useEffect(() => {
     if (!active) return;
-    // pack clips come from many episodes, so each job carries its own cache id; the disk lookup keeps reopening fast
+    // pack clips come from many episodes, so each job carries its own cache id
     if (activePage === "scenepacks") {
       if (clips.length === 0) return;
 
@@ -613,7 +613,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       return;
     }
 
-    // only WebP-preview episodes use the WebP cache
+    // only webp-preview episodes use the webp cache
     if (episodeVideoPreview) {
       return;
     }

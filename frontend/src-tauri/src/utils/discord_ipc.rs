@@ -1,4 +1,4 @@
-//! minimal Discord IPC client: probe discord-ipc-0..9, write each `[op][len][json]` frame in one write, answer PING with PONG, buffer reads; Discord absent is normal
+//! minimal discord ipc client
 
 use std::io::{Read, Write};
 
@@ -18,7 +18,7 @@ const MAX_SKIPPED_FRAMES: usize = 32;
 
 pub const CLOSED: &str = "connection closed by Discord";
 
-/// the Discord account the client is signed in as, for the settings screen
+/// the discord account the client is signed in as, for the settings screen
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DiscordUser {
     pub username: Option<String>,
@@ -26,7 +26,7 @@ pub struct DiscordUser {
 }
 
 impl DiscordUser {
-    /// what the account calls itself, the display name Discord shows first
+    /// what the account calls itself, the display name discord shows first
     pub fn label(&self) -> Option<String> {
         self.global_name
             .as_ref()
@@ -63,7 +63,7 @@ impl Transport {
 
         #[cfg(unix)]
         {
-            // Discord follows XDG_RUNTIME_DIR, one level down under Flatpak/Snap
+            // discord follows XDG_RUNTIME_DIR, one level down under Flatpak/Snap
             let base = std::env::var("XDG_RUNTIME_DIR")
                 .or_else(|_| std::env::var("TMPDIR"))
                 .unwrap_or_else(|_| "/tmp".to_string());
@@ -119,7 +119,7 @@ impl Write for Transport {
     }
 }
 
-/// bytes readable on a named pipe, or `None` once it is broken
+/// bytes readable on a named pipe, or `none` once it is broken
 #[cfg(windows)]
 fn peek_named_pipe(file: &std::fs::File) -> Option<u32> {
     use std::os::windows::io::AsRawHandle;
@@ -163,7 +163,7 @@ pub struct DiscordIpc {
 }
 
 impl DiscordIpc {
-    /// `Err` means "no Discord here right now": retry later
+    /// `err` means "no discord here right now": retry later
     pub fn connect(app_id: &str) -> Result<Self, String> {
         let mut last = "Discord is not running".to_string();
         for index in 0..PIPE_COUNT {
@@ -181,7 +181,7 @@ impl DiscordIpc {
             };
             match client.handshake(app_id) {
                 Ok(()) => return Ok(client),
-                // the pipe exists but isn't a usable Discord yet; try the next
+                // the pipe exists but isn't a usable discord yet; try the next
                 Err(e) => last = e,
             }
         }
@@ -208,19 +208,19 @@ impl DiscordIpc {
         Ok(())
     }
 
-    /// publish an activity, or clear the presence with `None`
+    /// publish an activity, or clear the presence with `none`
     pub fn set_activity(&mut self, activity: Option<Value>) -> Result<(), String> {
         self.set_activity_raw(activity).map(|_| ())
     }
 
-    /// returns Discord's reply, the only way to see which fields it kept
+    /// returns discord's reply, the only way to see which fields it kept
     pub fn set_activity_raw(&mut self, activity: Option<Value>) -> Result<Value, String> {
         let nonce = uuid::Uuid::new_v4().to_string();
         self.write_frame(
             OP_FRAME,
             &json!({
                 "cmd": "SET_ACTIVITY",
-                // `pid` is mandatory; a null activity is how Discord clears one
+                // `pid` is mandatory; a null activity is how discord clears one
                 "args": { "pid": std::process::id(), "activity": activity },
                 "nonce": nonce,
             }),
@@ -295,7 +295,7 @@ impl DiscordIpc {
         }
     }
 
-    /// services the pipe without blocking (answers pings, notices Discord quitting); false once gone
+    /// services the pipe without blocking (answers pings, notices discord quitting); false once gone
     pub fn poll(&mut self) -> bool {
         loop {
             match self.fill_nonblocking() {
@@ -322,7 +322,7 @@ impl DiscordIpc {
     #[cfg(windows)]
     fn fill_nonblocking(&mut self) -> Result<usize, String> {
         let Transport::Pipe(file) = &self.transport;
-        // PeekNamedPipe looks without consuming or waiting; PIPE_NOWAIT would change every read
+        // peeknamedpipe looks without consuming or waiting; PIPE_NOWAIT would change every read
         let available = peek_named_pipe(file).ok_or(CLOSED)?;
         if available == 0 {
             return Ok(0);

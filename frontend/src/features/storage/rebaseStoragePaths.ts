@@ -51,7 +51,7 @@ function rebasePath(path: string, root: string, episodeFolder?: string): string 
   return path;
 }
 
-// source videos (originalPath, videoPath) live outside storage, so only the folder match may move them
+// source videos (originalpath, videopath) live outside storage, so only the folder match may move them
 function rebaseClip<T extends ClipItem>(clip: T, root: string, episodeFolder: string): T {
   const own = (p: string) => rebasePath(p, root, episodeFolder);
   const source = (p: string) => rebasePath(p, root);

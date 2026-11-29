@@ -1,6 +1,6 @@
 import type { ClipItem } from "../../types/domain";
 
-/** matches Rust's `ClipSpec` (commands/export.rs): `export_clips` rejects bare paths */
+/** matches rust's `clipspec` (commands/export.rs): `export_clips` rejects bare paths */
 export type ClipExportSpec = {
   input: string;
   start_sec?: number;
@@ -9,7 +9,7 @@ export type ClipExportSpec = {
   scene_index?: number;
 };
 
-/** each spec's file number for a separate export: the clips' own scene numbers when they are distinct and in grid order, else their positions */
+/** each spec's file number for a separate export */
 export function separateExportNumbers(clips: ClipItem[]): number[] {
   const own = clips.map((c) => (clipExportSpecs(c).length === 1 ? c.sceneIndex : undefined));
   const usable =
@@ -19,7 +19,7 @@ export function separateExportNumbers(clips: ClipItem[]): number[] {
   return usable ? own : clips.flatMap(clipExportSpecs).map((_, i) => i);
 }
 
-/** an episode clip exports its source range (so copy snaps to keyframes); Scenepack clips export their own file */
+/** an episode clip exports its source range (so copy snaps to keyframes) */
 export function clipExportSpecs(c: ClipItem): ClipExportSpec[] {
   if (c.mergedSrcs && c.mergedSrcs.length > 0) return c.mergedSrcs.map((input) => ({ input }));
   // scene scout hits too, even once they play a library clip: that clip can carry copy-mode bleed

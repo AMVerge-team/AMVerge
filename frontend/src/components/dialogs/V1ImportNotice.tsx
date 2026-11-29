@@ -6,7 +6,7 @@ import { useEscapeToClose } from "../common/useEscapeToClose";
 // banner image link (imgur etc.); empty or broken shows the placeholder
 const BANNER_URL = "https://i.imgur.com/7g65E7d.jpeg";
 
-/** shown once, on the launch that brought settings and episodes over from AMVerge 1 */
+/** shown once, on the launch that brought settings and episodes over from amverge 1 */
 export function V1ImportNotice() {
   const { t } = useTranslation("jobs");
   const [open, setOpen] = useState(v1ImportSummary !== null);

@@ -22,13 +22,13 @@ export type ImportOptions = {
 
 export type ImportResult = { episodeEntry: EpisodeEntry; sceneCount: number };
 
-/** set by the progress window's ✕ (App's abort); every import reads this one flag, whichever button started it */
+/** set by the progress window's ✕ (app's abort) */
 export const importAbortRef: { current: boolean } = { current: false };
 
 /** what `detect_scenes` rejects with when its import was stopped (rust scenes.rs) */
 export const DETECT_CANCELED = "Scene detection was canceled.";
 
-/** detects and cuts one episode; video mode resolves after the preview phase and hands uncut clips to `onUncut` */
+/** detects and cuts one episode */
 export async function runImportPipeline(file: string, episodeId: string, options: ImportOptions): Promise<ImportResult> {
   const { focusGrid, folderId, importMethod, detection, preserveSceneCache, onUncut } = options;
   const episodesPath = useGeneralSettingsStore.getState().episodesPath;

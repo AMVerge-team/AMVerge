@@ -1,4 +1,4 @@
-//! the long-lived `amverge scout daemon`, which keeps SigLIP 2 loaded between searches
+//! the long-lived `amverge scout daemon`, which keeps siglip 2 loaded between searches
 
 use std::process::Stdio;
 use std::sync::Arc;
@@ -76,7 +76,7 @@ pub struct SceneScoutWorkerState {
 }
 
 impl SceneScoutWorkerState {
-    /// windows cannot change files a running daemon has loaded, so the AI env's installers stop it first; it respawns on the next search
+    /// windows cannot change files a running daemon has loaded, so the ai env's installers stop it first
     pub async fn stop_daemon(&self, reason: &str) {
         if let Some(mut session) = self.inner.lock().await.take() {
             console_log("SCOUT|daemon", &format!("stopping the daemon for {reason}"));
@@ -124,7 +124,7 @@ pub(super) fn emit_loading_model(app: &AppHandle) {
     );
 }
 
-/// the running daemon for `root`, spawning (or respawning for a new root) as needed; None falls back to the cli
+/// the running daemon for `root`, spawning (or respawning for a new root) as needed
 pub(super) async fn ensure_worker<'a>(
     app: &AppHandle,
     guard: &'a mut Option<SceneScoutWorkerSession>,

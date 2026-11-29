@@ -1,4 +1,4 @@
-// menu and modal state hook for the Episode Panel. owns context menus, text modals, confirm modals, and close behavior
+// menu and modal state hook for the episode Panel
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useContextMenuStore } from "../../../stores/contextMenuStore";
@@ -73,7 +73,7 @@ export default function useEpisodePanelMenus({
     };
   }, [anyContextMenu]);
 
-  // the modals register their own Escape in EpisodePanelModals
+  // the modals register their own escape in episodepanelmodals
   useEscapeToClose(closeContextMenus, anyContextMenu);
 
   useEffect(() => {

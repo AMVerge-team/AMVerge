@@ -11,12 +11,12 @@ type Props = {
   onClose: () => void;
   busy?: boolean;
   secondary?: { label: string; onClick: () => void };
-  /** null drops the cancel button, for a notice with only an OK */
+  /** null drops the cancel button, for a notice with only an ok */
   cancelLabel?: string | null;
   confirmDisabled?: boolean;
 };
 
-// shared shape for the destructive confirmations in General settings
+// shared shape for the destructive confirmations in general settings
 export function ConfirmModal({
   title,
   message,

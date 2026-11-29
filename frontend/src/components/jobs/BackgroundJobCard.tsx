@@ -11,7 +11,7 @@ export type JobLine = {
   text: string;
 };
 
-// braille spinner frames, same family the rich CLI progress uses in a real TTY
+// braille spinner frames, same family the rich cli progress uses in a real tty
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 // where each card was last dragged to, so minimizing again puts it back there

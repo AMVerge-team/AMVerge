@@ -109,7 +109,7 @@ function App() {
 
   const [splashVisible, setSplashVisible] = useState(true);
 
-  // background layers stay hidden under the splash and fade in with the app; before paint, or frame one shows them
+  // background layers stay hidden under the splash and fade in with the app
   useLayoutEffect(() => {
     document.body.style.setProperty("--app-bg-reveal", "0");
   }, []);
@@ -289,7 +289,7 @@ function App() {
   useEffect(() => {
     if (loading) setImportUiActive(true);
   }, [loading]);
-  // a resumed episode brings the CLI mini window back (minimized, since only background work runs)
+  // a resumed episode brings the cli mini window back (minimized, since only background work runs)
   useEffect(() => {
     if (resumingEpisodeId) setImportUiActive(true);
   }, [resumingEpisodeId]);
@@ -347,7 +347,7 @@ function App() {
     };
   }
 
-  // "stop it and continue" in ProcessConflictModal: the same stop the progress window's ✕ does
+  // "stop it and continue" in processconflictmodal: the same stop the progress window's ✕ does
   useEffect(() => {
     registerProcessAbort(async () => {
       await handleAbort();
@@ -362,7 +362,7 @@ function App() {
     void invoke("write_app_theme", { themeJson: JSON.stringify(themeSettings) }).catch(() => {});
   }, [themeSettings]);
 
-  // Synchronize the currently opened episode with the AE extension sync pointer
+  // synchronize the currently opened episode with the ae extension sync pointer
   const episodesPath = useGeneralSettingsStore((s) => s.episodesPath);
 
   useEffect(() => {
@@ -418,7 +418,7 @@ function App() {
     episodesPath,
   ]);
 
-  // keeps the AI env's cli on the newest compatible patch; delayed so it never competes with startup
+  // keeps the ai env's cli on the newest compatible patch; delayed so it never competes with startup
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     const timer = window.setTimeout(() => {
@@ -437,7 +437,7 @@ function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // a page whose feature was switched off in Settings > Features sends the user back to the library
+  // a page whose feature was switched off in settings > features sends the user back to the library
   useEffect(() => {
     if ((activePage === "scenepacks" && !scenepacksEnabled) || (activePage === "sceneScout" && !sceneScoutEnabled)) {
       useUIStateStore.getState().setActivePage("home");

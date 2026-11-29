@@ -1,15 +1,15 @@
 import rawLogo from "../../../public/Scene_Scout_logo_full.svg?raw";
 
-// map both teal and orange families to accent-filled classes; inline style attributes are blocked by production csp
+// map both teal and orange families to accent-filled classes
 const COLOR_TO_ACCENT: Record<string, string> = {
-  // teal family (SCOUT + squares)
+  // teal family (scout + squares)
   "#7CF2EE": "ss-logo-light",
   "#78ECE7": "ss-logo-light",
   "#4BD1D4": "ss-logo-base",
   "#56B7B7": "ss-logo-mid",
   "#26A4A4": "ss-logo-dark",
   "#129B9B": "ss-logo-deep",
-  // orange family (SCENE + magnifying glass) -> crisp white/silver shades so SCOUT + boxes pop in --accent
+  // orange family (scene + magnifying glass) -> crisp white/silver shades so scout + boxes pop in --accent
   "#FCC18A": "ss-logo-white-light",
   "#F7BA7D": "ss-logo-white-light",
   "#F5A656": "ss-logo-white-base",
