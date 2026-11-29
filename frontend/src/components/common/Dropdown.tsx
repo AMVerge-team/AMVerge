@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { FaChevronDown } from '../icons/animated';
+import HoverMarqueeText from "./HoverMarqueeText";
 
 export interface DropdownOption<T> {
   value: T;
@@ -31,10 +32,16 @@ export default function Dropdown<T extends string | number>({
 }: DropdownProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
+  const [triggerHovered, setTriggerHovered] = useState(false);
+  const [hoveredItemValue, setHoveredItemValue] = useState<T | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const selectedOption = options.find((opt) => opt.value === value);
+
+  useEffect(() => {
+    if (!isOpen) setHoveredItemValue(null);
+  }, [isOpen]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -47,10 +54,11 @@ export default function Dropdown<T extends string | number>({
     };
 
     if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
+      // use capture phase so modals that call stopPropagation() on mousedown still close open dropdowns
+      document.addEventListener("mousedown", handleClickOutside, true);
     }
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside, true);
     };
   }, [isOpen]);
 
@@ -95,15 +103,15 @@ export default function Dropdown<T extends string | number>({
     setIsOpen(false);
   };
 
-  const renderOptionContent = (option: DropdownOption<T>, isTrigger = false) => (
+  const renderOptionContent = (option: DropdownOption<T>, isTrigger = false, hovered = false) => (
     <div className={`dropdown-item-content${option.description && (!isTrigger || showTriggerDescription) ? " has-description" : ""}`}>
       <div className="dropdown-item-main">
         {option.icon && <span className="dropdown-item-icon">{option.icon}</span>}
-        <span className="dropdown-item-label">{option.label}</span>
+        <HoverMarqueeText text={option.label} className="dropdown-item-label" hovered={hovered} />
         {!isTrigger && option.trailingLabel && <span className="dropdown-item-trailing">{option.trailingLabel}</span>}
       </div>
       {option.description && (!isTrigger || showTriggerDescription) && (
-        <span className="dropdown-item-description">{option.description}</span>
+        <HoverMarqueeText text={option.description} className="dropdown-item-description" hovered={hovered} />
       )}
     </div>
   );
@@ -115,13 +123,18 @@ export default function Dropdown<T extends string | number>({
         disabled ? "disabled" : ""
       }`}
     >
-      <div className="dropdown-trigger" onClick={toggleDropdown}>
+      <div
+        className="dropdown-trigger"
+        onClick={toggleDropdown}
+        onMouseEnter={() => setTriggerHovered(true)}
+        onMouseLeave={() => setTriggerHovered(false)}
+      >
         {selectedOption ? (
           <div className={`dropdown-value${selectedOption.description && showTriggerDescription ? " rich" : ""}`}>
-            {renderOptionContent(selectedOption, true)}
+            {renderOptionContent(selectedOption, true, triggerHovered)}
           </div>
         ) : (
-          <span className="dropdown-value">{String(value)}</span>
+          <HoverMarqueeText text={String(value)} className="dropdown-value" hovered={triggerHovered} />
         )}
         {/* the arrow animates its own turn from the open state; a css rotation on top doubled it into a full spin */}
         <FaChevronDown className={`dropdown-icon${isOpen ? " is-open" : ""}`} open={isOpen} />
@@ -134,8 +147,10 @@ export default function Dropdown<T extends string | number>({
               key={option.value}
               className={`dropdown-item${option.value === value ? " active" : ""}${option.muted ? " is-muted" : ""}`}
               onClick={() => handleSelect(option.value)}
+              onMouseEnter={() => setHoveredItemValue(option.value)}
+              onMouseLeave={() => setHoveredItemValue((cur) => (cur === option.value ? null : cur))}
             >
-              {renderOptionContent(option)}
+              {renderOptionContent(option, false, hoveredItemValue === option.value)}
             </div>
           ))}
         </div>

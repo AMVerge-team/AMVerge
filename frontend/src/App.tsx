@@ -173,6 +173,7 @@ function App() {
 
   const [startupNotification, setStartupNotification] = useState<StartupNotification | null>(null);
   const [showStartupNotification, setShowStartupNotification] = useState(false);
+  const dismissedStartupNotificationIdsRef = useRef<Set<string>>(new Set());
   const startupUpdateNotification = useStartupUpdateNotification();
   const startupPatchNotes = useStartupPatchNotes();
   useExtensionSync();
@@ -445,15 +446,20 @@ function App() {
 
   useEffect(() => {
     const nextNotification = startupPatchNotes ?? startupUpdateNotification;
-    if (!nextNotification) {
+    if (!nextNotification || dismissedStartupNotificationIdsRef.current.has(nextNotification.id)) {
       return;
     }
 
-    setStartupNotification(nextNotification);
+    setStartupNotification((current) =>
+      current?.id === nextNotification.id ? current : nextNotification
+    );
     setShowStartupNotification(true);
   }, [startupPatchNotes, startupUpdateNotification]);
 
   const handleCloseStartupNotification = (_doNotShowAgain: boolean) => {
+    if (startupNotification) {
+      dismissedStartupNotificationIdsRef.current.add(startupNotification.id);
+    }
     setShowStartupNotification(false);
   };
 
@@ -592,12 +598,16 @@ function App() {
           onGeneralSettingsReset={handleResetGeneralSettings}
           onThemeReset={handleResetTheme}
         />
-        {showStartupNotification && startupNotification ? (
+      </Suspense>
+      <Suspense fallback={null}>
+        {!splashVisible && showStartupNotification && startupNotification ? (
           <StartupNotificationModal
             notification={startupNotification}
             onClose={handleCloseStartupNotification}
           />
         ) : null}
+      </Suspense>
+      <Suspense fallback={null}>
         <PostExportPassesModal />
         <PassTargetsModal />
         <AiInstallModal />

@@ -11,7 +11,6 @@ import { ScoutInfoButton } from "./ScoutInfoButton";
 import { useAddEpisodes } from "./useAddEpisodes";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 import { SceneScoutLogo } from "./SceneScoutLogo";
-import { PreviewToggle, SidebarToggle } from "./PanelToggles";
 import { ScoutModeTabs } from "./ScoutModeTabs";
 import { AddEpisodeButton } from "./AddEpisodeButton";
 import { FlowHeroClip } from "./flow/FlowHeroClip";
@@ -120,9 +119,7 @@ export function SceneScoutHero() {
 
         {(needsFirstCollection || needsFirstVideos) && (
           <div className="scene-scout-hero-actions">
-            <SidebarToggle />
             <ScoutInfoButton />
-            <PreviewToggle />
           </div>
         )}
 
@@ -182,7 +179,6 @@ export function SceneScoutHero() {
         ) : (
           <>
             <div className="scene-scout-hero-actions">
-              <SidebarToggle />
               <AddEpisodeButton
                 hint={addTargetName ? t("hero.addTo", { name: addTargetName }) : t("hero.addNoTarget")}
                 onClick={onAddEpisodes}
@@ -190,8 +186,6 @@ export function SceneScoutHero() {
               />
               <ScoutModeTabs />
               <ScoutInfoButton />
-              {/* far right, above the end of the search bar */}
-              <PreviewToggle />
             </div>
 
             {mode === "flow" ? (

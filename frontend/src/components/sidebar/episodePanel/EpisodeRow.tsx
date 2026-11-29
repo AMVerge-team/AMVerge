@@ -4,6 +4,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { FaFolderOpen, FaImage, FaPlay, FaVideo } from '../../icons/animated';
 import Tooltip from "../../common/Tooltip";
+import HoverMarqueeText from "../../common/HoverMarqueeText";
 import { useAppStateStore } from "../../../stores/appStore";
 import { isEpisodePaused } from "../../../features/import/resumeEpisode";
 import { resumeEpisode } from "../../../features/import/reencodeQueue";
@@ -105,11 +106,11 @@ export default memo(function EpisodeRow({
         </span>
       </Tooltip>
 
-      <Tooltip content={episode.videoPath} side="right" maxWidth={360}>
-        <span className="episode-panel-episode-name">
-          {episode.displayName}
-        </span>
-      </Tooltip>
+      <HoverMarqueeText
+        text={episode.displayName}
+        className="episode-panel-episode-name"
+        hoverTargetSelector=".episode-panel-row"
+      />
       {isPaused && (
         // stays enabled while something else runs: resuming then asks whether to stop it
         <Tooltip content={t("episodePanel.row.pausedResume")} side="right">

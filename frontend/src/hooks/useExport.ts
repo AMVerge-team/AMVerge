@@ -8,7 +8,6 @@ import { fileNameFromPath } from "../utils/episodeUtils";
 import { runPostExportPasses, type PassTarget } from "../features/export/runPostExportPasses";
 import {
   anyPassEnabled,
-  effectivePostExportPasses,
   PASS_SUFFIX,
   POST_EXPORT_PASS_KINDS,
   type PostExportPassKind,
@@ -238,10 +237,15 @@ export function useExport({ onRPCUpdate }: Params) {
         persistedState.setExportDir(dir);
       }
 
-      const passesSnapshot = effectivePostExportPasses(generalSettings.postExportPasses, generalSettings.postExportPassesEnabled);
-      // which selected clips get each pass; cancelling drops the export
-      const picks = await pickPassTargets(selected, passesSnapshot, mergeEnabled);
-      if (!picks) return;
+      // when Post-Export is toggled on, ask which clips get depth/upscale and their model options; cancelling drops the export
+      const selection = await pickPassTargets(
+        selected,
+        generalSettings.postExportPasses,
+        generalSettings.postExportPassesEnabled,
+        mergeEnabled
+      );
+      if (!selection) return;
+      const { picks, passes: passesSnapshot } = selection;
 
       // one long job at a time: asks to stop whatever runs, or keeps it and drops this export
       if (!(await claimProcess("export"))) return;
