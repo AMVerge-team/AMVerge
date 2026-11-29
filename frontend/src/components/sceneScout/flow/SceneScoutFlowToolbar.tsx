@@ -2,6 +2,7 @@ import { FaArrowLeft, FaSyncAlt } from '../../icons/animated';
 import { useTranslation } from "react-i18next";
 
 import Tooltip from "../../common/Tooltip";
+import PreviewAllToggle from "../../common/PreviewAllToggle";
 import { SelectionCount } from "../../clipsGrid/SelectionCount";
 import { useSceneScoutStore } from "../../../stores/sceneScoutStore";
 import { pickFlowClip } from "../../../features/sceneScout/pickFlowClip";
@@ -77,6 +78,9 @@ export function SceneScoutFlowToolbar() {
           </Tooltip>
 
           <ScoutSettingsButton rerun={() => { if (flowFrom && !busy) void runFlowSearch(); }} />
+
+          {/* same spot and control as the Search tab: plays every visible match tile in turn */}
+          <PreviewAllToggle />
           <SelectionCount />
 
           {/* inline, so the row keeps home's height and the preview pane never shifts */}

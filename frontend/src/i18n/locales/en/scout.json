@@ -103,7 +103,7 @@
     "inputtedClip": "Inputted clip",
     "previewFailed": "Could not prepare a preview of this clip.",
     "preparingPreview": "Preparing preview",
-    "inputEpisode": "Input episode",
+    "inputEpisode": "Input clip",
     "resizeLabel": "Resize clip and results"
   },
   "tools": {

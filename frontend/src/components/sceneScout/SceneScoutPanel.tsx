@@ -160,14 +160,18 @@ export function SceneScoutPanel() {
 
   useEscapeToClose(() => setMenu(null), menu !== null);
 
-  // filters the panel's own lists, not scenes
+  // filters the panel's own lists, not scenes; collections being searched sit on top, and both
+  // groups keep their list order so unticking one drops it back where it was
   const visible = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return databases;
-    return databases.filter((database) =>
-      labelFor(database.path, database.name).toLowerCase().includes(q)
-    );
-  }, [databases, searchQuery, displayNames]);
+    const matches = q
+      ? databases.filter((database) => labelFor(database.path, database.name).toLowerCase().includes(q))
+      : databases;
+    const searched = matches.filter((database) => selectedDatabases.some((p) => samePath(p, database.path)));
+    if (searched.length === 0 || searched.length === matches.length) return matches;
+    const searchedSet = new Set(searched);
+    return [...searched, ...matches.filter((database) => !searchedSet.has(database))];
+  }, [databases, searchQuery, displayNames, selectedDatabases]);
 
   const onRowClick = (path: string, order: string[]) => (e: React.MouseEvent) => {
     // the last clicked collection is where Add Videos indexes into

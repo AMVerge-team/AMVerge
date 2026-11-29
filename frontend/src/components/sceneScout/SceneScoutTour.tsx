@@ -53,6 +53,8 @@ export function SceneScoutTour() {
   const [infoOffset, setInfoOffset] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const [cardSize, setCardSize] = useState({ w: 360, h: 190 });
+  // false until the card's first position is settled; it stays hidden (and unanimated) until then
+  const [placed, setPlaced] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const step = tutorialStep ?? 0;
@@ -105,7 +107,12 @@ export function SceneScoutTour() {
     let frame = 0;
     let prev = "";
     const tick = () => {
-      const found = findTarget(stepTargets);
+      // The mount effect swaps in the empty sandbox (startTutorial), and React hasn't rendered it
+      // yet when this effect first runs. Measuring now would catch a fallback target from the
+      // real UI (the sidebar's + button, top-left), and the highlight would then slide from there
+      // to the Create button once the sandbox UI appears. So only measure once the sandbox is live.
+      const sandboxLive = useSceneScoutStore.getState().tutorialStep !== null;
+      const found = sandboxLive ? findTarget(stepTargets) : null;
       const key = JSON.stringify(found);
       if (key !== prev) {
         prev = key;
@@ -113,7 +120,8 @@ export function SceneScoutTour() {
       }
       frame = requestAnimationFrame(tick);
     };
-    tick();
+    // first measure waits one frame so the sandbox render has been committed
+    frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [displayStep]);
 
@@ -121,6 +129,14 @@ export function SceneScoutTour() {
     const el = cardRef.current;
     if (el) setCardSize({ w: el.offsetWidth, h: el.offsetHeight });
   }, [displayStep]);
+
+  // Reveal the card shortly after the first target is measured, once it has jumped beside it while
+  // hidden. If the step has no target at all, reveal it centered after a short grace period.
+  useEffect(() => {
+    if (placed) return;
+    const timer = window.setTimeout(() => setPlaced(true), box ? 60 : 400);
+    return () => window.clearTimeout(timer);
+  }, [box, placed]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -186,7 +202,7 @@ export function SceneScoutTour() {
         <div className="scout-tour-dim" />
       )}
 
-      <div ref={cardRef} className="scout-tour-card" style={{ ...pos, width: 370 }}>
+      <div ref={cardRef} className={`scout-tour-card${placed ? "" : " is-placing"}`} style={{ ...pos, width: 370 }}>
         {displayStep === 0 && (
           <>
             <h3 className="scout-tour-title">1. Create a Collection</h3>
@@ -260,7 +276,7 @@ export function SceneScoutTour() {
             <p className="scout-tour-body">
               In the left panel, click a collection's <b>checkbox</b> (or double-click it) to include or exclude it from
               search. Expand a collection to see its videos, click the <b>eye icon</b> to hide episodes, or{" "}
-              <b>right-click</b> any collection or video to rename, reveal in file manager, remove from list, or{" "}
+              <b>right-click</b> any collection or video to rename, show in file explorer, remove from list, or{" "}
               <b>delete from disk</b>.
             </p>
           </>

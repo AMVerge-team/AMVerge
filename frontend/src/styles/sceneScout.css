@@ -1686,7 +1686,13 @@ body.scene-scout-resizing {
     border: 1px solid rgba(var(--accent-rgb), 0.4);
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
     color: rgba(255, 255, 255, 0.85);
-    transition: top 0.25s ease, left 0.25s ease;
+    transition: top 0.25s ease, left 0.25s ease, opacity 0.15s ease;
+}
+
+/* first placement: the card jumps into position while hidden, then fades in, so it never slides in from elsewhere */
+.scout-tour-card.is-placing {
+    opacity: 0;
+    transition: none;
 }
 
 .scout-tour-title {

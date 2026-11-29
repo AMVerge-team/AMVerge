@@ -181,7 +181,7 @@ export default function ImportTerminal({
               if (!(stage in lastStep)) {
                 lastStep[stage] = 0;
                 pushLine("event", translate("jobs:terminal.loadingSiglip"));
-                pushLine("event", "First run downloads the ~3.5 GB AI model in the background; this may take a few minutes.");
+                pushLine("event", "First search downloads the ~3.5 GB AI model in the background; this may take a few minutes.");
               }
             } else if (stage === "detecting") {
               // repeats as detection streams its percent; the live bar shows that
