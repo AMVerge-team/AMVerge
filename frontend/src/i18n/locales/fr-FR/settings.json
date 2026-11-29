@@ -124,6 +124,18 @@
         "description": "Envoie les clips exportés directement sur la timeline DaVinci Resolve (Studio uniquement)."
       }
     },
+    "sceneScout": {
+      "title": "",
+      "autoUpgrade": {
+        "label": "",
+        "description": ""
+      },
+      "backupBeforeUpgrade": {
+        "label": "",
+        "description": "",
+        "noBackupWarning": ""
+      }
+    },
     "storage": {
       "title": "Stockage",
       "path": {
