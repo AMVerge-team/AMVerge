@@ -855,66 +855,87 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             get().displayNames[database] ??
             get().databases.find((d) => samePath(d.path, database))?.name ??
             fileStem(database);
-          for (let i = 0; i < totalVideos; i++) {
-            const videoPath = videoPaths[i];
-            const name = videoPath.split(/[/\\]/).pop() || videoPath;
-            console.log(`SCOUT|queue [${i + 1}/${totalVideos}] indexing ${name}`);
-            appState.setBatchDone(i);
-            appState.setBatchCurrentFile(name);
-            appState.setProgress(0);
-            appState.setProgressMsg(
-              totalVideos > 1
-                ? `[${i + 1}/${totalVideos}] Starting ${name}…`
-                : `Starting ${name}…`
-            );
-            useAppStateStore.setState((s) => ({
-              ...s,
-              bgProgress: null,
-            }));
-
-            set({
-              indexing: {
-                video: videoPath,
-                stage: totalVideos > 1 ? `video ${i + 1}/${totalVideos}: starting` : "starting",
-                done: 0,
-                total: 1,
-              },
-            });
-
-            const existingScenes = precutScenes?.[videoPath] ?? existingLibraryScenes(videoPath);
-            const indexingQuality = useGeneralSettingsStore.getState().scoutIndexingQuality;
-            if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
-              // run transnetv2 + siglip2 in the warm daemon first, writing .npy cache so cutintolibrary skips torch
-              const episodeCacheId = buildEpisodeCacheId(videoPath);
-              const episodesCustomPath = useGeneralSettingsStore.getState().episodesPath;
-              runsDetection = true;
-              await scoutAddVideo(database, videoPath, detector, customPath(), null, {
-                episodeCacheId,
-                episodesCustomPath,
-                mergeShort: true,
-                indexingQuality,
-              });
-              if (importAbortRef.current) throw new Error(DETECT_CANCELED);
+          let pendingCut: Promise<void> | null = null;
+          try {
+            for (let i = 0; i < totalVideos; i++) {
+              const videoPath = videoPaths[i];
+              const name = videoPath.split(/[/\\]/).pop() || videoPath;
+              console.log(`SCOUT|queue [${i + 1}/${totalVideos}] indexing ${name}`);
+              appState.setBatchDone(i);
+              appState.setBatchCurrentFile(name);
               appState.setProgress(0);
-              appState.setProgressMsg(`Cutting ${name} into the library…`);
-              await cutIntoLibrary(videoPath, folderName, detector, { preserveSceneCache: true });
-              if (importAbortRef.current) throw new Error(DETECT_CANCELED);
-            } else {
-              let scenes = existingScenes;
-              if (!scenes && cutToLibrary && detector !== "single_scene") {
-                // detection runs once, in the library import; the index reuses its scenes
-                appState.setProgressMsg(`Cutting ${name} into the library…`);
-                scenes = await cutIntoLibrary(videoPath, folderName, detector);
-                // a ✕ in the moment between the cut and indexing still stops the whole add
-                if (importAbortRef.current) throw new Error(DETECT_CANCELED);
-                appState.setProgress(0);
-              }
-              runsDetection = detector === "transnetv2_gpu" && !scenes;
-              await scoutAddVideo(database, videoPath, detector, customPath(), scenes, {
-                indexingQuality,
+              appState.setProgressMsg(
+                totalVideos > 1
+                  ? `[${i + 1}/${totalVideos}] Starting ${name}…`
+                  : `Starting ${name}…`
+              );
+              useAppStateStore.setState((s) => ({
+                ...s,
+                bgProgress: null,
+              }));
+
+              set({
+                indexing: {
+                  video: videoPath,
+                  stage: totalVideos > 1 ? `video ${i + 1}/${totalVideos}: starting` : "starting",
+                  done: 0,
+                  total: 1,
+                },
               });
+
+              const existingScenes = precutScenes?.[videoPath] ?? existingLibraryScenes(videoPath);
+              const indexingQuality = useGeneralSettingsStore.getState().scoutIndexingQuality;
+              if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
+                // run transnetv2 + siglip2 in the warm daemon first, writing .npy cache so cutintolibrary skips torch
+                const episodeCacheId = buildEpisodeCacheId(videoPath);
+                const episodesCustomPath = useGeneralSettingsStore.getState().episodesPath;
+                runsDetection = true;
+                await scoutAddVideo(database, videoPath, detector, customPath(), null, {
+                  episodeCacheId,
+                  episodesCustomPath,
+                  mergeShort: true,
+                  indexingQuality,
+                });
+                if (importAbortRef.current) throw new Error(DETECT_CANCELED);
+                if (pendingCut) {
+                  await pendingCut;
+                  pendingCut = null;
+                  if (importAbortRef.current) throw new Error(DETECT_CANCELED);
+                }
+                // Overlap disk clip-cutting of episode i with GPU indexing of episode i+1 (max 1 in-flight cut)
+                pendingCut = cutIntoLibrary(videoPath, folderName, detector, { preserveSceneCache: true }).then(() => {});
+              } else {
+                if (pendingCut) {
+                  await pendingCut;
+                  pendingCut = null;
+                  if (importAbortRef.current) throw new Error(DETECT_CANCELED);
+                }
+                let scenes = existingScenes;
+                if (!scenes && cutToLibrary && detector !== "single_scene") {
+                  // detection runs once, in the library import; the index reuses its scenes
+                  appState.setProgressMsg(`Cutting ${name} into the library…`);
+                  scenes = await cutIntoLibrary(videoPath, folderName, detector);
+                  // a ✕ in the moment between the cut and indexing still stops the whole add
+                  if (importAbortRef.current) throw new Error(DETECT_CANCELED);
+                  appState.setProgress(0);
+                }
+                runsDetection = detector === "transnetv2_gpu" && !scenes;
+                await scoutAddVideo(database, videoPath, detector, customPath(), scenes, {
+                  indexingQuality,
+                });
+              }
+              console.log(`SCOUT|queue [${i + 1}/${totalVideos}] completed ${name}`);
             }
-            console.log(`SCOUT|queue [${i + 1}/${totalVideos}] completed ${name}`);
+            if (pendingCut) {
+              appState.setProgressMsg("Finalizing library clips…");
+              await pendingCut;
+              pendingCut = null;
+            }
+          } finally {
+            if (pendingCut) {
+              await pendingCut.catch(() => {});
+              pendingCut = null;
+            }
           }
           await Promise.all([get().loadVideos(database), get().loadDatabases()]);
           console.log(`SCOUT|queue all ${totalVideos} videos indexed successfully`);
