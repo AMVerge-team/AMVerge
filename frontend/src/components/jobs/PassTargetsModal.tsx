@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import Dropdown from "../common/Dropdown";
+import { FaChevronDown } from "../icons/animated";
 import {
   usePassTargetsStore,
   type PassClipPicks,
@@ -70,7 +71,7 @@ function PassTargetsDialog() {
   const { t } = useTranslation("jobs");
   const { t: tExport } = useTranslation("settingsExport");
   const request = usePassTargetsStore((s) => s.request)!;
-  const { clips, kinds, mergeEnabled } = request;
+  const { clips, kinds } = request;
   const passes = useGeneralSettingsStore((s) => s.postExportPasses);
   const updatePass = useGeneralSettingsStore((s) => s.updatePostExportPasses);
 
@@ -92,12 +93,20 @@ function PassTargetsDialog() {
   const transcode = usePreviewTranscode();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [showModelSettings, setShowModelSettings] = useState(false);
   const requestedRef = useRef(new Set<string>());
   const cancel = () => answerPassTargets(null);
   useEscapeToClose(cancel, true);
 
   const depthActive = kinds.includes("depth") && picks.depth.size > 0;
   const upscaleActive = kinds.includes("upscale") && picks.upscale.size > 0;
+  const depthColormapOptions: { value: DepthColormap | "grayscale"; label: string }[] = [
+    ...DEPTH_COLORMAP_OPTIONS,
+    { value: "grayscale", label: tExport("passes.depth.grayscale.label") },
+  ];
+  const depthColormapValue: DepthColormap | "grayscale" = passes.depth.grayscale
+    ? "grayscale"
+    : passes.depth.colormap;
 
   const confirm = async () => {
     let nextDepthEnabled = depthActive;
@@ -186,11 +195,7 @@ function PassTargetsDialog() {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="episode-modal-title">{t("passTargets.title")}</div>
-        <div className="episode-modal-message">
-          {mergeEnabled
-            ? t("passTargets.mergedHint")
-            : t("passTargets.separateHint")}
-        </div>
+        <div className="episode-modal-message">{t("passTargets.subtitle")}</div>
 
         <div className="pass-targets-header">
           {kinds.map((kind) => (
@@ -210,71 +215,82 @@ function PassTargetsDialog() {
         </div>
 
         {(kinds.includes("depth") || kinds.includes("upscale")) && (
-          <div className="pass-targets-options">
-            {kinds.includes("depth") && (
-              <div className={`pass-targets-option-group${depthActive ? "" : " is-inactive"}`}>
-                <span className="pass-targets-option-title">{t("passLabel.depth")}</span>
-                <div className="pass-targets-option-fields">
-                  <label className="pass-targets-field">
-                    <span className="pass-targets-field-label">{tExport("passes.depth.model.label")}</span>
-                    <Dropdown
-                      className="pass-targets-dropdown"
-                      options={getDepthEncoderOptions()}
-                      value={passes.depth.encoder}
-                      onChange={(encoder) => updatePass("depth", { encoder: encoder as DepthEncoder })}
-                      disabled={!depthActive}
-                    />
-                  </label>
-                  <label className="pass-targets-field">
-                    <span className="pass-targets-field-label">{tExport("passes.depth.colormap.label")}</span>
-                    <Dropdown
-                      className="pass-targets-dropdown"
-                      options={DEPTH_COLORMAP_OPTIONS}
-                      value={passes.depth.colormap}
-                      onChange={(colormap) => updatePass("depth", { colormap: colormap as DepthColormap })}
-                      disabled={!depthActive || passes.depth.grayscale}
-                    />
-                  </label>
-                  <label className="pass-targets-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={passes.depth.grayscale}
-                      disabled={!depthActive}
-                      onChange={(e) => updatePass("depth", { grayscale: e.target.checked })}
-                    />
-                    <span>{tExport("passes.depth.grayscale.label")}</span>
-                  </label>
-                </div>
-              </div>
-            )}
+          <div className={`settings-collapsible pass-targets-collapsible${showModelSettings ? " is-open" : ""}`}>
+            <button
+              type="button"
+              className="settings-collapsible-header pass-targets-collapsible-header"
+              onClick={() => setShowModelSettings((open) => !open)}
+              aria-expanded={showModelSettings}
+            >
+              <span className="settings-collapsible-title pass-targets-collapsible-title">
+                {t("passTargets.modelSettings")}
+              </span>
+              <FaChevronDown className="settings-collapsible-chevron" aria-hidden="true" />
+            </button>
 
-            {kinds.includes("upscale") && (
-              <div className={`pass-targets-option-group${upscaleActive ? "" : " is-inactive"}`}>
-                <span className="pass-targets-option-title">{t("passLabel.upscale")}</span>
-                <div className="pass-targets-option-fields">
-                  <label className="pass-targets-field">
-                    <span className="pass-targets-field-label">{tExport("passes.upscale.model.label")}</span>
-                    <Dropdown
-                      className="pass-targets-dropdown"
-                      options={getUpscaleModelOptions()}
-                      value={passes.upscale.model}
-                      onChange={(model) => updatePass("upscale", { model: model as UpscaleModel })}
-                      disabled={!upscaleActive}
-                    />
-                  </label>
-                  <label className="pass-targets-field">
-                    <span className="pass-targets-field-label">{tExport("passes.upscale.quality.label")}</span>
-                    <Dropdown
-                      className="pass-targets-dropdown"
-                      options={getUpscaleQualityOptions()}
-                      value={passes.upscale.quality}
-                      onChange={(quality) => updatePass("upscale", { quality: quality as UpscaleQuality })}
-                      disabled={!upscaleActive}
-                    />
-                  </label>
-                </div>
+            {showModelSettings ? (
+              <div className="pass-targets-options">
+                {kinds.includes("depth") && (
+                  <div className={`pass-targets-option-group${depthActive ? "" : " is-inactive"}`}>
+                    <div className="pass-targets-option-fields">
+                      <label className="pass-targets-field pass-targets-field--model">
+                        <span className="pass-targets-field-label">{tExport("passes.depth.model.label")}</span>
+                        <Dropdown
+                          className="pass-targets-dropdown pass-targets-dropdown--model"
+                          options={getDepthEncoderOptions()}
+                          value={passes.depth.encoder}
+                          onChange={(encoder) => updatePass("depth", { encoder: encoder as DepthEncoder })}
+                          disabled={!depthActive}
+                        />
+                      </label>
+                      <label className="pass-targets-field pass-targets-field--secondary">
+                        <span className="pass-targets-field-label">{tExport("passes.depth.colormap.label")}</span>
+                        <Dropdown
+                          className="pass-targets-dropdown pass-targets-dropdown--compact"
+                          options={depthColormapOptions}
+                          value={depthColormapValue}
+                          onChange={(val) => {
+                            if (val === "grayscale") {
+                              updatePass("depth", { grayscale: true });
+                            } else {
+                              updatePass("depth", { colormap: val as DepthColormap, grayscale: false });
+                            }
+                          }}
+                          disabled={!depthActive}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {kinds.includes("upscale") && (
+                  <div className={`pass-targets-option-group${upscaleActive ? "" : " is-inactive"}`}>
+                    <div className="pass-targets-option-fields">
+                      <label className="pass-targets-field pass-targets-field--model">
+                        <span className="pass-targets-field-label">{tExport("passes.upscale.model.label")}</span>
+                        <Dropdown
+                          className="pass-targets-dropdown pass-targets-dropdown--model"
+                          options={getUpscaleModelOptions()}
+                          value={passes.upscale.model}
+                          onChange={(model) => updatePass("upscale", { model: model as UpscaleModel })}
+                          disabled={!upscaleActive}
+                        />
+                      </label>
+                      <label className="pass-targets-field pass-targets-field--secondary">
+                        <span className="pass-targets-field-label">{tExport("passes.upscale.quality.label")}</span>
+                        <Dropdown
+                          className="pass-targets-dropdown pass-targets-dropdown--compact"
+                          options={getUpscaleQualityOptions()}
+                          value={passes.upscale.quality}
+                          onChange={(quality) => updatePass("upscale", { quality: quality as UpscaleQuality })}
+                          disabled={!upscaleActive}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            ) : null}
           </div>
         )}
 

@@ -44,15 +44,25 @@
     text-decoration: underline;
 }
 
+.pass-targets-collapsible {
+    margin-bottom: 10px;
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+}
+
+.pass-targets-collapsible .pass-targets-collapsible-header {
+    padding: 4px 0 6px;
+}
+
+.pass-targets-collapsible .pass-targets-collapsible-title {
+    font-size: 0.92rem;
+}
+
 .pass-targets-options {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-bottom: 12px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.03);
+    padding: 4px 0 4px 14px;
     font-family: var(--ui-font);
     font-size-adjust: none;
 }
@@ -68,37 +78,54 @@
     opacity: 0.45;
 }
 
-.pass-targets-option-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.9);
-}
-
 .pass-targets-option-fields {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 355px 215px;
     align-items: center;
-    gap: 8px 12px;
+    gap: 8px 16px;
 }
 
 .pass-targets-field {
     display: flex;
     align-items: center;
-    gap: 6px;
-    flex: 1 1 200px;
+    gap: 8px;
     min-width: 0;
+}
+
+.pass-targets-field--secondary .pass-targets-field-label {
+    width: 68px;
 }
 
 .pass-targets-field-label {
     flex: none;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.65);
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.72);
     white-space: nowrap;
 }
 
 .pass-targets-dropdown {
     flex: 1 1 0;
-    min-width: 120px;
+    min-width: 0;
+}
+
+.pass-targets-dropdown--compact {
+    flex: 0 0 132px;
+    width: 132px;
+}
+
+@media (max-width: 720px) {
+    .pass-targets-option-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pass-targets-field--secondary .pass-targets-field-label {
+        width: auto;
+    }
+
+    .pass-targets-dropdown--compact {
+        flex: 1 1 0;
+        width: auto;
+    }
 }
 
 .pass-targets-checkbox {

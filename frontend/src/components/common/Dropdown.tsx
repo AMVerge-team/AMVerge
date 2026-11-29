@@ -47,10 +47,11 @@ export default function Dropdown<T extends string | number>({
     };
 
     if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
+      // use capture phase so modals that call stopPropagation() on mousedown still close open dropdowns
+      document.addEventListener("mousedown", handleClickOutside, true);
     }
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside, true);
     };
   }, [isOpen]);
 
