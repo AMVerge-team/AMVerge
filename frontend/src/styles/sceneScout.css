@@ -1562,8 +1562,16 @@ body.scene-scout-resizing {
 /* the title is the panel's heading, so the credit sits beside it as a footnote
    rather than competing with it. baseline-aligned so it sits on the same line
    as the title's text rather than its box */
+.episode-panel-title:has(.scene-scout-credit) {
+    display: flex;
+    align-items: baseline;
+}
+
 .episode-panel-title .scene-scout-credit {
     margin-left: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-family: var(--ui-font);
     font-size: 0.62rem;
     font-weight: 400;
