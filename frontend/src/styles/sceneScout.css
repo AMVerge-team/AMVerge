@@ -1,10 +1,10 @@
-/* Scene Scout.
-   Reuses the episode panel and import-row classes wherever the layout matches,
-   so the page reads as part of the app rather than a bolt-on. Only what is
-   genuinely new to Scene Scout lives here. */
+/* scene Scout.
+   reuses the episode panel and import-row classes wherever the layout matches,
+   so the page reads as part of the app rather than a bolt-on. only what is
+   genuinely new to scene scout lives here. */
 
 /* the shell reuses `events-toolbar-shell` and `events-toolbar-row`, which is
-   what makes the info and refresh buttons render like the Events page rather
+   what makes the info and refresh buttons render like the events page rather
    than falling back to their bare defaults. only the height is ours. */
 /* one row, the same height as home's import row (grid-toolbar), centred like it */
 .scene-scout-toolbar-shell {
@@ -22,7 +22,7 @@
     white-space: nowrap;
 }
 
-/* Search field ----------------------------------------------------------- */
+/* search field */
 
 .scene-scout-search-row {
     display: flex;
@@ -140,7 +140,7 @@
     cursor: not-allowed;
 }
 
-/* Settings dropdown ------------------------------------------------------ */
+/* settings dropdown */
 
 .scene-scout-settings-toggle.is-open {
     border-color: var(--accent);
@@ -178,7 +178,7 @@
     height: 34px;
 }
 
-/* the shared Dropdown brings its own trigger and menu styling; it only needs a
+/* the shared dropdown brings its own trigger and menu styling; it only needs a
    sensible width here, since its default stretches to its container */
 .scene-scout-dropdown {
     min-width: 150px;
@@ -188,11 +188,11 @@
     min-width: 180px;
 }
 
-/* Sidebar panel ---------------------------------------------------------- */
+/* sidebar panel */
 
-/* The panel reuses `eps-container`, `episode-panel`, `episode-panel-row` and
+/* the panel reuses `eps-container`, `episode-panel`, `episode-panel-row` and
    `scenepack-search` wholesale, so it inherits the border, scrollbar, header
-   and row states. Only the create field below is genuinely new. */
+   and row states. only the create field below is genuinely new. */
 
 .scene-scout-create {
     display: flex;
@@ -251,7 +251,7 @@
     transform: none;
 }
 
-/* the Custom field replaces the dropdown trigger in place, so it copies the
+/* the custom field replaces the dropdown trigger in place, so it copies the
    trigger's own box rather than sitting beside it as a second control */
 .scene-scout-topk-input {
     height: 34px;
@@ -272,8 +272,8 @@
 }
 
 
-/* the settings row sets the UI font for its labels, but Preview All is the same
-   control as the Home page's, so it follows the app font the user picked in
+/* the settings row sets the ui font for its labels, but preview all is the same
+   control as the home page's, so it follows the app font the user picked in
    settings instead */
 .scene-scout-settings-row .checkbox-row > span {
     font-family: var(--app-font);
@@ -516,7 +516,7 @@
     color: rgba(255, 255, 255, 0.5);
 }
 
-/* fixed Calibri, never the user's chosen app font */
+/* fixed calibri, never the user's chosen app font */
 .scene-scout-hero-empty {
     padding: 14px 8px;
     font-family: var(--ui-font);
@@ -547,7 +547,7 @@
     max-height: min(80vh, 560px);
 }
 
-/* Add episodes: pre-cut home episodes (left) or a full video file (right) ------ */
+/* add episodes: pre-cut home episodes (left) or a full video file (right) */
 .app-modal.scout-add-modal {
     width: min(720px, 94vw);
     height: auto;
@@ -955,7 +955,7 @@
     color: rgba(255, 255, 255, 0.55);
 }
 
-/* options overlay: floats over the grid under the Options button instead of pushing the page down */
+/* options overlay: floats over the grid under the options button instead of pushing the page down */
 .scene-scout-options-anchor {
     display: inline-flex;
 }
@@ -1038,7 +1038,7 @@
     flex: 1;
 }
 
-/* Search / Flow tabs: a segmented switch in the toolbar row */
+/* search / flow tabs: a segmented switch in the toolbar row */
 /* same frame as the 2rem import buttons beside it: accent border, rounded, blurred glass */
 .scene-scout-mode-tabs {
     display: inline-flex;
@@ -1076,7 +1076,7 @@
     color: var(--accent);
 }
 
-/* Flow tab: the inputted clip over the matches grid; the clicked match plays in the preview pane */
+/* flow tab: the inputted clip over the matches grid; the clicked match plays in the preview pane */
 /* both tabs' left pane: their header (search bar or input clip) above the results grid */
 .scene-scout-view {
     display: flex;
@@ -1137,7 +1137,7 @@
     width: min(100cqw, (100cqh - var(--flow-label-height)) * 16 / 9);
 }
 
-/* fixed Calibri, never the user's chosen app font */
+/* fixed calibri, never the user's chosen app font */
 .scene-scout-flow-player-role {
     font-family: var(--ui-font);
     font-size-adjust: none;
@@ -1163,7 +1163,7 @@
     border: 1px solid rgb(255 255 255 / 0.08);
 }
 
-/* the database prompt for a flow started with nothing in the Searching list */
+/* the database prompt for a flow started with nothing in the searching list */
 .flow-db-prompt-all {
     display: block;
     margin: 0 0 8px auto;
@@ -1350,7 +1350,7 @@ body.scene-scout-resizing {
     user-select: none;
 }
 
-/* "Searching" / "All databases": calibri so they stay readable whatever font the user picks */
+/* "searching" / "all databases": calibri so they stay readable whatever font the user picks */
 .scene-scout-section-label {
     display: flex;
     align-items: center;

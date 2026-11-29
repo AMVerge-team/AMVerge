@@ -177,7 +177,7 @@ export default function BugReport() {
   );
   const [nowTs, setNowTs] = useState(() => Date.now());
   const discordStatus = useDiscordRPCStatus();
-  // the Community Events account, a real identity, preferred over Rich Presence
+  // the community events account, a real identity, preferred over rich presence
   const eventsProfile = useEventsStore((state) => state.profile);
 
   // the handle, which can be searched for, not the display name

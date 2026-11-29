@@ -1,4 +1,4 @@
-//! resumes a paused video-mode episode: re-cuts missing clips and posters with `materialize-clips`, streaming the usual events
+//! resumes a paused video-mode episode
 
 use std::collections::HashSet;
 use std::fs;
@@ -24,7 +24,7 @@ pub struct ResumeClipSpec {
     end_sec: f64,
     clip_path: Option<String>,
     clip_mode: Option<String>,
-    // the poster path the CLI promised: <episode>/scenes/scene_XXXX.jpg
+    // the poster path the cli promised: <episode>/scenes/scene_XXXX.jpg
     thumbnail: String,
 }
 
@@ -48,7 +48,7 @@ fn emit_resumed_clip(app: &AppHandle, episode_cache_id: &str, idx: u32, clip_pat
     );
 }
 
-/// the cut mode matching the import: keyframe copied every scene, AI only keyframe-exact ones
+/// the cut mode matching the import: keyframe copied every scene, ai only keyframe-exact ones
 fn resume_cut_mode(scenes_dir: &Path) -> &'static str {
     let method = scenes_dir
         .parent()
@@ -61,7 +61,7 @@ fn resume_cut_mode(scenes_dir: &Path) -> &'static str {
     }
 }
 
-/// moves a finished cut and poster to the scene's usual names, replacing half-written files; returns the clip path
+/// moves a finished cut and poster to the scene's usual names, replacing half-written files
 fn place_resumed_clip(cut: &str, thumb: Option<&str>, thumb_target: &Path) -> String {
     let ext = Path::new(cut).extension().and_then(|e| e.to_str()).unwrap_or("mp4");
     let clip_target = thumb_target.with_extension(ext);
@@ -78,7 +78,7 @@ fn place_resumed_clip(cut: &str, thumb: Option<&str>, thumb_target: &Path) -> St
     final_clip
 }
 
-/// true when the jpg ends with the EOI marker, i.e. it wasn't cut short
+/// true when the jpg ends with the eoi marker, i.e. it wasn't cut short
 fn poster_complete(path: &Path) -> bool {
     use std::io::{Read, Seek, SeekFrom};
     let Ok(mut file) = fs::File::open(path) else { return false };
@@ -159,7 +159,7 @@ pub async fn resume_episode_clips(
         })
         .collect();
 
-    // one CLI run, so keyframes are read once; each item is reported as it finishes
+    // one cli run, so keyframes are read once; each item is reported as it finishes
     let targets: Vec<(u32, PathBuf)> = todo
         .iter()
         .map(|c| (c.scene_index, PathBuf::from(&c.thumbnail)))
@@ -203,7 +203,7 @@ pub async fn resume_episode_clips(
     }
     if let Err(e) = result {
         console_log("ERROR|resume_episode_clips", &sanitize_for_console(&e));
-        // anything the CLI never reported ends as failed instead of loading forever
+        // anything the cli never reported ends as failed instead of loading forever
         let reported = reported.lock().map(|r| r.clone()).unwrap_or_default();
         for (i, c) in todo.iter().enumerate() {
             if !reported.contains(&i) {

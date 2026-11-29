@@ -1,4 +1,4 @@
-/* PassTargetsModal: which selected clips get each post-export pass */
+/* passtargetsmodal: which selected clips get each post-export pass */
 .episode-modal.pass-targets-modal {
     width: min(760px, 94vw);
     max-height: min(720px, 90vh);

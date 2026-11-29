@@ -1,4 +1,4 @@
-//! Tools: one video in, one upscale or depth map out. the passes decode with OpenCV, which reads the common codecs
+//! tools: one video in, one upscale or depth map out
 //! but not every container or codec the app can play, so anything else is first re-encoded to an H.264 intermediate
 
 use std::path::{Path, PathBuf};
@@ -16,11 +16,11 @@ use crate::utils::logging::console_log;
 use crate::utils::paths::file_name_only;
 use crate::utils::process::{apply_no_window, bind_to_app_lifetime, output_bound};
 
-/// video codecs the passes' OpenCV build decodes reliably; anything else is converted first
+/// video codecs the passes' opencv build decodes reliably; anything else is converted first
 const DIRECT_CODECS: &[&str] = &[
     "h264", "hevc", "mpeg4", "mpeg2video", "mjpeg", "prores", "vp8", "vp9", "dnxhd",
 ];
-/// containers OpenCV opens without trouble
+/// containers opencv opens without trouble
 const DIRECT_CONTAINERS: &[&str] = &["mp4", "mov", "m4v", "mkv", "avi", "webm"];
 
 fn tools_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -33,7 +33,7 @@ fn tools_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// the first video stream's codec, None when ffprobe can't say
+/// the first video stream's codec, none when ffprobe can't say
 fn probe_video_codec(app: &AppHandle, input: &Path) -> Option<String> {
     let ffprobe = resolve_bundled_tool(app, "ffprobe").ok()?;
     let mut cmd = Command::new(ffprobe);
@@ -60,8 +60,8 @@ fn reads_directly(path: &Path, codec: Option<&str>) -> bool {
     container_ok && codec.is_some_and(|codec| DIRECT_CODECS.contains(&codec))
 }
 
-/// the file a Tools run feeds the pass: the input itself when it reads directly, else a high-quality H.264 copy
-/// (also used for a range inside a source, and with `force` after a direct run failed). Stop kills it like a pass
+/// the file a tools run feeds the pass
+/// (also used for a range inside a source, and with `force` after a direct run failed)
 #[tauri::command]
 pub async fn tools_prepare_input(
     app: AppHandle,
@@ -163,8 +163,8 @@ pub async fn tools_prepare_input(
     Ok(output.to_string_lossy().to_string())
 }
 
-/// where Generate renders: the app cache, cleared each time (a file the viewer still holds stays until released);
-/// Export copies the result from here to the user's folder
+/// where generate renders: the app cache, cleared each time ;
+/// export copies the result from here to the user's folder
 #[tauri::command]
 pub fn tools_generated_output(app: AppHandle, base: String) -> Result<String, String> {
     let dir = app
@@ -217,7 +217,7 @@ pub struct VideoSize {
     height: u32,
 }
 
-/// a video's real frame size, for the labels under Tools' players (what plays there may be a smaller copy)
+/// a video's real frame size, for the labels under tools' players (what plays there may be a smaller copy)
 #[tauri::command]
 pub async fn tools_video_size(app: AppHandle, path: String) -> Result<VideoSize, String> {
     let ffprobe = resolve_bundled_tool(&app, "ffprobe")?;
@@ -243,7 +243,7 @@ pub async fn tools_video_size(app: AppHandle, path: String) -> Result<VideoSize,
     })
 }
 
-/// the export encoder's crf and x264 preset per upscale quality; mirrors the CLI's `upscaling/registry.json`
+/// the export encoder's crf and x264 preset per upscale quality; mirrors the cli's `upscaling/registry.json`
 /// `presets`, and the depth pass's fixed crf 18 / medium in `depth/depth_map.py`. change them together
 fn export_encoder(kind: &str, quality: &str) -> (u32, &'static str) {
     match (kind, quality) {
@@ -265,7 +265,7 @@ fn live_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// the input's color tags, which the CLI copies onto the upscale (`get_color_args`); probed once per input
+/// the input's color tags, which the cli copies onto the upscale (`get_color_args`); probed once per input
 fn color_args(app: &AppHandle, input: &Path) -> Vec<String> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, Vec<String>>>> =
         std::sync::OnceLock::new();
@@ -313,7 +313,7 @@ fn color_args(app: &AppHandle, input: &Path) -> Vec<String> {
     args
 }
 
-/// keeps a live frame before the CLI writes over it (it alternates between two files), so a slow encode never
+/// keeps a live frame before the cli writes over it (it alternates between two files), so a slow encode never
 /// shows a newer frame than the one it was placed for
 #[tauri::command]
 pub fn tools_snapshot_live_frame(app: AppHandle, frame_path: String, seq: u64) -> Result<String, String> {
@@ -340,7 +340,7 @@ pub fn tools_snapshot_live_frame(app: AppHandle, frame_path: String, seq: u64) -
 }
 
 /// one live frame encoded exactly as the export encodes it (x264 crf and preset for the quality, high profile,
-/// the CLI pipe's bgr24 to yuv420p conversion, the input's color tags), so the viewer shows what the file will be
+/// the cli pipe's bgr24 to yuv420p conversion, the input's color tags), so the viewer shows what the file will be
 #[tauri::command]
 pub async fn tools_encode_live_frame(
     app: AppHandle,
@@ -363,7 +363,7 @@ pub async fn tools_encode_live_frame(
         apply_no_window(&mut cmd);
         cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-i"]);
         cmd.arg(&frame_path);
-        // the CLI hands the encoder bgr24 frames; going through bgr24 here gives the same yuv conversion
+        // the cli hands the encoder bgr24 frames; going through bgr24 here gives the same yuv conversion
         cmd.args(["-frames:v", "1", "-vf", "format=bgr24", "-c:v", "libx264"]);
         cmd.args(["-crf", &crf.to_string(), "-preset", preset, "-profile:v", "high", "-pix_fmt", "yuv420p"]);
         cmd.args(&colors);

@@ -5,7 +5,7 @@ import { useEscapeToClose } from "../common/useEscapeToClose";
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const MINUTE_STEP = 5;
 
-/** the value is the same local `YYYY-MM-DDTHH:mm` string a datetime-local input gives */
+/** the value is the same local `yyyy-mm-ddthh:mm` string a datetime-local input gives */
 function parseValue(value: string): Date | null {
   if (!value) return null;
   const parsed = new Date(value);
@@ -77,7 +77,7 @@ export default function DateTimePicker({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  // the picker registers after its modal, so Escape closes it first
+  // the picker registers after its modal, so escape closes it first
   useEscapeToClose(() => setOpen(false), open);
 
   const days = useMemo(() => monthGrid(view), [view]);

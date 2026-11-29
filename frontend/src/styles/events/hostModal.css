@@ -107,7 +107,7 @@
     margin-top: 16px;
 }
 
-/* keeps Cancel and Submit together on the right while the name field holds the
+/* keeps cancel and submit together on the right while the name field holds the
    left, without wrapping a second flex container around them */
 .host-event-actions > button {
     flex: 0 0 auto;
@@ -311,7 +311,7 @@
     font-family: var(--ui-font);
 }
 
-/* The sign-in gate is a fraction of the form's content, so the modal is sized
+/* the sign-in gate is a fraction of the form's content, so the modal is sized
    to it rather than staying at the full editor's footprint with the prompt
    floating in the middle of an empty sheet. */
 .app-modal.host-event-modal-signin {
@@ -330,8 +330,8 @@
     margin-bottom: 2px;
 }
 
-/* Two separate statements, so each keeps its own line instead of reflowing into
-   one block that breaks wherever the width lands. Calibri for the same reason the
+/* two separate statements, so each keeps its own line instead of reflowing into
+   one block that breaks wherever the width lands. calibri for the same reason the
    ban list uses it: the pixel body font is hard to read at this size. */
 .host-event-signin p {
     font-family: var(--ui-font);

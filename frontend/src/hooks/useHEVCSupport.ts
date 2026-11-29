@@ -34,7 +34,7 @@ export default function useHEVCSupport() {
     }
   }, [setUserHasHEVC]);
 
-  // a PC that already plays HEVC defaults Re-encode Previews to off; only an explicit pick in Settings sticks.
+  // a pc that already plays hevc defaults re-encode previews to off; only an explicit pick in settings sticks
   // set straight on the store so the default is not recorded as the user's choice
   useEffect(() => {
     if (!userHasHEVC || previewTranscodeModeUserSet) return;

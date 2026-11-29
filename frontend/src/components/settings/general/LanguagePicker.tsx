@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import Dropdown, { type DropdownOption } from "../../common/Dropdown";
 import { resolveLanguage, useLanguageStore, type LanguagePreference } from "../../../i18n";
 
-/** Settings > General language choice; takes effect at once, no save step */
+/** settings > general language choice; takes effect at once, no save step */
 export default function LanguagePicker() {
   const { t } = useTranslation("common");
   const preference = useLanguageStore((s) => s.preference);

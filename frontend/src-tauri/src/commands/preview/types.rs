@@ -13,7 +13,7 @@ pub struct PreviewAudioStream {
     pub language: String,
 }
 
-/// codec names as ffprobe reports them, source facts only; the CLI decides what can be muxed
+/// codec names as ffprobe reports them, source facts only; the cli decides what can be muxed
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportSourceStreams {

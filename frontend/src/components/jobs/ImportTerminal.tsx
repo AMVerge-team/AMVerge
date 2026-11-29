@@ -46,12 +46,12 @@ interface ClipReadyEvent {
   clip_mode: string;
 }
 
-// braille spinner frames, same family the rich CLI progress uses in a real TTY
+// braille spinner frames, same family the rich cli progress uses in a real tty
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const BAR_WIDTH = 30;
 const MAX_LINES = 500;
 
-// rust echoes PROGRESS events as console lines; the live bar shows them, so they stay out of the log
+// rust echoes progress events as console lines; the live bar shows them, so they stay out of the log
 const isProgressEcho = (msg: string) => /^PROGRESS\s+\d/.test(msg.trim());
 
 function fileNameOf(p: string): string {
@@ -98,7 +98,7 @@ export default function ImportTerminal({
     });
   };
 
-  // seeds the command header once, guarded against StrictMode's double mount
+  // seeds the command header once, guarded against strictmode's double mount
   useEffect(() => {
     if (headerPushedRef.current) return;
     headerPushedRef.current = true;
@@ -127,7 +127,7 @@ export default function ImportTerminal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // stream CLI stderr lines + clip/phase events while the import runs
+  // stream cli stderr lines + clip/phase events while the import runs
   useEffect(() => {
     const unlisteners: UnlistenFn[] = [];
     let disposed = false;
@@ -253,7 +253,7 @@ export default function ImportTerminal({
     );
   };
 
-  // batchDone is the 0-based index of the current video, so also the count finished
+  // batchdone is the 0-based index of the current video, so also the count finished
   const isBatch = batchTotal > 1;
   const currentVideoNum = Math.min(batchDone + 1, batchTotal);
   // smooth overall progress: finished videos + the current one's fraction

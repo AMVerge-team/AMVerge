@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** counts a deadline down each second; built from server seconds plus local arrival time, so clocks needn't agree */
+/** counts a deadline down each second */
 export function useCooldown(until: number | null): number {
   const [remaining, setRemaining] = useState(() => secondsLeft(until));
 

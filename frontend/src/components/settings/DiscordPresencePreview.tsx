@@ -10,7 +10,7 @@ import {
 import Tooltip from "../common/Tooltip";
 import localLogo from "../../assets/amverge-logo.png";
 
-/** "07:12" / "1:02:33": the shape of Discord's own session timer */
+/** "07:12" / "1:02:33": the shape of discord's own session timer */
 function formatElapsed(startSec: number, nowSec: number) {
   const total = Math.max(0, nowSec - startSec);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -47,7 +47,7 @@ function Linked({
   );
 }
 
-/** the activity card as on a Discord profile, rendering the exact payload rust publishes */
+/** the activity card as on a discord profile, rendering the exact payload rust publishes */
 export default function DiscordPresencePreview({
   activity,
   dim,
@@ -69,7 +69,7 @@ export default function DiscordPresencePreview({
     return () => clearInterval(id);
   }, [start]);
 
-  // falls back like Discord: named asset, app icon, then the bundled logo offline
+  // falls back like discord: named asset, app icon, then the bundled logo offline
   const largeUrl = resolveAsset(info, activity?.assets?.large_image) ?? info?.icon ?? null;
   const smallUrl = resolveAsset(info, activity?.assets?.small_image);
   useEffect(() => setLargeBroken(false), [largeUrl]);

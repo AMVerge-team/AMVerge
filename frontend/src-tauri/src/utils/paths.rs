@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
-/// subfolder of the storage root (custom path, else app_data/episodes) for episode data; scene_packs/ sits beside it
+/// subfolder of the storage root (custom path, else app_data/episodes) for episode data
 pub const EPISODES_DIR_NAME: &str = "episodes_storage";
 pub const SCENEPACKS_DIR_NAME: &str = "scene_packs";
 pub const SCENE_SCOUT_DIR_NAME: &str = "amverge-scene-scout";
@@ -20,22 +20,22 @@ pub fn resolve_storage_root(app: &AppHandle, custom_path: Option<&str>) -> Resul
     }
 }
 
-/// per-episode data (manifest, clips, WebP cache), apart from Scenepacks so they're never deleted together
+/// per-episode data (manifest, clips, webp cache), apart from scenepacks so they're never deleted together
 pub fn resolve_episodes_storage_dir(app: &AppHandle, custom_path: Option<&str>) -> Result<PathBuf, String> {
     Ok(resolve_storage_root(app, custom_path)?.join(EPISODES_DIR_NAME))
 }
 
-/// where Scenepacks' own materialized clip copies live
+/// where scenepacks' own materialized clip copies live
 pub fn resolve_scenepacks_storage_dir(app: &AppHandle, custom_path: Option<&str>) -> Result<PathBuf, String> {
     Ok(resolve_storage_root(app, custom_path)?.join(SCENEPACKS_DIR_NAME))
 }
 
-/// Scene Scout databases; the name is shared with the CLI's STORAGE_DIR_NAME, so change both together
+/// scene scout databases; the name is shared with the cli's STORAGE_DIR_NAME, so change both together
 pub fn resolve_scene_scout_storage_dir(app: &AppHandle, custom_path: Option<&str>) -> Result<PathBuf, String> {
     Ok(resolve_storage_root(app, custom_path)?.join(SCENE_SCOUT_DIR_NAME))
 }
 
-/// every folder the app owns under the storage root; a storage move walks this whitelist, never the whole user-chosen root
+/// every folder the app owns under the storage root
 pub const OWNED_STORAGE_DIRS: &[&str] = &[
     EPISODES_DIR_NAME,
     SCENEPACKS_DIR_NAME,
@@ -57,7 +57,7 @@ pub fn dir_name_only(p: &Path) -> String {
     p.to_string_lossy().to_string()
 }
 
-/// an episode folder AMVerge created, marked by its `manifest.json` (ids alone could match any user folder)
+/// an episode folder amverge created, marked by its `manifest.json` (ids alone could match any user folder)
 pub fn is_episode_cache_dir(path: &Path) -> bool {
     path.is_dir() && path.join("manifest.json").is_file()
 }

@@ -23,7 +23,7 @@ type Props = {
   className?: string;
 };
 
-/** results count, library cutting and unload model; Search and Flow share the same settings */
+/** results count, library cutting and unload model; search and flow share the same settings */
 export function ScoutSettingsButton({ rerun, className = "" }: Props) {
   const settings = useSceneScoutStore((s) => s.settings);
   const updateSettings = useSceneScoutStore((s) => s.updateSettings);
@@ -34,7 +34,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
   const optionsPopRef = useRef<HTMLDivElement>(null);
   const [popPos, setPopPos] = useState<{ top: number; left: number } | null>(null);
 
-  // pinned under the Options button but rendered on body, so it overlaps the grid instead of pushing it down
+  // pinned under the options button but rendered on body, so it overlaps the grid instead of pushing it down
   useLayoutEffect(() => {
     if (!settingsOpen) {
       setPopPos(null);
@@ -64,7 +64,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
 
   useEscapeToClose(() => setSettingsOpen(false), settingsOpen);
 
-  // while set, the result count trigger is a text field; sticky so an empty Custom box stays open
+  // while set, the result count trigger is a text field; sticky so an empty custom box stays open
   const [editingTopK, setEditingTopK] = useState(false);
   const [topKDraft, setTopKDraft] = useState("");
 

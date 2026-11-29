@@ -13,7 +13,7 @@ type V1Source = {
   oldEpisodesDir: string;
   newEpisodesDir: string;
   migration: V1Migration | null;
-  /** with no export, V1's episodes rebuilt from their folders */
+  /** with no export, v1's episodes rebuilt from their folders */
   recovered: RecoveredEpisode[];
 };
 
@@ -24,24 +24,24 @@ type RecoveredEpisode = {
   clips: { src: string; thumbnail: string }[];
 };
 
-/** what V1 1.3.3 writes to `v2-migration.json` right before installing V2 */
+/** what v1 1.3.3 writes to `v2-migration.json` right before installing v2 */
 type V1Migration = {
   version: number;
   localStorage: Record<string, string | null>;
-  /** the zustand payload V1 kept in IndexedDB: `{ state: { episodes }, version }` */
+  /** the zustand payload v1 kept in indexeddb: `{ state: { episodes }, version }` */
   episodePanel: string | null;
 };
 
-/** V1 clips named their range `start`/`end`, and `endSec` could be null */
+/** v1 clips named their range `start`/`end`, and `endsec` could be null */
 type V1Clip = Omit<ClipItem, "endSec"> & { endSec?: number | null; start?: number; end?: number };
 type V1Episode = Omit<EpisodeEntry, "clips"> & { clips: V1Clip[] };
 
 export type V1ImportSummary = { episodes: number; settings: boolean };
 
-/** set when this launch imported from V1, so App can say so once */
+/** set when this launch imported from v1, so app can say so once */
 export let v1ImportSummary: V1ImportSummary | null = null;
 
-// V1 and V2 share these key names, so V2's own persist merge/migrate reads V1's values
+// v1 and v2 share these key names, so v2's own persist merge/migrate reads v1's values
 const SETTINGS_KEYS = [
   "amverge.generalSettings.v2",
   "amverge.theme.v2",
@@ -51,10 +51,10 @@ const SETTINGS_KEYS = [
   "amverge.featuredProfileIcons",
 ];
 
-/** runs once, before the first render, on the first launch after AMVerge 1 */
+/** runs once, before the first render, on the first launch after amverge 1 */
 export async function importFromV1(): Promise<void> {
   if (!("__TAURI_INTERNALS__" in window)) return;
-  // only overwrite settings on a fresh V2; beta/dev installs keep their own settings while still merging missing V1 episodes
+  // only overwrite settings on a fresh v2
   const freshV2 = localStorage.getItem("amverge.generalSettings.v2") === null;
   const existingV2EpisodesPath = freshV2
     ? null
@@ -137,12 +137,12 @@ function mergeV1EpisodeMetadata(migration: V1Migration, importedIds: Set<string>
       episodeFolderById: nextFolderMap,
     });
   } catch {
-    // ignore malformed V1 metadata
+    // ignore malformed v1 metadata
   }
 }
 
 async function importSettings(migration: V1Migration, source: V1Source) {
-  // backgrounds and profile icons are copied into V2's app data, so paths to them move too
+  // backgrounds and profile icons are copied into v2's app data, so paths to them move too
   const assetRoots = ["backgrounds", "profile_icons"].map((dir) => [
     `${source.v1DataDir}/${dir}`,
     `${source.v2DataDir}/${dir}`,
@@ -165,13 +165,13 @@ async function importSettings(migration: V1Migration, source: V1Source) {
     useEpisodePanelMetadataStore.persist.rehydrate(),
   ]);
 
-  // V1 settings predate the feature switches, which the merge would read as all on; V2 starts them off
+  // v1 settings predate the feature switches, which the merge would read as all on; v2 starts them off
   useGeneralSettingsStore.setState(
     Object.fromEntries(FEATURES.map((feature) => [feature.setting, false])),
   );
 }
 
-/** V1 clips are files it cut; V2 plays those as `clipPath` in a video-mode episode */
+/** v1 clips are files it cut; v2 plays those as `clippath` in a video-mode episode */
 function v1Episodes(migration: V1Migration, source: V1Source): EpisodeEntry[] {
   let episodes: unknown;
   try {
@@ -233,7 +233,7 @@ function recoveredEpisodes(source: V1Source): EpisodeEntry[] {
   }));
 }
 
-/** the V2 manifest shape `parseManifestInitialClips` reads */
+/** the v2 manifest shape `parsemanifestinitialclips` reads */
 function manifestFor(episode: EpisodeEntry) {
   return {
     importedFromV1: true,

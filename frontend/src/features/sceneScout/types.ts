@@ -1,6 +1,6 @@
-// wire types mirroring `src-tauri/src/commands/scene_scout/types.rs` and the cli's json; all three move together
+// wire types mirroring `src-tauri/src/commands/scene_scout/types.rs` and the cli's json
 
-/** A search database on disk, and what it holds. */
+/** a search database on disk, and what it holds */
 export type ScoutDatabase = {
   name: string;
   path: string;
@@ -20,7 +20,7 @@ export type ScoutDatabase = {
   mediaRoots?: string[];
 };
 
-/** A video indexed into a database. */
+/** a video indexed into a database */
 export type ScoutVideo = {
   id: number;
   filepath: string;
@@ -46,7 +46,7 @@ export type MotionSubject =
   | "right" | "down-right" | "down" | "down-left" | "left" | "up-left" | "up" | "up-right"
   | "still" | "unclear";
 
-/** how one end of a scene moves; derived by the CLI from measured optical flow */
+/** how one end of a scene moves; derived by the cli from measured optical flow */
 export type MotionTags = {
   subject: MotionSubject;
   /** pan-<direction>, zoom-in, zoom-out, static or unclear */
@@ -57,7 +57,7 @@ export type MotionTags = {
 
 export type SceneMotion = { start: MotionTags; end: MotionTags };
 
-/** The clip a flow search continues: a whole file, or a range inside one. */
+/** the clip a flow search continues: a whole file, or a range inside one */
 export type FlowSource = {
   path: string;
   startMs?: number;
@@ -66,7 +66,7 @@ export type FlowSource = {
   label: string;
 };
 
-/** One search result: a time range inside an indexed video. */
+/** one search result: a time range inside an indexed video */
 export type ScoutHit = {
   videoPath: string;
   sceneIndex: number;
@@ -77,7 +77,7 @@ export type ScoutHit = {
   /** cosine similarity, 0..1 */
   score: number;
   database: string;
-  /** base64 JPEG, absent when thumbnails were turned off in search settings */
+  /** base64 jpeg, absent when thumbnails were turned off in search settings */
   thumbnailB64: string | null;
   /** null for scenes indexed without motion */
   motion?: SceneMotion | null;
@@ -91,7 +91,7 @@ export type ScoutStatus = {
   databaseCount: number;
 };
 
-/** Progress from an indexing run, streamed on the `scout_progress` event. */
+/** progress from an indexing run, streamed on the `scout_progress` event */
 export type ScoutIndexProgress = {
   stage: string;
   done: number;
@@ -116,7 +116,7 @@ export type ScoutSearchSettings = {
   lastIndexDetection?: "transnetv2_gpu" | "keyframe_detection" | "single_scene";
   /** leave scenes near each episode's start and end out of results, where openings and endings usually sit */
   skipEpisodeEdges?: boolean;
-  /** full episodes are cut into the library (a folder per database) and indexed on those scenes; unset means on */
+  /** full episodes are cut into the library (a folder per database) and indexed on those scenes */
   cutToLibrary?: boolean;
 };
 
@@ -129,14 +129,14 @@ export const DEFAULT_SEARCH_SETTINGS: ScoutSearchSettings = {
   selectedVideos: [],
 };
 
-/** Sentinel for the Custom entry. Zero is never a real result count, so it can
+/** sentinel for the custom entry. zero is never a real result count, so it can
  *  stand for "the number is in the box beside this" without a second field. */
 export const CUSTOM_TOP_K = 0;
 
 export const MIN_TOP_K = 1;
 export const MAX_TOP_K = 500;
 
-/** Options offered in the settings dropdown, shaped for the shared `Dropdown`. */
+/** options offered in the settings dropdown, shaped for the shared `dropdown` */
 export const TOP_K_OPTIONS: { value: number; label: string; description: string }[] = [
   { value: 12, label: "Top 12", description: "Quick look" },
   { value: 24, label: "Top 24", description: "Default" },
@@ -146,7 +146,7 @@ export const TOP_K_OPTIONS: { value: number; label: string; description: string 
   { value: CUSTOM_TOP_K, label: "Custom", description: "Type your own" },
 ];
 
-/** True when `topK` is not one of the presets, so the Custom box owns it. */
+/** true when `topk` is not one of the presets, so the custom box owns it */
 export function isCustomTopK(topK: number): boolean {
   return !TOP_K_OPTIONS.some((o) => o.value !== CUSTOM_TOP_K && o.value === topK);
 }

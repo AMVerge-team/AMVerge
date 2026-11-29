@@ -1,4 +1,4 @@
-//! Scene Scout: thin wrappers over `amverge scout ...`; the CLI owns the model and databases, this side passes `--root` and parses `--json`
+//! scene scout: thin wrappers over `amverge scout ...`
 
 mod cli;
 mod db_read;
@@ -59,7 +59,7 @@ impl ActiveScoutIndex {
     }
 }
 
-/// stats for one database by path; databases saved outside the managed folder never appear in the root listing
+/// stats for one database by path
 #[tauri::command]
 pub async fn scout_database_info(
     app: AppHandle,

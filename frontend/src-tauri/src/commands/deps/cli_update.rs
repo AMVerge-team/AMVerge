@@ -1,4 +1,4 @@
-//! keeps the AI env's amverge on the newest patch of the bundled major.minor; a new minor may change the contract and waits for an app update
+//! keeps the ai env's amverge on the newest patch of the bundled major.minor
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -17,7 +17,7 @@ const PYPI_JSON: &str = "https://pypi.org/pypi/amverge/json";
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct CliUpdateResult {
-    /// "updated", "upToDate", "skipped" or "failed"
+    /// "updated", "uptodate", "skipped" or "failed"
     pub status: String,
     pub installed: Option<String>,
     pub latest: Option<String>,
@@ -90,7 +90,7 @@ async fn fetch_releases() -> Result<serde_json::Map<String, serde_json::Value>, 
         .ok_or_else(|| "pypi response has no releases".to_string())
 }
 
-/// checks pypi and, when a newer compatible patch exists, upgrades the AI env's cli in place
+/// checks pypi and, when a newer compatible patch exists, upgrades the ai env's cli in place
 #[tauri::command]
 pub async fn update_ai_cli(
     app: AppHandle,
@@ -168,7 +168,7 @@ pub async fn update_ai_cli(
         let build = || -> Result<std::process::Command, String> {
             let mut cmd = uv_command(&app_for_task)?;
             cmd.arg("pip").arg("install").arg("--python").arg(&python_for_task).arg(&spec);
-            // also repairs an env that took a Nelux built for a newer torch
+            // also repairs an env that took a nelux built for a newer torch
             if has_nelux {
                 cmd.arg(TORCH_PIN_GPU_DECODE).arg(NELUX_PIN_GPU_DECODE);
             }

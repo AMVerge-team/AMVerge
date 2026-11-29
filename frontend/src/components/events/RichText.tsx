@@ -2,7 +2,7 @@ import { Fragment } from "react";
 
 import { parseRichText } from "./descriptionMarkup";
 
-/** renders description markup as React elements, never `dangerouslySetInnerHTML` */
+/** renders description markup as react elements, never `dangerouslysetinnerhtml` */
 export default function RichText({
   value,
   className,

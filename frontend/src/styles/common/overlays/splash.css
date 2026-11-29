@@ -1,4 +1,4 @@
-/* Startup splash. Covers everything, then lifts away to reveal the app. */
+/* startup splash. covers everything, then lifts away to reveal the app. */
 
 .splash {
     position: fixed;
@@ -38,7 +38,7 @@
     animation: splashRise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* matches `.navbar span`: accent "AMV", white "erge" */
+/* matches `.navbar span`: accent "amv", white "erge" */
 .splash-logo span {
     color: var(--accent);
 }
@@ -72,7 +72,7 @@
     to   { opacity: 0; transform: translateY(-26px); }
 }
 
-/* respect a user who has asked the OS for less motion: still shown, but it
+/* respect a user who has asked the os for less motion: still shown, but it
    simply appears and disappears */
 @media (prefers-reduced-motion: reduce) {
     .splash,

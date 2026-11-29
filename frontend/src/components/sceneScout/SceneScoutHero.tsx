@@ -17,7 +17,7 @@ import { FlowHeroClip } from "./flow/FlowHeroClip";
 
 const MIWO_URL = "https://4miwo.carrd.co/";
 
-/** the centered layout Scene Scout opens with each session, until the first search slides the bar up */
+/** the centered layout scene scout opens with each session, until the first search slides the bar up */
 export function SceneScoutHero() {
   const { t } = useTranslation("scout");
   const databases = useSceneScoutStore((s) => s.databases);
@@ -33,7 +33,7 @@ export function SceneScoutHero() {
   const runSearch = useSceneScoutStore((s) => s.runSearch);
   const loadDatabases = useSceneScoutStore((s) => s.loadDatabases);
   const setTourSeen = useUIStateStore((s) => s.setSceneScoutTourSeen);
-  // the centre holds the search bar on the Search tab and the clip player on the Flow tab
+  // the centre holds the search bar on the search tab and the clip player on the flow tab
   const mode = useSceneScoutStore((s) => s.mode);
 
   // the list lives here too, so it fills even with the sidebar collapsed

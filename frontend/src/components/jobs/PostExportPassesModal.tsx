@@ -21,7 +21,7 @@ export default function PostExportPassesModal() {
   const finished = usePassRunStore((s) => s.finished);
   const errors = usePassRunStore((s) => s.errors);
 
-  // Escape closes a finished run, and tucks a running one into its mini card rather than stopping it
+  // escape closes a finished run, and tucks a running one into its mini card rather than stopping it
   useEscapeToClose(() => {
     const store = usePassRunStore.getState();
     if (store.finished) store.close();

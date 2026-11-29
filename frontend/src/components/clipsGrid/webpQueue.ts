@@ -18,7 +18,7 @@ const VISIBLE_BATCH_SIZE = 16;
 const OFFSCREEN_BATCH_SIZE = 6;
 const OFFSCREEN_BATCH_DELAY_MS = 10;
 
-// when an episode opens, the disk-cache prime can resolve a few hundred WebPs at once
+// when an episode opens, the disk-cache prime can resolve a few hundred webps at once
 const PRIME_PUBLISH_CHUNK = 24;
 
 function nextFrame(): Promise<void> {
@@ -66,7 +66,7 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   const loadTotalRef = useRef(0);
   const loadDoneRef = useRef(0);
 
-  // once per frame at most: App reads this counter, and scrolling a webp episode moves it for every tile
+  // once per frame at most: app reads this counter, and scrolling a webp episode moves it for every tile
   const publishFrameRef = useRef<number | null>(null);
   const publishLoadProgress = useCallback(() => {
     if (publishFrameRef.current !== null) return;
@@ -284,7 +284,7 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
         order: demand.order,
         priority: demand.priority,
         seq,
-        // sceneId carries the demand key so the Rust result can be routed back to kind
+        // sceneid carries the demand key so the rust result can be routed back to kind
         job: buildDemandJob(demandKey, demand.job, kind, contextRef.current),
       });
 
@@ -295,7 +295,7 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
 
   const primeFromDiskCache = useCallback(async (jobs: WebpPrimeJob[]) => {
     const context = contextRef.current;
-    // jobs need a cache id, their own (Scenepacks) or the queue's (home)
+    // jobs need a cache id, their own (scenepacks) or the queue's (home)
     const cacheableJobs = jobs.filter((job) => Boolean(job.episodeCacheId ?? context.episodeCacheId));
     if (cacheableJobs.length === 0) {
       webpLog("prime cache skipped", { reason: "missing episodeCacheId" });
@@ -388,7 +388,7 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   }, [finishLoading, rememberWebp]);
 
   const resetWebpQueue = useCallback(() => {
-    // drops pending work but keeps cacheRef (keys are unique clip ids); the epoch bump fences in-flight batches
+    // drops pending work but keeps cacheref (keys are unique clip ids); the epoch bump fences in-flight batches
     epochRef.current += 1;
     demandRef.current.clear();
     inFlightRef.current.clear();

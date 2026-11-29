@@ -71,7 +71,7 @@ export async function materializeClipsForScenepack(
       endSec: clip.endSec,
       clipPath: result.clipPath,
       thumbnail: result.thumbnailPath ?? clip.thumbnail,
-      // the original mode, before every clip gets its own clipPath
+      // the original mode, before every clip gets its own clippath
       sourceKind: clip.clipPath ? "video" : "webp",
     });
   });

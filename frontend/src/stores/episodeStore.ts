@@ -56,7 +56,7 @@ export const useEpisodePanelRuntimeStore = create<EpisodePanelRuntimeStore>()(
         }),
         {
             name: "amverge_episode_panel_v1",
-            // async: App renders only after it has loaded (`waitForEpisodes` in main.tsx)
+            // async: app renders only after it has loaded (`waitforepisodes` in main.tsx)
             storage: coalescedPersistStorage<{ episodes: EpisodeEntry[] }>(),
             partialize: (state) => ({ episodes: state.episodes }),
         }
@@ -164,7 +164,7 @@ export const useEpisodePanelMetadataStore = create<EpisodePanelMetadataStore>()(
     )
 );
 
-/** resolves once the episode list has loaded from IndexedDB */
+/** resolves once the episode list has loaded from indexeddb */
 export function waitForEpisodes(): Promise<void> {
     const { persist: store } = useEpisodePanelRuntimeStore;
     if (store.hasHydrated()) return Promise.resolve();

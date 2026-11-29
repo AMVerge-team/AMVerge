@@ -111,7 +111,7 @@ export function useExport({ onRPCUpdate }: Params) {
     try {
       source = await invoke<ExportSourceStreams>("probe_export_source_streams", { videoPath: sourcePath });
     } catch (error) {
-      // falls back to MP4; the cli's preflight explains anything it can't copy
+      // falls back to mp4; the cli's preflight explains anything it can't copy
       console.warn("Could not inspect remux source streams", error);
     }
     const container = remuxContainerForSource(sourcePath, source.videoCodec);
@@ -137,7 +137,7 @@ export function useExport({ onRPCUpdate }: Params) {
     [generalSettings.previewAudioStreamIndex, generalSettings.previewAudioLanguage]
   );
 
-  // never overwrite: an existing merged file (or one of its pass outputs) bumps the name to "name (1)", "name (2)", ...
+  // never overwrite: an existing merged file bumps the name to "name (1)", "name (2)", 
   const mergeBaseName = (selected: ClipItem[], dir: string, format: string, mergeFileName?: string) => {
     const stem = (selected[0]?.originalName || "episode").replace(/\.[^./\\]+$/, "");
     return invoke<string>("unique_export_base_name", {
@@ -148,7 +148,7 @@ export function useExport({ onRPCUpdate }: Params) {
     });
   };
 
-  /** merge with a pass on only some clips: the full merge as usual, that pass on its own staged merge of the picks */
+  /** merge with a pass on only some clips */
   const exportMergedWithPasses = useCallback(
     async (
       selected: ClipItem[],
@@ -237,7 +237,7 @@ export function useExport({ onRPCUpdate }: Params) {
         persistedState.setExportDir(dir);
       }
 
-      // when Post-Export is toggled on, ask which clips get depth/upscale and their model options; cancelling drops the export
+      // when post-export is toggled on, ask which clips get depth/upscale and their model options
       const selection = await pickPassTargets(
         selected,
         generalSettings.postExportPasses,
@@ -329,7 +329,7 @@ export function useExport({ onRPCUpdate }: Params) {
   );
 
   const handlePickExportDir = useCallback(async () => {
-    // opens where the last export went, which Tools' exports update too
+    // opens where the last export went, which tools' exports update too
     const dir = await open({ directory: true, multiple: false, defaultPath: persistedState.exportDir ?? undefined });
     if (dir) persistedState.setExportDir(dir as string);
   }, [persistedState]);

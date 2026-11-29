@@ -54,7 +54,7 @@ export default function GeneralSettings({
   const storageLocationName = isMac ? "Application Support" : isLinux ? "~/.local/share" : "AppData";
   const factoryResetConfirmation = t("general.maintenance.factoryResetConfirm", { location: storageLocationName });
 
-  // TransNetV2 needs the `ml` pack, so the install is offered when it is chosen
+  // transnetv2 needs the `ml` pack, so the install is offered when it is chosen
   const aiStatus = useAiDepsStore((s) => s.status);
   const mlInstalled = isPackInstalled(aiStatus, "ml");
   const aiDepsBusy = useAiDepsStore((s) => s.stage === "installing");

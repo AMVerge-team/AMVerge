@@ -14,7 +14,7 @@ import { ScoutSettingsButton } from "./ScoutSettingsButton";
 import { useAddEpisodes } from "./useAddEpisodes";
 import { usePreviewPaneClearance } from "./PanelToggles";
 
-/** the Search tab's toolbar (Add Episode, tabs, search settings), in place of home's import row */
+/** the search tab's toolbar (add episode, tabs, search settings), in place of home's import row */
 export function SceneScoutToolbar() {
   const { t } = useTranslation("scout");
   const query = useSceneScoutStore((s) => s.query);
@@ -34,7 +34,7 @@ export function SceneScoutToolbar() {
 
   const openedDb = opened ? databases.find((d) => samePath(d.path, opened)) : null;
   const openedReady = openedDb ? isScoutDatabaseReady(openedDb) : false;
-  // same pick as addVideos: the last clicked ready database, else the first searched one
+  // same pick as addvideos: the last clicked ready database, else the first searched one
   const addTarget = (openedReady ? opened : null) || selectedDatabases[0] || null;
   const noDatabaseOpen = !addTarget;
   const addTargetName = addTarget
@@ -49,7 +49,7 @@ export function SceneScoutToolbar() {
   const { startAddEpisodes, modal: addModal, error: addError } = useAddEpisodes();
   const error = addError;
 
-  // coming from the first-visit layout, fade in its hidden controls (read before the search view uses the slide)
+  // coming from the first-visit layout, fade in its hidden controls
   const [revealed] = useState(heroFlipPending);
 
   return (

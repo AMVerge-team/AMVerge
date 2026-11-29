@@ -17,7 +17,7 @@ import { VIDEO_EXTENSIONS } from "../../utils/videoExtensions";
 
 type IndexDetection = "transnetv2_gpu" | "keyframe_detection" | "single_scene";
 
-/** Add Episode: reuse a home episode's scenes, or pick a full video and choose detection; no home episodes skips to the picker */
+/** add episode: reuse a home episode's scenes, or pick a full video and choose detection */
 export function useAddEpisodes() {
   const addVideos = useSceneScoutStore((s) => s.addVideos);
   const lastIndexDetection = useSceneScoutStore((s) => s.settings.lastIndexDetection);
@@ -75,7 +75,7 @@ export function useAddEpisodes() {
     if (!files) return;
     const paths = Array.isArray(files) ? (files as string[]) : [files as string];
     if (paths.length === 0) return;
-    // default Scene Scout to AI scene detection when enabled, while remembering the user's last choice
+    // default scene scout to ai scene detection when enabled, while remembering the user's last choice
     const preferred = (lastIndexDetection ?? "transnetv2_gpu") as IndexDetection;
     setMethod(aiSceneDetectionEnabled ? preferred : "keyframe_detection");
     setPending(paths);

@@ -143,7 +143,7 @@ fn dir_is_writable(dir: &Path) -> bool {
     }
 }
 
-/// Default AI root for release builds when installed outside protected system directories (e.g. `D:\AMVerge\ai`).
+/// default ai root for release builds when installed outside protected system directories (e.g
 fn install_adjacent_ai_root() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
         return None;
@@ -166,7 +166,7 @@ fn install_adjacent_ai_root() -> Option<PathBuf> {
     None
 }
 
-/// Default AI root if no legacy AppData install or custom override exists (e.g. `D:\AMVerge\ai`).
+/// default ai root if no legacy appdata install or custom override exists (e.g. `d:\amverge\ai`).
 pub fn default_ai_root(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(install_ai) = install_adjacent_ai_root() {
         return Ok(install_ai);
@@ -198,7 +198,7 @@ pub fn resolve_ai_location_for_move(
     resolve_default_ai_location(app)
 }
 
-/// Resolves the active AI storage root, keeping existing AppData/legacy installs working until moved.
+/// resolves the active ai storage root, keeping existing AppData/legacy installs working until moved
 pub fn resolve_ai_location(app: &AppHandle) -> Result<AiLocation, String> {
     if let Ok(dir) = std::env::var("AMVERGE_RUNTIME_DIR") {
         let trimmed = dir.trim();
@@ -234,7 +234,7 @@ fn resolve_default_ai_location(app: &AppHandle) -> Result<AiLocation, String> {
     let local_runtime = local_root.join("runtime");
     let legacy_appdata = app_data_dir(app).ok();
 
-    // Preserve any existing legacy/local AppData AI venv untouched until the user moves it.
+    // preserve any existing legacy/local appdata ai venv untouched until the user moves it
     let existing_legacy = pick_existing_legacy_runtime(&local_runtime, legacy_appdata.as_ref());
     if let Some(runtime_dir) = existing_legacy {
         let root = runtime_dir
@@ -294,7 +294,7 @@ fn pick_existing_legacy_runtime(
     None
 }
 
-/// shared python runtime (uv cache, python, AI venv) under the resolved AI location
+/// shared python runtime (uv cache, python, ai venv) under the resolved ai location
 #[allow(dead_code)]
 pub fn shared_runtime_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(resolve_ai_location(app)?.runtime_dir)
@@ -524,7 +524,7 @@ pub fn uv_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(runtime_dir(app)?.join("uv-cache"))
 }
 
-/// `Scripts` on Windows, `bin` everywhere else
+/// `scripts` on windows, `bin` everywhere else
 fn venv_bin_dir(root: &Path) -> PathBuf {
     if cfg!(windows) {
         root.join("Scripts")
@@ -551,12 +551,12 @@ pub fn ai_env_amverge(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(venv_bin_dir(&root).join(exe_name("amverge")))
 }
 
-/// true once the AI venv has an interpreter; a half-provisioned one counts as missing
+/// true once the ai venv has an interpreter; a half-provisioned one counts as missing
 pub fn ai_env_ready(app: &AppHandle) -> bool {
     ai_env_python(app).map(|p| p.is_file()).unwrap_or(false)
 }
 
-/// the dev CLI checkout's editable venv, which already has every extra
+/// the dev cli checkout's editable venv, which already has every extra
 fn dev_venv_dir() -> Result<PathBuf, String> {
     let sibling = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
@@ -613,7 +613,7 @@ fn prod_amverge_exe(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(sidecar_dir(app)?.join(exe_name("amverge")))
 }
 
-/// the `uv` binary shipped as a resource, used to provision the AI env
+/// the `uv` binary shipped as a resource, used to provision the ai env
 pub fn uv_binary(app: &AppHandle) -> Result<PathBuf, String> {
     let triple = if cfg!(windows) {
         "x86_64-pc-windows-msvc"
@@ -641,7 +641,7 @@ pub fn uv_binary(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
-/// the CLI version baked into the sidecar, which the AI env installs so they never drift
+/// the cli version baked into the sidecar, which the ai env installs so they never drift
 pub fn bundled_cli_version(app: &AppHandle) -> Option<String> {
     let path = sidecar_dir(app).ok()?.join("_internal").join("cli-version.txt");
     let raw = std::fs::read_to_string(path).ok()?;
@@ -653,7 +653,7 @@ pub fn bundled_cli_version(app: &AppHandle) -> Option<String> {
     }
 }
 
-/// the AMVerge CLI as a ready `Command`: the dev checkout's venv in debug, the bundled sidecar in release
+/// the amverge cli as a ready `command`: the dev checkout's venv in debug, the bundled sidecar in release
 pub fn amverge_command(app: &AppHandle) -> Result<Command, String> {
     let exe = if cfg!(debug_assertions) {
         dev_amverge_exe()?
@@ -671,7 +671,7 @@ pub fn amverge_command(app: &AppHandle) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// like [`amverge_command`] but from the AI venv via `python -m amverge` (safe across relocated venvs, with sidecar `_internal` on PATH for ffmpeg)
+/// like [`amverge_command`] but from the ai venv via `python -m amverge`
 pub fn amverge_ai_command(app: &AppHandle) -> Result<Command, String> {
     if cfg!(debug_assertions) {
         let mut cmd = base_command(dev_amverge_exe()?);
@@ -704,9 +704,9 @@ pub fn amverge_ai_command(app: &AppHandle) -> Result<Command, String> {
 fn base_command(exe: PathBuf) -> Command {
     let mut cmd = Command::new(exe);
     apply_no_window(&mut cmd);
-    // utf-8 pipes and files: windows python otherwise decodes stdin as cp1252, so the daemon read "C³" as "CÂ³"
+    // utf-8 pipes and files: windows python otherwise decodes stdin as cp1252, so the daemon read "c³" as "cÂ³"
     cmd.env("PYTHONUTF8", "1");
-    // a user's own PYTHONIOENCODING would override utf-8 mode for the pipes
+    // a user's own pythonioencoding would override utf-8 mode for the pipes
     cmd.env("PYTHONIOENCODING", "utf-8");
     #[cfg(not(windows))]
     {
@@ -716,7 +716,7 @@ fn base_command(exe: PathBuf) -> Command {
     cmd
 }
 
-/// the CLI executable name for logging
+/// the cli executable name for logging
 pub fn amverge_exe_name() -> &'static str {
     if cfg!(windows) {
         "amverge.exe"

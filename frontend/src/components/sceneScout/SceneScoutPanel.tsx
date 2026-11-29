@@ -24,7 +24,7 @@ type PanelMenu =
   | { kind: "video"; database: ScoutDatabase; videos: ScoutVideo[]; x: number; y: number }
   | { kind: "panel"; x: number; y: number };
 
-/** sidebar panel for the databases and their episodes, on the same shell as the episode and Scenepacks panels */
+/** sidebar panel for the databases and their episodes, on the same shell as the episode and scenepacks panels */
 export function SceneScoutPanel() {
   const databases = useSceneScoutStore((s) => s.databases);
   const opened = useSceneScoutStore((s) => s.openedDatabase);
@@ -155,7 +155,7 @@ export function SceneScoutPanel() {
   }, [databases, searchQuery, displayNames]);
 
   const onRowClick = (path: string, order: string[]) => (e: React.MouseEvent) => {
-    // the last clicked collection is where Add Videos indexes into
+    // the last clicked collection is where add videos indexes into
     setActiveDatabase(path);
     setHighlightPaths((prev) => {
       if (e.ctrlKey || e.metaKey) {

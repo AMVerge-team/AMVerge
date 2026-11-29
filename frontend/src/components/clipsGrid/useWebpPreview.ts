@@ -1,4 +1,4 @@
-/** WebP-preview-mode logic for a clip tile: static thumbnail, animated source, and demand reporting */
+/** webp-preview-mode logic for a clip tile: static thumbnail, animated source, and demand reporting */
 import { useCallback, useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ClipItem } from "../../types/domain";
@@ -8,7 +8,7 @@ import { imageThumbnail } from "../../utils/mediaSrc";
 import { clampWebpEnd, webpFpsForRange } from "./webpQueueUtils";
 
 const WEBP_THUMBNAIL_CACHE = new Map<string, string>();
-// keys include the importToken, so every reopen adds entries; capped, oldest evicted first
+// keys include the importtoken, so every reopen adds entries; capped, oldest evicted first
 const WEBP_THUMBNAIL_CACHE_MAX = 400;
 
 function cacheWebpThumbnail(key: string, dataUrl: string) {
@@ -23,7 +23,7 @@ function cacheWebpThumbnail(key: string, dataUrl: string) {
   WEBP_THUMBNAIL_CACHE.set(key, dataUrl);
 }
 
-/** a static jpeg of a WebP's first frame as a flicker-free base layer; `enabled` gates new decodes to visible tiles */
+/** a static jpeg of a webp's first frame as a flicker-free base layer */
 function useWebpThumbnail(webpSrc: string | undefined, enabled: boolean): string | null {
   const [thumbnail, setThumbnail] = useState<string | null>(
     () => (webpSrc ? (WEBP_THUMBNAIL_CACHE.get(webpSrc) ?? null) : null)
@@ -88,7 +88,7 @@ function useWebpThumbnail(webpSrc: string | undefined, enabled: boolean): string
       if (activeImg) {
         activeImg.onload = null;
         activeImg.onerror = null;
-        // an abandoned in-flight <img> keeps the decoded animation alive until GC
+        // an abandoned in-flight <img> keeps the decoded animation alive until gc
         activeImg.src = "";
       }
       if (idleHandle !== null) cancelIdle(idleHandle);
@@ -119,7 +119,7 @@ type UseWebpPreviewArgs = {
   ) => void;
 };
 
-/** the animated-WebP encode job for a clip, or null if it has no source */
+/** the animated-webp encode job for a clip, or null if it has no source */
 export function buildWebpJob(
   clip: { originalPath?: string; src: string; startSec?: number; endSec?: number },
   episodeCacheId: string | null
@@ -162,7 +162,7 @@ export function useWebpPreview({
 
   // request scene preview assets using viewport and hover priority
   useEffect(() => {
-    // video-preview mode never generates WebPs, scenes are shown as video clips
+    // video-preview mode never generates webps, scenes are shown as video clips
     if (videoPreviewMode || isVideoMode) {
       reportWebpDemand(clip.id, null);
       return;
@@ -231,7 +231,7 @@ export function useWebpPreview({
     setThumbnailFailed(false);
   }, [displayThumbnailPath, importToken]);
 
-  // a new WebP clears thumbnailFailed so the img can retry from it
+  // a new webp clears thumbnailfailed so the img can retry from it
   useEffect(() => {
     if (previewWebpPath) setThumbnailFailed(false);
   }, [previewWebpPath]);

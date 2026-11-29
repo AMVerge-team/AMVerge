@@ -139,7 +139,7 @@ pub(super) async fn import_into_after_effects(
             }
         };
 
-        // UI automation, since AfterFX -r scripting intermittently reports the scripting plugin missing
+        // ui automation, since afterfx -r scripting intermittently reports the scripting plugin missing
         let script_path = write_temp_script(
             "amverge_afterfx_import_ui",
             "ps1",

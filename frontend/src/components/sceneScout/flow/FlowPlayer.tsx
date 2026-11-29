@@ -12,7 +12,7 @@ type Props = {
   empty: ReactNode;
 };
 
-/** the Flow tab's player for the clip being cut from; the scene to cut into plays in the preview pane */
+/** the flow tab's player for the clip being cut from; the scene to cut into plays in the preview pane */
 export function FlowPlayer({ source, empty }: Props) {
   const { t } = useTranslation("scout");
   const { src, failed } = useFlowPreviewSrc(source);

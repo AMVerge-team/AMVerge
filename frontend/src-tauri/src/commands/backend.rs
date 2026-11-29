@@ -1,4 +1,4 @@
-//! shared config for AMVerge backend calls; the CSP blocks the webview, so every request goes out from here
+//! shared config for amverge backend calls; the csp blocks the webview, so every request goes out from here
 
 use std::time::Duration;
 
@@ -28,7 +28,7 @@ pub fn read_config_var(runtime_key: &str, build_fallback: Option<&str>) -> Optio
         })
 }
 
-/// base URL of the AMVerge API, without a trailing slash
+/// base url of the amverge api, without a trailing slash
 pub fn api_base_url() -> Result<String, String> {
     let base = read_config_var("AMVERGE_API_BASE_URL", BUILD_API_BASE_URL)
         .ok_or_else(|| "AMVerge API endpoint is not configured on this build.".to_string())?;

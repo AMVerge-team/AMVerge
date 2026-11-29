@@ -44,58 +44,26 @@ import { useAiDepsStore } from "./aiDepsStore";
 import { useAppStateStore } from "./appStore";
 import { useGeneralSettingsStore } from "./settingsStore";
 import { useUIStateStore } from "./UIStore";
+import {
+  customStoragePath as customPath,
+  discardUnfinishedVideos,
+  errorMessage as message,
+  fileStem,
+  isScoutDatabaseReady,
+  isUnderRoot,
+  nextSelection,
+  normPath,
+  samePath,
+  withModelLoadingCard,
+  type SelectMode,
+} from "../features/sceneScout/storeHelpers";
 
-// the cli's PROGRESS percent when ai detection has read the whole video
+export { isScoutDatabaseReady, samePath };
+
+// cli progress percent when ai detection finishes reading the video
 const AI_DETECTION_DONE_PERCENT = 50;
-// how much of an episode's bar ai detection fills: it is most of the wait
+// share of an episode's progress bar covered by ai detection
 const AI_DETECTION_SHARE = 80;
-
-/** The storage root every call has to be told about, read fresh each time. */
-function customPath(): string | null {
-  return useGeneralSettingsStore.getState().episodesPath;
-}
-
-/** removes episodes a stopped add left half-indexed (the cli marks them `indexing` until the last write) */
-async function discardUnfinishedVideos(database: string): Promise<void> {
-  try {
-    const videos = await scoutListVideos(database, customPath());
-    for (const video of videos.filter((v) => v.status === "indexing")) {
-      console.log(`SCOUT|queue removing unfinished ${video.name}`);
-      await scoutDeleteVideo(database, video.id, customPath());
-    }
-  } catch (err) {
-    console.error("SCOUT|queue could not remove the unfinished episode", err);
-  }
-}
-
-/** runs a search, showing the model loading card only when rust announces a `loading_model` stage */
-async function withModelLoadingCard<T>(search: () => Promise<T>): Promise<T> {
-  const appState = useAppStateStore.getState();
-  let cardOpened = false;
-  const stopListening = await listen<ScoutIndexProgress>("scout_progress", (e) => {
-    if (e.payload.stage !== "loading_model") return;
-    // this card shares the job window's state, so closing it would close a running export's window
-    if (!cardOpened && useAppStateStore.getState().activeOperation) return;
-    const { done, total } = e.payload;
-    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
-    cardOpened = true;
-    appState.setActiveOperation("scout_search");
-    appState.setLoading(true);
-    appState.setProgress(pct);
-    appState.setProgressMsg("Loading AI model…");
-  });
-
-  try {
-    return await search();
-  } finally {
-    stopListening();
-    if (cardOpened) {
-      appState.setActiveOperation(null);
-      appState.setLoading(false);
-      appState.setProgressMsg("");
-    }
-  }
-}
 
 type SceneScoutState = {
   status: ScoutStatus | null;
@@ -129,16 +97,16 @@ type SceneScoutState = {
   panelSplitPct: number;
   /** runtime only: the first search or flow swaps the centered first-visit layout for the top one */
   heroDismissed: boolean;
-  /** runtime only: which Scene Scout tab is showing; search and flow keep separate results */
+  /** runtime only: which scene scout tab is showing; search and flow keep separate results */
   mode: ScoutMode;
-  /** runtime only: the clip the Flow tab finds scenes to follow */
+  /** runtime only: the clip the flow tab finds scenes to follow */
   flowFrom: FlowSource | null;
   flowResults: ScoutHit[];
   flowSearching: boolean;
   flowError: string | null;
   /** runtime only: a flow or search waiting here while the user picks which databases to search */
   dbPrompt: DbPrompt | null;
-  /** runtime only: active step of the in-UI interactive walkthrough (null when inactive) */
+  /** runtime only: active step of the in-ui interactive walkthrough (null when inactive) */
   tutorialStep: number | null;
   /** runtime only: paths currently being auto-upgraded in the background */
   upgradingPaths: string[];
@@ -183,7 +151,7 @@ type SceneScoutActions = {
   /** drop an episode whose source file is gone from the searched database a hit came from */
   removeMissingVideo: (database: string, videoPath: string) => Promise<void>;
   addVideo: (videoPath: string) => Promise<{ ok: boolean; message: string | null }>;
-  /** `precutScenes` maps a video to the scenes it was already cut into on home; those skip detection */
+  /** `precutscenes` maps a video to the scenes it was already cut into on home; those skip detection */
   addVideos: (
     videoPaths: string[],
     detector?: "transnetv2_gpu" | "keyframe_detection" | "single_scene",
@@ -199,13 +167,13 @@ type SceneScoutActions = {
   backfillThumbnails: (paths: string[]) => void;
   refresh: () => Promise<void>;
   setMode: (mode: ScoutMode) => void;
-  /** open the Flow tab with a clip and find the scenes most like its last frame; `pick` asks for databases first */
+  /** open the flow tab with a clip and find the scenes most like its last frame */
   startFlowSearch: (source: FlowSource, options?: { pick?: boolean }) => Promise<void>;
-  /** re-run the Flow tab's search for the current clip (databases or result count changed) */
+  /** re-run the flow tab's search for the current clip (databases or result count changed) */
   runFlowSearch: () => Promise<void>;
   /** the database prompt's answer: search those, then run the flow or search that was waiting; empty cancels */
   answerDbPrompt: (paths: string[]) => Promise<void>;
-  /** interactive in-UI walkthrough sandbox actions (never written to disk or localStorage) */
+  /** interactive in-ui walkthrough sandbox actions (never written to disk or localstorage) */
   startTutorial: () => void;
   tutorialCreateCollection: (name?: string) => void;
   tutorialAddSampleVideos: (selectedUrls?: string[]) => void;
@@ -271,64 +239,12 @@ const inFlightAutoUpgrades = new Set<string>();
 const failedAutoUpgrades = new Set<string>();
 let autoUpgradeRunning = false;
 
-function normPath(p: string): string {
-  return p.replace(/\\/g, "/").toLowerCase();
-}
-
-// bumped per search: a newer search takes over, and an older one's results are dropped when they land
+// bumped per search so stale results are dropped when a newer search finishes first
 let searchGen = 0;
-
-function fileStem(path: string): string {
-  return (path.split(/[/\\]/).pop() ?? path).replace(/\.[^.]+$/, "").toLowerCase();
-}
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-/** Paths are the only stable database identity; names are labels. */
-export function samePath(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (!a || !b) return false;
-  const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-  return norm(a) === norm(b);
-}
-
-/** True when a collection is on schema v4 and can be searched or indexed immediately. */
-export function isScoutDatabaseReady(db: ScoutDatabase | null | undefined): boolean {
-  if (!db) return false;
-  if (db.schemaStatus === "needs_upgrade" || db.schemaStatus === "unsupported_newer") return false;
-  if (db.schemaVersion !== undefined && db.schemaVersion !== 4) return false;
-  return true;
-}
-
-/** True when `path` sits under the storage root (case/separator insensitive). */
-function isUnderRoot(path: string, root: string | null | undefined): boolean {
-  if (!root) return false;
-  const dir = root.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-  return path.replace(/\\/g, "/").toLowerCase().startsWith(`${dir}/`);
-}
-
-type SelectMode = "single" | "toggle" | "range";
-
-/** click, ctrl-click or shift-click selection over an ordered list */
-function nextSelection(current: string[], item: string, mode: SelectMode, all: string[]): string[] {
-  if (mode === "toggle") {
-    return current.includes(item) ? current.filter((p) => p !== item) : [...current, item];
-  }
-  if (mode === "range" && current.length > 0 && all.length > 0) {
-    const startIdx = all.indexOf(current[current.length - 1]);
-    const endIdx = all.indexOf(item);
-    if (startIdx >= 0 && endIdx >= 0) {
-      const range = all.slice(Math.min(startIdx, endIdx), Math.max(startIdx, endIdx) + 1);
-      return Array.from(new Set([...current, ...range]));
-    }
-  }
-  return [item];
-}
 
 /** why a search or flow can't run yet, or null when it can */
 async function searchBlocker(): Promise<string | null> {
-  // an empty list makes the CLI fall back to every file in the managed folder, which is not what the panel shows
+  // an empty list makes the cli fall back to every file in the managed folder, which is not what the panel shows
   if (useSceneScoutStore.getState().selectedDatabases.length === 0) {
     return "Add a database to the Searching list on the left first.";
   }
@@ -337,7 +253,7 @@ async function searchBlocker(): Promise<string | null> {
 }
 
 /**
- * the settings a search or flow sends: the Searching list, and any hidden episodes to exclude.
+ * the settings a search or flow sends: the searching list, and any hidden episodes to exclude.
  */
 async function currentSearchSettings(): Promise<ScoutSearchSettings> {
   const store = useSceneScoutStore.getState();
@@ -350,7 +266,7 @@ async function currentSearchSettings(): Promise<ScoutSearchSettings> {
   };
   if (hiddenVideos.length === 0) return base;
 
-  // Still check if every episode across the selected databases was hidden, so the clear message holds
+  // still check if every episode across the selected databases was hidden, so the clear message holds
   const { videosByDatabase } = store;
   const allLoaded = selectedDatabases.every((db) => Boolean(videosByDatabase[db]));
   if (allLoaded) {
@@ -371,7 +287,7 @@ async function hasDatabases(): Promise<boolean> {
 
 /** remembers a database outside the managed folder, which the root listing can't find on its own */
 function rememberIfExternal(path: string): void {
-  // with no status yet (it takes seconds) the path is kept anyway: loadDatabases drops it again if it is in the root
+  // with no status yet (it takes seconds) the path is kept anyway
   const { status, externalPaths } = useSceneScoutStore.getState();
   const isExternal = !status?.root || !isUnderRoot(path, status.root);
   if (isExternal && !externalPaths.some((p) => samePath(p, path))) {
@@ -440,7 +356,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             set({ openedDatabase: null, videos: [] });
           }
 
-          // persisted "Search in" chips must never point at a database that is gone or not v4-ready
+          // persisted "search in" chips must never point at a database that is gone or not v4-ready
           const readyDbs = databases.filter(isScoutDatabaseReady);
           const settings = get().settings;
           const kept = settings.selectedDatabases.filter((p) =>
@@ -449,12 +365,12 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           if (kept.length !== settings.selectedDatabases.length) {
             set({ settings: { ...settings, selectedDatabases: kept } });
           }
-          // same for the Searching list: a gone or un-upgraded path cannot be searched
+          // same for the searching list: a gone or un-upgraded path cannot be searched
           const searching = get().selectedDatabases;
           const stillThere = searching.filter((p) => readyDbs.some((d) => samePath(d.path, p)));
           if (stillThere.length !== searching.length) set({ selectedDatabases: stillThere });
 
-          // If auto-upgrade is enabled, sequentially upgrade discovered legacy databases in the background
+          // if auto-upgrade is enabled, sequentially upgrade discovered legacy databases in the background
           if (useGeneralSettingsStore.getState().scoutAutoUpgradeDatabases && !autoUpgradeRunning) {
             const toUpgrade = databases.filter(
               (db) =>
@@ -505,7 +421,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      /** `pathOrName` is a full path when the user picked a location themselves */
+      /** `pathorname` is a full path when the user picked a location themselves */
       createDatabase: async (pathOrName) => {
         if (get().tutorialStep !== null) {
           get().tutorialCreateCollection(pathOrName);
@@ -967,7 +883,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
             const existingScenes = precutScenes?.[videoPath] ?? existingLibraryScenes(videoPath);
             if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
-              // Run TransNetV2 + SigLIP2 in the warm daemon first, writing .npy cache so cutIntoLibrary skips torch
+              // run transnetv2 + siglip2 in the warm daemon first, writing .npy cache so cutintolibrary skips torch
               const episodeCacheId = buildEpisodeCacheId(videoPath);
               const episodesCustomPath = useGeneralSettingsStore.getState().episodesPath;
               runsDetection = true;
@@ -1088,7 +1004,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
       updateSettings: (changes) =>
         set((state) => ({ settings: { ...state.settings, ...changes } })),
 
-      /** fills missing thumbnails in the background: no loading card, once per database per session (keeps existing legacy thumbnails untouched) */
+      /** fills missing thumbnails in the background: no loading card, once per database per session */
       backfillThumbnails: (paths) => {
         for (const path of paths) {
           const key = path.toLowerCase();
@@ -1114,7 +1030,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
       setMode: (mode) => set({ mode }),
 
       startFlowSearch: async (source, options) => {
-        // asked for, or nothing in the Searching list: pick the databases rather than failing with a hint
+        // asked for, or nothing in the searching list: pick the databases rather than failing with a hint
         if ((options?.pick || get().selectedDatabases.length === 0) && (await hasDatabases())) {
           set({ dbPrompt: { kind: "flow", source } });
           return;

@@ -35,7 +35,7 @@ function answerPassTargets(result: PassTargetsResult | null) {
   req.resolve(result);
 }
 
-/** a file the webview can play for the hover: the cut clip (proxied when undecodable), else a short cut of its source range */
+/** a file the webview can play for the hover */
 function resolvePreview(clip: ClipItem, { needed, preset }: PreviewTranscode): Promise<string> | null {
   const cut = clip.clipPath ?? clip.mergedSrcs?.[0];
   if (cut) {
@@ -80,7 +80,7 @@ function PassTargetsDialog() {
     const anyStored = kinds.some((k) => initialPasses[k].enabled);
     const initialFor = (kind: PassTargetKind) => {
       if (!kinds.includes(kind)) return new Set<string>();
-      // If the user previously picked passes, restore them; otherwise default to all available passes checked
+      // if the user previously picked passes, restore them; otherwise default to all available passes checked
       const shouldSelect = anyStored ? initialPasses[kind].enabled : true;
       return new Set(shouldSelect ? clips.map((c) => c.id) : []);
     };
@@ -116,7 +116,7 @@ function PassTargetsDialog() {
       upscale: new Set(picks.upscale),
     };
 
-    // Prompt to install missing AI packs on demand (same flow as Tools / Scene Scout / Features)
+    // prompt to install missing ai packs on demand (same flow as tools / scene scout / features)
     if (nextDepthEnabled) {
       const installed = await useAiDepsStore.getState().ensurePack("depth");
       if (installed) {
@@ -137,7 +137,7 @@ function PassTargetsDialog() {
     }
 
     const current = useGeneralSettingsStore.getState().postExportPasses;
-    // Remember which passes were enabled for next time without forcing the master switch
+    // remember which passes were enabled for next time without forcing the master switch
     useGeneralSettingsStore.setState((state) => ({
       postExportPasses: {
         depth: { ...state.postExportPasses.depth, enabled: nextDepthEnabled },

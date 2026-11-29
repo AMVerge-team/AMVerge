@@ -5,7 +5,7 @@ import { formatClipTimeframe } from "../../components/clipsGrid/clipFormat";
 import { isRemoteMediaUrl } from "./tutorialDemo";
 
 function thumbnailDataUrl(b64: string): string {
-  // WebP starts with "RIFF....WEBP" ("UklGR" in base64); legacy DBs hold JPEG
+  // webp starts with "RIFF....WEBP" ("uklgr" in base64); legacy dbs hold jpeg
   const mime = b64.startsWith("UklGR") ? "image/webp" : "image/jpeg";
   return `data:${mime};base64,${b64}`;
 }
@@ -50,7 +50,7 @@ export function scoutCacheId(database: string): string {
   return `scout_${hashHex}_${sanitized.slice(-40)}`;
 }
 
-/** Stable per-hit id, so re-running the same search does not remount every tile. */
+/** stable per-hit id, so re-running the same search does not remount every tile */
 export function hitKey(hit: ScoutHit): string {
   return `${hit.videoPath}_${hit.sceneIndex}_${hit.startMs}`;
 }

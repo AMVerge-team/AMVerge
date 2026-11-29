@@ -11,7 +11,7 @@ import { ScoutInfoButton } from "../ScoutInfoButton";
 import { ScoutSettingsButton } from "../ScoutSettingsButton";
 import { usePreviewPaneClearance } from "../PanelToggles";
 
-/** the Flow tab's row: pick the clip to continue, or re-run it against the current databases */
+/** the flow tab's row: pick the clip to continue, or re-run it against the current databases */
 export function SceneScoutFlowToolbar() {
   const { t } = useTranslation("scout");
   const flowFrom = useSceneScoutStore((s) => s.flowFrom);

@@ -36,7 +36,7 @@ function placeCard(box: Box | null, w: number, h: number) {
   return { left: clampLeft(box.left), top: clampTop(box.top - GAP - h) };
 }
 
-/** Interactive in-UI walkthrough: hands-on core loop (steps 1-4) + spotlighted feature tour (steps 5-7). */
+/** interactive in-ui walkthrough: hands-on core loop (steps 1-4) + spotlighted feature tour (steps 5-7) */
 export function SceneScoutTour() {
   const setSeen = useUIStateStore((s) => s.setSceneScoutTourSeen);
   const setSidebarEnabled = useUIStateStore((s) => s.setSidebarEnabled);
@@ -49,7 +49,7 @@ export function SceneScoutTour() {
 
   const focusedClipId = useAppStateStore((s) => s.focusedClipId);
 
-  // post-preview info steps: 0 = Preview & Export, 1 = Manage Collections, 2 = Match & Toolbar
+  // post-preview info steps: 0 = preview & export, 1 = manage collections, 2 = match & toolbar
   const [infoOffset, setInfoOffset] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const [cardSize, setCardSize] = useState({ w: 360, h: 190 });
@@ -107,10 +107,10 @@ export function SceneScoutTour() {
     let frame = 0;
     let prev = "";
     const tick = () => {
-      // The mount effect swaps in the empty sandbox (startTutorial), and React hasn't rendered it
-      // yet when this effect first runs. Measuring now would catch a fallback target from the
-      // real UI (the sidebar's + button, top-left), and the highlight would then slide from there
-      // to the Create button once the sandbox UI appears. So only measure once the sandbox is live.
+      // the mount effect swaps in the empty sandbox (starttutorial), and react hasn't rendered it
+      // yet when this effect first runs. measuring now would catch a fallback target from the
+      // real ui (the sidebar's + button, top-left), and the highlight would then slide from there
+      // to the create button once the sandbox ui appears. so only measure once the sandbox is live.
       const sandboxLive = useSceneScoutStore.getState().tutorialStep !== null;
       const found = sandboxLive ? findTarget(stepTargets) : null;
       const key = JSON.stringify(found);
@@ -130,8 +130,8 @@ export function SceneScoutTour() {
     if (el) setCardSize({ w: el.offsetWidth, h: el.offsetHeight });
   }, [displayStep]);
 
-  // Reveal the card shortly after the first target is measured, once it has jumped beside it while
-  // hidden. If the step has no target at all, reveal it centered after a short grace period.
+  // reveal the card shortly after the first target is measured, once it has jumped beside it while
+  // hidden. if the step has no target at all, reveal it centered after a short grace period.
   useEffect(() => {
     if (placed) return;
     const timer = window.setTimeout(() => setPlaced(true), box ? 60 : 400);

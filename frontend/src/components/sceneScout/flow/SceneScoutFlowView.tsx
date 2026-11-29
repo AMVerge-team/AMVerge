@@ -14,7 +14,7 @@ import { FlowPlayer } from "./FlowPlayer";
 const MIN_PLAYER_PX = 120;
 const MIN_GRID_PX = 160;
 
-/** the Flow tab: the inputted clip on top, the scenes that could follow it below, a draggable bar between */
+/** the flow tab: the inputted clip on top, the scenes that could follow it below, a draggable bar between */
 export function SceneScoutFlowView() {
   const { t } = useTranslation("scout");
   const flowFrom = useSceneScoutStore((s) => s.flowFrom);

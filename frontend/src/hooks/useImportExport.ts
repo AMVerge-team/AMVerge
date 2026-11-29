@@ -16,7 +16,7 @@ export default function useImportExport(props?: ImportExportProps) {
   const batchCurrentFile = useAppStateStore((s) => s.batchCurrentFile);
   const setImportToken = useAppStateStore((s) => s.setImportToken);
 
-  // shared, so the ✕ stops an import started from any button, not only App's own
+  // shared, so the ✕ stops an import started from any button, not only app's own
   const importing = useImportPipeline({ abortedRef: importAbortRef });
   const exporting = useExport({ onRPCUpdate: props?.onRPCUpdate });
 

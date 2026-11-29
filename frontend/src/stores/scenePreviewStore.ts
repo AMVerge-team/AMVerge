@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-/** animated WebP previews by clip id, filled by the grid's queue and read by tiles and the preview panel */
+/** animated webp previews by clip id, filled by the grid's queue and read by tiles and the preview panel */
 export type ScenePreviewStore = {
   animatedByClipId: Record<string, string>;
   setAnimated: (clipId: string, path: string) => void;

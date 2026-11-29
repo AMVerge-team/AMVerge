@@ -1,6 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 
-/** a thumbnail an <img> can load: paths through convertFileSrc, urls (incl. scout's data urls) untouched */
+/** a thumbnail an <img> can load: paths through convertfilesrc, urls (incl. scout's data urls) untouched */
 export function mediaSrc(pathOrUrl: string): string {
   if (!pathOrUrl) return pathOrUrl;
   if (
@@ -16,7 +16,7 @@ export function mediaSrc(pathOrUrl: string): string {
 
 const IMAGE_FILE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 
-/** the thumbnail only if it's an image; old WebP episodes stored the video, which an <img> reads whole */
+/** the thumbnail only if it's an image; old webp episodes stored the video, which an <img> reads whole */
 export function imageThumbnail(path: string | null | undefined): string | undefined {
   if (!path) return undefined;
   return path.startsWith("data:") || IMAGE_FILE.test(path.split("?")[0]) ? path : undefined;

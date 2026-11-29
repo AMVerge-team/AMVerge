@@ -1,4 +1,4 @@
-// derived structure hook for the Episode Panel. builds lookup maps and ordered episode lists from folders and episodes
+// derived structure hook for the episode Panel
 import { useMemo } from "react";
 import type { EpisodePanelProps } from "../types";
 

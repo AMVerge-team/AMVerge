@@ -10,13 +10,13 @@ export type UIState = {
     dividerOffsetPx: number;
     isDragging: boolean;
     activePage: Page;
-    /** last clip page visited. the Events page has no panel of its own, so the
+    /** last clip page visited. the events page has no panel of its own, so the
      *  sidebar keeps showing whichever panel was up before the user left */
     panelPage: ClipPage;
     settingsTab: string;
     settingsOpen: boolean;
     menuOpen: boolean;
-    /** the Tools modal: one clip in, one upscale or depth map out */
+    /** the tools modal: one clip in, one upscale or depth map out */
     toolsOpen: boolean;
     quickMenuOpen: boolean;
     commandPaletteOpen: boolean;
@@ -25,7 +25,7 @@ export type UIState = {
      *  keep the preview toggle above the grid's right edge */
     previewSplitPct: number;
     pinned: boolean;
-    /** the preview pane's How to use guide, open or folded */
+    /** the preview pane's how to use guide, open or folded */
     howToUseExpanded: boolean;
     /** where each episode's clip grid was left, by episode id; only non-zero offsets are kept */
     episodeScrollTops: Record<string, number>;
@@ -33,9 +33,9 @@ export type UIState = {
     flowPlayerHeightPx: number;
     /** the scene scout walkthrough was finished or skipped, so it no longer opens on its own */
     sceneScoutTourSeen: boolean;
-    /** the app-wide Getting Started tour was finished or skipped */
+    /** the app-wide getting started tour was finished or skipped */
     gettingStartedSeen: boolean;
-    /** transient target when jumping from Scene Scout ("Show in episode") to a Home clip */
+    /** transient target when jumping from scene scout ("show in episode") to a home clip */
     pendingEpisodeJump: { episodeId: string; clipId: string } | null;
 };
 
@@ -148,7 +148,7 @@ export const useUIStateStore = create<UIStateStore>()(
                 set((state) => {
                     const next =
                         typeof activePage === "function" ? activePage(state.activePage) : activePage;
-                    // Events borrows the open panel, so it doesn't overwrite the remembered one
+                    // events borrows the open panel, so it doesn't overwrite the remembered one
                     return next === "events"
                         ? { activePage: next }
                         : { activePage: next, panelPage: next };
@@ -179,13 +179,13 @@ export const useUIStateStore = create<UIStateStore>()(
         {
             name: "amverge.ui.v1",
             partialize: (state) => ({
-                // persisted fields (gridPreview isn't: Preview All starts off each launch)
+                // persisted fields (gridpreview isn't: preview all starts off each launch)
                 sidebarWidthPx: state.sidebarWidthPx,
                 cols: state.cols,
                 sidebarEnabled: state.sidebarEnabled,
                 previewCollapsed: state.previewCollapsed,
                 previewSplitPct: state.previewSplitPct,
-                // persisted; the window state isn't, so Navbar re-applies it
+                // persisted; the window state isn't, so navbar re-applies it
                 pinned: state.pinned,
                 howToUseExpanded: state.howToUseExpanded,
                 episodeScrollTops: state.episodeScrollTops,

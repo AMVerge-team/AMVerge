@@ -233,7 +233,7 @@ export const DEFAULT_EXPORT_PROFILES: ExportProfile[] = [
     editorTarget: "none",
     codec: "h264_high",
     audioMode: "copy",
-    // Fast remux takes the source's container at export; MP4 is only the stored fallback
+    // fast remux takes the source's container at export; mp4 is only the stored fallback
     container: "mp4",
     mergeEnabled: false,
     hardwareMode: "cpu",

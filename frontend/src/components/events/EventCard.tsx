@@ -27,7 +27,7 @@ export default function EventCard({ event, onOpen, preview = false, onDelete, is
   const ended = hasEnded(event);
   const countdown = countdownLabel(event);
   const status = statusLabel(event);
-  // pending/denied events cannot be served from the public thumbnail route, so use the host's inline data URL first
+  // pending/denied events cannot be served from the public thumbnail route, so use the host's inline data url first
   const coverSrc = event.thumbnailDataUrl || event.thumbnailUrl;
   const videoSrc = event.announcementVideoUrl?.trim() || null;
   const [hoverPlaying, setHoverPlaying] = useState(false);

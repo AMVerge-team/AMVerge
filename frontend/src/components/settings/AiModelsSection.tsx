@@ -18,7 +18,7 @@ type ModelInfo = {
   file: string;
   sizeBytes: number;
   downloaded: boolean;
-  /** short variant name, e.g. "Small". empty for models without one */
+  /** short variant name, e.g. "small". empty for models without one */
   label?: string;
   /** one line on the trade-off this variant makes */
   summary?: string;

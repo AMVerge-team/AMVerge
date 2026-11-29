@@ -1,7 +1,7 @@
 import { ClipItem } from "../../types/domain";
 import { fileNameFromPath } from "../../utils/episodeUtils";
 
-// grid clips from a manifest: its initialClips, else raw scene ranges over the source
+// grid clips from a manifest: its initialclips, else raw scene ranges over the source
 export function parseManifestInitialClips(manifest: any, episodeId: string): ClipItem[] {
   const raw = Array.isArray(manifest?.initialClips) ? manifest.initialClips : [];
 

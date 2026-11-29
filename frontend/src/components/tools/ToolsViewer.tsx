@@ -13,7 +13,7 @@ type Size = { width: number; height: number };
 
 const formatSize = (size: Size | null) => (size ? `${size.width} × ${size.height}` : "");
 
-// past this the right video jumps back onto the left; below it, its speed is nudged so it glides back without a stutter
+// past this the right video jumps back onto the left
 const JUMP_SEC = 0.25;
 // close enough to leave alone
 const SYNCED_SEC = 0.015;
@@ -98,7 +98,7 @@ export default function ToolsViewer() {
   }, []);
 
   // while both play, every frame: a small drift is evened out by speeding up or slowing down the right video a
-  // touch, a big one (a stall, a dropped decode) by a jump; timeupdate alone fires too rarely to hold them together
+  // touch, a big one (a stall, a dropped decode) by a jump
   useEffect(() => {
     if (!playing) return;
     let frame = 0;
@@ -153,7 +153,7 @@ export default function ToolsViewer() {
     setCurrent(time);
   }, []);
 
-  // holding the timeline scrubs: both pause, follow the pointer (at most once a frame), and play on together on release
+  // holding the timeline scrubs
   const resumeAfterScrubRef = useRef(false);
   const scrubTargetRef = useRef<number | null>(null);
   const scrubFrameRef = useRef(0);

@@ -4,7 +4,7 @@ import Tooltip from "../common/Tooltip";
 import { fontStackFor, JERSEY_FONT, useThemeSettingsStore } from "../../stores/settingsStore";
 import { useTranslation } from "react-i18next";
 
-// common faces filtered to installed ones, shown with no permission prompt (the full list needs a user gesture)
+// common faces filtered to installed ones, shown with no permission prompt
 const CURATED_FONTS = [
   "Arial", "Arial Black", "Bahnschrift", "Calibri", "Cambria", "Candara",
   "Comic Sans MS", "Consolas", "Constantia", "Corbel", "Courier New", "Ebrima",

@@ -1,4 +1,4 @@
-//! optional AI dependencies: torch packs installed on demand into an app-managed uv venv, pinned to the sidecar's CLI version
+//! optional ai dependencies
 
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
@@ -31,7 +31,7 @@ pub(crate) use install::*;
 pub(crate) use packs::*;
 pub(crate) use status::*;
 
-/// what is installed right now: drives the lock badges and the Dependencies tab
+/// what is installed right now: drives the lock badges and the dependencies tab
 #[tauri::command]
 pub async fn ai_env_status(app: AppHandle) -> Result<AiEnvStatus, String> {
     tokio::task::spawn_blocking(move || compute_status(&app))
@@ -39,7 +39,7 @@ pub async fn ai_env_status(app: AppHandle) -> Result<AiEnvStatus, String> {
         .map_err(|e| format!("status task panicked: {e}"))?
 }
 
-/// install one pack. `gpu` picks the CUDA wheel, `gpu_decode` rebuilds on the NVDEC profile
+/// install one pack. `gpu` picks the cuda wheel, `gpu_decode` rebuilds on the nvdec profile
 #[tauri::command]
 pub async fn install_ai_pack(
     app: AppHandle,
@@ -160,7 +160,7 @@ pub async fn uninstall_ai_pack(
     ai_env_status(app).await
 }
 
-/// delete the whole AI environment (venv + managed interpreters + wheel cache)
+/// delete the whole ai environment (venv + managed interpreters + wheel cache)
 #[tauri::command]
 pub async fn remove_ai_env(
     app: AppHandle,
@@ -188,9 +188,9 @@ pub async fn remove_ai_env(
     ai_env_status(app).await
 }
 
-/// Relocate AI runtime (`pyenv`, `python`, `uv-cache`), CLI weights (`models`), and Scene Scout's
-/// SigLIP 2 weights to `new_dir` (or back to the default path when `None`), patching `pyvenv.cfg`
-/// so all installed packages continue to be recognized without re-downloading.
+/// relocate ai runtime (`pyenv`, `python`, `uv-cache`), cli weights (`models`), and scene scout's
+/// siglip 2 weights to `new_dir` (or back to the default path when `none`), patching `pyvenv.cfg`
+/// so all installed packages continue to be recognized without re-downloading
 #[tauri::command]
 pub async fn move_ai_storage_to_new_dir(
     app: AppHandle,
@@ -625,7 +625,7 @@ mod tests {
         let loc_b = tmp.path().join("ai_b");
         let loc_c = tmp.path().join("ai_c");
 
-        // Seed full AI layout in loc_a: runtime/{python,pyenv,uv-cache}, config/models, hf-cache/hub/siglip2
+        // seed full ai layout in loc_a: runtime/{python,pyenv,uv-cache}, config/models, hf-cache/hub/siglip2
         let py_bin = loc_a.join("runtime/python/cpython-3.12-windows/python.exe");
         let venv_cfg = loc_a.join("runtime/pyenv/pyvenv.cfg");
         let uv_marker = loc_a.join("runtime/uv-cache/CACHEDIR.TAG");
@@ -684,7 +684,7 @@ mod tests {
             fs::write(&snap_link, b"siglip-weights").unwrap();
         }
 
-        // Move A -> B (forcing copy+delete path by pre-creating destination folders), then B -> C
+        // move a -> b (forcing copy+delete path by pre-creating destination folders), then b -> c
         for (from, to) in [(&loc_a, &loc_b), (&loc_b, &loc_c)] {
             fs::create_dir_all(to.join("runtime/pyenv")).unwrap();
             fs::create_dir_all(to.join("hf-cache/hub").join(SIGLIP_CACHE_DIR_NAME).join("snapshots")).unwrap();

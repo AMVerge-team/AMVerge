@@ -125,7 +125,7 @@ function placeCard(box: Box | null, w: number, h: number) {
   return { left: clampLeft(box.left), top: clampTop(box.top - GAP - h) };
 }
 
-/** app-wide first-visit walkthrough, replayable from "How to use" in Library */
+/** app-wide first-visit walkthrough, replayable from "how to use" in library */
 export function GettingStartedTour() {
   const { t } = useTranslation("gettingStarted");
   const quickMenuOpen = useUIStateStore((s) => s.quickMenuOpen);
@@ -185,13 +185,13 @@ export function GettingStartedTour() {
   const next = () => (last ? finish() : goTo(index + 1));
   const back = () => goTo(index - 1);
 
-  // ensure sidebar is visible on initial mount when starting in Library
+  // ensure sidebar is visible on initial mount when starting in library
   useEffect(() => {
     syncUiForStep("welcome");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // if the user clicks the ☰ button or the Settings card directly, advance automatically
+  // if the user clicks the ☰ button or the settings card directly, advance automatically
   useEffect(() => {
     if (step.id === "menu" && quickMenuOpen) {
       setIndex((i) => (STEPS[i]?.id === "menu" ? i + 1 : i));

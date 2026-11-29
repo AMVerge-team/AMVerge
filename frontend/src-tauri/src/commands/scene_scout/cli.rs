@@ -68,7 +68,7 @@ pub(super) fn forward_stderr(
     (handle, accum)
 }
 
-/// `amverge scout <args> --json` from the AI env, plus its args for the log
+/// `amverge scout <args> --json` from the ai env, plus its args for the log
 pub(super) fn scout_command(app: &AppHandle, args: &[&str]) -> Result<(std::process::Command, String), String> {
     let mut cmd = amverge_ai_command(app)?;
     cmd.arg("scout").args(args).arg("--json").stderr(Stdio::piped());
@@ -193,8 +193,8 @@ impl Drop for TempFile {
     }
 }
 
-/// Read `processed_videos` across one or more databases in a single stdlib-only
-/// `python -S` pass (~14 ms for 7 DBs vs spawning N full Typer/Rich CLI processes).
+/// read `processed_videos` across one or more databases in a single stdlib-only
+/// `python -s` pass (~14 ms for 7 dbs vs spawning n full Typer/Rich cli processes)
 pub(super) async fn fast_list_videos_batch(
     app: &AppHandle,
     root: &str,

@@ -26,7 +26,7 @@ function loadContributors(): Promise<GithubContributor[]> {
         ),
       )
       .catch((err) => {
-        // drop failed promise so reopening Credits retries later
+        // drop failed promise so reopening credits retries later
         contributorsCache = null;
         throw err;
       });

@@ -8,15 +8,15 @@ interface HoverMarqueeTextProps extends Omit<HTMLAttributes<HTMLSpanElement>, "c
   text: string;
   className?: string;
   /**
-   * When provided, parent controls hover state (e.g. hovering the entire dropdown trigger or option row).
-   * When omitted, hovering this element itself (or its closest `hoverTargetSelector` ancestor) drives scrolling.
+   * when provided, parent controls hover state (e.g. hovering the entire dropdown trigger or option row).
+   * when omitted, hovering this element itself (or its closest `hovertargetselector` ancestor) drives scrolling.
    */
   hovered?: boolean;
   hoverTargetSelector?: string;
 }
 
 /**
- * Single-line text that truncates with ellipsis at rest, and on hover waits 0.5s,
+ * single-line text that truncates with ellipsis at rest, and on hover waits 0.5s,
  * smoothly scrolls to reveal the hidden tail, pauses 0.5s at the end, then resets and repeats.
  */
 const HoverMarqueeText = forwardRef<HTMLSpanElement, HoverMarqueeTextProps>(function HoverMarqueeText(

@@ -15,7 +15,7 @@ export function detectDavinciResolve(): Promise<DavinciDetection> {
   return detectionPromise;
 }
 
-/** pushes files into Resolve's Media Pool and timeline; rejects with Resolve's own diagnostic */
+/** pushes files into resolve's media pool and timeline; rejects with resolve's own diagnostic */
 export function importClipsToDavinci(paths: string[]): Promise<string> {
   return invoke<string>("import_clips_to_davinci", { clipPaths: paths });
 }

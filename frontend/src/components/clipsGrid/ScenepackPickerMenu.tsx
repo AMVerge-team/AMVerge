@@ -15,13 +15,13 @@ type ScenepackPickerMenuProps = {
   /** where the menu opens, the click that spawned it */
   anchor: { x: number; y: number };
   onClose: () => void;
-  /** opens the full modal, which is where a new Scenepack gets named */
+  /** opens the full modal, which is where a new scenepack gets named */
   onCreateNew: () => void;
-  /** set when Scene Scout can continue this clip */
+  /** set when scene scout can continue this clip */
   onFindFlow?: () => void;
 };
 
-/** picks the Scenepack clips go into, right on the tile, without leaving the grid */
+/** picks the scenepack clips go into, right on the tile, without leaving the grid */
 export function ScenepackPickerMenu({
   clip,
   clips,
@@ -40,11 +40,11 @@ export function ScenepackPickerMenu({
 
   const leaveTimerRef = useRef<number | null>(null);
 
-  // read through a ref: depending on the tile's ever-changing onClose rebuilt the listeners and left the menu stuck open
+  // read through a ref: depending on the tile's ever-changing onclose rebuilt the listeners and left the menu stuck open
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // a press outside, Escape, or losing window focus closes it
+  // a press outside, escape, or losing window focus closes it
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -55,7 +55,7 @@ export function ScenepackPickerMenu({
       onCloseRef.current();
     };
     const onBlur = () => onCloseRef.current();
-    // a scroll under the menu closes it (the wheel already does, in useContextMenuCloseOnScroll); scrolling the pack list inside it doesn't
+    // a scroll under the menu closes it (the wheel already does, in usecontextmenucloseonscroll)
     const onScroll = (e: Event) => {
       const target = e.target as Element | null;
       if (target?.closest?.(".scenepack-picker-menu")) return;

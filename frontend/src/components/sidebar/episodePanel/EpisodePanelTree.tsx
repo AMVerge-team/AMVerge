@@ -1,4 +1,4 @@
-// recursive Episode Panel tree renderer. displays folders, nested folders, and episode rows
+// recursive episode panel tree renderer. displays folders, nested folders, and episode rows
 import React, { useMemo, useRef } from "react";
 import EpisodeRow from "./EpisodeRow";
 import FolderRow from "./FolderRow";

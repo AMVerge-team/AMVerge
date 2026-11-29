@@ -1,4 +1,4 @@
-/* Tools: one clip in, an upscale or a depth map out. a workspace: the two players on top, the settings below */
+/* tools: one clip in, an upscale or a depth map out */
 
 /* as tall as its content: the players' height comes from their width, never stretched to fill the screen */
 .app-modal.tools-modal {
@@ -82,7 +82,7 @@
     flex: none;
 }
 
-/* --tools-viewer-max-h is set by the modal: the height the rest of it (header, clip strip, settings bar) leaves */
+/* --tools-viewer-max-h is set by the modal: the height the rest of it leaves */
 .tools-viewer {
     position: relative;
     border-radius: 10px;
@@ -610,7 +610,7 @@
     padding: 0 16px;
 }
 
-/* Generate, then Export once there is something to save; Export is the accent one when it can go */
+/* generate, then export once there is something to save; export is the accent one when it can go */
 .tools-run-buttons {
     display: grid;
     grid-template-columns: 1fr 1fr;

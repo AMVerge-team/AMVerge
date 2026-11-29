@@ -4,14 +4,14 @@ import { motion, type Variants } from 'motion/react';
 import { useIconPlay } from './useIconPlay';
 
 /**
- * The chrome icons AMVerge draws by hand: panel toggles, the window buttons,
- * the grid zoom pair and the two toolbar marks. They never went through the
- * NetsuIcon pack because they are not react-icons glyphs, so they were the
+ * the chrome icons amverge draws by hand: panel toggles, the window buttons,
+ * the grid zoom pair and the two toolbar marks. they never went through the
+ * netsuicon pack because they are not react-icons glyphs, so they were the
  * only things left in the app with no animation at all.
  *
- * Same contract as the generated pack: the drawing at rest is untouched, the
+ * same contract as the generated pack: the drawing at rest is untouched, the
  * icon follows the control it sits in, and each clip animates what the button
- * says it does. Amplitudes are set against the size each one actually renders
+ * says it does. amplitudes are set against the size each one actually renders
  * at - 17 px for the toggles, 10 px for the window buttons, 12 px for the zoom
  * pair - since a unit of a 24 box is barely half a pixel there.
  */
@@ -28,11 +28,11 @@ const PRESS = { duration: 0.56, ease: 'easeInOut' } as const;
 type ToggleProps = { filled?: boolean };
 
 /**
- * One panel toggle, left or right.
+ * one panel toggle, left or right.
  *
- * The gesture is a preview of the click, so it runs the way the panel is
+ * the gesture is a preview of the click, so it runs the way the panel is
  * about to go: a panel that is open shows itself closing, a panel that is
- * hidden shows itself opening. Showing it open wider when it is already open
+ * hidden shows itself opening. showing it open wider when it is already open
  * says nothing about what the button does.
  */
 function PanelToggle({ side, filled }: { side: 'left' | 'right'; filled: boolean }) {
@@ -315,7 +315,7 @@ export function DatabaseDownloadIcon() {
 /* ------------------------------------------------------- scene detection */
 
 /**
- * AI scene detection: a video frame being scanned by a laser beam and cleanly
+ * ai scene detection: a video frame being scanned by a laser beam and cleanly
  * split into two exact scenes on hover/press (no generic sparkles).
  */
 export function AiSceneDetectionIcon({ filled = true }: ToggleProps) {
@@ -371,7 +371,7 @@ export function AiSceneDetectionIcon({ filled = true }: ToggleProps) {
 }
 
 /**
- * Keyframe detection: matches the rounded video-frame silhouette of the other
+ * keyframe detection: matches the rounded video-frame silhouette of the other
  * toolbar icons, with a crisp keyframe diamond inside that pulses and snaps on hover/press.
  */
 export function KeyframeDetectionIcon() {

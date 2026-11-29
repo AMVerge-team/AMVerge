@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmModal } from "../settings/general/ConfirmModal";
 import { isScoutDatabaseReady, samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 
-/** asks which databases a flow ("Find matching clips") or a search with nothing selected should look in, then runs it */
+/** asks which databases a flow ("find matching clips") or a search with nothing selected should look in, then runs it */
 export function FlowDatabasePrompt() {
   const { t } = useTranslation("scout");
   const prompt = useSceneScoutStore((s) => s.dbPrompt);
@@ -14,7 +14,7 @@ export function FlowDatabasePrompt() {
   const answer = useSceneScoutStore((s) => s.answerDbPrompt);
   const [chosen, setChosen] = useState<string[]>([]);
 
-  // each time it opens: start from the Searching list, or the only ready database there is
+  // each time it opens: start from the searching list, or the only ready database there is
   useEffect(() => {
     if (!prompt) return;
     const { selectedDatabases } = useSceneScoutStore.getState();

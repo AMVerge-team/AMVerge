@@ -20,7 +20,7 @@ export type StreamingSession = {
   getClips: () => ClipItem[];
 };
 
-/** streaming import events for one episode; payloads carry their episode, and `focusGrid` decides if it takes the view */
+/** streaming import events for one episode */
 export async function startVideoStreamingListeners(
   file: string,
   episodeId: string,
@@ -63,13 +63,13 @@ export async function startVideoStreamingListeners(
     );
   };
 
-  // clip_ready bursts flush per frame; one setState each froze the UI
+  // clip_ready bursts flush per frame; one setstate each froze the ui
   const patches = createClipPatchBuffer((applyPatch) => {
     sessionClips = sessionClips.map(applyPatch);
     if (isOnScreen()) {
       useAppStateStore.setState((s) => ({
         clips: s.clips.map(applyPatch),
-        // only the import owning the view sets bgProgress
+        // only the import owning the view sets bgprogress
         bgProgress:
           focusGrid && clipTotal > 0 && clipDone < clipTotal
             ? { done: clipDone, total: clipTotal }
@@ -115,7 +115,7 @@ export async function startVideoStreamingListeners(
 
     deps.setSelectedEpisodeId(episodeId);
     deps.setOpenedEpisodeId(episodeId);
-    // reveal the grid after detection; tiles fill in on clip_ready, and bgProgress blocks a second import mid-cut
+    // reveal the grid after detection; tiles fill in on clip_ready, and bgprogress blocks a second import mid-cut
     useAppStateStore.setState({
       clips,
       loading: false,
@@ -147,7 +147,7 @@ export async function startVideoStreamingListeners(
     patches.patch(`${episodeId}_${event.payload.position}`, { thumbnailReady: true });
   });
 
-  // preview phase done: only clears the busy flag; AI previews keep streaming
+  // preview phase done: only clears the busy flag; ai previews keep streaming
   const unlistenPhase1 = await listen<{ episode_cache_id?: string | null }>(
     "phase1_complete",
     (event) => {
@@ -171,7 +171,7 @@ export async function startVideoStreamingListeners(
     unlistenClip();
     unlistenThumb();
     unlistenPhase1();
-    // clears bgProgress if the process died mid-cut; only the view-owning session may
+    // clears bgprogress if the process died mid-cut; only the view-owning session may
     if (focusGrid) {
       useAppStateStore.setState({ bgProgress: null });
     }

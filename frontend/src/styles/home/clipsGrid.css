@@ -417,7 +417,7 @@
     margin-left: auto;
 }
 
-/* Keep the end time together and hide the second line when the range doesn't fit. */
+/* keep the end time together and hide the second line when the range doesn't fit */
 .clip-timestamp-line {
     display: flex;
     flex-wrap: wrap;
@@ -441,14 +441,14 @@
     max-width: 42%;
 }
 
-/* Make room for the start time if both labels are enabled on a narrow tile. */
+/* make room for the start time if both labels are enabled on a narrow tile */
 @container (width < 96px) {
     .clip-duration-badge:not(:only-child) {
         display: none;
     }
 }
 
-/* Leave tiny tiles clear when there's too little room for a readable time label. */
+/* leave tiny tiles clear when there's too little room for a readable time label */
 @container (width < 72px) {
     .clip-timing-overlay {
         display: none;
@@ -502,7 +502,7 @@
   color: var(--accent);
 }
 
-/* its feature is switched off in Settings > Features */
+/* its feature is switched off in settings > features */
 .selection-action-bar-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

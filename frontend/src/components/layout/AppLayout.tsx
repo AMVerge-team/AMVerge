@@ -31,7 +31,7 @@ export default function AppLayout({
 }: AppLayoutProps) {
   const { t } = useTranslation("shell");
   const backgroundMediaPath = useThemeSettingsStore((s) => s.backgroundImagePath);
-  // Tools lights up its own drop zone, and a drop there never imports
+  // tools lights up its own drop zone, and a drop there never imports
   const toolsOpen = useUIStateStore((s) => s.toolsOpen);
   const alignDivider = useViewportAlignedDivider();
   const backgroundVideoSrc = React.useMemo(() => {

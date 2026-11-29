@@ -1,8 +1,8 @@
 import { parseRichText, type TextSize } from "./descriptionMarkup";
 
-// bridge between the editable DOM and our markup; `serializeRoot` is the security boundary where only bold and sizes survive
+// bridge between the editable dom and our markup
 
-/** execCommand("fontSize") only speaks 1-7, so each size borrows a step and is mapped back */
+/** execcommand("fontsize") only speaks 1-7, so each size borrows a step and is mapped back */
 export const SIZE_TO_FONT: Record<TextSize, string> = { sm: "2", md: "3", lg: "5" };
 export const FONT_TO_SIZE: Record<string, TextSize> = { "2": "sm", "3": "md", "5": "lg" };
 
@@ -46,7 +46,7 @@ function serialize(node: Node, bold: boolean, size: TextSize): string {
     if (nextBold !== bold) inner = `**${inner}**`;
   }
 
-  // contentEditable wraps each line in its own block element
+  // contenteditable wraps each line in its own block element
   return isBlock ? `${inner}\n` : inner;
 }
 
@@ -59,7 +59,7 @@ export function serializeRoot(root: HTMLElement): string {
   return text.replace(/\n$/, "");
 }
 
-/** paints markup into the editor as real formatted nodes, never via innerHTML */
+/** paints markup into the editor as real formatted nodes, never via innerhtml */
 export function renderInto(root: HTMLElement, markup: string): void {
   root.replaceChildren();
 
@@ -93,7 +93,7 @@ export function renderInto(root: HTMLElement, markup: string): void {
   }
 }
 
-/** the caret's current format, read from our own elements since queryCommandValue differs between engines; size null when mixed */
+/** the caret's current format, read from our own elements since querycommandvalue differs between engines; size null when mixed */
 export function readActiveFormat(editor: HTMLElement): { bold: boolean; size: TextSize | null } {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) return { bold: false, size: null };

@@ -539,7 +539,7 @@ function menuCommands(d: CommandDeps): CommandItem[] {
   ];
 }
 
-// a switched-off feature's commands are left out when hidden, otherwise greyed out and point to Settings › Features
+// a switched-off feature's commands are left out when hidden, otherwise greyed out and point to settings › features
 function applyFeatureToggles(commands: CommandItem[], d: CommandDeps): CommandItem[] {
   return commands.flatMap((cmd) => {
     if (!cmd.feature) return [cmd];

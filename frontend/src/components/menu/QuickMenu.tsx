@@ -5,7 +5,7 @@ import { FaBars, FaCog, FaTimes, FaDiscord, FaGithub, FaSearch, FaWrench } from 
 import Tooltip from "../common/Tooltip";
 import { useUIStateStore } from "../../stores/UIStore";
 
-/** dialogs that own Escape themselves - the quick menu stays out of their way */
+/** dialogs that own escape themselves - the quick menu stays out of their way */
 const BLOCKING_OVERLAYS =
   ".episode-modal-overlay, .crop-modal-overlay, .pxm-overlay, .startup-notification-overlay";
 
@@ -78,7 +78,7 @@ export default function QuickMenu() {
     if (open) setSelectedIndex(0);
   }, [open]);
 
-  // arrows move, Enter opens, 1-3 open a card directly
+  // arrows move, enter opens, 1-3 open a card directly
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {

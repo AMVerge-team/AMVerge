@@ -15,12 +15,12 @@ type ResourceVideo = {
 };
 
 type Resource = {
-  /** key under menu:resources.items holding tagline, details and devNote */
+  /** key under menu:resources.items holding tagline, details and devnote */
   id: string;
   name: string;
   logo: string;
   url: string;
-  /** the AMVerge creator's own take, shown under the description */
+  /** the amverge creator's own take, shown under the description */
   hasDevNote: boolean;
   videos: ResourceVideo[];
 };

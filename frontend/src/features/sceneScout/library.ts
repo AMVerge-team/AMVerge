@@ -77,7 +77,7 @@ export function linkLibraryClip(item: ClipItem, episodes?: EpisodeEntry[]): Clip
   return { ...item, clipPath: cut.clipPath, clipMode: cut.clipMode };
 }
 
-/** `linkLibraryClip` over a grid, keeping the same array when nothing changed */
+/** `linklibraryclip` over a grid, keeping the same array when nothing changed */
 export function linkLibraryClips(items: ClipItem[], episodes?: EpisodeEntry[]): ClipItem[] {
   let changed = false;
   const next = items.map((item) => {

@@ -226,7 +226,7 @@ export default function ProfileIconPicker({
     setFeaturedCustomIcons(picked.custom);
   }, [availableIconSet, normalizedCustomProfileIconSet]);
 
-  // Escape closes the picker alone, never the Settings dialog it sits in
+  // escape closes the picker alone, never the settings dialog it sits in
   useEscapeToClose(() => setShowIconPicker(false), showIconPicker);
 
   useEffect(() => {

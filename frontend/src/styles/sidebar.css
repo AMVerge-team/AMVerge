@@ -205,7 +205,7 @@ body.is-resizing-sidebar {
     padding: 12px 8px;
     border-radius: 14px;
     border: 1px solid rgba(255, 255, 255, 0.09);
-    /* Appearance > Episode Panel; black by default, the v2.0.2 look */
+    /* appearance > episode panel; black by default, the v2.0.2 look */
     background: rgb(var(--episode-panel-rgb, 0 0 0) / 0.22);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);

@@ -7,7 +7,7 @@ import { useGeneralSettingsStore } from "../stores/settingsStore";
 import { useUIStateStore } from "../stores/UIStore";
 import { stopRunningProcess } from "../features/processes/singleProcess";
 import { dropFromReencodeQueue } from "../features/import/reencodeQueue";
-/** opens an episode by id through getState, so small components can open one without subscribing; `showHome` false keeps the page */
+/** opens an episode by id through getstate, so small components can open one without subscribing */
 export function openEpisodeById(
 	episodeId: string,
 	{ showHome = true, focusClipId }: { showHome?: boolean; focusClipId?: string } = {}
@@ -33,10 +33,10 @@ export function openEpisodeById(
 	episodeRuntimeState.setSelectedFolderId(null);
 	episodeMetadataState.setLastOpenedEpisodeId(episodeId);
 	appState.setImportedVideoPath(selectedEpisode.videoPath);
-	// fixed per episode import, not per open: the token versions every thumbnail url, so a new one each open threw the image cache away
+	// fixed per episode import, not per open
 	appState.setImportToken(`${episodeId}:${selectedEpisode.importedAt ?? 0}`);
 
-	// opening from Events would load it behind a page with no clips, so switch to home (like handleOpenScenepack)
+	// opening from events would load it behind a page with no clips, so switch to home (like handleopenscenepack)
 	if (showHome) uiState.setActivePage("home");
 
 	startTransition(() => {
@@ -44,7 +44,7 @@ export function openEpisodeById(
 	});
 }
 
-/** reopens the episode the last session had open, on whatever page the app starts on; run once before the first render */
+/** reopens the episode the last session had open, on whatever page the app starts on */
 export function restoreLastOpenedEpisode() {
 	const lastOpened = useEpisodePanelMetadataStore.getState().lastOpenedEpisodeId;
 	const { episodes, openedEpisodeId } = useEpisodePanelRuntimeStore.getState();
@@ -53,7 +53,7 @@ export function restoreLastOpenedEpisode() {
 }
 
 export default function useEpisodePanelState() {
-	// getState, not a subscription, which re-rendered the panel on every import tick
+	// getstate, not a subscription, which re-rendered the panel on every import tick
 	const appState = useAppStateStore.getState();
 	const episodeRuntimeState = useEpisodePanelRuntimeStore();
 	const episodeMetadataState = useEpisodePanelMetadataStore();
@@ -191,7 +191,7 @@ export default function useEpisodePanelState() {
 		episodeRuntimeState.setEpisodes(() => {
 			const result: EpisodeEntry[] = [];
 
-			// root episodes (shown after folders in the UI)
+			// root episodes (shown after folders in the ui)
 			result.push(...(episodesByFolder.get(null) ?? []));
 
 			// episodes for every folder in depth-first order
@@ -199,7 +199,7 @@ export default function useEpisodePanelState() {
 				result.push(...(episodesByFolder.get(folder.id) ?? []));
 			}
 
-			// any stray episodes with unknown folderId (shouldn't happen) keep at end
+			// any stray episodes with unknown folderid (shouldn't happen) keep at end
 			for (const [key, list] of episodesByFolder) {
 				if (key === null) continue;
 				if (sortedFolders.some((f) => f.id === key)) continue;

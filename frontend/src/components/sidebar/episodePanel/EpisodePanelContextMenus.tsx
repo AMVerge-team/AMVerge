@@ -1,5 +1,5 @@
 import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
-// episode Panel context menu renderer. displays right-click menus for episodes, folders, and empty panel space
+// episode panel context menu renderer
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import type {

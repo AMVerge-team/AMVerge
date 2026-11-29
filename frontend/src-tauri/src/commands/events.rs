@@ -1,4 +1,4 @@
-//! community events: browsing is public, hosting needs a Discord session whose token stays in rust
+//! community events: browsing is public, hosting needs a discord session whose token stays in rust
 
 use std::time::Duration;
 
@@ -72,7 +72,7 @@ pub struct EventSubmission {
     pub discord_invite_url: String,
     /// the event's page if it is also on hyetta; the server checks the host
     pub hyetta_url: Option<String>,
-    /// optional YouTube or direct video URL for the host's announcement video
+    /// optional youtube or direct video url for the host's announcement video
     pub announcement_video_url: Option<String>,
     pub prize_pool: Option<String>,
     /// "contest" or "hour"; the server rejects anything else back to "contest"
@@ -181,7 +181,7 @@ async fn read_events(url: String, token: Option<String>) -> Result<EventsRespons
     })
 }
 
-/// `scope` is "active" or "past"; anything else is rejected by the API
+/// `scope` is "active" or "past"; anything else is rejected by the api
 #[tauri::command]
 pub async fn fetch_events(scope: Option<String>) -> Result<EventsResponse, String> {
     let scope = match scope.as_deref() {
@@ -376,7 +376,7 @@ pub async fn update_event_request(
     .await
 }
 
-/// requests a short-lived presigned R2 PUT URL for an announcement video
+/// requests a short-lived presigned r2 put url for an announcement video
 #[tauri::command]
 pub async fn request_event_video_upload_url(
     content_type: String,

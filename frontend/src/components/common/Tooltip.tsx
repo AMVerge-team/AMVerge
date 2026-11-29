@@ -22,7 +22,7 @@ import { createPortal } from "react-dom";
 export type TooltipSide = "top" | "bottom" | "left" | "right";
 export type TooltipAlign = "start" | "center" | "end";
 
-/** the twelve side/align pairs, written the way floating UI kits name them */
+/** the twelve side/align pairs, written the way floating ui kits name them */
 export type TooltipPlacement =
   | TooltipSide
   | `${TooltipSide}-${Exclude<TooltipAlign, "center">}`;
@@ -132,7 +132,7 @@ function candidateFor(
   alignOffset: number,
   padding: number
 ): Candidate {
-  // clientWidth, not innerWidth, which counts the scrollbar a fixed element can't sit under
+  // clientwidth, not innerwidth, which counts the scrollbar a fixed element can't sit under
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
 
@@ -284,7 +284,7 @@ export type TooltipProps = {
   maxWidth?: number;
 };
 
-/** hover/focus tooltip portalled to body; clones its trigger, which must accept a ref and pointer/focus handlers */
+/** hover/focus tooltip portalled to body */
 export default function Tooltip({
   content,
   children,

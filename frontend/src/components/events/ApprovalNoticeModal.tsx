@@ -52,7 +52,7 @@ export default function ApprovalNoticeModal() {
             className="event-host-btn"
             onClick={() => {
               dismiss();
-              // shown from any page, so navigate to Events as well as selecting it
+              // shown from any page, so navigate to events as well as selecting it
               setActivePage("events");
               openDetail(first.id);
             }}

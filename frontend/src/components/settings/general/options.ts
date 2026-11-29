@@ -22,7 +22,7 @@ function allSceneDetectionOptions(): DropdownOption<SceneDetectionMethod>[] {
   ];
 }
 
-/** the detection choices; AI Scene Detection stays visible (greyed out when off/uninstalled) so clicking it offers the download */
+/** the detection choices */
 export function sceneDetectionOptions(aiAvailable: boolean): DropdownOption<SceneDetectionMethod>[] {
   return allSceneDetectionOptions().map((option) =>
     option.value === "transnetv2_gpu" && !aiAvailable

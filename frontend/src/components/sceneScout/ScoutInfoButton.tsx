@@ -6,7 +6,7 @@ import { useUIStateStore } from "../../stores/UIStore";
 
 type InfoTab = "search" | "flow" | "faq";
 
-/** Scene Scout guide popover with Search, Match, and FAQ & Tips tabs + a button to launch the interactive walkthrough. */
+/** scene scout guide popover with search, match, and faq & tips tabs + a button to launch the interactive walkthrough */
 export function ScoutInfoButton() {
   const mode = useSceneScoutStore((s) => s.mode);
   const setTourSeen = useUIStateStore((s) => s.setSceneScoutTourSeen);

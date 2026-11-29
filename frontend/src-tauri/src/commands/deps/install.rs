@@ -203,14 +203,14 @@ pub(crate) fn install_ai_pack_inner(
         AI_ENV_PYTHON_VERSION
     };
 
-    // 1. provision the venv (uv downloads a standalone CPython the first time).
+    // 1. provision the venv (uv downloads a standalone cpython the first time).
     let existing_python = if ai_env_ready(app) {
         env_python_version_of(&python)
     } else {
         None
     };
 
-    // turning GPU decode off only removes Nelux; a full rebuild re-fetched gigabytes for nothing
+    // turning gpu decode off only removes nelux; a full rebuild re-fetched gigabytes for nothing
     if gpu_decode == Some(false) && existing_python.is_some() {
         if has_nelux {
             emit_progress(app, pack.id, "packages", 50, true, "Removing GPU decode...");
@@ -230,7 +230,7 @@ pub(crate) fn install_ai_pack_inner(
         Some(found) => want_nelux && found != AI_ENV_PYTHON_VERSION_GPU_DECODE,
     };
 
-    // read BEFORE the rebuild empties the env, or every other pack gets dropped
+    // read before the rebuild empties the env, or every other pack gets dropped
     let packs_to_keep: Vec<&'static str> = if needs_rebuild && existing_python.is_some() {
         let before = installed_distributions(app, &python).unwrap_or_default();
         PACKS
@@ -275,7 +275,7 @@ pub(crate) fn install_ai_pack_inner(
         return Err("Install canceled.".to_string());
     }
 
-    // 2. pack and torch in ONE resolution: splitting them let PyPI win and install CPU torch
+    // 2. pack and torch in one resolution: splitting them let pypi win and install cpu torch
     let installed = installed_distributions(app, &python)?;
     let variant_matches = installed
         .get("torch")
@@ -356,7 +356,7 @@ pub(crate) fn install_ai_pack_inner(
             });
         }
 
-        // a CPU torch satisfies every constraint, so uv reports "no changes" without this
+        // a cpu torch satisfies every constraint, so uv reports "no changes" without this
         if !variant_matches {
             for dist in TORCH_FAMILY {
                 if installed.contains_key(*dist) {
@@ -387,7 +387,7 @@ pub(crate) fn install_ai_pack_inner(
         ));
     }
 
-    // a CPU torch where GPU was asked for runs fine but far slower, so say so now
+    // a cpu torch where gpu was asked for runs fine but far slower, so say so now
     if gpu {
         let torch_version = after.get("torch").cloned().unwrap_or_default();
         if !torch_version.contains("+cu") {

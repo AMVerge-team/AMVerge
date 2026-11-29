@@ -159,7 +159,7 @@ pub async fn ensure_preview_proxy(
         return Err(format!("Clip not found: {}", input_path.display()));
     }
 
-    // app-owned clips keep their proxy beside them; a picked file's goes to the capped cache, never into the user's folder
+    // app-owned clips keep their proxy beside them
     let (parent, stem) = if in_cache {
         (preview_cache_dir(&app)?, cache_stem(&input_path))
     } else {
@@ -195,7 +195,7 @@ pub async fn ensure_preview_proxy(
         return Ok(path);
     }
 
-    // Cached previews never need to wait behind an encode of a different clip.
+    // cached previews never need to wait behind an encode of a different clip
     let encode_threads = transcode_slots.threads_per_encode;
     let _transcode_slot = if transcode_video {
         Some(
@@ -359,7 +359,7 @@ fn cache_stem(path: &Path) -> String {
     format!("file-{:016x}", hasher.finish())
 }
 
-/// a small x264 preview of `[start_sec, end_sec)` of a source, for scout tiles; cached in the app cache, never beside the source
+/// a small x264 preview of `[start_sec, end_sec)` of a source, for scout tiles
 #[tauri::command]
 pub async fn ensure_scene_range_preview(
     app: AppHandle,
@@ -443,7 +443,7 @@ pub async fn ensure_scene_range_preview(
             apply_no_window(&mut cmd);
             #[cfg(not(windows))]
             cmd.process_group(0);
-            // decoding the (often 10-bit HEVC) source is most of the cost on a weak CPU; the GPU does it at a fixed cost
+            // decoding the (often 10-bit hevc) source is most of the cost on a weak cpu; the gpu does it at a fixed cost
             if hw_decode {
                 cmd.args(["-hwaccel", "auto"]);
             }
