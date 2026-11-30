@@ -204,6 +204,7 @@ pub async fn detect_scenes(
     scene_detection_method: Option<String>,
     import_method: Option<String>,
     preserve_scene_cache: Option<bool>,
+    quiet: Option<bool>,
 ) -> Result<String, String> {
     let video_name = file_name_only(&video_path);
 
@@ -324,6 +325,7 @@ pub async fn detect_scenes(
     let episode_cache_id_for_thread = episode_cache_id.clone();
     let scene_method_for_thread = scene_detection_method.clone();
     let import_method_for_thread = import_method.clone();
+    let quiet = quiet.unwrap_or(false);
 
     let stderr_handle = tokio::task::spawn_blocking(move || {
         let reader = BufReader::new(stderr);
@@ -337,10 +339,12 @@ pub async fn detect_scenes(
             }
 
             if let Some((percent, message)) = parse_progress_line(&line) {
-                let _ = app_for_stderr.emit(
-                    "scene_progress",
-                    ProgressPayload { percent, message },
-                );
+                if !quiet {
+                    let _ = app_for_stderr.emit(
+                        "scene_progress",
+                        ProgressPayload { percent, message },
+                    );
+                }
             } else if let Some(clips_json) = line.strip_prefix("INITIAL_CLIPS_READY|") {
                 let _ = app_for_stderr.emit(
                     "initial_clips_ready",

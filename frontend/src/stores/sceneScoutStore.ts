@@ -906,6 +906,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 pendingCut = cutIntoLibrary(videoPath, folderName, detector, {
                   preserveSceneCache: true,
                   episodeCacheId,
+                  quiet: true,
                 }).then(() => {});
               } else {
                 if (pendingCut) {

@@ -126,7 +126,7 @@ export async function cutIntoLibrary(
   videoPath: string,
   folderName: string,
   detection: SceneDetectionMethod,
-  options?: { preserveSceneCache?: boolean; episodeCacheId?: string }
+  options?: { preserveSceneCache?: boolean; episodeCacheId?: string; quiet?: boolean }
 ): Promise<SceneRange[]> {
   const existingRanges = existingLibraryScenes(videoPath);
   if (existingRanges) return existingRanges;
@@ -139,6 +139,7 @@ export async function cutIntoLibrary(
       importMethod: "video_files",
       detection,
       preserveSceneCache: options?.preserveSceneCache,
+      quiet: options?.quiet,
       // the ✕ during the handoff stops everything, so nothing is queued after it
       onUncut: () => {
         if (!importAbortRef.current) queueBackgroundReencode(episodeId);
