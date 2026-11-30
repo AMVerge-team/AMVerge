@@ -280,6 +280,76 @@ export function useClipVideoElement({
     [startTime, endTime]
   );
 
+  // frame-accurate loop check for direct-seek fallback (onTimeUpdate fires only every ~150-250ms)
+  useEffect(() => {
+    const hasRange =
+      startTime !== undefined &&
+      endTime !== undefined &&
+      isFinite(startTime) &&
+      isFinite(endTime) &&
+      endTime > startTime;
+    const shouldPlay = isVideoMode
+      ? isHovered || (gridPreview && staggerReady)
+      : showVideo && shouldMountVideo;
+    if (!hasRange || !shouldMountVideo || !shouldPlay) return;
+
+    const v = videoRef.current;
+    if (!v) return;
+
+    let cancelled = false;
+    let rvfcId: number | null = null;
+    let rafId: number | null = null;
+    type RvfcVideo = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (id: number) => void;
+    };
+    const rv = v as RvfcVideo;
+
+    const schedule = () => {
+      if (cancelled) return;
+      if (typeof rv.requestVideoFrameCallback === "function") {
+        rvfcId = rv.requestVideoFrameCallback(tick);
+      } else {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const tick = () => {
+      if (cancelled) return;
+      if (!v.seeking && !v.paused && (v.currentTime >= endTime! || v.currentTime < startTime! - 0.2)) {
+        try {
+          v.currentTime = startTime!;
+        } catch {}
+      }
+      schedule();
+    };
+
+    schedule();
+
+    return () => {
+      cancelled = true;
+      if (rvfcId !== null && typeof rv.cancelVideoFrameCallback === "function") {
+        try {
+          rv.cancelVideoFrameCallback(rvfcId);
+        } catch {}
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [
+    isVideoMode,
+    isHovered,
+    gridPreview,
+    staggerReady,
+    showVideo,
+    shouldMountVideo,
+    videoSrcUrl,
+    startTime,
+    endTime,
+    videoRef,
+  ]);
+
   const handleEnded = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement>) => {
       const v = e.currentTarget;

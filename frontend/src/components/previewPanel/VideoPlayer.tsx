@@ -340,6 +340,57 @@ export default function VideoPlayer({
     }
   }, [clipId, startTime, revealOnNextFrame]);
 
+  useEffect(() => {
+    if (!hasSceneRange) return;
+    const v = videoRef.current;
+    if (!v) return;
+
+    let cancelled = false;
+    let rvfcId: number | null = null;
+    let rafId: number | null = null;
+    type RvfcVideo = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (id: number) => void;
+    };
+    const rv = v as RvfcVideo;
+
+    const schedule = () => {
+      if (cancelled) return;
+      if (typeof rv.requestVideoFrameCallback === "function") {
+        rvfcId = rv.requestVideoFrameCallback(tick);
+      } else {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const tick = () => {
+      if (cancelled) return;
+      if (!v.seeking && !v.paused && v.currentTime >= endTime!) {
+        const loopTarget = startTime ?? 0;
+        try {
+          v.currentTime = loopTarget;
+          setCurrent(loopTarget);
+          onTimeUpdate?.(loopTarget);
+        } catch {}
+      }
+      schedule();
+    };
+
+    schedule();
+
+    return () => {
+      cancelled = true;
+      if (rvfcId !== null && typeof rv.cancelVideoFrameCallback === "function") {
+        try {
+          rv.cancelVideoFrameCallback(rvfcId);
+        } catch {}
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [hasSceneRange, src, clipId, startTime, endTime, onTimeUpdate]);
+
   const handleSeek = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const v = videoRef.current;
     if (!v) return;
