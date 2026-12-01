@@ -244,6 +244,24 @@ export default function CommandPalette() {
     });
   };
 
+  const selectFilter = (nextFilter: CategoryFilter) => {
+    setActiveFilter(nextFilter);
+    setSelectedIndex(0);
+    // strip a leading prefix char (@, #, !, >, ?, /) so it doesn't override the chosen filter
+    setSearchQuery((prev) => {
+      const trimmed = prev.trimStart();
+      return trimmed && PREFIX_FILTERS[trimmed[0]] ? trimmed.slice(1).trimStart() : prev;
+    });
+  };
+
+  useEffect(() => {
+    setSelectedIndex((prev) => {
+      if (filteredCommands.length === 0) return -1;
+      if (prev >= filteredCommands.length) return filteredCommands.length - 1;
+      return prev;
+    });
+  }, [filteredCommands.length]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -279,8 +297,9 @@ export default function CommandPalette() {
     } else if (e.key === "Tab") {
       e.preventDefault();
       const idx = visibleChips.findIndex((c) => c.id === effectiveFilter);
-      setActiveFilter(visibleChips[(idx + 1) % visibleChips.length].id);
-      setSelectedIndex(0);
+      const step = e.shiftKey ? -1 : 1;
+      const nextIdx = (idx + step + visibleChips.length) % visibleChips.length;
+      selectFilter(visibleChips[nextIdx].id);
     }
   };
 
@@ -353,8 +372,7 @@ export default function CommandPalette() {
                 type="button"
                 className={`spotlight-chip${effectiveFilter === chip.id ? " active" : ""}`}
                 onClick={() => {
-                  setActiveFilter(chip.id);
-                  setSelectedIndex(0);
+                  selectFilter(chip.id);
                   inputRef.current?.focus();
                 }}
               >

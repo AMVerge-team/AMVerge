@@ -340,16 +340,29 @@ const SEARCHABLE_SETTINGS: readonly {
   // General
   { id: "language", tab: "general", labelKey: "common:language.label", descKey: "common:language.description" },
   { id: "scene-detection", tab: "general", labelKey: "settings:general.import.sceneDetection.label", descKey: "settings:general.import.sceneDetection.description" },
+  { id: "always-move-source", tab: "general", labelKey: "settings:general.import.alwaysMoveSource.label", descKey: "settings:general.import.alwaysMoveSource.description" },
   { id: "gpu-decoding", tab: "general", labelKey: "settings:general.import.gpuDecoding.label", descKey: "settings:general.import.gpuDecoding.description" },
   { id: "preview-method", tab: "general", labelKey: "settings:general.preview.method.label", descKey: "settings:general.preview.method.description" },
   { id: "reencode-previews", tab: "general", labelKey: "settings:general.preview.reencode.label", descKey: "settings:general.preview.reencode.description" },
   { id: "audio-hover", tab: "general", labelKey: "settings:general.preview.audioHover.label", descKey: "settings:general.preview.audioHover.description" },
   { id: "playback-volume", tab: "general", labelKey: "settings:general.preview.volume.label", descKey: "settings:general.preview.volume.description" },
+  { id: "davinci-resolve", tab: "general", labelKey: "settings:general.integrations.davinci.label", descKey: "settings:general.integrations.davinci.description" },
+  { id: "factory-reset", tab: "general", labelKey: "settings:general.maintenance.factoryReset.label", descKey: "settings:general.maintenance.factoryReset.description" },
   // Export
-  { id: "export-profile", tab: "export", labelKey: "settings:export.profile.active.label", descKey: "settings:export.profile.active.description" },
-  { id: "export-workflow", tab: "export", labelKey: "settings:export.workflow.label", descKey: "settings:export.workflow.description" },
-  { id: "export-codec", tab: "export", labelKey: "settings:export.codec.label", descKey: "settings:export.codec.description" },
-  { id: "export-open-folder", tab: "export", labelKey: "settings:export.openLocation.label", descKey: "settings:export.openLocation.description" },
+  { id: "export-profile", tab: "export", labelKey: "settingsExport:profile.active.label", descKey: "settingsExport:profile.active.description" },
+  { id: "export-workflow", tab: "export", labelKey: "settingsExport:workflow.label", descKey: "settingsExport:workflow.description" },
+  { id: "export-codec", tab: "export", labelKey: "settingsExport:codec.label", descKey: "settingsExport:codec.description" },
+  { id: "export-container", tab: "export", labelKey: "settingsExport:container.label", descKey: "settingsExport:container.description" },
+  { id: "export-audio", tab: "export", labelKey: "settingsExport:audio.label", descKey: "settingsExport:audio.description" },
+  { id: "export-hw-encoder", tab: "export", labelKey: "settingsExport:hardware.encoder.label" },
+  { id: "export-open-folder", tab: "export", labelKey: "settingsExport:openLocation.label", descKey: "settingsExport:openLocation.description" },
+  // Storage
+  { id: "storage-episodes", tab: "storage", labelKey: "storage:episodesPath", descKey: "storage:episodesDescription" },
+  { id: "storage-ai", tab: "storage", labelKey: "storage:aiPath", descKey: "storage:aiDescription" },
+  { id: "storage-preview-cache", tab: "storage", labelKey: "storage:previewCache", descKey: "storage:previewDescription" },
+  { id: "storage-temp-cache", tab: "storage", labelKey: "storage:tempCache", descKey: "storage:tempDescription" },
+  { id: "storage-clear-panel", tab: "storage", labelKey: "storage:clearPanel", descKey: "storage:clearPanelDescription" },
+  { id: "storage-clear-scenepacks", tab: "storage", labelKey: "storage:clearScenepacks", descKey: "storage:clearScenepacksDescription" },
   // Appearance
   { id: "accent-color", tab: "appearance", labelKey: "settings:appearance.colors.accent.label", descKey: "settings:appearance.colors.accent.description" },
   { id: "bg-gradient", tab: "appearance", labelKey: "settings:appearance.colors.gradient.label", descKey: "settings:appearance.colors.gradient.description" },
@@ -365,6 +378,20 @@ const SEARCHABLE_SETTINGS: readonly {
   { id: "clip-end-time", tab: "appearance", labelKey: "settings:appearance.clipTiles.endTime.label", descKey: "settings:appearance.clipTiles.endTime.description" },
   { id: "clip-duration", tab: "appearance", labelKey: "release202:showDuration", descKey: "release202:showDurationDescription" },
   { id: "widescreen-tiles", tab: "appearance", labelKey: "settings:appearance.clipTiles.widescreen.label", descKey: "settings:appearance.clipTiles.widescreen.description" },
+  // Features
+  { id: "features-hide-disabled", tab: "features", labelKey: "settingsExport:features.hideDisabled.label", descKey: "settingsExport:features.hideDisabled.description" },
+  { id: "features-ai-scene", tab: "features", labelKey: "settingsExport:features.items.aiSceneDetection.label", descKey: "settingsExport:features.items.aiSceneDetection.description" },
+  { id: "features-scene-scout", tab: "features", labelKey: "settingsExport:features.items.sceneScout.label", descKey: "settingsExport:features.items.sceneScout.description" },
+  { id: "features-scenepacks", tab: "features", labelKey: "settingsExport:features.items.scenepacks.label", descKey: "settingsExport:features.items.scenepacks.description" },
+  { id: "features-depth-pass", tab: "features", labelKey: "settingsExport:features.items.depthPass.label", descKey: "settingsExport:features.items.depthPass.description" },
+  { id: "features-upscale-pass", tab: "features", labelKey: "settingsExport:features.items.upscalePass.label", descKey: "settingsExport:features.items.upscalePass.description" },
+  { id: "features-model-weights", tab: "features", labelKey: "settingsExport:features.modelWeights" },
+  // Discord RPC
+  { id: "discord-enable", tab: "discord", labelKey: "settings:discord.enable.label", descKey: "settings:discord.enable.description" },
+  { id: "discord-filename", tab: "discord", labelKey: "settings:discord.filename.label", descKey: "settings:discord.filename.description" },
+  { id: "discord-status-icons", tab: "discord", labelKey: "settings:discord.statusIcons.label", descKey: "settings:discord.statusIcons.description" },
+  { id: "discord-elapsed", tab: "discord", labelKey: "settings:discord.elapsed.label", descKey: "settings:discord.elapsed.description" },
+  { id: "discord-links", tab: "discord", labelKey: "settings:discord.links.label", descKey: "settings:discord.links.description" },
 ];
 
 function settingsCommands(d: CommandDeps): CommandItem[] {
