@@ -38,8 +38,9 @@
     background: transparent;
     border: none;
     outline: none;
-    font-size: 0.92rem;
-    font-family: var(--ui-font);
+    font-size: 0.96rem;
+    font-family: var(--app-font);
+    font-size-adjust: none;
     font-weight: 500;
     color: #ffffff;
 }
@@ -115,8 +116,9 @@
     background: transparent;
     border: none;
     color: rgba(255, 255, 255, 0.55);
-    font-family: var(--ui-font);
-    font-size: 0.72rem;
+    font-family: var(--app-font);
+    font-size-adjust: none;
+    font-size: 0.78rem;
     font-weight: 500;
     cursor: pointer;
     user-select: none;
@@ -141,11 +143,6 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
-}
-
-/* fixed ui font: results are read, not glanced at */
-.spotlight-pro-body,
-.spotlight-pro-body * {
     font-family: var(--ui-font);
     font-size-adjust: none;
 }
@@ -174,11 +171,13 @@
 }
 
 .spotlight-pro-group-label {
-    font-size: 0.65rem;
+    font-family: var(--app-font);
+    font-size-adjust: none;
+    font-size: 0.72rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: rgba(255, 255, 255, 0.36);
+    color: rgba(255, 255, 255, 0.4);
     padding: 8px 10px 3px;
     user-select: none;
 }
@@ -262,7 +261,9 @@
 }
 
 .spotlight-pro-item-main .item-title {
-    font-size: 0.82rem;
+    font-family: var(--app-font);
+    font-size-adjust: none;
+    font-size: 0.88rem;
     font-weight: 500;
     color: rgba(255, 255, 255, 0.9);
     white-space: nowrap;
