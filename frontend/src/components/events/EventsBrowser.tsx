@@ -114,7 +114,6 @@ export default function EventsBrowser() {
   const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
 
   const openDetail = useEventsStore((s) => s.openDetail);
-  const closeDetail = useEventsStore((s) => s.closeDetail);
   const handleOpenEvent = (id: string) => {
     setPreviewCollapsed(false);
     openDetail(id);
@@ -238,7 +237,7 @@ export default function EventsBrowser() {
 
   const total = sections.reduce((sum, section) => sum + section.events.length, 0);
 
-  // Keyboard navigation across visible events (arrows step through, Esc closes inspector)
+  // Keyboard navigation across visible events (arrows step through; Esc stays reserved for Quick Nav)
   useEffect(() => {
     const flatIds = sections
       .filter((s) => !collapsed.has(s.title))
@@ -248,11 +247,6 @@ export default function EventsBrowser() {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
-        return;
-      }
-      if (e.key === "Escape" && detailId) {
-        e.preventDefault();
-        closeDetail();
         return;
       }
       if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowUp") {
@@ -272,7 +266,7 @@ export default function EventsBrowser() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [sections, collapsed, detailId, openDetail, closeDetail, setPreviewCollapsed]);
+  }, [sections, collapsed, detailId, openDetail, setPreviewCollapsed]);
 
   return (
     <div className="events-pane" ref={paneRef}>
