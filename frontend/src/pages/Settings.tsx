@@ -19,15 +19,16 @@ import ExportSection from "../components/settings/exportSettings/ExportSection";
 import StorageSection from "../components/settings/StorageSection";
 import { useUIStateStore } from "../stores/UIStore";
 import { useTabKeys } from "../components/common/useTabKeys";
+import { SETTINGS_TABS, type SettingsTabId } from "../features/navigation/registry";
 
-const PAGES = [
-  { key: "general", icon: FaSlidersH },
-  { key: "export", icon: FaFileExport },
-  { key: "storage", icon: FaHdd },
-  { key: "appearance", icon: FaPalette },
-  { key: "features", icon: FaMagic },
-  { key: "discord", icon: FaDiscord },
-] as const;
+const TAB_ICONS: Record<SettingsTabId, typeof FaSlidersH> = {
+  general: FaSlidersH,
+  export: FaFileExport,
+  storage: FaHdd,
+  appearance: FaPalette,
+  features: FaMagic,
+  discord: FaDiscord,
+};
 
 type SettingsProps = {
   onGeneralSettingsReset: () => void;
@@ -46,7 +47,7 @@ export default function Settings({
   const contentRef = useRef<HTMLDivElement | null>(null);
 
   const isSearching = search.trim().length > 0;
-  useTabKeys(PAGES.map((page) => page.key), activeTab, setActiveTab);
+  useTabKeys(SETTINGS_TABS.map((page) => page.key), activeTab, setActiveTab);
 
   // Live inline DOM filter: when searching, mount all tabs and show only matching rows/sections directly
   useEffect(() => {
@@ -132,8 +133,8 @@ export default function Settings({
         </div>
 
         <nav className="settings-sidebar-nav" aria-label={t("settingsPage.title")}>
-          {PAGES.map((page) => {
-            const Icon = page.icon;
+          {SETTINGS_TABS.map((page) => {
+            const Icon = TAB_ICONS[page.key];
             const isActive = !isSearching && activeTab === page.key;
             return (
               <button

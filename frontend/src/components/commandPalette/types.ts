@@ -15,14 +15,10 @@ export interface CommandItem {
   feature?: FeatureId;
   /** set by buildcommands when its feature is off */
   disabled?: boolean;
-  preview?: {
-    thumbnail?: string | null;
-    metaLine1?: string;
-    metaLine2?: string;
-    filePath?: string;
-    shortcut?: string;
-    description?: string;
-  };
+  /** nested under a parent command when browsing; flattened when searching */
+  parentId?: string;
+  filePath?: string;
+  shortcut?: string;
 }
 
 /** label shown via t(`shell:palette.chips.${id}`) at render */

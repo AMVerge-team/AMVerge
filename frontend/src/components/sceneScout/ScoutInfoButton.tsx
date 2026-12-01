@@ -8,7 +8,7 @@ type InfoTab = "search" | "flow" | "faq";
 
 /** scene scout guide popover with search, match, and faq & tips tabs + a button to launch the interactive walkthrough */
 export function ScoutInfoButton() {
-  const { t } = useTranslation("preview");
+  const { t } = useTranslation(["scout", "preview"]);
   const mode = useSceneScoutStore((s) => s.mode);
   const setTourSeen = useUIStateStore((s) => s.setSceneScoutTourSeen);
   const [tab, setTab] = useState<InfoTab>(mode === "flow" ? "flow" : "search");
@@ -67,7 +67,7 @@ export function ScoutInfoButton() {
           style={{ fontSize: 12, padding: "7px 14px" }}
           onClick={startWalkthrough}
         >
-          {t("howToUse.showTour")}
+          {t("preview:howToUse.showTour")}
         </button>
       </div>
     </InfoButton>
