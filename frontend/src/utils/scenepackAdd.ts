@@ -18,6 +18,7 @@ export function addClipsToScenepack(
     scenepackId,
     source: clip,
     error: null,
+    progress: null,
   }));
   const keys = entries.map((e) => e.key);
   pendingStore.addPending(entries);
@@ -27,7 +28,12 @@ export function addClipsToScenepack(
       const { clips: materialized, failedCount } = await materializeClipsForScenepack(
         clips,
         scenepackId,
-        episodeId
+        episodeId,
+        (percent) => {
+          useScenepackPendingStore
+            .getState()
+            .setPendingProgress(keys, Math.max(0, Math.min(100, percent)));
+        }
       );
 
       if (materialized.length === 0) {

@@ -382,6 +382,65 @@
     }
 }
 
+/* scenepack import: a real progress bar over the clip instead of the pulsing pill */
+.clip-import-overlay {
+    align-items: flex-end;
+    justify-content: stretch;
+}
+
+.clip-import-progress {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+}
+
+.clip-import-progress-label {
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    font-variant-numeric: tabular-nums;
+}
+
+.clip-import-progress-track {
+    position: relative;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+}
+
+.clip-import-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: rgb(var(--accent-rgb));
+    box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.55);
+    transition: width 0.25s ease-out;
+}
+
+/* no percent yet: a soft sweep so the tile still reads as working */
+.clip-import-progress-track.indeterminate .clip-import-progress-fill {
+    width: 38%;
+    transition: none;
+    animation: clip-import-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes clip-import-sweep {
+    0% {
+        transform: translateX(-110%);
+    }
+
+    100% {
+        transform: translateX(290%);
+    }
+}
+
 .clip-timing-overlay {
     position: absolute;
     right: var(--clip-overlay-inset);

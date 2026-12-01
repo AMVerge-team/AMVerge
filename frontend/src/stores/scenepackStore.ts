@@ -8,6 +8,8 @@ export type ScenepacksState = {
   selectedScenepackId: string | null;
   selectedScenepackFolderId: string | null;
   openedScenepackId: string | null;
+  /** optional pinned pack for 1-click quick-add from Library and Scene Scout */
+  activeTargetScenepackId: string | null;
 };
 
 export type ScenepacksStore = ScenepacksState & {
@@ -34,6 +36,7 @@ export type ScenepacksStore = ScenepacksState & {
   setSelectedScenepackId: (id: string | null) => void;
   setSelectedScenepackFolderId: (id: string | null) => void;
   setOpenedScenepackId: (id: string | null) => void;
+  setActiveTargetScenepackId: (id: string | null) => void;
   sortScenepacks: (direction: "asc" | "desc") => void;
 
   resetScenepacks: () => void;
@@ -45,6 +48,7 @@ const DEFAULT_STATE: ScenepacksState = {
   selectedScenepackId: null,
   selectedScenepackFolderId: null,
   openedScenepackId: null,
+  activeTargetScenepackId: null,
 };
 
 export const useScenepacksStore = create<ScenepacksStore>()(
@@ -68,6 +72,7 @@ export const useScenepacksStore = create<ScenepacksStore>()(
           scenepacks: s.scenepacks.filter((sp) => sp.id !== id),
           selectedScenepackId: s.selectedScenepackId === id ? null : s.selectedScenepackId,
           openedScenepackId: s.openedScenepackId === id ? null : s.openedScenepackId,
+          activeTargetScenepackId: s.activeTargetScenepackId === id ? null : s.activeTargetScenepackId,
         })),
 
       renameScenepack: (id, name) =>
@@ -223,6 +228,7 @@ export const useScenepacksStore = create<ScenepacksStore>()(
       setSelectedScenepackId: (id) => set({ selectedScenepackId: id }),
       setSelectedScenepackFolderId: (id) => set({ selectedScenepackFolderId: id }),
       setOpenedScenepackId: (id) => set({ openedScenepackId: id }),
+      setActiveTargetScenepackId: (id) => set({ activeTargetScenepackId: id }),
 
       sortScenepacks: (direction) =>
         set((s) => {

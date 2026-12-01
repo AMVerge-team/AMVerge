@@ -9,6 +9,8 @@ type GridPageLayoutProps = {
   showImportControls?: boolean;
   /** left side of the info bar - episode filename, or the scenepack's name */
   infoText?: ReactNode;
+  /** optional replacement for the clip grid (e.g. ScenepacksHero when no pack is opened) */
+  left?: ReactNode;
 };
 
 /** the frame both clip pages share: import row, grid/preview split with divider, info bar */
@@ -17,6 +19,7 @@ export default function GridPageLayout({
   intro = false,
   showImportControls = true,
   infoText,
+  left,
 }: GridPageLayoutProps) {
   return (
     <>
@@ -28,7 +31,7 @@ export default function GridPageLayout({
       </div>
 
       <div className="main-layout-wrapper">
-        <MainLayout intro={intro} active={active} />
+        <MainLayout intro={intro} active={active} left={left} />
 
         <div
           className={`info-bar ${intro ? "app-intro" : ""}`}

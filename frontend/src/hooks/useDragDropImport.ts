@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useUIStateStore } from "../stores/UIStore";
+import { useScenepacksStore } from "../stores/scenepackStore";
+import { addClipsToScenepack } from "../utils/scenepackAdd";
 import { useSceneScoutStore } from "../stores/sceneScoutStore";
 import { isVideoPath } from "../utils/videoExtensions";
 import { useToolsStore } from "../stores/toolsStore";
@@ -85,6 +87,21 @@ export default function useDragDropImport({
           if (videoFiles.length === 0) return;
           const path = videoFiles[0];
           void scout.startFlowSearch({ path, label: path.split(/[/\\]/).pop() ?? path });
+          return;
+        }
+        // an open scenepack accepts dropped video files directly without leaving the page
+        const openedPackId = useScenepacksStore.getState().openedScenepackId;
+        if (page === "scenepacks" && openedPackId && videoFiles.length > 0) {
+          const droppedClips = videoFiles.map((path, i) => ({
+            id: `drop_${Date.now()}_${i}`,
+            src: path,
+            originalPath: path,
+            clipPath: path,
+            thumbnail: "",
+            originalName: path.split(/[/\\]/).pop() ?? path,
+            sceneIndex: i,
+          }));
+          addClipsToScenepack(droppedClips, openedPackId, null);
           return;
         }
         // anywhere else it is a library import, shown in the library rather than another page's grid

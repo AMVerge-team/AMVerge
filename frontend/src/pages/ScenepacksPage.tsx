@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import GridPageLayout from "../components/layout/GridPageLayout";
+import ClipsContainer from "../components/clipsGrid/ClipsContainer";
+import ScenepacksGallery from "../components/sidebar/scenepacks/ScenepacksGallery";
+import { ScenepackEmptyDropZone, ScenepackHeader } from "../components/sidebar/scenepacks/ScenepackHeader";
+import { formatPackDuration } from "../components/sidebar/scenepacks/ScenepacksHero";
 import { useAppStateStore } from "../stores/appStore";
 import { useScenepacksStore } from "../stores/scenepackStore";
 import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
@@ -82,6 +86,7 @@ export default function ScenepacksPage() {
         ...p.source,
         id: `pending_${p.key}`,
         originalName: p.error ? t("scenepacksPage.failed", { error: p.error }) : "Adding...",
+        pendingProgress: p.progress,
       }));
   }, [pending, openedScenepackId, t]);
 
@@ -93,10 +98,33 @@ export default function ScenepacksPage() {
     useAppStateStore.getState().setClips([...clips, ...pendingClips]);
   }, [openedScenepack, pendingClips]);
 
+  const isPackEmpty = Boolean(openedScenepack && openedScenepack.clips.length === 0 && pendingClips.length === 0);
+
+  const infoText = useMemo(() => {
+    if (!openedScenepack) return undefined;
+    const count = openedScenepack.clips.length;
+    const dur = formatPackDuration(openedScenepack.clips);
+    const label = `${count} ${count === 1 ? "clip" : "clips"}`;
+    return dur ? `${openedScenepack.name} · ${label} · ${dur}` : `${openedScenepack.name} · ${label}`;
+  }, [openedScenepack]);
+
+  const leftContent = !openedScenepack ? (
+    <ScenepacksGallery />
+  ) : (
+    <div className="sp-open-workspace">
+      <ScenepackHeader pack={openedScenepack} />
+      <div className="sp-open-body">
+        {isPackEmpty ? <ScenepackEmptyDropZone pack={openedScenepack} /> : <ClipsContainer active={!overlayOpen} />}
+      </div>
+    </div>
+  );
+
   return (
     <GridPageLayout
       active={!overlayOpen}
       showImportControls={false}
+      left={leftContent}
+      infoText={infoText}
     />
   );
 }
