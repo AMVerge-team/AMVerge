@@ -56,6 +56,7 @@ export function ScenepacksTour() {
       selectedScenepackId: s.selectedScenepackId,
       selectedScenepackFolderId: s.selectedScenepackFolderId,
       openedScenepackId: s.openedScenepackId,
+      activeTargetScenepackId: s.activeTargetScenepackId,
     };
     seededPackIdRef.current = null;
 
@@ -65,6 +66,7 @@ export function ScenepacksTour() {
       selectedScenepackId: null,
       selectedScenepackFolderId: null,
       openedScenepackId: null,
+      activeTargetScenepackId: null,
     });
     useAppStateStore.getState().setFocusedClip(null);
     useAppStateStore.getState().setFocusedClipId(null);

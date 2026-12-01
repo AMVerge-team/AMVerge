@@ -177,11 +177,10 @@
 }
 
 .quick-menu-footer-btn.discord:hover {
-    background: #5865F2;
-    border-color: #5865F2;
+    background: rgba(88, 101, 242, 0.18);
+    border-color: rgba(88, 101, 242, 0.6);
     color: #ffffff;
     transform: translateY(-1px);
-    box-shadow: 0 0 12px rgba(88, 101, 242, 0.4);
 }
 
 .quick-menu-footer-btn.github:hover {
