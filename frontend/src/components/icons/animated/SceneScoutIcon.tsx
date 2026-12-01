@@ -58,7 +58,7 @@ export function SceneScoutIcon({ size = '1em', className, ...rest }: SceneScoutI
           fill="currentColor"
           fillRule="evenodd"
           clipRule="evenodd"
-          d="M11.2 7.2a7 7 0 1 0 5.45 2.6l3.9-3.6a1.9 1.9 0 0 0-2.6-2.78l-3.9 3.6A6.97 6.97 0 0 0 11.2 7.2Zm0 3.3a3.7 3.7 0 1 1 0 7.4 3.7 3.7 0 0 1 0-7.4Z"
+          d="M14.86 8L18.56 4.3A1.8 1.8 0 0 1 21.1 6.84L17.4 10.54A7.2 7.2 0 1 1 14.86 8ZM11.2 10.2A4 4 0 1 0 11.2 18.2A4 4 0 1 0 11.2 10.2Z"
         />
       </motion.g>
 
