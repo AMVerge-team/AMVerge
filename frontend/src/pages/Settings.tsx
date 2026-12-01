@@ -5,6 +5,7 @@ import FeaturesSection from "../components/settings/FeaturesSection";
 import DiscordRPCSection from "../components/settings/DiscordRPCSection";
 import ExportSection from "../components/settings/exportSettings/ExportSection";
 import StorageSection from "../components/settings/StorageSection";
+import SettingsSearchBar from "../components/settings/SettingsSearchBar";
 import { useUIStateStore } from "../stores/UIStore";
 import { useTabKeys } from "../components/common/useTabKeys";
 
@@ -35,6 +36,7 @@ export default function Settings({
     <div className="menu-page settings-page">
       <div className="menu-header">
         <h2 className="menu-title">{t("settingsPage.title")}</h2>
+        <SettingsSearchBar />
         <div className="menu-nav">
           {PAGES.map((page) => (
             <button
