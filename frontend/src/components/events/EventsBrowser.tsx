@@ -34,6 +34,7 @@ function Section({
   highlighted,
   ownId,
   selectedId,
+  viewMode,
 }: {
   title: string;
   events: CommunityEvent[];
@@ -46,13 +47,17 @@ function Section({
   highlighted: Set<string>;
   ownId: string | undefined;
   selectedId: string | null;
+  viewMode: "grid" | "list";
 }) {
   if (events.length === 0) return null;
 
   // one column count for every section so tiles stay one size; short sections leave columns empty
-  const gridStyle = {
-    gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-  };
+  const gridStyle =
+    viewMode === "list"
+      ? undefined
+      : {
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+        };
 
   return (
     <section className="events-section">
@@ -70,7 +75,7 @@ function Section({
       </button>
 
       {!collapsed && (
-        <div className="events-grid" style={gridStyle}>
+        <div className={`events-grid${viewMode === "list" ? " is-list" : ""}`} style={gridStyle}>
           {events.map((event) => (
             <EventCard
               key={event.id}
@@ -99,6 +104,7 @@ export default function EventsBrowser() {
   const search = useEventsStore((s) => s.search);
   const filter = useEventsStore((s) => s.filter);
   const sort = useEventsStore((s) => s.sort);
+  const viewMode = useEventsStore((s) => s.viewMode);
   const detailId = useEventsStore((s) => s.detailId);
   const profile = useEventsStore((s) => s.profile);
   // the toolbar can't report a sign-in failure, so it surfaces here
@@ -266,6 +272,7 @@ export default function EventsBrowser() {
             highlighted={highlighted}
             ownId={profile?.id}
             selectedId={detailId}
+            viewMode={viewMode}
           />
         ))}
 

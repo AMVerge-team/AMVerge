@@ -4,6 +4,7 @@ import { FaBan, FaBell, FaCalendarPlus, FaDiscord, FaSearch, FaSignOutAlt, FaSyn
 import Dropdown, { type DropdownOption } from "../common/Dropdown";
 import Tooltip from "../common/Tooltip";
 import InfoButton from "../common/InfoButton";
+import { FaList, FaThLarge } from "react-icons/fa";
 import { useEventsStore, type EventFilter, type EventSort } from "../../stores/eventsStore";
 import { useUIStateStore } from "../../stores/UIStore";
 import { formatCooldown, useCooldown } from "./useCooldown";
@@ -35,6 +36,8 @@ export default function EventsToolbar() {
   const search = useEventsStore((s) => s.search);
   const filter = useEventsStore((s) => s.filter);
   const sort = useEventsStore((s) => s.sort);
+  const viewMode = useEventsStore((s) => s.viewMode);
+  const setViewMode = useEventsStore((s) => s.setViewMode);
   const loading = useEventsStore((s) => s.loading);
 
   const setSearch = useEventsStore((s) => s.setSearch);
@@ -205,6 +208,31 @@ export default function EventsToolbar() {
             className="events-filter-dropdown"
             showTriggerDescription={false}
           />
+
+          <div className="events-view-toggle" role="group" aria-label="View mode">
+            <Tooltip content="Grid view">
+              <button
+                type="button"
+                className={`events-view-btn${viewMode === "grid" ? " is-active" : ""}`}
+                onClick={() => setViewMode("grid")}
+                aria-label="Grid view"
+                aria-pressed={viewMode === "grid"}
+              >
+                <FaThLarge aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <Tooltip content="List view">
+              <button
+                type="button"
+                className={`events-view-btn${viewMode === "list" ? " is-active" : ""}`}
+                onClick={() => setViewMode("list")}
+                aria-label="List view"
+                aria-pressed={viewMode === "list"}
+              >
+                <FaList aria-hidden="true" />
+              </button>
+            </Tooltip>
+          </div>
         </div>
       </div>
     </main>

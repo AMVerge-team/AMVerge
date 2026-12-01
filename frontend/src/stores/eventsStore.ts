@@ -44,6 +44,8 @@ export type EventsState = {
   search: string;
   filter: EventFilter;
   sort: EventSort;
+  /** grid cards vs compact horizontal list rows; persisted */
+  viewMode: "grid" | "list";
 
   /** event shown in the detail view, by id */
   detailId: string | null;
@@ -75,6 +77,7 @@ export type EventsStore = EventsState & {
   setSearch: (search: string) => void;
   setFilter: (filter: EventFilter) => void;
   setSort: (sort: EventSort) => void;
+  setViewMode: (viewMode: "grid" | "list") => void;
   loadEvents: () => Promise<void>;
   refreshEvents: () => Promise<void>;
   loadHyetta: () => Promise<void>;
@@ -133,6 +136,7 @@ const INITIAL_STATE: EventsState = {
   search: "",
   filter: "all",
   sort: "date-asc",
+  viewMode: "grid",
   detailId: null,
   hostFormOpen: false,
   editingId: null,
@@ -156,6 +160,7 @@ export const useEventsStore = create<EventsStore>()(
   setSearch: (search) => set({ search }),
   setFilter: (filter) => set({ filter }),
   setSort: (sort) => set({ sort }),
+  setViewMode: (viewMode) => set({ viewMode }),
   setNotificationsMuted: (notificationsMuted) => set({ notificationsMuted }),
 
   /** background refresh: same fetch, but never touches `loading` or `error`,
@@ -419,6 +424,7 @@ export const useEventsStore = create<EventsStore>()(
         // an absolute deadline, so the button is grey on first paint; loadmine still overwrites it
         submitCooldownUntil: state.submitCooldownUntil,
         notificationsMuted: state.notificationsMuted,
+        viewMode: state.viewMode,
       }),
     }
   )
