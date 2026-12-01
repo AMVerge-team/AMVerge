@@ -341,15 +341,15 @@ function ToolsPage() {
 
           </div>
 
-          <div className="tools-field tools-run" data-tools-tour="actions">
+          <div className="tools-field tools-run">
             <div className="tools-run-status" role="status">{statusLine}</div>
 
             {running ? (
-              <button type="button" className="event-secondary-btn tools-run-btn" onClick={() => void stopTool()}>
+              <button type="button" className="event-secondary-btn tools-run-btn" data-tools-tour="actions" onClick={() => void stopTool()}>
                 <FaTimes aria-hidden="true" /> {t("tools.stop")}
               </button>
             ) : (
-              <div className="tools-run-buttons">
+              <div className="tools-run-buttons" data-tools-tour="actions">
                 <button
                   type="button"
                   className={`${canExport ? "event-secondary-btn" : "event-host-btn"} tools-run-btn`}
