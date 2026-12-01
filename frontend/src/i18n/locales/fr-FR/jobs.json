@@ -228,7 +228,9 @@
   "export": {
     "failedTitle": "Échec de l'export",
     "failedMsg": "Échec de l'export : {{message}}",
-    "noFiles": "L'export n'a produit aucun fichier."
+    "noFiles": "L'export n'a produit aucun fichier.",
+    "mixedCutsTitle": "",
+    "mixedCutsMsg": ""
   },
   "dialog": {
     "videoFilter": "Vidéo"
