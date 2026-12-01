@@ -529,16 +529,21 @@
 }
 
 
-/* Match Settings titles, labels, and dropdown option titles to the user's selected app font */
+/* Match Settings titles & labels to the user's selected app font */
 .settings-sidebar-title,
 .settings-section-title,
 .settings-collapsible-title,
 .settings-label,
 .settings-sidebar-btn,
 .settings-main-scroll h2,
-.settings-main-scroll h3,
+.settings-main-scroll h3 {
+  font-family: var(--app-font);
+  font-size-adjust: var(--app-font-adjust, none);
+}
+
 .dropdown-label,
 .dropdown-item-label {
   font-family: var(--app-font);
-  font-size-adjust: var(--app-font-adjust, none);
+  font-size: 14px;
+  font-size-adjust: none;
 }
