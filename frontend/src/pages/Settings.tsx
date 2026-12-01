@@ -45,19 +45,21 @@ export default function Settings({
     if (!root) return;
 
     const q = search.trim().toLowerCase();
-    const rows = Array.from(root.querySelectorAll<HTMLElement>(".setting-row"));
-    const sections = Array.from(root.querySelectorAll<HTMLElement>(".settings-section, .settings-group"));
+    const allTagged = Array.from(root.querySelectorAll<HTMLElement>(".is-search-hidden"));
+    allTagged.forEach((el) => el.classList.remove("is-search-hidden"));
 
     if (!q) {
-      rows.forEach((el) => el.classList.remove("is-search-hidden"));
-      sections.forEach((el) => el.classList.remove("is-search-hidden"));
       setMatchCount(null);
       return;
     }
 
     const terms = q.split(/\s+/).filter(Boolean);
-    let visibleRows = 0;
+    // Match SettingRow wrappers (.export-setting-block) and standalone .settings-row elements
+    const rows = Array.from(root.querySelectorAll<HTMLElement>(".export-setting-block, .settings-row")).filter(
+      (el) => !(el.classList.contains("settings-row") && el.closest(".export-setting-block"))
+    );
 
+    let visibleRows = 0;
     rows.forEach((row) => {
       const text = (row.textContent ?? "").toLowerCase();
       const matched = terms.every((term) => text.includes(term));
@@ -65,15 +67,30 @@ export default function Settings({
       if (matched) visibleRows += 1;
     });
 
-    // Hide any section/group that has no visible setting rows inside it
-    sections.forEach((sec) => {
-      const secRows = Array.from(sec.querySelectorAll<HTMLElement>(".setting-row"));
+    // Hide collapsible subsections that have no visible rows
+    const collapsibles = Array.from(root.querySelectorAll<HTMLElement>(".settings-collapsible"));
+    collapsibles.forEach((sec) => {
+      const secRows = Array.from(sec.querySelectorAll<HTMLElement>(".export-setting-block, .settings-row"));
       if (secRows.length === 0) {
         const text = (sec.textContent ?? "").toLowerCase();
         sec.classList.toggle("is-search-hidden", !terms.every((term) => text.includes(term)));
       } else {
         const hasVisible = secRows.some((r) => !r.classList.contains("is-search-hidden"));
         sec.classList.toggle("is-search-hidden", !hasVisible);
+      }
+    });
+
+    // Hide entire tab cards (General, Export, Storage, Appearance, Features, Discord) that have no visible rows
+    const tabCards = Array.from(root.children) as HTMLElement[];
+    tabCards.forEach((card) => {
+      if (card.classList.contains("settings-search-no-results")) return;
+      const cardRows = Array.from(card.querySelectorAll<HTMLElement>(".export-setting-block, .settings-row"));
+      if (cardRows.length === 0) {
+        const text = (card.textContent ?? "").toLowerCase();
+        card.classList.toggle("is-search-hidden", !terms.every((term) => text.includes(term)));
+      } else {
+        const hasVisible = cardRows.some((r) => !r.classList.contains("is-search-hidden"));
+        card.classList.toggle("is-search-hidden", !hasVisible);
       }
     });
 
