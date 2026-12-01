@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FaSearch, FaTimes } from "react-icons/fa";
+import {
+  FaDiscord,
+  FaFileExport,
+  FaHdd,
+  FaMagic,
+  FaPalette,
+  FaSearch,
+  FaSlidersH,
+  FaTimes,
+} from "react-icons/fa";
 
 import GeneralSettings from "../components/settings/GeneralSettings";
 import AppearanceSection from "../components/settings/AppearanceSection";
@@ -12,13 +21,13 @@ import { useUIStateStore } from "../stores/UIStore";
 import { useTabKeys } from "../components/common/useTabKeys";
 
 const PAGES = [
-  { key: "general" },
-  { key: "export" },
-  { key: "storage" },
-  { key: "appearance" },
-  { key: "features" },
-  { key: "discord" },
-];
+  { key: "general", icon: FaSlidersH },
+  { key: "export", icon: FaFileExport },
+  { key: "storage", icon: FaHdd },
+  { key: "appearance", icon: FaPalette },
+  { key: "features", icon: FaMagic },
+  { key: "discord", icon: FaDiscord },
+] as const;
 
 type SettingsProps = {
   onGeneralSettingsReset: () => void;
@@ -54,7 +63,6 @@ export default function Settings({
     }
 
     const terms = q.split(/\s+/).filter(Boolean);
-    // Match SettingRow wrappers (.export-setting-block) and standalone .settings-row elements
     const rows = Array.from(root.querySelectorAll<HTMLElement>(".export-setting-block, .settings-row")).filter(
       (el) => !(el.classList.contains("settings-row") && el.closest(".export-setting-block"))
     );
@@ -67,7 +75,6 @@ export default function Settings({
       if (matched) visibleRows += 1;
     });
 
-    // Hide collapsible subsections that have no visible rows
     const collapsibles = Array.from(root.querySelectorAll<HTMLElement>(".settings-collapsible"));
     collapsibles.forEach((sec) => {
       const secRows = rows.filter((r) => sec.contains(r));
@@ -80,7 +87,6 @@ export default function Settings({
       }
     });
 
-    // Hide entire tab cards (General, Export, Storage, Appearance, Features, Discord) that have no visible rows
     const tabCards = Array.from(root.children) as HTMLElement[];
     tabCards.forEach((card) => {
       if (card.classList.contains("settings-search-no-results")) return;
@@ -98,9 +104,9 @@ export default function Settings({
   }, [search, activeTab]);
 
   return (
-    <div className="menu-page settings-page">
-      <div className="menu-header">
-        <h2 className="menu-title">{t("settingsPage.title")}</h2>
+    <div className="menu-page settings-page settings-split-layout">
+      <aside className="settings-sidebar">
+        <h2 className="settings-sidebar-title">{t("settingsPage.title")}</h2>
 
         <div className="settings-search-wrap">
           <div className="settings-search-input-box">
@@ -109,7 +115,7 @@ export default function Settings({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search settings directly (e.g. volume, mp4, theme, discord)..."
+              placeholder="Search settings..."
               aria-label="Search settings"
             />
             {search && (
@@ -125,50 +131,55 @@ export default function Settings({
           </div>
         </div>
 
-        {!isSearching && (
-          <div className="menu-nav">
-            {PAGES.map((page) => (
+        <nav className="settings-sidebar-nav" aria-label={t("settingsPage.title")}>
+          {PAGES.map((page) => {
+            const Icon = page.icon;
+            const isActive = !isSearching && activeTab === page.key;
+            return (
               <button
                 key={page.key}
-                className={`menu-nav-btn${activeTab === page.key ? " active" : ""}`}
+                type="button"
+                className={`settings-sidebar-btn${isActive ? " active" : ""}`}
                 data-getting-started={`settings-tab-${page.key}`}
-                onClick={() => setActiveTab(page.key)}
+                onClick={() => {
+                  setSearch("");
+                  setActiveTab(page.key);
+                }}
               >
-                {t(`settingsPage.tabs.${page.key}`)}
+                <Icon className="settings-sidebar-icon" aria-hidden="true" />
+                <span>{t(`settingsPage.tabs.${page.key}`)}</span>
               </button>
-            ))}
-          </div>
-        )}
-      </div>
+            );
+          })}
+        </nav>
+      </aside>
 
-      <div className="menu-content">
-        <div className="menu-section">
-          <div
-            ref={contentRef}
-            className={`settings-tab-content${isSearching ? " is-searching" : ""}`}
-          >
-            {isSearching && matchCount === 0 && (
-              <div className="settings-search-no-results">
-                No settings match "{search.trim()}".
-              </div>
-            )}
+      <div className="settings-main-scroll">
+        <div
+          ref={contentRef}
+          className={`settings-tab-content${isSearching ? " is-searching" : ""}`}
+        >
+          {isSearching && matchCount === 0 && (
+            <div className="settings-search-no-results">
+              No settings match "{search.trim()}".
+            </div>
+          )}
 
-            {(isSearching || activeTab === "general") && (
-              <GeneralSettings onGeneralSettingsReset={onGeneralSettingsReset} />
-            )}
+          {(isSearching || activeTab === "general") && (
+            <GeneralSettings onGeneralSettingsReset={onGeneralSettingsReset} />
+          )}
 
-            {(isSearching || activeTab === "export") && <ExportSection />}
+          {(isSearching || activeTab === "export") && <ExportSection />}
 
-            {(isSearching || activeTab === "storage") && <StorageSection />}
+          {(isSearching || activeTab === "storage") && <StorageSection />}
 
-            {(isSearching || activeTab === "appearance") && (
-              <AppearanceSection onThemeReset={onThemeReset} />
-            )}
+          {(isSearching || activeTab === "appearance") && (
+            <AppearanceSection onThemeReset={onThemeReset} />
+          )}
 
-            {(isSearching || activeTab === "features") && <FeaturesSection />}
+          {(isSearching || activeTab === "features") && <FeaturesSection />}
 
-            {(isSearching || activeTab === "discord") && <DiscordRPCSection />}
-          </div>
+          {(isSearching || activeTab === "discord") && <DiscordRPCSection />}
         </div>
       </div>
     </div>
