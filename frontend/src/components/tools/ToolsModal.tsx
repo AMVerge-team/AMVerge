@@ -6,6 +6,8 @@ import ModalShell from "../common/ModalShell";
 import Dropdown from "../common/Dropdown";
 import Tooltip from "../common/Tooltip";
 import ToolsViewer from "./ToolsViewer";
+import ToolsTour from "./ToolsTour";
+import { FaQuestionCircle } from "react-icons/fa";
 import {
   FaCheckCircle,
   FaExpand,
@@ -74,6 +76,8 @@ function ToolsPage() {
   const exportedPath = useToolsStore((s) => s.exportedPath);
   const running = useToolsRunState((s) => s.running);
   const dragging = useUIStateStore((s) => s.isDragging);
+  const toolsTourSeen = useUIStateStore((s) => Boolean(s.toursSeen.tools));
+  const setTourSeen = useUIStateStore((s) => s.setTourSeen);
   // the export button names the folder its save dialog opens in
   useAppPersistedStore((s) => s.exportDir);
 
@@ -179,7 +183,7 @@ function ToolsPage() {
   return (
     <div className="menu-page tools-page" ref={pageRef}>
       <div className="menu-header">
-        <div className="menu-nav" role="tablist" aria-label={t("tools.tabsLabel")}>
+        <div className="menu-nav" role="tablist" aria-label={t("tools.tabsLabel")} data-tools-tour="tabs">
           {TABS.map((entry) => {
             const Icon = entry.icon;
             return (
@@ -198,6 +202,17 @@ function ToolsPage() {
             );
           })}
         </div>
+        <Tooltip content="Show walkthrough" align="end">
+          <button
+            type="button"
+            className="event-secondary-btn tools-small-btn"
+            style={{ marginLeft: "auto" }}
+            onClick={() => setTourSeen("tools", false)}
+            aria-label="Show walkthrough"
+          >
+            <FaQuestionCircle aria-hidden="true" /> Tour
+          </button>
+        </Tooltip>
       </div>
 
       <div className="tools-workspace">
@@ -229,7 +244,7 @@ function ToolsPage() {
               </div>
             </div>
           )}
-          <div ref={viewerRef} className={`tools-viewer${!source || !packReady ? " is-empty" : ""}${dragging && packReady ? " is-drop-target" : ""}`}>
+          <div ref={viewerRef} data-tools-tour="viewer" className={`tools-viewer${!source || !packReady ? " is-empty" : ""}${dragging && packReady ? " is-drop-target" : ""}`}>
             {!packReady ? (
               <button type="button" className="tools-drop" onClick={() => void ensureToolPack(kind)}>
                 <FaFileVideo className="tools-drop-icon" aria-hidden="true" />
@@ -256,7 +271,7 @@ function ToolsPage() {
             </div>
           </div>
 
-          <div className="tools-fields">
+          <div className="tools-fields" data-tools-tour="settings">
             {kind === "upscale" ? (
               <>
                 <label className="tools-field">
@@ -324,7 +339,7 @@ function ToolsPage() {
 
           </div>
 
-          <div className="tools-field tools-run">
+          <div className="tools-field tools-run" data-tools-tour="actions">
             <div className="tools-run-status" role="status">{statusLine}</div>
 
             {running ? (
@@ -375,6 +390,7 @@ function ToolsPage() {
           </div>
         </section>
       </div>
+      {!toolsTourSeen && <ToolsTour />}
     </div>
   );
 }
