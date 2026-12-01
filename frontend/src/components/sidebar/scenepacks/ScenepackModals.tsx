@@ -36,7 +36,7 @@ export function NewItemModal({
   useEscapeToClose(onClose);
   return (
     <div className="episode-modal-overlay" onClick={onClose}>
-      <div className="episode-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="episode-modal" data-scenepacks-tour="create-modal" onClick={(e) => e.stopPropagation()}>
         <div className="episode-modal-title">{isPack ? t("scenepacks.newItem.titleScenepack") : t("episodePanel.newFolder.title")}</div>
         <input
           type="text"
@@ -98,7 +98,7 @@ export function RenameItemModal({ name, onNameChange, onRename, onClose }: Renam
   useEscapeToClose(onClose);
   return (
     <div className="episode-modal-overlay" onClick={onClose}>
-      <div className="episode-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="episode-modal" data-scenepacks-tour="create-modal" onClick={(e) => e.stopPropagation()}>
         <div className="episode-modal-title">{t("common:rename")}</div>
         <input
           type="text"
@@ -135,7 +135,7 @@ export function DeleteItemModal({ target, onConfirm, onClose }: DeleteProps) {
   useEscapeToClose(onClose);
   return (
     <div className="episode-modal-overlay" onClick={onClose}>
-      <div className="episode-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="episode-modal" data-scenepacks-tour="create-modal" onClick={(e) => e.stopPropagation()}>
         <div className="episode-modal-title">
           {target.kind === "scenepack"
             ? t("scenepacks.deleteConfirm.titleScenepack")

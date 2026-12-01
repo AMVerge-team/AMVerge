@@ -85,18 +85,6 @@ export default function GeneralSettings({
       <h3>{t("general.title")}</h3>
       <div className="about-content">
         <SettingRow
-          label={t("general.version")}
-          description=""
-          control={
-          <div className="settings-control">
-            <span className="settings-value" style={{ width: "auto" }}>
-              v2.0.5
-            </span>
-          </div>
-          }
-        />
-
-        <SettingRow
           label={t("common:language.label")}
           description={t("common:language.description")}
           control={<LanguagePicker />}

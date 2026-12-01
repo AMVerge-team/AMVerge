@@ -6,6 +6,8 @@ import ModalShell from "../common/ModalShell";
 import Dropdown from "../common/Dropdown";
 import Tooltip from "../common/Tooltip";
 import ToolsViewer from "./ToolsViewer";
+import ToolsTour from "./ToolsTour";
+import { FaQuestionCircle } from "react-icons/fa";
 import {
   FaCheckCircle,
   FaExpand,
@@ -74,6 +76,8 @@ function ToolsPage() {
   const exportedPath = useToolsStore((s) => s.exportedPath);
   const running = useToolsRunState((s) => s.running);
   const dragging = useUIStateStore((s) => s.isDragging);
+  const toolsTourSeen = useUIStateStore((s) => Boolean(s.toursSeen.tools));
+  const setTourSeen = useUIStateStore((s) => s.setTourSeen);
   // the export button names the folder its save dialog opens in
   useAppPersistedStore((s) => s.exportDir);
 
@@ -180,23 +184,36 @@ function ToolsPage() {
     <div className="menu-page tools-page" ref={pageRef}>
       <div className="menu-header">
         <div className="menu-nav" role="tablist" aria-label={t("tools.tabsLabel")}>
-          {TABS.map((entry) => {
-            const Icon = entry.icon;
-            return (
-              <button
-                key={entry.kind}
-                type="button"
-                role="tab"
-                aria-selected={kind === entry.kind}
-                className={`menu-nav-btn${kind === entry.kind ? " active" : ""}`}
-                onClick={() => chooseKind(entry.kind)}
-                disabled={running && kind !== entry.kind}
-              >
-                <Icon className="menu-nav-icon" />
-                <span>{t(entry.labelKey)}</span>
-              </button>
-            );
-          })}
+          <div style={{ display: "inline-flex", gap: 8 }} data-tools-tour="tabs">
+            {TABS.map((entry) => {
+              const Icon = entry.icon;
+              return (
+                <button
+                  key={entry.kind}
+                  type="button"
+                  role="tab"
+                  aria-selected={kind === entry.kind}
+                  className={`menu-nav-btn${kind === entry.kind ? " active" : ""}`}
+                  onClick={() => chooseKind(entry.kind)}
+                  disabled={running && kind !== entry.kind}
+                >
+                  <Icon className="menu-nav-icon" />
+                  <span>{t(entry.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <Tooltip content="Show walkthrough">
+            <button
+              type="button"
+              className="menu-nav-btn"
+              onClick={() => setTourSeen("tools", false)}
+              aria-label="Show walkthrough"
+              style={{ padding: "8px 10px" }}
+            >
+              <FaQuestionCircle className="menu-nav-icon" aria-hidden="true" />
+            </button>
+          </Tooltip>
         </div>
       </div>
 
@@ -229,7 +246,7 @@ function ToolsPage() {
               </div>
             </div>
           )}
-          <div ref={viewerRef} className={`tools-viewer${!source || !packReady ? " is-empty" : ""}${dragging && packReady ? " is-drop-target" : ""}`}>
+          <div ref={viewerRef} data-tools-tour="viewer" className={`tools-viewer${!source || !packReady ? " is-empty" : ""}${dragging && packReady ? " is-drop-target" : ""}`}>
             {!packReady ? (
               <button type="button" className="tools-drop" onClick={() => void ensureToolPack(kind)}>
                 <FaFileVideo className="tools-drop-icon" aria-hidden="true" />
@@ -256,7 +273,7 @@ function ToolsPage() {
             </div>
           </div>
 
-          <div className="tools-fields">
+          <div className="tools-fields" data-tools-tour="settings">
             {kind === "upscale" ? (
               <>
                 <label className="tools-field">
@@ -328,11 +345,11 @@ function ToolsPage() {
             <div className="tools-run-status" role="status">{statusLine}</div>
 
             {running ? (
-              <button type="button" className="event-secondary-btn tools-run-btn" onClick={() => void stopTool()}>
+              <button type="button" className="event-secondary-btn tools-run-btn" data-tools-tour="actions" onClick={() => void stopTool()}>
                 <FaTimes aria-hidden="true" /> {t("tools.stop")}
               </button>
             ) : (
-              <div className="tools-run-buttons">
+              <div className="tools-run-buttons" data-tools-tour="actions">
                 <button
                   type="button"
                   className={`${canExport ? "event-secondary-btn" : "event-host-btn"} tools-run-btn`}
@@ -375,6 +392,7 @@ function ToolsPage() {
           </div>
         </section>
       </div>
+      {!toolsTourSeen && <ToolsTour />}
     </div>
   );
 }

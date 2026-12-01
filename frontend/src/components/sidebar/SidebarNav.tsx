@@ -1,9 +1,6 @@
 // sidebar navigation buttons. handles switching between top-level pages like home and scenepacks
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { IconType } from "react-icons";
-import { FaCalendarAlt, FaLayerGroup, SceneScoutIcon } from '../icons/animated';
-import { IoLibrary } from '../icons/animated';
 import type { Page } from "./types";
 import Tooltip from "../common/Tooltip";
 import { useEscapeToClose } from "../common/useEscapeToClose";
@@ -15,14 +12,9 @@ import { ConfirmModal } from "../settings/general/ConfirmModal";
 import { selectNewEventIds, useEventsStore } from "../../stores/eventsStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { featureDef, useFeature, type FeatureId } from "../../features/featureToggles";
+import { APP_PAGES } from "../../features/navigation/registry";
 
-const allButtons: { nameKey: string; page: Page; icon: IconType; feature?: FeatureId }[] = [
-  // shown as "library"; the page id stays "home" so saved ui state keeps working
-  { nameKey: "sidebar.library", page: "home", icon: IoLibrary },
-  { nameKey: "sidebar.scenepacks", page: "scenepacks", icon: FaLayerGroup, feature: "scenepacks" },
-  { nameKey: "sidebar.sceneScout", page: "sceneScout", icon: SceneScoutIcon as IconType, feature: "sceneScout" },
-  { nameKey: "sidebar.events", page: "events", icon: FaCalendarAlt },
-];
+const allButtons = APP_PAGES;
 
 export default function SidebarNav() {
   const { t } = useTranslation("shell");

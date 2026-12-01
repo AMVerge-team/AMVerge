@@ -23,6 +23,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
     []
   );
   const setGettingStartedSeen = useUIStateStore((s) => s.setGettingStartedSeen);
+  const setTourSeen = useUIStateStore((s) => s.setTourSeen);
   const hasSelection = useAppStateStore((s: any) => s.selectedClips.size > 0);
   const loading = useAppStateStore((s: any) => s.loading);
   const bgProgress = useAppStateStore((s: any) => s.bgProgress);
@@ -186,7 +187,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
             <InfoButton
               title={t("preview:howToUse.titles.scenepacks")}
               variant="toolbar"
-              icon="info"
+              icon="question"
               modalClassName="how-to-use-modal"
             >
               <p>
@@ -208,6 +209,20 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
                   </li>
                 ))}
               </ul>
+              <div style={{ marginTop: 12, display: "flex", justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="event-host-btn"
+                  style={{ fontSize: 12, padding: "7px 14px" }}
+                  onClick={() => {
+                    // close this modal first; the tour only mounts once overlays are gone
+                    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+                    window.setTimeout(() => setTourSeen("scenepacks", false), 0);
+                  }}
+                >
+                  {t("preview:howToUse.showTour")}
+                </button>
+              </div>
             </InfoButton>
           )}
         </div>

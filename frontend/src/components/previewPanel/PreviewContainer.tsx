@@ -388,7 +388,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   return (
     <main className="preview-container" >
-      <div className="preview-windows-layout single" data-scout-tour="preview-panel">
+      <div className="preview-windows-layout single" data-scout-tour="preview-panel" data-scenepacks-tour="preview-panel">
         {hasSource && (
           <div className="preview-window-wrapper source" key="source-wrapper">
             <div className="preview-window">
