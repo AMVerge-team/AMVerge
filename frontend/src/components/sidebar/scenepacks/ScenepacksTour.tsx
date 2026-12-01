@@ -108,15 +108,15 @@ export function ScenepacksTour() {
     () => [
       {
         id: "create-pack",
-        targets: ["create-modal", "create-btn"],
+        targets: ["create-modal", "empty-create-btn", "create-btn"],
         interactive: true,
         hideNext: true,
         hideBack: true,
         title: "1. Create a Scenepack",
         body: (
           <>
-            Click <b>+</b> in the sidebar to create your first <b>Scenepack</b> and give it a name. We'll load 4 sample
-            clips into it so you can try it out.
+            Click <b>Create your first Scenepack</b> in the sidebar and give it a name. We'll load 4 sample clips into
+            it so you can try it out.
           </>
         ),
       },

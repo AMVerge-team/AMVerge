@@ -490,6 +490,7 @@ export function ScenepacksPanel() {
               </span>
               <button
                 className="episode-modal-btn primary"
+                data-scenepacks-tour="empty-create-btn"
                 onClick={() => {
                   setNewItemModal({ kind: "scenepack", parentId: null });
                   setNewItemName("");
