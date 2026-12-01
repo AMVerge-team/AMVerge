@@ -228,7 +228,9 @@
   "export": {
     "failedTitle": "Exportul a esuat",
     "failedMsg": "Export esuat: {{message}}",
-    "noFiles": "Exportul nu a produs fisiere."
+    "noFiles": "Exportul nu a produs fisiere.",
+    "mixedCutsTitle": "",
+    "mixedCutsMsg": ""
   },
   "dialog": {
     "videoFilter": "Video"
