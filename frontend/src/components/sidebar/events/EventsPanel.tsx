@@ -179,30 +179,42 @@ export function EventsPanel() {
               </div>
             ) : (
               <div className="events-sidebar-list">
-                {savedEvents.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className={`events-sidebar-row${detailId === ev.id ? " is-active" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="events-sidebar-row-main"
-                      onClick={() => openDetail(ev.id)}
+                {savedEvents.map((ev) => {
+                  const thumb = ev.thumbnailDataUrl || ev.thumbnailUrl;
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`events-sidebar-row${detailId === ev.id ? " is-active" : ""}`}
                     >
-                      <span className="events-sidebar-row-badge">{eventTypeBadge(ev)}</span>
-                      <span className="events-sidebar-row-title">{ev.title}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="events-sidebar-row-unsave"
-                      onClick={() => toggleSavedEvent(ev.id)}
-                      title="Remove from saved"
-                      aria-label="Remove from saved"
-                    >
-                      <FaBookmark aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        className="events-sidebar-row-main"
+                        onClick={() => openDetail(ev.id)}
+                      >
+                        <span className="events-sidebar-row-thumb">
+                          {thumb ? (
+                            <img src={thumb} alt="" loading="lazy" />
+                          ) : (
+                            <FaCalendarAlt aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="events-sidebar-row-text">
+                          <span className="events-sidebar-row-title">{ev.title}</span>
+                          <span className="events-sidebar-row-badge">{eventTypeBadge(ev)}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="events-sidebar-row-unsave"
+                        onClick={() => toggleSavedEvent(ev.id)}
+                        title="Remove from saved"
+                        aria-label="Remove from saved"
+                      >
+                        <FaBookmark aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -217,17 +229,29 @@ export function EventsPanel() {
                   <span className="events-sb-count">{mine.length}</span>
                 </div>
                 <div className="events-sidebar-list">
-                  {mine.map((ev) => (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      className={`events-sidebar-row events-sidebar-row-main${detailId === ev.id ? " is-active" : ""}`}
-                      onClick={() => openDetail(ev.id)}
-                    >
-                      <span className="events-sidebar-row-badge">{eventTypeBadge(ev)}</span>
-                      <span className="events-sidebar-row-title">{ev.title}</span>
-                    </button>
-                  ))}
+                  {mine.map((ev) => {
+                    const thumb = ev.thumbnailDataUrl || ev.thumbnailUrl;
+                    return (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        className={`events-sidebar-row events-sidebar-row-main${detailId === ev.id ? " is-active" : ""}`}
+                        onClick={() => openDetail(ev.id)}
+                      >
+                        <span className="events-sidebar-row-thumb">
+                          {thumb ? (
+                            <img src={thumb} alt="" loading="lazy" />
+                          ) : (
+                            <FaCalendarAlt aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="events-sidebar-row-text">
+                          <span className="events-sidebar-row-title">{ev.title}</span>
+                          <span className="events-sidebar-row-badge">{eventTypeBadge(ev)}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </>
