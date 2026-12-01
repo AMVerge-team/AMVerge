@@ -142,28 +142,14 @@ export default function EventDetailPane() {
     const featCover = featuredEvent?.thumbnailDataUrl || featuredEvent?.thumbnailUrl;
     return (
       <div className="ev-inspector is-empty">
-        <div className="ev-inspector-empty-shell">
-          <div className="ev-inspector-empty-head">
-            <div className="ev-inspector-empty-icon">
-              <FaCalendarAlt aria-hidden="true" />
-            </div>
-            <h3 className="ev-inspector-empty-title">Event Inspector</h3>
-            <p className="ev-inspector-empty-sub">
-              Click any event on the left to inspect its schedule, prize pool, rules, and Discord server.
-            </p>
-          </div>
+        <div className="ev-inspector-empty-top">
+          <span className="ev-inspector-empty-heading">Overview</span>
+          <span className="ev-inspector-empty-summary">
+            {upcomingCount} active · {allEvents.length} total
+          </span>
+        </div>
 
-          <div className="ev-inspector-stats-row">
-            <div className="ev-inspector-mini-stat">
-              <span className="ev-inspector-mini-val">{upcomingCount}</span>
-              <span className="ev-inspector-mini-lbl">Active / Upcoming</span>
-            </div>
-            <div className="ev-inspector-mini-stat">
-              <span className="ev-inspector-mini-val">{allEvents.length}</span>
-              <span className="ev-inspector-mini-lbl">Total Events</span>
-            </div>
-          </div>
-
+        <div className="ev-inspector-empty-body">
           {featuredEvent && (
             <button
               type="button"
@@ -189,6 +175,13 @@ export default function EventDetailPane() {
               </div>
             </button>
           )}
+
+          <div className="ev-inspector-empty-hint">
+            <FaCalendarAlt aria-hidden="true" />
+            <span>
+              Select any event on the left to inspect its schedule, prize pool, rules, and Discord invite.
+            </span>
+          </div>
         </div>
       </div>
     );
