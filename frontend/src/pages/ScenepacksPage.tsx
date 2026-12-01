@@ -86,6 +86,7 @@ export default function ScenepacksPage() {
         ...p.source,
         id: `pending_${p.key}`,
         originalName: p.error ? t("scenepacksPage.failed", { error: p.error }) : "Adding...",
+        pendingProgress: p.progress,
       }));
   }, [pending, openedScenepackId, t]);
 

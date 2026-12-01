@@ -5,7 +5,7 @@ import { FaCheck, FaFilm, FaFolderOpen, FaPlus, FaSearch, FaTimes } from "react-
 import { useEpisodePanelRuntimeStore } from "../../../stores/episodeStore";
 import { useEscapeToClose } from "../../common/useEscapeToClose";
 import { addClipsToScenepack } from "../../../utils/scenepackAdd";
-import { imageThumbnail } from "../../../utils/mediaSrc";
+import { imageThumbnail, mediaSrc } from "../../../utils/mediaSrc";
 import { pickVideoFilesForPack } from "./ScenepackHeader";
 import type { ClipItem, ScenepackEntry } from "../../../types/domain";
 
@@ -15,6 +15,83 @@ function formatClipTime(clip: ClipItem): string {
   if (clip.startSec === undefined || clip.endSec === undefined) return "";
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   return `${fmt(clip.startSec)} - ${fmt(clip.endSec)}`;
+}
+
+const PREVIEWABLE_VIDEO = /\.(mp4|m4v|webm|mkv|mov|avi|ts|m2ts)$/i;
+
+/** library tile with a hover video preview, like the main clip grid; falls back to the thumbnail on decode errors */
+function SpAddClipTile({
+  clip,
+  index,
+  inPack,
+  checked,
+  onToggle,
+}: {
+  clip: ClipItem;
+  index: number;
+  inPack: boolean;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const thumb = imageThumbnail(clip.thumbnail);
+  const time = formatClipTime(clip);
+  const start = clip.startSec ?? 0;
+  const end = clip.endSec;
+  const previewPath = clip.clipPath || clip.src;
+  const showPreview =
+    hovered && !previewFailed && Boolean(previewPath) && PREVIEWABLE_VIDEO.test(previewPath.split("?")[0]);
+
+  return (
+    <button
+      type="button"
+      className={`sp-add-clip-tile${checked ? " is-selected" : ""}${inPack ? " is-in-pack" : ""}`}
+      onClick={() => !inPack && onToggle()}
+      disabled={inPack}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <div className="sp-add-clip-thumb">
+        {thumb ? (
+          <img src={mediaSrc(thumb)} alt="" loading="lazy" draggable={false} />
+        ) : (
+          <div className="sp-add-clip-placeholder">Scene {index + 1}</div>
+        )}
+        {showPreview && (
+          <video
+            className="sp-add-clip-hover-video"
+            src={mediaSrc(previewPath)}
+            muted
+            autoPlay
+            playsInline
+            loop={end === undefined}
+            preload="auto"
+            onLoadedMetadata={(e) => {
+              if (start > 0 && start < (e.currentTarget.duration || Infinity)) {
+                e.currentTarget.currentTime = start;
+              }
+            }}
+            onTimeUpdate={(e) => {
+              // uncut episode file: loop just this scene's range instead of the whole video
+              if (end !== undefined && e.currentTarget.currentTime >= end) {
+                e.currentTarget.currentTime = start;
+              }
+            }}
+            onError={() => setPreviewFailed(true)}
+          />
+        )}
+        {inPack ? (
+          <span className="sp-add-clip-badge is-added">In pack</span>
+        ) : checked ? (
+          <span className="sp-add-clip-check">
+            <FaCheck aria-hidden="true" />
+          </span>
+        ) : null}
+        {time && <span className="sp-add-clip-time">{time}</span>}
+      </div>
+    </button>
+  );
 }
 
 /** 2-tab modal for adding split clips from Library episodes or local video files into a Scenepack */
@@ -195,37 +272,16 @@ export function AddClipsToPackModal({
                 </div>
 
                 <div className="sp-add-clips-grid">
-                  {clips.map((clip, idx) => {
-                    const thumb = imageThumbnail(clip.thumbnail);
-                    const inPack = activeEpisode ? isClipInPack(activeEpisode.id, clip, idx) : false;
-                    const checked = selectedIds.has(clip.id);
-                    const time = formatClipTime(clip);
-                    return (
-                      <button
-                        key={clip.id}
-                        type="button"
-                        className={`sp-add-clip-tile${checked ? " is-selected" : ""}${inPack ? " is-in-pack" : ""}`}
-                        onClick={() => !inPack && toggleClip(clip.id)}
-                        disabled={inPack}
-                      >
-                        <div className="sp-add-clip-thumb">
-                          {thumb ? (
-                            <img src={thumb} alt="" loading="lazy" />
-                          ) : (
-                            <div className="sp-add-clip-placeholder">Scene {idx + 1}</div>
-                          )}
-                          {inPack ? (
-                            <span className="sp-add-clip-badge is-added">In pack</span>
-                          ) : checked ? (
-                            <span className="sp-add-clip-check">
-                              <FaCheck aria-hidden="true" />
-                            </span>
-                          ) : null}
-                          {time && <span className="sp-add-clip-time">{time}</span>}
-                        </div>
-                      </button>
-                    );
-                  })}
+                  {clips.map((clip, idx) => (
+                    <SpAddClipTile
+                      key={clip.id}
+                      clip={clip}
+                      index={idx}
+                      inPack={activeEpisode ? isClipInPack(activeEpisode.id, clip, idx) : false}
+                      checked={selectedIds.has(clip.id)}
+                      onToggle={() => toggleClip(clip.id)}
+                    />
+                  ))}
                 </div>
               </section>
             </div>

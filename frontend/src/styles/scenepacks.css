@@ -911,8 +911,9 @@
   position: fixed;
   inset: 0;
   z-index: 10500;
-  background: rgba(0, 0, 0, 0.68);
-  backdrop-filter: blur(4px);
+  background: rgb(0 0 0 / 0.65);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -925,9 +926,11 @@
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  background: rgba(16, 16, 20, 0.98);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+  /* quick menu surface, at full opacity so library clips never bleed through */
+  background: rgb(12 12 14);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgb(255 255 255 / 0.15);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.6);
   overflow: hidden;
   color: #ffffff;
 }
@@ -1129,6 +1132,29 @@
   gap: 8px;
 }
 
+/* same thin accent scrollbar as the episode panel and the clip grid */
+.sp-add-clips-grid::-webkit-scrollbar,
+.sp-add-ep-items::-webkit-scrollbar {
+  width: 8px;
+  background: transparent;
+}
+
+.sp-add-clips-grid::-webkit-scrollbar-thumb,
+.sp-add-ep-items::-webkit-scrollbar-thumb {
+  background: rgb(var(--accent-rgb) / 0.35);
+  border-radius: 999px;
+}
+
+.sp-add-clips-grid::-webkit-scrollbar-thumb:hover,
+.sp-add-ep-items::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--accent-rgb) / 0.6);
+}
+
+.sp-add-clips-grid::-webkit-scrollbar-button,
+.sp-add-ep-items::-webkit-scrollbar-button {
+  display: none;
+}
+
 .sp-add-clip-tile {
   padding: 0;
   border-radius: 8px;
@@ -1140,7 +1166,18 @@
 }
 
 .sp-add-clip-tile:hover:not(:disabled) {
-  border-color: rgba(var(--accent-rgb), 0.55);
+  border-color: rgb(var(--accent-rgb) / 0.55);
+  box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.25);
+}
+
+/* no black UA ring on the tiles; keyboard focus gets the same accent treatment */
+.sp-add-clip-tile:focus {
+  outline: none;
+}
+
+.sp-add-clip-tile:focus-visible {
+  outline: 2px solid rgb(var(--accent-rgb) / 0.55);
+  outline-offset: 2px;
 }
 
 .sp-add-clip-tile.is-selected {
@@ -1164,6 +1201,15 @@
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.sp-add-clip-hover-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
 }
 
 .sp-add-clip-placeholder {
