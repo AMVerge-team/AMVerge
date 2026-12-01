@@ -250,8 +250,8 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-deselect-all",
       category: "actions",
-      title: t("shell:commands.deselectAll.title"),
-      subtitle: t("shell:commands.deselectAll.subtitle", { count: d.selectedClips.size }),
+      title: t("shell:commands.clearSelection.title"),
+      subtitle: t("shell:commands.clearSelection.subtitle", { count: d.selectedClips.size }),
       icon: FaTimes,
       action: () => {
         d.closePalette();
@@ -261,7 +261,7 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-toggle-sidebar",
       category: "actions",
-      title: t(d.sidebarEnabled ? "shell:commands.sidebar.hide" : "shell:commands.sidebar.show"),
+      title: d.sidebarEnabled ? t("shell:commands.sidebar.hideTitle") : t("shell:commands.sidebar.showTitle"),
       subtitle: t("shell:commands.sidebar.subtitle"),
       icon: FaColumns,
       action: () => {
@@ -272,7 +272,7 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-toggle-preview",
       category: "actions",
-      title: t(d.previewCollapsed ? "shell:commands.preview.expand" : "shell:commands.preview.collapse"),
+      title: d.previewCollapsed ? t("shell:commands.preview.showTitle") : t("shell:commands.preview.hideTitle"),
       subtitle: t("shell:commands.preview.subtitle"),
       icon: FaExpand,
       action: () => {
@@ -283,7 +283,7 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-toggle-pin",
       category: "actions",
-      title: t(d.pinned ? "shell:commands.pin.unpin" : "shell:commands.pin.pin"),
+      title: d.pinned ? t("shell:commands.pin.unpinTitle") : t("shell:commands.pin.pinTitle"),
       subtitle: t("shell:commands.pin.subtitle"),
       icon: FaThumbtack,
       action: () => {
@@ -294,8 +294,8 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-toggle-audio",
       category: "actions",
-      title: t(d.audioPlaybackHover ? "shell:commands.audioHover.disable" : "shell:commands.audioHover.enable"),
-      subtitle: t("shell:commands.audioHover.subtitle"),
+      title: d.audioPlaybackHover ? t("shell:commands.audio.muteTitle") : t("shell:commands.audio.enableTitle"),
+      subtitle: t("shell:commands.audio.subtitle"),
       icon: d.audioPlaybackHover ? FaVolumeMute : FaVolumeUp,
       action: () => {
         d.closePalette();
@@ -305,8 +305,8 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-grid-inc",
       category: "actions",
-      title: t("shell:commands.gridInc.title"),
-      subtitle: t("shell:commands.gridInc.subtitle", { cols: d.cols }),
+      title: t("shell:commands.zoomIn.title"),
+      subtitle: t("shell:commands.columns", { count: d.cols }),
       icon: FaBolt,
       action: () => {
         d.closePalette();
@@ -316,8 +316,8 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-grid-dec",
       category: "actions",
-      title: t("shell:commands.gridDec.title"),
-      subtitle: t("shell:commands.gridDec.subtitle", { cols: d.cols }),
+      title: t("shell:commands.zoomOut.title"),
+      subtitle: t("shell:commands.columns", { count: d.cols }),
       icon: FaBolt,
       action: () => {
         d.closePalette();
