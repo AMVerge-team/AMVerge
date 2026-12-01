@@ -14,6 +14,7 @@ export default function MainLayout({
     intro = false,
     active = true,
     left,
+    right,
     previewIdle = false,
     fullWidth = false,
 }: {
@@ -21,6 +22,8 @@ export default function MainLayout({
     active?: boolean;
     /** replaces the clip grid in the left pane. events fills it with its own grid */
     left?: React.ReactNode;
+    /** replaces the preview/export pane on the right (e.g. Events detail split-view) */
+    right?: React.ReactNode;
     /** drops the preview pane and divider for pages with nothing to preview */
     fullWidth?: boolean;
     /** keeps the pane as the user left it but empty (events) */
@@ -116,11 +119,13 @@ export default function MainLayout({
                     style={{ width: previewCollapsed ? 0 : `${100 - leftWidth}%`, ...(intro ? { ["--intro-delay" as any]: "180ms" } : {}) }}
                     aria-hidden={previewCollapsed}
                 >
-                    <PreviewContainer
-                        sourceClip={previewIdle ? null : focusedClip}
-                        sourceClipThumbnail={previewIdle ? null : focusedClipThumbnail}
-                        active={!previewIdle && active && !previewCollapsed}
-                    />
+                    {right ?? (
+                        <PreviewContainer
+                            sourceClip={previewIdle ? null : focusedClip}
+                            sourceClipThumbnail={previewIdle ? null : focusedClipThumbnail}
+                            active={!previewIdle && active && !previewCollapsed}
+                        />
+                    )}
                 </div>
                 )}
             </div>
