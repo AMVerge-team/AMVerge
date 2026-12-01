@@ -553,15 +553,18 @@
 }
 
 
-/* Purpose-built right-side Event Inspector */
+/* Purpose-built right-side Event Inspector (matched to native AMVerge framed panel) */
 .ev-inspector {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  height: 100%;
+  width: calc(100% - 14px);
+  height: calc(100% - 12px);
+  margin: 0 10px 12px 4px;
   min-height: 0;
-  background: rgba(10, 10, 14, 0.45);
-  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(12, 12, 16, 0.55);
+  overflow: hidden;
   box-sizing: border-box;
 }
 
