@@ -15,8 +15,8 @@ export interface CommandItem {
   feature?: FeatureId;
   /** set by buildcommands when its feature is off */
   disabled?: boolean;
-  /** only shown when the user types a search query, keeping the default list compact */
-  searchOnly?: boolean;
+  /** nested under a parent command when browsing; flattened when searching */
+  parentId?: string;
   filePath?: string;
   shortcut?: string;
 }

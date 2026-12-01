@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { FaSearch, FaTimes, FaArrowUp, FaArrowDown, FaFolderOpen } from "../icons/animated";
+import { FaSearch, FaTimes, FaArrowUp, FaArrowDown, FaFolderOpen, FaChevronRight } from "../icons/animated";
 import { MdKeyboardReturn } from "../icons/animated";
 import { selectOverlayOpen, useUIStateStore } from "../../stores/UIStore";
 import { useEpisodePanelRuntimeStore, useEpisodePanelMetadataStore } from "../../stores/episodeStore";
@@ -70,6 +70,7 @@ export default function CommandPalette() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<CategoryFilter>("all");
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const resultsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -92,6 +93,7 @@ export default function CommandPalette() {
     setSearchQuery("");
     setActiveFilter("all");
     setSelectedIndex(0);
+    setExpandedIds(new Set());
     setTimeout(() => inputRef.current?.focus(), FOCUS_DELAY_MS);
     // databases load when scene scout is first visited; the palette lists them too
     if (generalSettings.sceneScoutEnabled) void useSceneScoutStore.getState().loadDatabases();
@@ -200,17 +202,38 @@ export default function CommandPalette() {
     ]
   );
 
+  const isSearching = cleanQuery.length > 0;
+
+  const parentsWithChildren = useMemo(() => {
+    const set = new Set<string>();
+    for (const cmd of allCommands) {
+      if (cmd.parentId && (effectiveFilter === "all" || cmd.category === effectiveFilter)) {
+        set.add(cmd.parentId);
+      }
+    }
+    return set;
+  }, [allCommands, effectiveFilter]);
+
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const filteredCommands = useMemo(() => {
     const lower = cleanQuery.toLowerCase();
     return allCommands.filter((cmd) => {
       if (effectiveFilter !== "all" && cmd.category !== effectiveFilter) return false;
-      if (!lower) return !cmd.searchOnly;
+      if (!lower) return !cmd.parentId || expandedIds.has(cmd.parentId);
       return (
         cmd.title.toLowerCase().includes(lower) ||
         cmd.subtitle?.toLowerCase().includes(lower)
       );
     });
-  }, [allCommands, cleanQuery, effectiveFilter]);
+  }, [allCommands, cleanQuery, effectiveFilter, expandedIds]);
 
   // -1 once the pointer leaves the list, so nothing stays highlighted
   const activeCommand = filteredCommands[selectedIndex] ?? null;
@@ -230,6 +253,18 @@ export default function CommandPalette() {
       e.preventDefault();
       if (filteredCommands.length === 0) return;
       setSelectedIndex((prev) => (prev - 1 >= 0 ? prev - 1 : filteredCommands.length - 1));
+    } else if (e.key === "ArrowRight" && !isSearching && activeCommand && parentsWithChildren.has(activeCommand.id)) {
+      e.preventDefault();
+      if (!expandedIds.has(activeCommand.id)) toggleExpand(activeCommand.id);
+    } else if (e.key === "ArrowLeft" && !isSearching && activeCommand) {
+      if (expandedIds.has(activeCommand.id)) {
+        e.preventDefault();
+        toggleExpand(activeCommand.id);
+      } else if (activeCommand.parentId) {
+        e.preventDefault();
+        const parentIdx = filteredCommands.findIndex((c) => c.id === activeCommand.parentId);
+        if (parentIdx >= 0) setSelectedIndex(parentIdx);
+      }
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (e.altKey && activeCommand?.filePath) {
@@ -349,6 +384,9 @@ export default function CommandPalette() {
                 const prevCategory = idx > 0 ? filteredCommands[idx - 1].category : null;
                 const showHeading = showGroupHeaders && cmd.category !== prevCategory;
                 const filePath = cmd.filePath;
+                const hasKids = !isSearching && parentsWithChildren.has(cmd.id);
+                const isExpanded = hasKids && expandedIds.has(cmd.id);
+                const isChild = !isSearching && Boolean(cmd.parentId);
 
                 return (
                   <React.Fragment key={cmd.id}>
@@ -358,7 +396,7 @@ export default function CommandPalette() {
                       </div>
                     )}
                     <div
-                      className={`spotlight-pro-item${isSelected ? " is-selected" : ""}${cmd.disabled ? " is-disabled" : ""}`}
+                      className={`spotlight-pro-item${isSelected ? " is-selected" : ""}${cmd.disabled ? " is-disabled" : ""}${isChild ? " is-child" : ""}`}
                       onMouseEnter={() => setSelectedIndex(idx)}
                       onClick={() => cmd.action()}
                     >
@@ -370,6 +408,20 @@ export default function CommandPalette() {
                         {cmd.subtitle && <span className="item-sub">{cmd.subtitle}</span>}
                       </div>
                       <div className="spotlight-pro-item-right">
+                        {hasKids && (
+                          <button
+                            type="button"
+                            className={`spotlight-expand-btn${isExpanded ? " is-open" : ""}`}
+                            aria-expanded={isExpanded}
+                            aria-label={isExpanded ? "Collapse" : "Expand"}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleExpand(cmd.id);
+                            }}
+                          >
+                            <FaChevronRight />
+                          </button>
+                        )}
                         {isSelected && filePath && (
                           <button
                             type="button"

@@ -243,6 +243,47 @@
     opacity: 0.45;
 }
 
+.spotlight-pro-item.is-child {
+    padding-left: 28px;
+    position: relative;
+}
+
+.spotlight-pro-item.is-child::before {
+    content: "";
+    position: absolute;
+    left: 17px;
+    top: 4px;
+    bottom: 4px;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.spotlight-expand-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 0.65rem;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.15s ease;
+}
+
+.spotlight-expand-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.spotlight-expand-btn.is-open {
+    transform: rotate(90deg);
+    color: var(--accent);
+}
+
 .spotlight-pro-item-icon {
     display: inline-flex;
     align-items: center;

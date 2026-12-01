@@ -203,6 +203,7 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-tools-upscale",
       category: "actions",
+      parentId: "act-tools",
       feature: "upscalePass",
       title: "Tools: Upscale Video",
       subtitle: "AI super-resolution for a single clip",
@@ -215,6 +216,7 @@ function actionCommands(d: CommandDeps): CommandItem[] {
     {
       id: "act-tools-depth",
       category: "actions",
+      parentId: "act-tools",
       feature: "depthPass",
       title: "Tools: Depth Map",
       subtitle: "Generate a depth map for a single clip",
@@ -367,37 +369,41 @@ const SEARCHABLE_SETTINGS: readonly {
 
 function settingsCommands(d: CommandDeps): CommandItem[] {
   const settingsTitle = t("shell:settingsPage.title");
-  const iconByTab = Object.fromEntries(SETTINGS_TABS.map((tab) => [tab.key, tab.icon]));
+  const result: CommandItem[] = [];
 
-  const tabItems: CommandItem[] = SETTINGS_TABS.map((tab) => ({
-    id: `set-${tab.key}`,
-    category: "settings",
-    title: `${settingsTitle}: ${t(`shell:settingsPage.tabs.${tab.key}`)}`,
-    icon: tab.icon,
-    action: () => {
-      d.closePalette();
-      d.openSettings(tab.key);
-    },
-  }));
-
-  const settingItems: CommandItem[] = SEARCHABLE_SETTINGS.map((item) => {
-    const tabLabel = t(`shell:settingsPage.tabs.${item.tab}`);
-    const desc = item.descKey ? t(item.descKey) : "";
-    return {
-      id: `set-item-${item.id}`,
+  for (const tab of SETTINGS_TABS) {
+    const parentId = `set-${tab.key}`;
+    const tabLabel = t(`shell:settingsPage.tabs.${tab.key}`);
+    result.push({
+      id: parentId,
       category: "settings",
-      searchOnly: true,
-      title: t(item.labelKey),
-      subtitle: desc ? `${tabLabel} · ${desc}` : tabLabel,
-      icon: iconByTab[item.tab],
+      title: `${settingsTitle}: ${tabLabel}`,
+      icon: tab.icon,
       action: () => {
         d.closePalette();
-        d.openSettings(item.tab);
+        d.openSettings(tab.key);
       },
-    };
-  });
+    });
 
-  return [...tabItems, ...settingItems];
+    for (const item of SEARCHABLE_SETTINGS) {
+      if (item.tab !== tab.key) continue;
+      const desc = item.descKey ? t(item.descKey) : "";
+      result.push({
+        id: `set-item-${item.id}`,
+        category: "settings",
+        parentId,
+        title: t(item.labelKey),
+        subtitle: desc ? `${tabLabel} · ${desc}` : tabLabel,
+        icon: tab.icon,
+        action: () => {
+          d.closePalette();
+          d.openSettings(item.tab);
+        },
+      });
+    }
+  }
+
+  return result;
 }
 
 function menuCommands(d: CommandDeps): CommandItem[] {
