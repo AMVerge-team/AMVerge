@@ -3,7 +3,6 @@ import {
   FaFolder,
   FaLayerGroup,
   FaBolt,
-  FaFolderOpen,
   FaThLarge,
   FaTimes,
   FaThumbtack,
@@ -128,11 +127,11 @@ function scenepackCommands(d: CommandDeps): CommandItem[] {
 function sceneScoutCommands(d: CommandDeps): CommandItem[] {
   const modeItems: CommandItem[] = [
     {
-      id: "scout-mode-text",
+      id: "scout-search",
       category: "sceneScout",
       feature: "sceneScout",
-      title: t("shell:commands.scoutText.title"),
-      subtitle: t("shell:commands.scoutText.subtitle"),
+      title: t("shell:commands.scoutSearch.title"),
+      subtitle: t("shell:commands.scoutSearch.subtitle"),
       icon: FaSearchPlus,
       action: () => {
         d.closePalette();
@@ -140,7 +139,7 @@ function sceneScoutCommands(d: CommandDeps): CommandItem[] {
       },
     },
     {
-      id: "scout-mode-flow",
+      id: "scout-flow",
       category: "sceneScout",
       feature: "sceneScout",
       title: t("shell:commands.scoutFlow.title"),
@@ -148,19 +147,6 @@ function sceneScoutCommands(d: CommandDeps): CommandItem[] {
       icon: FaWater,
       action: () => {
         d.closePalette();
-        d.openScoutMode("flow");
-      },
-    },
-    {
-      id: "scout-flow-input",
-      category: "sceneScout",
-      feature: "sceneScout",
-      title: t("shell:commands.scoutFlowInput.title"),
-      subtitle: t("shell:commands.scoutFlowInput.subtitle"),
-      icon: FaFolderOpen,
-      action: () => {
-        d.closePalette();
-        d.openScoutMode("flow");
         d.inputFlowFile();
       },
     },
@@ -343,9 +329,47 @@ function actionCommands(d: CommandDeps): CommandItem[] {
   return items;
 }
 
+const SEARCHABLE_SETTINGS: readonly {
+  id: string;
+  tab: (typeof SETTINGS_TABS)[number]["key"];
+  labelKey: string;
+  descKey?: string;
+}[] = [
+  // General
+  { id: "language", tab: "general", labelKey: "common:language.label", descKey: "common:language.description" },
+  { id: "scene-detection", tab: "general", labelKey: "settings:general.import.sceneDetection.label", descKey: "settings:general.import.sceneDetection.description" },
+  { id: "gpu-decoding", tab: "general", labelKey: "settings:general.import.gpuDecoding.label", descKey: "settings:general.import.gpuDecoding.description" },
+  { id: "preview-method", tab: "general", labelKey: "settings:general.preview.method.label", descKey: "settings:general.preview.method.description" },
+  { id: "reencode-previews", tab: "general", labelKey: "settings:general.preview.reencode.label", descKey: "settings:general.preview.reencode.description" },
+  { id: "audio-hover", tab: "general", labelKey: "settings:general.preview.audioHover.label", descKey: "settings:general.preview.audioHover.description" },
+  { id: "playback-volume", tab: "general", labelKey: "settings:general.preview.volume.label", descKey: "settings:general.preview.volume.description" },
+  // Export
+  { id: "export-profile", tab: "export", labelKey: "settings:export.profile.active.label", descKey: "settings:export.profile.active.description" },
+  { id: "export-workflow", tab: "export", labelKey: "settings:export.workflow.label", descKey: "settings:export.workflow.description" },
+  { id: "export-codec", tab: "export", labelKey: "settings:export.codec.label", descKey: "settings:export.codec.description" },
+  { id: "export-open-folder", tab: "export", labelKey: "settings:export.openLocation.label", descKey: "settings:export.openLocation.description" },
+  // Appearance
+  { id: "accent-color", tab: "appearance", labelKey: "settings:appearance.colors.accent.label", descKey: "settings:appearance.colors.accent.description" },
+  { id: "bg-gradient", tab: "appearance", labelKey: "settings:appearance.colors.gradient.label", descKey: "settings:appearance.colors.gradient.description" },
+  { id: "episode-panel-color", tab: "appearance", labelKey: "settings:appearance.colors.episodePanel.label", descKey: "settings:appearance.colors.episodePanel.description" },
+  { id: "bg-media", tab: "appearance", labelKey: "settings:appearance.background.media.label", descKey: "settings:appearance.background.media.description" },
+  { id: "bg-opacity", tab: "appearance", labelKey: "settings:appearance.background.opacity.label", descKey: "settings:appearance.background.opacity.description" },
+  { id: "bg-blur", tab: "appearance", labelKey: "settings:appearance.background.blur.label", descKey: "settings:appearance.background.blur.description" },
+  { id: "app-font", tab: "appearance", labelKey: "settings:appearance.text.font.label", descKey: "settings:appearance.text.font.description" },
+  { id: "text-size", tab: "appearance", labelKey: "settings:appearance.text.size.label", descKey: "settings:appearance.text.size.description" },
+  { id: "preview-speed", tab: "appearance", labelKey: "settings:appearance.clipTiles.previewSpeed.label", descKey: "settings:appearance.clipTiles.previewSpeed.description" },
+  { id: "download-btn", tab: "appearance", labelKey: "settings:appearance.clipTiles.downloadButton.label", descKey: "settings:appearance.clipTiles.downloadButton.description" },
+  { id: "clip-timestamps", tab: "appearance", labelKey: "settings:appearance.clipTiles.timestamps.label", descKey: "settings:appearance.clipTiles.timestamps.description" },
+  { id: "clip-end-time", tab: "appearance", labelKey: "settings:appearance.clipTiles.endTime.label", descKey: "settings:appearance.clipTiles.endTime.description" },
+  { id: "clip-duration", tab: "appearance", labelKey: "release202:showDuration", descKey: "release202:showDurationDescription" },
+  { id: "widescreen-tiles", tab: "appearance", labelKey: "settings:appearance.clipTiles.widescreen.label", descKey: "settings:appearance.clipTiles.widescreen.description" },
+];
+
 function settingsCommands(d: CommandDeps): CommandItem[] {
   const settingsTitle = t("shell:settingsPage.title");
-  return SETTINGS_TABS.map((tab) => ({
+  const iconByTab = Object.fromEntries(SETTINGS_TABS.map((tab) => [tab.key, tab.icon]));
+
+  const tabItems: CommandItem[] = SETTINGS_TABS.map((tab) => ({
     id: `set-${tab.key}`,
     category: "settings",
     title: `${settingsTitle}: ${t(`shell:settingsPage.tabs.${tab.key}`)}`,
@@ -355,6 +379,25 @@ function settingsCommands(d: CommandDeps): CommandItem[] {
       d.openSettings(tab.key);
     },
   }));
+
+  const settingItems: CommandItem[] = SEARCHABLE_SETTINGS.map((item) => {
+    const tabLabel = t(`shell:settingsPage.tabs.${item.tab}`);
+    const desc = item.descKey ? t(item.descKey) : "";
+    return {
+      id: `set-item-${item.id}`,
+      category: "settings",
+      searchOnly: true,
+      title: t(item.labelKey),
+      subtitle: desc ? `${tabLabel} · ${desc}` : tabLabel,
+      icon: iconByTab[item.tab],
+      action: () => {
+        d.closePalette();
+        d.openSettings(item.tab);
+      },
+    };
+  });
+
+  return [...tabItems, ...settingItems];
 }
 
 function menuCommands(d: CommandDeps): CommandItem[] {

@@ -204,7 +204,7 @@ export default function CommandPalette() {
     const lower = cleanQuery.toLowerCase();
     return allCommands.filter((cmd) => {
       if (effectiveFilter !== "all" && cmd.category !== effectiveFilter) return false;
-      if (!lower) return true;
+      if (!lower) return !cmd.searchOnly;
       return (
         cmd.title.toLowerCase().includes(lower) ||
         cmd.subtitle?.toLowerCase().includes(lower)
