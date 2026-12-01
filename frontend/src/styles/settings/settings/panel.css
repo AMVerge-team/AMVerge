@@ -542,8 +542,10 @@
 }
 
 .dropdown-label,
-.dropdown-item-label {
+.dropdown-item-label,
+.dropdown-trigger-label,
+.settings-preset-btn {
   font-family: var(--app-font);
-  font-size: 14px;
+  font-size: 13.5px;
   font-size-adjust: none;
 }
