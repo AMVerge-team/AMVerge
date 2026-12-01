@@ -6,24 +6,28 @@ import { isVideoPath } from "../utils/videoExtensions";
 import { useToolsStore } from "../stores/toolsStore";
 import { ensureToolPack, isToolPackReady } from "../features/tools/runTool";
 import { useToolsRunState } from "../features/processes/singleProcess";
+import { useGeneralSettingsStore } from "../stores/settingsStore";
 
 type UseDragDropImportProps = {
   handleImport: (file: string) => void | Promise<void>;
   handleBatchImport: (files: string[]) => void | Promise<void>;
+  /** no detection: takes every dropped path, folders included */
+  handlePlainImport: (paths: string[]) => void | Promise<void>;
 };
 
 export default function useDragDropImport({
   handleImport,
   handleBatchImport,
+  handlePlainImport,
 }: UseDragDropImportProps) {
   const lastExternalDropRef = useRef<{ path: string; ts: number } | null>(null);
   const setIsDragging = useUIStateStore((state) => state.setIsDragging);
 
   // use refs for handlers to avoid restarting the effect if they change
-  const handlersRef = useRef({ handleImport, handleBatchImport });
+  const handlersRef = useRef({ handleImport, handleBatchImport, handlePlainImport });
   useEffect(() => {
-    handlersRef.current = { handleImport, handleBatchImport };
-  }, [handleImport, handleBatchImport]);
+    handlersRef.current = { handleImport, handleBatchImport, handlePlainImport };
+  }, [handleImport, handleBatchImport, handlePlainImport]);
 
   useEffect(() => {
     let disposed = false;
@@ -54,11 +58,14 @@ export default function useDragDropImport({
         lastExternalDropRef.current = { path: paths[0], ts: now };
 
         const videoFiles = paths.filter(isVideoPath);
+        // only no detection takes folders; every other method still needs a video file
+        const plainMode = useGeneralSettingsStore.getState().sceneDetectionMethod === "none";
 
-        if (videoFiles.length === 0) return;
+        if (videoFiles.length === 0 && !plainMode) return;
 
         // an open tools modal takes the first dropped video as its clip
         if (useUIStateStore.getState().toolsOpen) {
+          if (videoFiles.length === 0) return;
           const kind = useToolsStore.getState().kind;
           if (!isToolPackReady(kind)) {
             void ensureToolPack(kind);
@@ -75,6 +82,7 @@ export default function useDragDropImport({
         const scout = useSceneScoutStore.getState();
         const page = useUIStateStore.getState().activePage;
         if (page === "sceneScout" && scout.mode === "flow") {
+          if (videoFiles.length === 0) return;
           const path = videoFiles[0];
           void scout.startFlowSearch({ path, label: path.split(/[/\\]/).pop() ?? path });
           return;
@@ -82,7 +90,15 @@ export default function useDragDropImport({
         // anywhere else it is a library import, shown in the library rather than another page's grid
         if (page !== "home") useUIStateStore.getState().setActivePage("home");
 
-        if (videoFiles.length === 1) {
+        if (plainMode) {
+          void Promise.resolve(handlersRef.current.handlePlainImport(paths)).catch((error) => {
+            console.error("[import][drag-drop] plain import failed", {
+              paths: paths.length,
+              error,
+              message: error instanceof Error ? error.message : String(error),
+            });
+          });
+        } else if (videoFiles.length === 1) {
           void Promise.resolve(handlersRef.current.handleImport(videoFiles[0])).catch((error) => {
             console.error("[import][drag-drop] single import failed", {
               file: videoFiles[0],

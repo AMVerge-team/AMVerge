@@ -7,6 +7,7 @@ import { DEFAULT_GENERAL_SETTINGS } from "./stores/settingsStore";
 import AppLayout from "./components/layout/AppLayout";
 import HomePage from "./pages/HomePage";
 import { AppNotice } from "./components/dialogs/AppNotice";
+import { PlainImportDialogs } from "./components/dialogs/PlainImportDialogs";
 import { errorText, showNotice } from "./features/notice/notice";
 import type { StartupNotification } from "./components/dialogs/StartupNotificationModal";
 import ImportTerminal from "./components/jobs/ImportTerminal";
@@ -239,7 +240,7 @@ function App() {
 
   const { updateRPC } = useDiscordRPC();
 
-  const { handleImport, handleBatchImport } = useImportExport({
+  const { handleImport, handleBatchImport, handlePlainImport } = useImportExport({
     onRPCUpdate: updateRPC
   });
 
@@ -247,7 +248,8 @@ function App() {
 
   useDragDropImport({
     handleImport,
-    handleBatchImport
+    handleBatchImport,
+    handlePlainImport
   });
 
   async function handleAbort() {
@@ -262,6 +264,7 @@ function App() {
         invoke("abort_editor_import"),
         invoke("abort_scout_index"),
         invoke("abort_resume_episode"),
+        invoke("abort_plain_import"),
       ]);
     } catch (err) {
       console.error("abort tasks failed:", err);
@@ -583,6 +586,7 @@ function App() {
         </Suspense>
       </div>
       <AppNotice />
+      <PlainImportDialogs />
       <ProcessConflictModal />
       <Suspense fallback={null}>
         <QuickMenu />

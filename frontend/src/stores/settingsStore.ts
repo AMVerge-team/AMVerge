@@ -16,7 +16,8 @@ import {
 } from "../features/export/postPasses";
 
 export type ExportFormat = "mp4" | "mov" | "xml";
-export type SceneDetectionMethod = "transnetv2_gpu" | "keyframe_detection";
+/** "none" imports videos as they are, with no scene cuts */
+export type SceneDetectionMethod = "transnetv2_gpu" | "keyframe_detection" | "none";
 export type ScoutIndexingQuality = "instant" | "fast" | "balanced" | "thorough";
 export type importMethod = "video_files" | "webp_files";
 
@@ -55,6 +56,8 @@ export type GeneralSettings = {
     rpcShowElapsed: boolean;
     rpcShowLinks: boolean;
     sceneDetectionMethod: SceneDetectionMethod;
+    /** a no-detection import moves its videos into storage without asking */
+    alwaysMoveSourceFiles: boolean;
     importMethod: importMethod;
     previewTranscodeMode: PreviewTranscodeMode;
     /** true once the user picks a mode in settings */
@@ -139,6 +142,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     rpcShowElapsed: true,
     rpcShowLinks: true,
     sceneDetectionMethod: "keyframe_detection",
+    alwaysMoveSourceFiles: false,
     importMethod: "video_files",
     previewTranscodeMode: "hevc",
     previewTranscodeModeUserSet: false,
@@ -378,7 +382,8 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                     exportFormat,
                     sceneDetectionMethod:
                         persisted.sceneDetectionMethod === "keyframe_detection" ||
-                        persisted.sceneDetectionMethod === "transnetv2_gpu"
+                        persisted.sceneDetectionMethod === "transnetv2_gpu" ||
+                        persisted.sceneDetectionMethod === "none"
                             ? persisted.sceneDetectionMethod
                             : currentState.sceneDetectionMethod,
                     importMethod:

@@ -846,10 +846,12 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             }
           });
 
+          // the library's "none" has no meaning for scout, which always needs scenes to index
+          const libraryMethod = useGeneralSettingsStore.getState().sceneDetectionMethod;
           const detector =
             detectorArg ??
             get().settings.lastIndexDetection ??
-            useGeneralSettingsStore.getState().sceneDetectionMethod;
+            (libraryMethod === "none" ? "keyframe_detection" : libraryMethod);
           const cutToLibrary = get().settings.cutToLibrary !== false;
           const folderName =
             get().displayNames[database] ??

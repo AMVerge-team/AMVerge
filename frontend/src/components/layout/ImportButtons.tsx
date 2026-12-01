@@ -1,4 +1,4 @@
-import { AiSceneDetectionIcon, KeyframeDetectionIcon } from "../icons/chrome/ChromeIcons";
+import { AiSceneDetectionIcon, KeyframeDetectionIcon, NoDetectionIcon } from "../icons/chrome/ChromeIcons";
 import { useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { FaSyncAlt } from '../icons/animated';
@@ -34,10 +34,14 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
   const aiStatus = useAiDepsStore((s) => s.status);
   const mlInstalled = isPackInstalled(aiStatus, "ml");
   const isAiActive = sceneDetectionMethod === "transnetv2_gpu";
+  const isNoneActive = sceneDetectionMethod === "none";
   const { onImportClick } = useImportExport();
 
+  // off goes back to keyframe detection, the app's default
+  const handleToggleNone = () => setSceneDetectionMethod(isNoneActive ? "keyframe_detection" : "none");
+
   const handleToggleDetection = async () => {
-    if (isAiActive) {
+    if (isAiActive || isNoneActive) {
       setSceneDetectionMethod("keyframe_detection");
       return;
     }
@@ -86,19 +90,38 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
             </Tooltip>
             <Tooltip
               content={
-                isAiActive
-                  ? "Using AI Scene Detection (exact shot cuts). Click to switch to Keyframe Detection."
-                  : "Using Keyframe Detection (instant, no GPU needed). Click to switch to AI Scene Detection."
+                isNoneActive
+                  ? t("importButtons.detectionOffUseKeyframe")
+                  : isAiActive
+                    ? "Using AI Scene Detection (exact shot cuts). Click to switch to Keyframe Detection."
+                    : "Using Keyframe Detection (instant, no GPU needed). Click to switch to AI Scene Detection."
               }
             >
               <button
                 type="button"
                 className={`import-button panel-toggle-button${isAiActive ? " active" : ""}`}
                 onClick={() => void handleToggleDetection()}
-                aria-label={isAiActive ? "AI Scene Detection active. Switch to Keyframe Detection" : "Keyframe Detection active. Switch to AI Scene Detection"}
+                aria-label={
+                  isNoneActive
+                    ? t("importButtons.detectionOffUseKeyframe")
+                    : isAiActive
+                      ? "AI Scene Detection active. Switch to Keyframe Detection"
+                      : "Keyframe Detection active. Switch to AI Scene Detection"
+                }
                 aria-pressed={isAiActive}
               >
                 {isAiActive ? <AiSceneDetectionIcon filled /> : <KeyframeDetectionIcon />}
+              </button>
+            </Tooltip>
+            <Tooltip content={isNoneActive ? t("importButtons.noDetectionOn") : t("importButtons.noDetectionOff")}>
+              <button
+                type="button"
+                className={`import-button panel-toggle-button${isNoneActive ? " active" : ""}`}
+                onClick={handleToggleNone}
+                aria-label={isNoneActive ? t("importButtons.noDetectionOn") : t("importButtons.noDetectionOff")}
+                aria-pressed={isNoneActive}
+              >
+                <NoDetectionIcon />
               </button>
             </Tooltip>
             </>

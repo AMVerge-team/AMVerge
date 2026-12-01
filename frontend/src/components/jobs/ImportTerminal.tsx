@@ -120,6 +120,8 @@ export default function ImportTerminal({
     } else if (operation === "previews") {
       const target = commandLabel ? `"${commandLabel}"` : "<episode>";
       pushLine("cmd", `ffmpeg libwebp ${target} --scene-previews`);
+    } else if (detectionMethod === "none") {
+      pushLine("cmd", `import ${commandLabel ? `"${commandLabel}"` : "<videos>"} --no-detection`);
     } else {
       const target = commandLabel ? `"${commandLabel}"` : "<video>";
       pushLine("cmd", `amverge backend ${target} ${detectionMethod} ${importMethod}`);

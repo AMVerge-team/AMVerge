@@ -1,6 +1,8 @@
 import { useCallback, useRef, startTransition } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
+import { showNotice } from "../features/notice/notice";
 import { EpisodeEntry } from "../types/domain";
 import { fileNameFromPath, truncateFileName } from "../utils/episodeUtils";
 import { buildEpisodeCacheId, logImportError } from "../features/import/manifest";
@@ -10,6 +12,15 @@ import {
   runImportPipeline as runEpisodeImport,
 } from "../features/import/importPipeline";
 import { queueReencode } from "../features/import/reencodeQueue";
+import {
+  decideSourceMove,
+  PLAIN_IMPORT_CANCELED,
+  plainClipItems,
+  plainEpisodeEntry,
+  plainEpisodeName,
+  type PlainClip,
+} from "../features/import/plainImport";
+import { askPlainSource } from "../features/import/plainImportPrompts";
 import { claimProcess } from "../features/processes/singleProcess";
 import { useAppStateStore } from "../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../stores/episodeStore";
@@ -52,9 +63,85 @@ export function useImportPipeline({ abortedRef }: Params) {
     [generalSettings.sceneDetectionMethod, generalSettings.importMethod, abortedRef, episodeState.selectedFolderId]
   );
 
+  // no detection: every video (folders searched) lands as one clip each in a single library entry
+  const handlePlainImport = useCallback(
+    async (inputs: string[]) => {
+      if (inputs.length === 0) return;
+      let videos: string[];
+      let move: boolean | null;
+      try {
+        videos = await invoke<string[]>("list_plain_import_videos", { paths: inputs });
+        if (videos.length === 0) {
+          await showNotice(t("jobs:plainImport.noVideosTitle"), t("jobs:plainImport.noVideosMsg"));
+          return;
+        }
+        move = await decideSourceMove(videos);
+      } catch (err) {
+        logImportError("plain.prepare", err, { inputs: inputs.length });
+        return;
+      }
+      if (move === null) return;
+      // asked last, so a running job is only questioned once there is something to start
+      if (!(await claimProcess("import"))) return;
+
+      const name = plainEpisodeName(videos);
+      const episodeId = buildEpisodeCacheId(name);
+      const gen = ++importGenRef.current;
+      abortedRef.current = false;
+      console.info("[import] start", { mode: "plain", videos: videos.length, move });
+
+      try {
+        const app = useAppStateStore.getState();
+        app.setProgress(0);
+        app.setProgressMsg(t("jobs:import.starting"));
+        setActiveOperation("import");
+        setLoading(true);
+        app.setSelectedClips(new Set());
+        app.setFocusedClip(null);
+        app.setFocusedClipId(null);
+        app.setVideoIsHEVC(null);
+        setImportToken(Date.now().toString());
+
+        const imported = await invoke<PlainClip[]>("import_plain_videos", {
+          episodeCacheId: episodeId,
+          paths: videos,
+          moveToStorage: move,
+          customPath: generalSettings.episodesPath,
+        });
+        const clips = plainClipItems(episodeId, imported);
+        const entry = plainEpisodeEntry(episodeId, name, episodeState.selectedFolderId, clips);
+
+        episodeState.setEpisodes((prev) => [entry, ...prev.filter((ep) => ep.id !== episodeId)]);
+        episodeState.setSelectedEpisodeId(episodeId);
+        episodeState.setOpenedEpisodeId(episodeId);
+        useAppStateStore.getState().setImportedVideoPath(entry.videoPath);
+        useAppStateStore.setState({ clips });
+        console.info("[import] plain import completed", { episodeId, clips: clips.length });
+      } catch (err) {
+        if (importGenRef.current !== gen) return;
+        const message = err instanceof Error ? err.message : String(err);
+        if (message !== PLAIN_IMPORT_CANCELED) {
+          logImportError("plain.import_plain_videos", err, { episodeId, videos: videos.length });
+          void showNotice(t("jobs:plainImport.failedTitle"), message);
+        }
+      } finally {
+        if (importGenRef.current === gen) {
+          setLoading(false);
+          setActiveOperation(null);
+        }
+        console.info("[import] finished", { mode: "plain", episodeId, importGeneration: gen });
+      }
+    },
+    [episodeState, generalSettings.episodesPath, abortedRef, setActiveOperation, setLoading, setImportToken]
+  );
+
   const handleImport = useCallback(
     async (file: string | null) => {
       if (!file) return;
+      if (useGeneralSettingsStore.getState().sceneDetectionMethod === "none") {
+        await handlePlainImport([file]);
+        return;
+      }
       // one long job at a time: asks to stop whatever runs, or keeps it and drops this import
       if (!(await claimProcess("import"))) return;
 
@@ -114,12 +201,16 @@ export function useImportPipeline({ abortedRef }: Params) {
         console.info("[import] finished", { mode: "single", file, episodeId, importGeneration: gen });
       }
     },
-    [episodeState, generalSettings.episodesPath, abortedRef, runImportPipeline]
+    [episodeState, generalSettings.episodesPath, abortedRef, runImportPipeline, handlePlainImport]
   );
 
   const handleBatchImport = useCallback(
     async (files: string[]) => {
       if (files.length === 0) return;
+      if (useGeneralSettingsStore.getState().sceneDetectionMethod === "none") {
+        await handlePlainImport(files);
+        return;
+      }
       if (!(await claimProcess("import"))) return;
 
       const gen = ++importGenRef.current;
@@ -244,12 +335,27 @@ export function useImportPipeline({ abortedRef }: Params) {
         });
       }
     },
-    [episodeState, generalSettings.episodesPath, abortedRef, setBgImportProgress, runImportPipeline]
+    [episodeState, generalSettings.episodesPath, abortedRef, setBgImportProgress, runImportPipeline, handlePlainImport]
   );
 
   // the picker comes first: a running job is only questioned once there is something to start
   const onImportClick = useCallback(async () => {
     try {
+      // no detection also takes folders, which a file picker cannot offer alongside files
+      if (useGeneralSettingsStore.getState().sceneDetectionMethod === "none") {
+        const kind = await askPlainSource();
+        if (!kind) return;
+        const picked =
+          kind === "folder"
+            ? await open({ directory: true, multiple: true })
+            : await open({
+                multiple: true,
+                filters: [{ name: t("jobs:dialog.videoFilter"), extensions: VIDEO_EXTENSIONS }],
+              });
+        if (!picked) return;
+        await handlePlainImport(Array.isArray(picked) ? picked : [picked]);
+        return;
+      }
       const files = await open({
         multiple: true,
         filters: [{ name: t("jobs:dialog.videoFilter"), extensions: VIDEO_EXTENSIONS }],
@@ -270,7 +376,7 @@ export function useImportPipeline({ abortedRef }: Params) {
     } catch (err) {
       logImportError("picker.open", err);
     }
-  }, [handleImport, handleBatchImport]);
+  }, [handleImport, handleBatchImport, handlePlainImport]);
 
-  return { onImportClick, handleImport, handleBatchImport };
+  return { onImportClick, handleImport, handleBatchImport, handlePlainImport };
 }

@@ -102,12 +102,33 @@
     "batchCutting": "Cutting videos {{current}}/{{total}} · {{file}}",
     "abort": "Abort"
   },
+  "plainImport": {
+    "defaultName": "Imported videos",
+    "noVideosTitle": "No videos found",
+    "noVideosMsg": "Nothing there is a video AMVerge can import. Folders are searched, subfolders included.",
+    "failedTitle": "Import failed",
+    "sourceTitle": "Add videos",
+    "sourceMsg": "Pick individual videos, or a whole folder. Folders are searched for videos, subfolders included, and everything lands in one library entry.",
+    "chooseFiles": "Choose files",
+    "chooseFolder": "Choose folder",
+    "moveTitle": "Move the videos into AMVerge?",
+    "moveIntro": "No scene detection is on, so these videos go into the app exactly as they are.",
+    "moveQuestion_one": "Move {{count}} video into AMVerge's storage folder at:",
+    "moveQuestion_other": "Move {{count}} videos into AMVerge's storage folder at:",
+    "moveKeepNote": "If you keep them where they are, AMVerge plays them from there, and clips stop working if you move or delete the files.",
+    "alwaysMove": "Always move source files (don't ask again)",
+    "move": "Move to storage",
+    "keep": "Keep where they are"
+  },
   "importButtons": {
     "hideEpisodePanel": "Hide episode panel",
     "showEpisodePanel": "Show episode panel",
     "importEpisode": "Import episode",
     "import": "Import",
     "refreshEpisode": "Refresh episode",
+    "noDetectionOn": "No Detection is on: videos are added as they are, folders included. Click to go back to Keyframe Detection.",
+    "noDetectionOff": "Add videos as they are, with no scene detection. Folders are accepted too.",
+    "detectionOffUseKeyframe": "No Detection is on. Click to switch to Keyframe Detection.",
     "showPreviewPanel": "Show preview panel",
     "hidePreviewPanel": "Hide preview panel"
   },

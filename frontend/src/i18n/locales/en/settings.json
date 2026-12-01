@@ -17,6 +17,10 @@
       "keyframe": {
         "label": "Keyframe Detection",
         "description": "Cuts at keyframes which is fast, and works on any PC"
+      },
+      "none": {
+        "label": "No Detection",
+        "description": "Adds each video as it is, with no scene cuts"
       }
     },
     "previewMethod": {
@@ -72,10 +76,20 @@
     "version": "Application Version",
     "import": {
       "title": "Import",
+      "alwaysMoveSource": {
+        "label": "Always move source files",
+        "description": "With No Detection, move videos into AMVerge's storage folder on import without asking first."
+      },
       "sceneDetection": {
         "label": "Scene Detection Method",
         "description": "How AMVerge finds scene cuts when you import.",
         "info": {
+          "none": {
+            "title": "No Detection",
+            "p1": "Adds each video to the library exactly as it is. Nothing is cut, scanned or re-encoded, so it is instant.",
+            "p2": "Pick a folder (or drop one) and every video inside it, subfolders included, lands in one library entry. A single video becomes one clip.",
+            "p3": "You are asked whether to move the videos into AMVerge's storage folder. If you keep them where they are, AMVerge plays them from there."
+          },
           "ai": {
             "title": "AI Scene Detection",
             "p1": "Runs every frame of the episode through TransNetV2, a neural network trained to spot the moment one shot ends and the next begins. It is the most accurate option and catches cuts that other methods miss.",

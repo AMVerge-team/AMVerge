@@ -8,8 +8,8 @@ import type {
   ScoutIndexingQuality,
 } from "../../../stores/settingsStore";
 
-function allSceneDetectionOptions(): DropdownOption<SceneDetectionMethod>[] {
-  return [
+function allSceneDetectionOptions(includeNone: boolean): DropdownOption<SceneDetectionMethod>[] {
+  const options: DropdownOption<SceneDetectionMethod>[] = [
     {
       value: "transnetv2_gpu",
       label: t("settings:options.sceneDetection.ai.label"),
@@ -21,11 +21,22 @@ function allSceneDetectionOptions(): DropdownOption<SceneDetectionMethod>[] {
       description: t("settings:options.sceneDetection.keyframe.description"),
     },
   ];
+  if (includeNone) {
+    options.push({
+      value: "none",
+      label: t("settings:options.sceneDetection.none.label"),
+      description: t("settings:options.sceneDetection.none.description"),
+    });
+  }
+  return options;
 }
 
-/** the detection choices */
-export function sceneDetectionOptions(aiAvailable: boolean): DropdownOption<SceneDetectionMethod>[] {
-  return allSceneDetectionOptions().map((option) =>
+/** the detection choices; "none" only where videos can be imported without cuts (not scene scout) */
+export function sceneDetectionOptions(
+  aiAvailable: boolean,
+  includeNone = false
+): DropdownOption<SceneDetectionMethod>[] {
+  return allSceneDetectionOptions(includeNone).map((option) =>
     option.value === "transnetv2_gpu" && !aiAvailable
       ? { ...option, muted: true }
       : option

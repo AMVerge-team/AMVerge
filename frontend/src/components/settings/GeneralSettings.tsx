@@ -109,6 +109,11 @@ export default function GeneralSettings({
             description={t("general.import.sceneDetection.description")}
             info={
               <InfoButton title={t("general.import.sceneDetection.label")}>
+                <h4>{t("general.import.sceneDetection.info.none.title")}</h4>
+                <p>{t("general.import.sceneDetection.info.none.p1")}</p>
+                <p>{t("general.import.sceneDetection.info.none.p2")}</p>
+                <p>{t("general.import.sceneDetection.info.none.p3")}</p>
+
                 <h4>{t("general.import.sceneDetection.info.ai.title")}</h4>
                 <p>{t("general.import.sceneDetection.info.ai.p1")}</p>
                 <p>{t("general.import.sceneDetection.info.ai.p2")}</p>
@@ -123,12 +128,33 @@ export default function GeneralSettings({
             control={
               <Dropdown
                 className="settings-wide-dropdown"
-                options={sceneDetectionOptions(generalSettings.aiSceneDetectionEnabled && mlInstalled)}
+                options={sceneDetectionOptions(generalSettings.aiSceneDetectionEnabled && mlInstalled, true)}
                 value={generalSettings.sceneDetectionMethod}
                 onChange={(method) => void handleSceneDetectionChange(method)}
               />
             }
           />
+
+          {/* only a no-detection import has source videos to move */}
+          {generalSettings.sceneDetectionMethod === "none" && (
+            <SettingRow
+              label={t("general.import.alwaysMoveSource.label")}
+              description={t("general.import.alwaysMoveSource.description")}
+              control={
+                <div className="settings-control">
+                  <label className="custom-checkbox">
+                    <input
+                      type="checkbox"
+                      className="checkbox"
+                      checked={generalSettings.alwaysMoveSourceFiles}
+                      onChange={(e) => setGeneralSettings({ alwaysMoveSourceFiles: e.target.checked })}
+                    />
+                    <span className="checkmark"></span>
+                  </label>
+                </div>
+              }
+            />
+          )}
 
           {/* only once AI Scene Detection is installed and on, since only it decodes this way */}
           {generalSettings.aiSceneDetectionEnabled && mlInstalled && (

@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager};
 pub const EPISODES_DIR_NAME: &str = "episodes_storage";
 pub const SCENEPACKS_DIR_NAME: &str = "scene_packs";
 pub const SCENE_SCOUT_DIR_NAME: &str = "amverge-scene-scout";
+pub const SOURCE_VIDEOS_DIR_NAME: &str = "amverge-source-videos";
 
 pub static STORAGE_MOVE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -35,11 +36,17 @@ pub fn resolve_scene_scout_storage_dir(app: &AppHandle, custom_path: Option<&str
     Ok(resolve_storage_root(app, custom_path)?.join(SCENE_SCOUT_DIR_NAME))
 }
 
+/// source videos a no-detection import moved into the app; apart from episodes so clearing the episode cache never deletes them
+pub fn resolve_source_videos_dir(app: &AppHandle, custom_path: Option<&str>) -> Result<PathBuf, String> {
+    Ok(resolve_storage_root(app, custom_path)?.join(SOURCE_VIDEOS_DIR_NAME))
+}
+
 /// every folder the app owns under the storage root
 pub const OWNED_STORAGE_DIRS: &[&str] = &[
     EPISODES_DIR_NAME,
     SCENEPACKS_DIR_NAME,
     SCENE_SCOUT_DIR_NAME,
+    SOURCE_VIDEOS_DIR_NAME,
 ];
 
 pub fn file_name_only(s: &str) -> String {

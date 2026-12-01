@@ -11,6 +11,7 @@ import { useGeneralSettingsStore } from "../../stores/settingsStore";
 const EPISODES_DIR = "episodes_storage";
 const SCENEPACKS_DIR = "scene_packs";
 const SCENE_SCOUT_DIR = "amverge-scene-scout";
+const SOURCE_VIDEOS_DIR = "amverge-source-videos";
 
 const toSlashes = (p: string) => p.replace(/\\/g, "/");
 
@@ -34,7 +35,7 @@ function rebasePath(path: string, root: string, episodeFolder?: string): string 
   const sep = root.includes("\\") ? "\\" : "/";
   const join = (rest: string) => `${root}${sep}${rest.split("/").join(sep)}`;
 
-  for (const dir of [EPISODES_DIR, SCENEPACKS_DIR, SCENE_SCOUT_DIR]) {
+  for (const dir of [EPISODES_DIR, SCENEPACKS_DIR, SCENE_SCOUT_DIR, SOURCE_VIDEOS_DIR]) {
     const at = lower.lastIndexOf(`/${dir}/`);
     if (at >= 0) {
       const next = join(slashed.slice(at + 1));

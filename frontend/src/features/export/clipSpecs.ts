@@ -9,6 +9,17 @@ export type ClipExportSpec = {
   scene_index?: number;
 };
 
+/** the save dialog's default name for one clip: the episode name without its extension, then _####, the clip's scene number */
+export function singleClipBaseName(c: ClipItem): string {
+  const named = c.originalName || c.src.split(/[\\/]/).pop() || "clip";
+  const stem = named.replace(/\.[^./\\]+$/, "");
+  const n = c.sceneIndex;
+  // an imported video is its own file, so it keeps its own name
+  if (c.clipMode === "source" || c.mergedSrcs?.length) return stem;
+  if (n === undefined || !Number.isInteger(n) || n < 0) return stem;
+  return `${stem}_${String(n).padStart(4, "0")}`;
+}
+
 /** each spec's file number for a separate export */
 export function separateExportNumbers(clips: ClipItem[]): number[] {
   const own = clips.map((c) => (clipExportSpecs(c).length === 1 ? c.sceneIndex : undefined));

@@ -15,7 +15,7 @@ import { useAppStateStore } from "../../stores/appStore.ts";
 import { useUIStateStore } from "../../stores/UIStore.ts";
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
-import { clipExportSpecs } from "../../features/export/clipSpecs.ts";
+import { clipExportSpecs, singleClipBaseName } from "../../features/export/clipSpecs.ts";
 import { deliverExportedFiles } from "../../features/export/deliverExports.ts";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../../features/export/remuxPolicy.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
@@ -211,7 +211,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         (candidate) => candidate.id === settings.activeExportProfileId
       ) ?? settings.exportProfiles[0];
       let format: ExportContainer = activeProfile?.container ?? "mp4";
-      const fileName = clip.originalName || clip.src.split(/[\\/]/).pop() || "clip";
+      const fileName = singleClipBaseName(clip);
       const srcs = clipExportSpecs(clip);
       const sourcePath = srcs[0]?.input;
       let source: ExportSourceStreams = { videoCodec: null, audioCodecs: [] };

@@ -4,7 +4,6 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
 import { showNotice } from "../features/notice/notice";
 import { ClipItem } from "../types/domain";
-import { fileNameFromPath } from "../utils/episodeUtils";
 import { runPostExportPasses, type PassTarget } from "../features/export/runPostExportPasses";
 import {
   anyPassEnabled,
@@ -14,7 +13,7 @@ import {
   type PostExportPasses,
 } from "../features/export/postPasses";
 import { pickPassTargets, type PassClipPicks } from "../features/export/passTargets";
-import { clipExportSpecs, needsReencodeProfile, separateExportNumbers } from "../features/export/clipSpecs";
+import { clipExportSpecs, needsReencodeProfile, separateExportNumbers, singleClipBaseName } from "../features/export/clipSpecs";
 import { deliverExportedFiles } from "../features/export/deliverExports";
 import { claimProcess } from "../features/processes/singleProcess";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../features/export/remuxPolicy";
@@ -344,7 +343,7 @@ export function useExport({ onRPCUpdate }: Params) {
     async (clip: ClipItem) => {
       try {
         const { exportOptions, format } = await exportContextForClips([clip]);
-        const fileName = (clip.originalName || fileNameFromPath(clip.src)).replace(/\.[^./\\]+$/, "");
+        const fileName = singleClipBaseName(clip);
         const savePath = await save({
           defaultPath: `${fileName}.${format}`,
           filters: [{ name: t("jobs:dialog.videoFilter"), extensions: [format] }],

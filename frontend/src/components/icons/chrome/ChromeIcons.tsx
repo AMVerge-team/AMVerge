@@ -371,6 +371,32 @@ export function AiSceneDetectionIcon({ filled = true }: ToggleProps) {
 }
 
 /**
+ * no detection: the same video frame as the other detection icons, crossed out by a stroke that redraws on hover/press.
+ */
+export function NoDetectionIcon() {
+  const { hostRef, playing } = useIconPlay(560);
+  return (
+    <svg ref={hostRef} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4.5" width="18" height="15" rx="2.2" />
+      <line x1="3.5" y1="12" x2="6.2" y2="12" opacity="0.45" />
+      <line x1="17.8" y1="12" x2="20.5" y2="12" opacity="0.45" />
+      <motion.line
+        x1="8.4"
+        y1="15.6"
+        x2="15.6"
+        y2="8.4"
+        animate={playing}
+        variants={{
+          rest: { pathLength: 1 },
+          hover: { pathLength: [0.2, 1], transition: { duration: 0.3, ease: 'easeOut' } },
+          press: { pathLength: [1, 0.25, 1], transition: { duration: 0.5, ease: 'easeInOut' } },
+        }}
+      />
+    </svg>
+  );
+}
+
+/**
  * keyframe detection: matches the rounded video-frame silhouette of the other
  * toolbar icons, with a crisp keyframe diamond inside that pulses and snaps on hover/press.
  */

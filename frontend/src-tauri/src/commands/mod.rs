@@ -12,6 +12,7 @@ pub mod github;
 pub mod migration;
 pub mod models;
 pub mod notifications;
+pub mod plain_import;
 pub mod preview;
 pub mod scene_resume;
 pub mod scene_scout;
