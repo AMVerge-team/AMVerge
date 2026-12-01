@@ -6,7 +6,7 @@ import { useAppStateStore } from "../../stores/appStore";
 import { TUTORIAL_CLIPS } from "../../features/sceneScout/tutorialDemo";
 import { SpotlightTour, type TourStep } from "../common/SpotlightTour";
 
-/** interactive in-ui walkthrough: hands-on core loop (steps 1-4) + spotlighted feature tour (steps 5-7) */
+/** interactive in-ui walkthrough: centered welcome card, then hands-on core loop + spotlighted feature tour */
 export function SceneScoutTour() {
   const setTourSeen = useUIStateStore((s) => s.setTourSeen);
   const setSidebarEnabled = useUIStateStore((s) => s.setSidebarEnabled);
@@ -21,10 +21,12 @@ export function SceneScoutTour() {
 
   // post-preview info steps: 0 = preview & export, 1 = manage collections, 2 = match & toolbar
   const [infoOffset, setInfoOffset] = useState(0);
+  // the tour opens on a centered welcome card (like getting started); the spotlight steps follow
+  const [introDone, setIntroDone] = useState(false);
 
   const step = tutorialStep ?? 0;
   const previewDone = step === 3 && focusedClipId !== null;
-  const displayStep = previewDone ? 4 + infoOffset : step;
+  const displayStep = introDone ? 1 + (previewDone ? 4 + infoOffset : step) : 0;
 
   const finish = useCallback(() => {
     endTutorial();
@@ -66,6 +68,27 @@ export function SceneScoutTour() {
 
   const steps = useMemo<TourStep[]>(
     () => [
+      {
+        id: "welcome",
+        targets: [],
+        title: "Welcome to Scene Scout",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              <b>Scene Scout</b> finds the exact scene you're thinking of. Add episodes into a collection, and search for whatever you want
+              inside of it. For example, if you search up "Wide shot", you'll get all the wide shots in the collection.
+            </p>
+            <p style={{ margin: "8px 0 0" }}>
+              <b>Match mode</b> works the other way: drop in a clip and find visually similar scenes across your
+              library. Everything runs 100% locally; your videos never leave your computer.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              This quick walkthrough uses bundled sample clips in a sandbox, so you can try everything without
+              touching your real collections.
+            </p>
+          </>
+        ),
+      },
       {
         id: "create-collection",
         targets: ["create-modal", "hero-create-btn", "db-empty", "db-actions"],
@@ -184,11 +207,20 @@ export function SceneScoutTour() {
     [fillRealSearch]
   );
 
-  const handleIndexChange = useCallback((nextIndex: number) => {
-    if (nextIndex >= 4) {
-      setInfoOffset(nextIndex - 4);
-    }
-  }, []);
+  const handleIndexChange = useCallback(
+    (nextIndex: number) => {
+      if (nextIndex === 0) {
+        setIntroDone(false);
+        return;
+      }
+      setIntroDone(true);
+      // spotlight steps sit one behind the welcome card
+      if (nextIndex >= 5) {
+        setInfoOffset(nextIndex - 5);
+      }
+    },
+    []
+  );
 
   return (
     <SpotlightTour

@@ -21,6 +21,8 @@ export function ScenepacksTour() {
   const [sandboxReady, setSandboxReady] = useState(false);
   // Post-preview info steps: 0 = preview & export, 1 = adding clips & organizing
   const [infoOffset, setInfoOffset] = useState(0);
+  // opens on a centered welcome card (like getting started); the spotlight steps follow
+  const [introDone, setIntroDone] = useState(false);
 
   const restoreSandbox = useCallback(() => {
     if (!savedRef.current) return;
@@ -100,7 +102,7 @@ export function ScenepacksTour() {
   const packCreated = sandboxReady && scenepacks.length > 0;
   const packOpened = packCreated && openedScenepackId !== null;
   const previewDone = packOpened && focusedClipId !== null;
-  const displayStep = !packCreated ? 0 : !packOpened ? 1 : !previewDone ? 2 : 3 + infoOffset;
+  const displayStep = !introDone ? 0 : 1 + (!packCreated ? 0 : !packOpened ? 1 : !previewDone ? 2 : 3 + infoOffset);
 
   // Gate on the live sandbox state and the real DOM, never on a useState flag: StrictMode's
   // double mount keeps state across its effect replay, so a boolean can read "ready" while the
@@ -115,6 +117,26 @@ export function ScenepacksTour() {
 
   const steps = useMemo<TourStep[]>(
     () => [
+      {
+        id: "welcome",
+        targets: [],
+        title: "Welcome to Scenepacks",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Scenepacks let you gather your favorite clips from different episodes into one reusable collection —
+              a character, a fight, a running gag — then <b>browse, preview, and export them together</b> anytime.
+            </p>
+            <p style={{ margin: "8px 0 0" }}>
+              Add clips from <b>Library</b> or <b>Scene Scout</b>, drag them into the order you want, and organize
+              packs into folders.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              This walkthrough runs in a sandbox with sample clips, so your real packs stay untouched.
+            </p>
+          </>
+        ),
+      },
       {
         id: "create-pack",
         targets: ["create-modal", "empty-create-btn", "create-btn"],
@@ -184,8 +206,14 @@ export function ScenepacksTour() {
   );
 
   const handleIndexChange = useCallback((nextIndex: number) => {
-    if (nextIndex >= 3) {
-      setInfoOffset(nextIndex - 3);
+    if (nextIndex === 0) {
+      setIntroDone(false);
+      return;
+    }
+    setIntroDone(true);
+    // spotlight steps sit one behind the welcome card
+    if (nextIndex >= 4) {
+      setInfoOffset(nextIndex - 4);
     }
   }, []);
 

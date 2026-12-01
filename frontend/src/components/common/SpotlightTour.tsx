@@ -137,6 +137,8 @@ export function SpotlightTour({
   // Follow the target while layout settles, modals animate, or window resizes
   useEffect(() => {
     if (!step || step.targets.length === 0) {
+      highlightPlacedRef.current = false;
+      setHighlightPlaced(false);
       setBox(null);
       return;
     }
@@ -170,26 +172,27 @@ export function SpotlightTour({
           };
           const key = JSON.stringify(found);
           if (!highlightPlacedRef.current) {
-            // while the sandbox ui settles (sidebar, modals, preview), the target rect keeps
-            // moving; showing the box now would slide it across the app. hold the dim until
-            // the rect stops changing, so the highlight simply appears where it belongs
+            // hold both box and highlight until the target rect stops moving, then mount
+            // the highlight cleanly at its final coordinates instead of gliding in
             if (key === prev) {
               stableFrames += 1;
               if (stableFrames >= 3) {
                 highlightPlacedRef.current = true;
                 setHighlightPlaced(true);
+                setBox(found);
               }
             } else {
-              stableFrames = 0;
+              prev = key;
+              stableFrames = 1;
             }
-          }
-          if (key !== prev) {
+          } else if (key !== prev) {
             prev = key;
             setBox(found);
           }
         }
       } else if (prev !== "null") {
         prev = "null";
+        stableFrames = 0;
         setBox(null);
       }
       frame = requestAnimationFrame(tick);
@@ -233,7 +236,7 @@ export function SpotlightTour({
   if (!step) return null;
 
   const pos = placeCard(box, cardSize.w, cardSize.h);
-  const interactiveHole = Boolean(step.interactive && box);
+  const interactiveHole = Boolean(step.interactive && box && highlightPlaced);
 
   return createPortal(
     <div
@@ -260,10 +263,12 @@ export function SpotlightTour({
         </>
       ) : null}
 
+      {/* distinct keys so React mounts a fresh highlight node at box instead of reusing
+          spotlight-tour-dim (inset: 0) and CSS-transitioning it from top-left (0, 0) */}
       {box && highlightPlaced ? (
-        <div className="spotlight-tour-highlight" style={box} />
+        <div key="highlight" className="spotlight-tour-highlight" style={box} />
       ) : (
-        <div className="spotlight-tour-dim" />
+        <div key="dim" className="spotlight-tour-dim" />
       )}
 
       <div
