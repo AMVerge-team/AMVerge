@@ -911,13 +911,11 @@
   white-space: pre-wrap;
 }
 
-.ev-inspector-footer {
+.ev-inspector-actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 16px 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(10, 10, 14, 0.72);
+  margin-top: 2px;
 }
 
 .ev-inspector-discord-btn {
@@ -928,8 +926,8 @@
   width: 100%;
   padding: 9px 14px;
   border-radius: 9px;
-  border: 1px solid rgba(88, 101, 242, 0.55);
-  background: rgba(88, 101, 242, 0.22);
+  border: 1px solid var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
   color: #ffffff;
   font-family: inherit;
   font-size: 13px;
@@ -939,8 +937,8 @@
 }
 
 .ev-inspector-discord-btn:hover {
-  background: #5865F2;
-  box-shadow: 0 0 14px rgba(88, 101, 242, 0.45);
+  background: rgba(var(--accent-rgb), 0.28);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
 }
 
 .ev-inspector-owner-actions {

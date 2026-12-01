@@ -227,41 +227,41 @@ export default function EventDetailPane() {
             <p className="ev-inspector-desc-text">{detailEvent.description}</p>
           </div>
         )}
-      </div>
 
-      {/* Sticky action footer */}
-      <div className="ev-inspector-footer">
-        {detailEvent.discordInviteUrl && (
-          <button
-            type="button"
-            className="ev-inspector-discord-btn"
-            onClick={() => void open(detailEvent.discordInviteUrl)}
-          >
-            <FaDiscord aria-hidden="true" /> Join Event Discord
-          </button>
-        )}
-        {(isOwn || deletable) && (
-          <div className="ev-inspector-owner-actions">
-            {isOwn && (
-              <button
-                type="button"
-                className="ev-inspector-secondary-btn"
-                onClick={() => openHostForm(detailEvent.id)}
-              >
-                <FaEdit aria-hidden="true" /> Edit
-              </button>
-            )}
-            {deletable && (
-              <button
-                type="button"
-                className="ev-inspector-secondary-btn is-danger"
-                onClick={() => requestDelete(detailEvent)}
-              >
-                <FaTrash aria-hidden="true" /> Delete
-              </button>
-            )}
-          </div>
-        )}
+        {/* Inline action buttons right below content (no giant empty gap) */}
+        <div className="ev-inspector-actions">
+          {detailEvent.discordInviteUrl && (
+            <button
+              type="button"
+              className="ev-inspector-discord-btn"
+              onClick={() => void open(detailEvent.discordInviteUrl)}
+            >
+              <FaDiscord aria-hidden="true" /> Join on Discord
+            </button>
+          )}
+          {(isOwn || deletable) && (
+            <div className="ev-inspector-owner-actions">
+              {isOwn && (
+                <button
+                  type="button"
+                  className="ev-inspector-secondary-btn"
+                  onClick={() => openHostForm(detailEvent.id)}
+                >
+                  <FaEdit aria-hidden="true" /> Edit
+                </button>
+              )}
+              {deletable && (
+                <button
+                  type="button"
+                  className="ev-inspector-secondary-btn is-danger"
+                  onClick={() => requestDelete(detailEvent)}
+                >
+                  <FaTrash aria-hidden="true" /> Delete
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <DeleteEventModal
