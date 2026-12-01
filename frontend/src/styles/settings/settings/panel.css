@@ -611,22 +611,28 @@
 }
 
 /* Unified pill toggle switches across all Settings tabs (matches .aid-switch) */
+.settings-main-scroll .export-setting-row .custom-checkbox,
 .settings-main-scroll .custom-checkbox {
   width: 40px;
+  min-width: 40px;
   height: 22px;
   padding: 0;
   margin: 0;
   display: inline-flex;
   align-items: center;
+  flex: 0 0 40px;
   position: relative;
   cursor: pointer;
 }
 
-.settings-main-scroll .custom-checkbox .checkmark {
+.settings-main-scroll .export-setting-row .custom-checkbox > .checkmark,
+.settings-main-scroll .custom-checkbox > .checkmark {
   position: relative;
   top: 0;
   left: 0;
+  display: block;
   width: 40px;
+  min-width: 40px;
   height: 22px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -635,11 +641,11 @@
   box-sizing: border-box;
 }
 
-.settings-main-scroll .custom-checkbox:hover .checkmark {
+.settings-main-scroll .custom-checkbox:hover > .checkmark {
   border-color: rgb(var(--accent-rgb) / 0.7);
 }
 
-.settings-main-scroll .custom-checkbox .checkmark::after {
+.settings-main-scroll .custom-checkbox > .checkmark::after {
   content: "";
   display: block;
   position: absolute;
@@ -655,17 +661,20 @@
   transition: transform 0.18s ease, background 0.18s ease;
 }
 
-.settings-main-scroll .custom-checkbox input:checked ~ .checkmark {
+.settings-main-scroll .custom-checkbox input:checked + .checkmark {
   border-color: rgb(var(--accent-rgb) / 0.9);
   background: rgb(var(--accent-rgb) / 0.35);
 }
 
-.settings-main-scroll .custom-checkbox input:checked ~ .checkmark::after {
+.settings-main-scroll .custom-checkbox input:checked + .checkmark::after {
+  width: 16px;
+  height: 16px;
+  border: none;
   transform: translateX(18px);
   background: var(--accent);
 }
 
-.settings-main-scroll .custom-checkbox input:disabled ~ .checkmark {
+.settings-main-scroll .custom-checkbox input:disabled + .checkmark {
   opacity: 0.45;
   cursor: not-allowed;
 }
