@@ -522,13 +522,24 @@
   min-width: 0;
   height: 100%;
   overflow-y: auto;
-  padding: 18px 24px 32px;
+  scrollbar-gutter: stable;
+  padding: 22px 34px 36px 28px;
   box-sizing: border-box;
 }
 
 .settings-main-scroll .settings-tab-content {
   max-width: 1180px;
   margin: 0 auto;
+}
+
+/* Seamless right pane: blend settings cards smoothly into the modal background */
+.settings-main-scroll .settings-card,
+.settings-main-scroll .about-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 4px 0 18px;
 }
 
 /* Subtle hairlines between setting rows for effortless scanning */
