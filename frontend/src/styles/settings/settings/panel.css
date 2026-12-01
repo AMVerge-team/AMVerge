@@ -243,3 +243,471 @@
     margin-left: 0;
     margin-bottom: 0;
 }
+
+
+/* Settings Search Bar */
+.settings-search-wrap {
+  position: relative;
+  width: min(440px, 100%);
+  margin: 0 auto 10px;
+}
+
+.settings-search-input-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.settings-search-icon {
+  position: absolute;
+  left: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+
+.settings-search-input-box input {
+  width: 100%;
+  padding: 8px 30px 8px 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.settings-search-input-box input:focus {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.settings-search-clear {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.settings-search-clear:hover {
+  color: #ffffff;
+}
+
+.settings-search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(16, 16, 22, 0.98);
+  border: 1px solid rgb(var(--accent-rgb) / 0.35);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+  gap: 2px;
+}
+
+.settings-search-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.settings-search-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-search-item:hover {
+  background: rgb(var(--accent-rgb) / 0.14);
+  border-color: rgb(var(--accent-rgb) / 0.4);
+}
+
+.settings-search-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.settings-search-item-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-search-item-tab {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgb(var(--accent-rgb) / 0.18);
+  color: var(--accent);
+}
+
+.settings-search-item-hint {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* Export Quick Presets */
+.settings-quick-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.9);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.settings-preset-btn:hover {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+
+.settings-rec-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(var(--accent-rgb) / 0.22);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+
+/* Live inline Settings search filtering */
+.settings-tab-content.is-searching .is-search-hidden {
+  display: none !important;
+}
+
+.settings-search-no-results {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+
+/* Clean 2-column Settings layout (Discord / macOS sidebar style) */
+.app-modal.settings-modal {
+  width: min(1480px, 96vw);
+  max-width: 96vw;
+}
+
+.settings-split-layout {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.settings-sidebar {
+  width: 220px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 14px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 10, 14, 0.55);
+  box-sizing: border-box;
+}
+
+.settings-sidebar-title {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.settings-sidebar .settings-search-wrap {
+  width: 100%;
+  margin: 0;
+}
+
+.settings-sidebar .settings-search-input-box input {
+  padding: 7px 26px 7px 30px;
+  font-size: 12.5px;
+}
+
+.settings-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-sidebar-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.settings-sidebar-btn:focus,
+.settings-sidebar-btn:focus-visible {
+  outline: none;
+}
+
+.settings-sidebar-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.settings-sidebar-btn.active {
+  background: rgb(var(--accent-rgb) / 0.16);
+  border-color: rgb(var(--accent-rgb) / 0.55);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.settings-sidebar-icon {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+  flex: none;
+}
+
+.settings-sidebar-btn.active .settings-sidebar-icon {
+  color: var(--accent);
+}
+
+.settings-main-scroll {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 22px 34px 36px 28px;
+  box-sizing: border-box;
+  /* let webview's custom scrollbar rules remove the native arrow buttons */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.settings-main-scroll::-webkit-scrollbar {
+  width: 6px;
+  background: transparent;
+}
+
+.settings-main-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.settings-main-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 10px;
+  margin-block: 12px;
+}
+
+.settings-main-scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--accent-rgb) / 0.35);
+  border-radius: 999px;
+}
+
+.settings-main-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgb(var(--accent-rgb) / 0.5);
+}
+
+.settings-main-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--accent-rgb) / 0.72);
+}
+
+.settings-main-scroll .settings-tab-content {
+  max-width: 1180px;
+  height: auto;
+  overflow: visible;
+  margin: 0 auto;
+  padding-bottom: 0;
+}
+
+/* Seamless right pane: remove inner panel card chrome and let .settings-main-scroll own scrolling */
+.settings-main-scroll .panel.settings-panel,
+.settings-main-scroll .settings-card,
+.settings-main-scroll .about-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  height: auto;
+  overflow: visible;
+  padding: 0 0 18px;
+}
+
+.settings-main-scroll .panel.settings-panel > h3 {
+  position: static;
+  margin: 0 0 14px;
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Subtle hairlines between setting rows for effortless scanning */
+.settings-main-scroll .export-setting-block + .export-setting-block,
+.settings-main-scroll .settings-row + .settings-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding-top: 12px;
+}
+
+
+/* Match Settings titles & labels to the user's selected app font */
+.settings-sidebar-title,
+.settings-section-title,
+.settings-collapsible-title,
+.settings-label,
+.settings-sidebar-btn,
+.settings-main-scroll h2,
+.settings-main-scroll h3 {
+  font-family: var(--app-font);
+  font-size-adjust: var(--app-font-adjust, none);
+}
+
+.dropdown-label,
+.dropdown-item-label,
+.dropdown-trigger-label,
+.settings-preset-btn {
+  font-family: var(--app-font);
+  font-size: 13.5px;
+  font-size-adjust: none;
+}
+
+/* Sidebar footer version badge */
+.settings-sidebar-footer {
+  margin-top: auto;
+  padding: 12px 4px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.settings-sidebar-version-label {
+  font-family: var(--app-font);
+  letter-spacing: 0.02em;
+}
+
+.settings-sidebar-version-num {
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* Unified pill toggle switches across all Settings tabs (matches .aid-switch) */
+.settings-main-scroll .export-setting-row .custom-checkbox,
+.settings-main-scroll .custom-checkbox {
+  width: 40px;
+  min-width: 40px;
+  height: 22px;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 40px;
+  position: relative;
+  cursor: pointer;
+}
+
+.settings-main-scroll .export-setting-row .custom-checkbox > .checkmark,
+.settings-main-scroll .custom-checkbox > .checkmark {
+  position: relative;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 40px;
+  min-width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.09);
+  transition: background 0.18s ease, border-color 0.18s ease;
+  box-sizing: border-box;
+}
+
+.settings-main-scroll .custom-checkbox:hover > .checkmark {
+  border-color: rgb(var(--accent-rgb) / 0.7);
+}
+
+.settings-main-scroll .custom-checkbox > .checkmark::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  transform: translateX(0);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.settings-main-scroll .custom-checkbox input:checked + .checkmark {
+  border-color: rgb(var(--accent-rgb) / 0.9);
+  background: rgb(var(--accent-rgb) / 0.35);
+}
+
+.settings-main-scroll .custom-checkbox input:checked + .checkmark::after {
+  width: 16px;
+  height: 16px;
+  border: none;
+  transform: translateX(18px);
+  background: var(--accent);
+}
+
+.settings-main-scroll .custom-checkbox input:disabled + .checkmark {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

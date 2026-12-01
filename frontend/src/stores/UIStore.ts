@@ -37,6 +37,8 @@ export type UIState = {
     sceneScoutTourSeen: boolean;
     /** the app-wide getting started tour was finished or skipped */
     gettingStartedSeen: boolean;
+    /** generic map of completed/skipped interactive tours by tour id */
+    toursSeen: Record<string, boolean>;
     /** transient target when jumping from scene scout ("show in episode") to a home clip */
     pendingEpisodeJump: { episodeId: string; clipId: string } | null;
 };
@@ -75,6 +77,7 @@ export type UIStateStore = UIState & {
     setFlowPlayerHeightPx: (px: number) => void;
     setSceneScoutTourSeen: (seen: boolean) => void;
     setGettingStartedSeen: (seen: boolean) => void;
+    setTourSeen: (tourId: string, seen: boolean) => void;
     setPendingEpisodeJump: (jump: { episodeId: string; clipId: string } | null) => void;
 };
 
@@ -106,6 +109,7 @@ export const DEFAULT_UI_STATE: UIState = {
     flowPlayerHeightPx: 300,
     sceneScoutTourSeen: false,
     gettingStartedSeen: false,
+    toursSeen: {},
     pendingEpisodeJump: null,
 };
 
@@ -180,12 +184,45 @@ export const useUIStateStore = create<UIStateStore>()(
             setHowToUseExpanded: (howToUseExpanded) => set({ howToUseExpanded }),
             setEpisodeScrollTops: (episodeScrollTops) => set({ episodeScrollTops }),
             setFlowPlayerHeightPx: (flowPlayerHeightPx) => set({ flowPlayerHeightPx }),
-            setSceneScoutTourSeen: (sceneScoutTourSeen) => set({ sceneScoutTourSeen }),
-            setGettingStartedSeen: (gettingStartedSeen) => set({ gettingStartedSeen }),
+            setSceneScoutTourSeen: (sceneScoutTourSeen) =>
+                set((state) => ({
+                    sceneScoutTourSeen,
+                    toursSeen: { ...state.toursSeen, sceneScout: sceneScoutTourSeen },
+                })),
+            setGettingStartedSeen: (gettingStartedSeen) =>
+                set((state) => ({
+                    gettingStartedSeen,
+                    toursSeen: { ...state.toursSeen, gettingStarted: gettingStartedSeen },
+                })),
+            setTourSeen: (tourId, seen) =>
+                set((state) => ({
+                    toursSeen: { ...state.toursSeen, [tourId]: seen },
+                    ...(tourId === "sceneScout" ? { sceneScoutTourSeen: seen } : {}),
+                    ...(tourId === "gettingStarted" ? { gettingStartedSeen: seen } : {}),
+                })),
             setPendingEpisodeJump: (pendingEpisodeJump) => set({ pendingEpisodeJump }),
         }),
         {
             name: "amverge.ui.v1",
+            merge: (persisted, current) => {
+                const raw = (persisted as Partial<UIState> | undefined) ?? {};
+                const toursSeen: Record<string, boolean> = {
+                    ...(raw.toursSeen ?? {}),
+                };
+                if (raw.sceneScoutTourSeen && toursSeen.sceneScout === undefined) {
+                    toursSeen.sceneScout = true;
+                }
+                if (raw.gettingStartedSeen && toursSeen.gettingStarted === undefined) {
+                    toursSeen.gettingStarted = true;
+                }
+                return {
+                    ...current,
+                    ...raw,
+                    toursSeen,
+                    sceneScoutTourSeen: Boolean(toursSeen.sceneScout ?? raw.sceneScoutTourSeen),
+                    gettingStartedSeen: Boolean(toursSeen.gettingStarted ?? raw.gettingStartedSeen),
+                };
+            },
             partialize: (state) => ({
                 // persisted fields (gridpreview isn't: preview all starts off each launch)
                 sidebarWidthPx: state.sidebarWidthPx,
@@ -200,6 +237,7 @@ export const useUIStateStore = create<UIStateStore>()(
                 flowPlayerHeightPx: state.flowPlayerHeightPx,
                 sceneScoutTourSeen: state.sceneScoutTourSeen,
                 gettingStartedSeen: state.gettingStartedSeen,
+                toursSeen: state.toursSeen,
             }),
         }
     )

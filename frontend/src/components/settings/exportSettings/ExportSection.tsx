@@ -267,6 +267,50 @@ export default function ExportSection() {
 
         <SettingsSection id="export.workflow" title={t("workflow.section")}>
         <SettingRow
+          label="Quick Presets"
+          description="One-click starting points for the active profile. Tweak details under Advanced Encoding below."
+          control={
+            <div className="settings-quick-presets">
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() =>
+                  updateActiveProfile({
+                    workflow: "video_encode",
+                    container: "mp4",
+                    codec: "h264_high",
+                    audioMode: "aac_320",
+                  })
+                }
+              >
+                Standard MP4 <span className="settings-rec-badge">Recommended</span>
+              </button>
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() => updateActiveProfile({ workflow: "video_remux" })}
+              >
+                Instant Cut (Fastest)
+              </button>
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() =>
+                  updateActiveProfile({
+                    workflow: "video_encode",
+                    container: "mov",
+                    codec: "prores_422_hq",
+                    audioMode: "pcm16",
+                  })
+                }
+              >
+                After Effects / ProRes
+              </button>
+            </div>
+          }
+        />
+
+        <SettingRow
           label={t("workflow.label")}
           description={t("workflow.description")}
           control={
@@ -294,48 +338,52 @@ export default function ExportSection() {
             </label>
           }
         />
-
-        {(encodingWorkflow || showAudioSetting) && (
-          <ExportCodecSettings
-            activeProfile={activeProfile}
-            showCodecSettings={encodingWorkflow}
-            showAudioSetting={showAudioSetting}
-            updateActiveProfile={updateActiveProfile}
-          />
-        )}
-
-        {encodingWorkflow && (
-          <ExportHardwareSettings
-            activeProfile={activeProfile}
-            nvidiaDetection={nvidiaDetection}
-            gpuCapabilities={gpuCapabilities}
-            gpuProbeComplete={gpuProbeComplete}
-            selectedGpuEncoder={selectedGpuEncoder}
-            gpuReadyForCodec={gpuReadyForCodec}
-            encoderLockedToCpu={encoderLockedToCpu}
-            parallelLocked={parallelLocked}
-            parallelLimit={parallelLimit}
-            effectiveParallelExports={effectiveParallelExports}
-            parallelExportOptions={parallelExportOptions}
-            updateActiveProfile={updateActiveProfile}
-          />
-        )}
-
-        {showContainerSetting && (
-          <SettingRow
-            label={t("container.label")}
-            description={t("container.description")}
-            control={
-              <Dropdown
-                className="settings-wide-dropdown"
-                options={EXPORT_CONTAINER_OPTIONS}
-                value={activeProfile.container}
-                onChange={(container) => updateActiveProfile({ container })}
-              />
-            }
-          />
-        )}
         </SettingsSection>
+
+        {(encodingWorkflow || showAudioSetting || showContainerSetting) && (
+          <SettingsSection id="export.advanced" title="Advanced Encoding">
+            {(encodingWorkflow || showAudioSetting) && (
+              <ExportCodecSettings
+                activeProfile={activeProfile}
+                showCodecSettings={encodingWorkflow}
+                showAudioSetting={showAudioSetting}
+                updateActiveProfile={updateActiveProfile}
+              />
+            )}
+
+            {encodingWorkflow && (
+              <ExportHardwareSettings
+                activeProfile={activeProfile}
+                nvidiaDetection={nvidiaDetection}
+                gpuCapabilities={gpuCapabilities}
+                gpuProbeComplete={gpuProbeComplete}
+                selectedGpuEncoder={selectedGpuEncoder}
+                gpuReadyForCodec={gpuReadyForCodec}
+                encoderLockedToCpu={encoderLockedToCpu}
+                parallelLocked={parallelLocked}
+                parallelLimit={parallelLimit}
+                effectiveParallelExports={effectiveParallelExports}
+                parallelExportOptions={parallelExportOptions}
+                updateActiveProfile={updateActiveProfile}
+              />
+            )}
+
+            {showContainerSetting && (
+              <SettingRow
+                label={t("container.label")}
+                description={t("container.description")}
+                control={
+                  <Dropdown
+                    className="settings-wide-dropdown"
+                    options={EXPORT_CONTAINER_OPTIONS}
+                    value={activeProfile.container}
+                    onChange={(container) => updateActiveProfile({ container })}
+                  />
+                }
+              />
+            )}
+          </SettingsSection>
+        )}
       </div>
     </section>
   );

@@ -3,7 +3,6 @@ import { askNotice } from "../../features/notice/notice";
 import { FaChevronDown } from '../icons/animated';
 
 import EventCard from "./EventCard";
-import EventDetail from "./EventDetail";
 import DeleteEventModal from "./DeleteEventModal";
 import {
   canDelete,
@@ -34,6 +33,8 @@ function Section({
   onToggle,
   highlighted,
   ownId,
+  selectedId,
+  viewMode,
 }: {
   title: string;
   events: CommunityEvent[];
@@ -45,13 +46,18 @@ function Section({
   onToggle: (title: string) => void;
   highlighted: Set<string>;
   ownId: string | undefined;
+  selectedId: string | null;
+  viewMode: "grid" | "list";
 }) {
   if (events.length === 0) return null;
 
   // one column count for every section so tiles stay one size; short sections leave columns empty
-  const gridStyle = {
-    gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-  };
+  const gridStyle =
+    viewMode === "list"
+      ? undefined
+      : {
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+        };
 
   return (
     <section className="events-section">
@@ -69,7 +75,7 @@ function Section({
       </button>
 
       {!collapsed && (
-        <div className="events-grid" style={gridStyle}>
+        <div className={`events-grid${viewMode === "list" ? " is-list" : ""}`} style={gridStyle}>
           {events.map((event) => (
             <EventCard
               key={event.id}
@@ -78,6 +84,7 @@ function Section({
               onDelete={deletable(event) ? () => onDelete(event) : undefined}
               isNew={highlighted.has(event.id)}
               isOwn={Boolean(ownId) && event.hostDiscordId === ownId}
+              isSelected={selectedId === event.id}
             />
           ))}
         </div>
@@ -96,17 +103,22 @@ export default function EventsBrowser() {
   const error = useEventsStore((s) => s.error);
   const search = useEventsStore((s) => s.search);
   const filter = useEventsStore((s) => s.filter);
+  const prizeOnly = useEventsStore((s) => s.prizeOnly);
   const sort = useEventsStore((s) => s.sort);
+  const viewMode = useEventsStore((s) => s.viewMode);
   const detailId = useEventsStore((s) => s.detailId);
   const profile = useEventsStore((s) => s.profile);
   // the toolbar can't report a sign-in failure, so it surfaces here
   const loginError = useEventsStore((s) => s.loginError);
   // the clip grid's column count, capped for these wider cards
   const cols = useUIStateStore((s) => Math.min(MAX_EVENT_COLUMNS, Math.max(1, s.cols)));
+  const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
 
   const openDetail = useEventsStore((s) => s.openDetail);
-  const closeDetail = useEventsStore((s) => s.closeDetail);
-  const openHostForm = useEventsStore((s) => s.openHostForm);
+  const handleOpenEvent = (id: string) => {
+    setPreviewCollapsed(false);
+    openDetail(id);
+  };
 
   // ctrl+wheel adjusts columns with the clip grid's 40px threshold
   const setStoreCols = useUIStateStore((s) => s.setCols);
@@ -194,9 +206,10 @@ export default function EventsBrowser() {
 
     /** the filter applies to every section, so it lives in one predicate */
     const passesFilter = (event: CommunityEvent) => {
-      if (filter === "mine") return Boolean(ownId) && event.hostDiscordId === ownId;
-      if (filter === "hc") return event.eventType === "hour";
-      if (filter === "ec") return event.eventType === "contest";
+      if (filter === "mine" && !(Boolean(ownId) && event.hostDiscordId === ownId)) return false;
+      if (filter === "hc" && event.eventType !== "hour") return false;
+      if (filter === "ec" && event.eventType !== "contest") return false;
+      if (prizeOnly && !(event.prizePool && event.prizePool.trim().length > 0)) return false;
       return true;
     };
 
@@ -222,37 +235,42 @@ export default function EventsBrowser() {
       { title: "Active & Upcoming", events: activeSection },
       { title: "Past", events: matching([...past, ...hyetta.filter((event) => hasEnded(event))]) },
     ];
-  }, [active, past, mine, hyetta, search, filter, sort, profile?.id]);
-
-  const detailEvent = useMemo(() => {
-    if (!detailId) return null;
-    return [...mine, ...active, ...past, ...hyetta].find((event) => event.id === detailId) ?? null;
-  }, [detailId, mine, active, past, hyetta]);
-
-  if (detailEvent) {
-    return (
-      <div className="events-pane">
-        <EventDetail
-          event={detailEvent}
-          onBack={closeDetail}
-          onEdit={
-            detailEvent.hostDiscordId === profile?.id ? (id) => openHostForm(id) : undefined
-          }
-          onDelete={
-            canDelete(detailEvent, profile?.id) ? () => requestDelete(detailEvent) : undefined
-          }
-        />
-
-        <DeleteEventModal
-          event={pendingDelete}
-          onCancel={() => setPendingDelete(null)}
-          onConfirm={confirmDelete}
-        />
-      </div>
-    );
-  }
+  }, [active, past, mine, hyetta, search, filter, prizeOnly, sort, profile?.id]);
 
   const total = sections.reduce((sum, section) => sum + section.events.length, 0);
+
+  // Keyboard navigation: Left/Right in Grid view, Up/Down in List view (Esc stays reserved for Quick Nav)
+  useEffect(() => {
+    const flatIds = sections
+      .filter((s) => !collapsed.has(s.title))
+      .flatMap((s) => s.events.map((e) => e.id));
+    if (flatIds.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      const nextKey = viewMode === "list" ? "ArrowDown" : "ArrowRight";
+      const prevKey = viewMode === "list" ? "ArrowUp" : "ArrowLeft";
+      if (e.key === nextKey || e.key === prevKey) {
+        const idx = detailId ? flatIds.indexOf(detailId) : -1;
+        const step = e.key === nextKey ? 1 : -1;
+        const nextIdx =
+          idx === -1
+            ? step > 0
+              ? 0
+              : flatIds.length - 1
+            : (idx + step + flatIds.length) % flatIds.length;
+        e.preventDefault();
+        setPreviewCollapsed(false);
+        openDetail(flatIds[nextIdx]);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sections, collapsed, detailId, viewMode, openDetail, setPreviewCollapsed]);
 
   return (
     <div className="events-pane" ref={paneRef}>
@@ -280,7 +298,7 @@ export default function EventsBrowser() {
             key={section.title}
             title={section.title}
             events={section.events}
-            onOpen={openDetail}
+            onOpen={handleOpenEvent}
             cols={cols}
             deletable={(event) => canDelete(event, profile?.id)}
             onDelete={requestDelete}
@@ -288,6 +306,8 @@ export default function EventsBrowser() {
             onToggle={toggleSection}
             highlighted={highlighted}
             ownId={profile?.id}
+            selectedId={detailId}
+            viewMode={viewMode}
           />
         ))}
 
