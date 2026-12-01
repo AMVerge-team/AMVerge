@@ -17,6 +17,10 @@
       "keyframe": {
         "label": "",
         "description": "Coupe sur les images clés : rapide, et fonctionne sur n'importe quel PC"
+      },
+      "none": {
+        "label": "",
+        "description": ""
       }
     },
     "previewMethod": {
@@ -72,10 +76,20 @@
     "version": "Version de l'application",
     "import": {
       "title": "",
+      "alwaysMoveSource": {
+        "label": "",
+        "description": ""
+      },
       "sceneDetection": {
         "label": "Méthode de détection de scènes",
         "description": "Comment AMVerge trouve les coupes quand vous importez.",
         "info": {
+          "none": {
+            "title": "",
+            "p1": "",
+            "p2": "",
+            "p3": ""
+          },
           "ai": {
             "title": "",
             "p1": "Fait passer chaque image de l'épisode dans TransNetV2, un réseau de neurones entraîné à repérer le moment où un plan finit et où le suivant commence. C'est l'option la plus précise, et elle détecte des coupes que les autres méthodes manquent.",
