@@ -1,10 +1,11 @@
 import { useMemo } from "react";
-import { FaBookmark, FaCalendarAlt, FaClock, FaRegBookmark, FaTrophy } from "react-icons/fa";
+import { FaBookmark, FaCalendarAlt, FaClock, FaRegBookmark, FaRedo, FaTrophy } from "react-icons/fa";
 
+import Tooltip from "../../common/Tooltip";
 import { useEventsStore, type EventFilter } from "../../../stores/eventsStore";
 import { countdownLabel, dedupeById, eventTypeBadge, hasEnded, isLive } from "../../events/format";
 
-/** Dedicated Events sidebar: Next Up countdown, quick filters, saved events, and hosted events */
+/** Dedicated Events sidebar styled to match AMVerge's native sidebar panels */
 export function EventsPanel() {
   const active = useEventsStore((s) => s.active);
   const past = useEventsStore((s) => s.past);
@@ -27,7 +28,6 @@ export function EventsPanel() {
     [active, past, mine, hyetta]
   );
 
-  // Soonest live or upcoming event for the pinned Next Up card
   const nextEvent = useMemo(() => {
     const upcoming = dedupeById([...active, ...hyetta]).filter((e) => !hasEnded(e));
     if (upcoming.length === 0) return null;
@@ -35,7 +35,6 @@ export function EventsPanel() {
     return upcoming[0];
   }, [active, hyetta]);
 
-  // Auto-derived format badges present in the loaded catalogue (e.g. 2HC, 3HC, 4HC, EC)
   const formats = useMemo(() => {
     const set = new Set<string>();
     for (const ev of allEvents) {
@@ -65,27 +64,32 @@ export function EventsPanel() {
       <div className="episode-panel events-sidebar-panel">
         <div className="episode-panel-header">
           <div className="episode-panel-title">Events</div>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              className="events-sidebar-reset"
-              onClick={() => {
-                setFilter("all");
-                setFormatFilter(null);
-                setPrizeOnly(false);
-              }}
-            >
-              Reset
-            </button>
-          )}
+          <div className="episode-panel-actions">
+            <Tooltip content="Reset filters">
+              <button
+                type="button"
+                className="episode-panel-action icon-only"
+                disabled={!hasActiveFilters}
+                onClick={() => {
+                  setFilter("all");
+                  setFormatFilter(null);
+                  setPrizeOnly(false);
+                }}
+                aria-label="Reset filters"
+              >
+                <FaRedo aria-hidden="true" />
+              </button>
+            </Tooltip>
+          </div>
         </div>
 
-        <div className="events-sidebar-scroll">
-          {/* Next Up / Live Now card */}
+        {/* Native AMVerge framed panel box matching EpisodePanel & ScenepacksPanel */}
+        <div className="episode-panel-list events-sidebar-frame">
           {nextEvent && (
-            <div className="events-sidebar-section">
-              <div className="events-sidebar-label">
-                <FaClock aria-hidden="true" /> {isLive(nextEvent) ? "Live Now" : "Next Up"}
+            <div className="events-sb-block">
+              <div className="events-sb-heading">
+                <FaClock aria-hidden="true" />
+                <span>{isLive(nextEvent) ? "Live Now" : "Next Up"}</span>
               </div>
               <button
                 type="button"
@@ -106,15 +110,14 @@ export function EventsPanel() {
             </div>
           )}
 
-          {/* Quick Filters */}
-          <div className="events-sidebar-section">
-            <div className="events-sidebar-label">Category</div>
-            <div className="events-sidebar-pills">
+          <div className="events-sb-block">
+            <div className="events-sb-heading">Category</div>
+            <div className="events-sb-grid">
               {categoryOptions.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
-                  className={`events-sidebar-pill${filter === opt.id ? " is-active" : ""}`}
+                  className={`events-sb-chip${filter === opt.id ? " is-active" : ""}`}
                   onClick={() => setFilter(opt.id)}
                 >
                   {opt.label}
@@ -124,14 +127,14 @@ export function EventsPanel() {
           </div>
 
           {formats.length > 0 && (
-            <div className="events-sidebar-section">
-              <div className="events-sidebar-label">Format</div>
-              <div className="events-sidebar-pills">
+            <div className="events-sb-block">
+              <div className="events-sb-heading">Format</div>
+              <div className="events-sb-grid is-compact">
                 {formats.map((fmt) => (
                   <button
                     key={fmt}
                     type="button"
-                    className={`events-sidebar-pill${formatFilter === fmt ? " is-active" : ""}`}
+                    className={`events-sb-chip${formatFilter === fmt ? " is-active" : ""}`}
                     onClick={() => setFormatFilter(formatFilter === fmt ? null : fmt)}
                   >
                     {fmt}
@@ -141,26 +144,38 @@ export function EventsPanel() {
             </div>
           )}
 
-          <div className="events-sidebar-section">
-            <button
-              type="button"
-              className={`events-sidebar-toggle${prizeOnly ? " is-active" : ""}`}
-              onClick={() => setPrizeOnly(!prizeOnly)}
-            >
+          <div className="events-sb-divider" />
+
+          <label className="events-sb-switch-row">
+            <span className="events-sb-switch-label">
               <FaTrophy aria-hidden="true" />
               <span>Has Prize Pool</span>
-            </button>
-          </div>
+            </span>
+            <input
+              type="checkbox"
+              className="events-sb-switch-input"
+              checked={prizeOnly}
+              onChange={(e) => setPrizeOnly(e.target.checked)}
+            />
+            <span className={`events-sb-switch-track${prizeOnly ? " is-on" : ""}`}>
+              <span className="events-sb-switch-thumb" />
+            </span>
+          </label>
 
-          {/* Saved / Bookmarked Events */}
-          <div className="events-sidebar-section">
-            <div className="events-sidebar-label">
-              <FaBookmark aria-hidden="true" /> Saved ({savedEvents.length})
+          <div className="events-sb-divider" />
+
+          <div className="events-sb-block events-sb-saved-block">
+            <div className="events-sb-heading">
+              <FaBookmark aria-hidden="true" />
+              <span>Saved</span>
+              <span className="events-sb-count">{savedEvents.length}</span>
             </div>
+
             {savedEvents.length === 0 ? (
-              <div className="events-sidebar-empty">
-                <FaRegBookmark aria-hidden="true" />
-                <span>Bookmark any event card to pin it here.</span>
+              <div className="events-sb-empty">
+                <FaRegBookmark className="events-sb-empty-icon" aria-hidden="true" />
+                <span className="events-sb-empty-title">No saved events</span>
+                <span className="events-sb-empty-sub">Bookmark any event card to pin it here.</span>
               </div>
             ) : (
               <div className="events-sidebar-list">
@@ -192,26 +207,30 @@ export function EventsPanel() {
             )}
           </div>
 
-          {/* My Hosted Events */}
           {profile && mine.length > 0 && (
-            <div className="events-sidebar-section">
-              <div className="events-sidebar-label">
-                <FaCalendarAlt aria-hidden="true" /> Hosting ({mine.length})
+            <>
+              <div className="events-sb-divider" />
+              <div className="events-sb-block">
+                <div className="events-sb-heading">
+                  <FaCalendarAlt aria-hidden="true" />
+                  <span>Hosting</span>
+                  <span className="events-sb-count">{mine.length}</span>
+                </div>
+                <div className="events-sidebar-list">
+                  {mine.map((ev) => (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      className={`events-sidebar-row events-sidebar-row-main${detailId === ev.id ? " is-active" : ""}`}
+                      onClick={() => openDetail(ev.id)}
+                    >
+                      <span className="events-sidebar-row-badge">{eventTypeBadge(ev)}</span>
+                      <span className="events-sidebar-row-title">{ev.title}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="events-sidebar-list">
-                {mine.map((ev) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    className={`events-sidebar-row events-sidebar-row-main${detailId === ev.id ? " is-active" : ""}`}
-                    onClick={() => openDetail(ev.id)}
-                  >
-                    <span className="events-sidebar-row-badge">{eventTypeBadge(ev)}</span>
-                    <span className="events-sidebar-row-title">{ev.title}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            </>
           )}
         </div>
       </div>

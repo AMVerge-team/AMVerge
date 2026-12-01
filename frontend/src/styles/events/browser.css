@@ -620,53 +620,174 @@
   color: var(--accent);
 }
 
-/* Dedicated Events Sidebar Panel */
+/* Dedicated Events Sidebar Panel (matched to AMVerge's native sidebar panels) */
 .events-sidebar-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
-.events-sidebar-reset {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-  padding: 2px 8px;
-  color: rgba(255, 255, 255, 0.68);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.events-sidebar-reset:hover {
-  color: #ffffff;
-  border-color: var(--accent);
-}
-
-.events-sidebar-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+.events-sidebar-frame {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 10px 10px 16px;
+  gap: 12px;
+  padding: 12px;
+  overflow-y: auto;
 }
 
-.events-sidebar-section {
+.events-sb-block {
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
 
-.events-sidebar-label {
+.events-sb-heading {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.48);
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+  letter-spacing: 0.03em;
+}
+
+.events-sb-count {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 10.5px;
+}
+
+.events-sb-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.events-sb-chip {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.events-sb-chip:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: #ffffff;
+}
+
+.events-sb-chip.is-active {
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.events-sb-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+  margin: 2px 0;
+}
+
+.events-sb-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.events-sb-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.events-sb-switch-label svg {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+}
+
+.events-sb-switch-input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.events-sb-switch-track {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.events-sb-switch-track.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.events-sb-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.15s ease;
+}
+
+.events-sb-switch-track.is-on .events-sb-switch-thumb {
+  transform: translateX(16px);
+}
+
+.events-sb-saved-block {
+  flex: 1;
+  min-height: 0;
+}
+
+.events-sb-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+  padding: 28px 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.events-sb-empty-icon {
+  font-size: 20px;
+  opacity: 0.45;
+  margin-bottom: 2px;
+}
+
+.events-sb-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.events-sb-empty-sub {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.38);
 }
 
 .events-next-card {
@@ -677,7 +798,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid rgba(var(--accent-rgb), 0.35);
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.14) 0%, rgba(255, 255, 255, 0.03) 100%);
+  background: rgba(var(--accent-rgb), 0.1);
   color: #ffffff;
   text-align: left;
   cursor: pointer;
@@ -687,7 +808,7 @@
 .events-next-card:hover,
 .events-next-card.is-active {
   border-color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.2);
+  background: rgba(var(--accent-rgb), 0.18);
 }
 
 .events-next-top {
@@ -729,74 +850,6 @@
   gap: 5px;
   font-size: 11px;
   color: #fbbf24;
-}
-
-.events-sidebar-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.events-sidebar-pill {
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: all 0.14s ease;
-}
-
-.events-sidebar-pill:hover {
-  border-color: rgba(var(--accent-rgb), 0.5);
-  color: #ffffff;
-}
-
-.events-sidebar-pill.is-active {
-  background: rgba(var(--accent-rgb), 0.2);
-  border-color: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.events-sidebar-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.14s ease;
-}
-
-.events-sidebar-toggle:hover {
-  border-color: rgba(var(--accent-rgb), 0.5);
-  color: #ffffff;
-}
-
-.events-sidebar-toggle.is-active {
-  background: rgba(var(--accent-rgb), 0.18);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.events-sidebar-empty {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px dashed rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.45);
-  font-size: 11.5px;
-  line-height: 1.4;
 }
 
 .events-sidebar-list {
