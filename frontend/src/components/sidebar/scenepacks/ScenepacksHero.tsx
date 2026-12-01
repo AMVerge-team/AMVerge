@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { FaFilm, FaLayerGroup, FaPlus, FaSearch } from "react-icons/fa";
+import { FaFilm, FaLayerGroup, FaPlus } from "react-icons/fa";
+import { SceneScoutIcon } from "../../icons/animated";
 
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { useUIStateStore } from "../../../stores/UIStore";
@@ -62,7 +63,7 @@ export function ScenepacksHero() {
               <FaFilm aria-hidden="true" /> Go to Library
             </button>
             <button type="button" className="episode-modal-btn" onClick={() => setActivePage("sceneScout")}>
-              <FaSearch aria-hidden="true" /> Open Scene Scout
+              <SceneScoutIcon aria-hidden="true" /> Open Scene Scout
             </button>
           </div>
         </div>

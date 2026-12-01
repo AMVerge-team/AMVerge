@@ -9,12 +9,12 @@ import {
   FaHistory,
   FaInfoCircle,
   FaLayerGroup,
-  FaSearch,
   FaSlidersH,
   FaTerminal,
   FaToolbox,
   FaUsers,
   IoLibrary,
+  SceneScoutIcon,
 } from "../../components/icons/animated";
 import type { Page } from "../../components/sidebar/types";
 import type { FeatureId } from "../featureToggles";
@@ -32,7 +32,7 @@ export const APP_PAGES: readonly AppPageDef[] = [
   // shown as "library"; the page id stays "home" so saved ui state keeps working
   { nameKey: "sidebar.library", page: "home", icon: IoLibrary },
   { nameKey: "sidebar.scenepacks", page: "scenepacks", icon: FaLayerGroup, feature: "scenepacks" },
-  { nameKey: "sidebar.sceneScout", page: "sceneScout", icon: FaSearch, feature: "sceneScout" },
+  { nameKey: "sidebar.sceneScout", page: "sceneScout", icon: SceneScoutIcon, feature: "sceneScout" },
   { nameKey: "sidebar.events", page: "events", icon: FaCalendarAlt },
 ];
 

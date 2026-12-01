@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { FaSearch, FaTimes } from '../icons/animated';
+import { SceneScoutIcon, FaTimes } from '../icons/animated';
 
 import Tooltip from "../common/Tooltip";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
@@ -75,7 +75,7 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null }: Pro
   return (
     <Tooltip content={tooltipText}>
       <div ref={fieldRef} data-scout-tour="search-field" className={`scene-scout-search-field${blocked ? " is-disabled" : ""}`}>
-        <FaSearch aria-hidden="true" className="scene-scout-search-icon" />
+        <SceneScoutIcon aria-hidden="true" className="scene-scout-search-icon" />
         <input
           type="text"
           value={query}

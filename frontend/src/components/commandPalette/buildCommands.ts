@@ -11,7 +11,7 @@ import {
   FaVolumeMute,
   FaExpand,
   FaCalendarAlt,
-  FaSearchPlus,
+  SceneScoutIcon,
   FaWater,
   FaDatabase,
   FaWrench,
@@ -132,7 +132,7 @@ function sceneScoutCommands(d: CommandDeps): CommandItem[] {
       feature: "sceneScout",
       title: t("shell:commands.scoutSearch.title"),
       subtitle: t("shell:commands.scoutSearch.subtitle"),
-      icon: FaSearchPlus,
+      icon: SceneScoutIcon,
       action: () => {
         d.closePalette();
         d.openScoutMode("search");
