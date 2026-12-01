@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { IconType } from "react-icons";
-import { FaCalendarAlt, FaLayerGroup, FaSearch } from '../icons/animated';
+import { FaCalendarAlt, FaLayerGroup, SceneScoutIcon } from '../icons/animated';
 import { IoLibrary } from '../icons/animated';
 import type { Page } from "./types";
 import Tooltip from "../common/Tooltip";
@@ -20,7 +20,7 @@ const allButtons: { nameKey: string; page: Page; icon: IconType; feature?: Featu
   // shown as "library"; the page id stays "home" so saved ui state keeps working
   { nameKey: "sidebar.library", page: "home", icon: IoLibrary },
   { nameKey: "sidebar.scenepacks", page: "scenepacks", icon: FaLayerGroup, feature: "scenepacks" },
-  { nameKey: "sidebar.sceneScout", page: "sceneScout", icon: FaSearch, feature: "sceneScout" },
+  { nameKey: "sidebar.sceneScout", page: "sceneScout", icon: SceneScoutIcon as IconType, feature: "sceneScout" },
   { nameKey: "sidebar.events", page: "events", icon: FaCalendarAlt },
 ];
 

@@ -1,4 +1,4 @@
-import { FaPlay, FaFolder, FaLayerGroup, FaBolt, FaCog, FaTerminal, FaBug, FaHistory, FaFolderOpen, FaThLarge, FaTimes, FaThumbtack, FaFileExport, FaInfoCircle, FaColumns, FaVolumeUp, FaVolumeMute, FaExpand, FaSlidersH, FaCodeBranch, FaCalendarAlt, FaSearchPlus, FaWater, FaDatabase } from '../icons/animated';
+import { FaPlay, FaFolder, FaLayerGroup, FaBolt, FaCog, FaTerminal, FaBug, FaHistory, FaFolderOpen, FaThLarge, FaTimes, FaThumbtack, FaFileExport, FaInfoCircle, FaColumns, FaVolumeUp, FaVolumeMute, FaExpand, FaSlidersH, FaCodeBranch, FaCalendarAlt, SceneScoutIcon, FaWater, FaDatabase } from '../icons/animated';
 import { IoLibrary } from '../icons/animated';
 import { CommandItem } from "./types";
 import { ClipItem, EpisodeEntry, ScenepackEntry } from "../../types/domain";
@@ -145,7 +145,7 @@ function sceneScoutCommands(d: CommandDeps): CommandItem[] {
       feature: "sceneScout",
       title: t("shell:commands.scoutSearch.title"),
       subtitle: t("shell:commands.scoutSearch.subtitle"),
-      icon: FaSearchPlus,
+      icon: SceneScoutIcon,
       action: () => {
         d.closePalette();
         d.openScoutMode("search");
@@ -460,7 +460,7 @@ function menuCommands(d: CommandDeps): CommandItem[] {
       feature: "sceneScout",
       title: t("shell:commands.sceneScout.title"),
       subtitle: t("shell:commands.sceneScout.subtitle"),
-      icon: FaSearchPlus,
+      icon: SceneScoutIcon,
       action: goTo("sceneScout"),
       preview: {
         metaLine1: t("shell:commands.sceneScout.title"),
