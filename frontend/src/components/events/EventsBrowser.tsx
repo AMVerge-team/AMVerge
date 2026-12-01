@@ -3,7 +3,6 @@ import { askNotice } from "../../features/notice/notice";
 import { FaChevronDown } from '../icons/animated';
 
 import EventCard from "./EventCard";
-import EventDetail from "./EventDetail";
 import DeleteEventModal from "./DeleteEventModal";
 import {
   canDelete,
@@ -97,16 +96,18 @@ export default function EventsBrowser() {
   const search = useEventsStore((s) => s.search);
   const filter = useEventsStore((s) => s.filter);
   const sort = useEventsStore((s) => s.sort);
-  const detailId = useEventsStore((s) => s.detailId);
   const profile = useEventsStore((s) => s.profile);
   // the toolbar can't report a sign-in failure, so it surfaces here
   const loginError = useEventsStore((s) => s.loginError);
   // the clip grid's column count, capped for these wider cards
   const cols = useUIStateStore((s) => Math.min(MAX_EVENT_COLUMNS, Math.max(1, s.cols)));
+  const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
 
   const openDetail = useEventsStore((s) => s.openDetail);
-  const closeDetail = useEventsStore((s) => s.closeDetail);
-  const openHostForm = useEventsStore((s) => s.openHostForm);
+  const handleOpenEvent = (id: string) => {
+    setPreviewCollapsed(false);
+    openDetail(id);
+  };
 
   // ctrl+wheel adjusts columns with the clip grid's 40px threshold
   const setStoreCols = useUIStateStore((s) => s.setCols);
@@ -224,34 +225,6 @@ export default function EventsBrowser() {
     ];
   }, [active, past, mine, hyetta, search, filter, sort, profile?.id]);
 
-  const detailEvent = useMemo(() => {
-    if (!detailId) return null;
-    return [...mine, ...active, ...past, ...hyetta].find((event) => event.id === detailId) ?? null;
-  }, [detailId, mine, active, past, hyetta]);
-
-  if (detailEvent) {
-    return (
-      <div className="events-pane">
-        <EventDetail
-          event={detailEvent}
-          onBack={closeDetail}
-          onEdit={
-            detailEvent.hostDiscordId === profile?.id ? (id) => openHostForm(id) : undefined
-          }
-          onDelete={
-            canDelete(detailEvent, profile?.id) ? () => requestDelete(detailEvent) : undefined
-          }
-        />
-
-        <DeleteEventModal
-          event={pendingDelete}
-          onCancel={() => setPendingDelete(null)}
-          onConfirm={confirmDelete}
-        />
-      </div>
-    );
-  }
-
   const total = sections.reduce((sum, section) => sum + section.events.length, 0);
 
   return (
@@ -280,7 +253,7 @@ export default function EventsBrowser() {
             key={section.title}
             title={section.title}
             events={section.events}
-            onOpen={openDetail}
+            onOpen={handleOpenEvent}
             cols={cols}
             deletable={(event) => canDelete(event, profile?.id)}
             onDelete={requestDelete}
