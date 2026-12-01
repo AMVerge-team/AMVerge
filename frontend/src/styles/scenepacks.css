@@ -928,6 +928,7 @@
   border-radius: 14px;
   /* quick menu surface, at full opacity so library clips never bleed through */
   background: rgb(12 12 14);
+  -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   border: 1px solid rgb(255 255 255 / 0.15);
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.6);
