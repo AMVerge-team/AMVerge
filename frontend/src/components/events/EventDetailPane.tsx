@@ -18,6 +18,7 @@ import {
 import { askNotice } from "../../features/notice/notice";
 import { useEventsStore } from "../../stores/eventsStore";
 import DeleteEventModal from "./DeleteEventModal";
+import RichText from "./RichText";
 import {
   canDelete,
   countdownLabel,
@@ -279,11 +280,11 @@ export default function EventDetailPane() {
           </div>
         </div>
 
-        {/* Description / Rules */}
+        {/* Description / Rules (rendered with RichText so markdown formatting works) */}
         {detailEvent.description && (
           <div className="ev-inspector-desc-card">
             <span className="ev-inspector-desc-label">Details & Rules</span>
-            <p className="ev-inspector-desc-text">{detailEvent.description}</p>
+            <RichText value={detailEvent.description} className="event-detail-description" />
           </div>
         )}
 
