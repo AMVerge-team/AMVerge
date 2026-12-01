@@ -124,8 +124,7 @@ export function ScenepacksTour() {
         body: (
           <>
             <p style={{ margin: 0 }}>
-              Scenepacks let you gather your favorite clips from different episodes into one reusable collection —
-              a character, a fight, a running gag — then <b>browse, preview, and export them together</b> anytime.
+              <b>Scenepacks</b> let you gather your favorite clips into one reusable collection, so you can free up space by deleting library episodes and stay organized.
             </p>
             <p style={{ margin: "8px 0 0" }}>
               Add clips from <b>Library</b> or <b>Scene Scout</b>, drag them into the order you want, and organize
