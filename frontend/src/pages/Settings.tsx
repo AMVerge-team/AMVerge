@@ -70,7 +70,7 @@ export default function Settings({
     // Hide collapsible subsections that have no visible rows
     const collapsibles = Array.from(root.querySelectorAll<HTMLElement>(".settings-collapsible"));
     collapsibles.forEach((sec) => {
-      const secRows = Array.from(sec.querySelectorAll<HTMLElement>(".export-setting-block, .settings-row"));
+      const secRows = rows.filter((r) => sec.contains(r));
       if (secRows.length === 0) {
         const text = (sec.textContent ?? "").toLowerCase();
         sec.classList.toggle("is-search-hidden", !terms.every((term) => text.includes(term)));
@@ -84,7 +84,7 @@ export default function Settings({
     const tabCards = Array.from(root.children) as HTMLElement[];
     tabCards.forEach((card) => {
       if (card.classList.contains("settings-search-no-results")) return;
-      const cardRows = Array.from(card.querySelectorAll<HTMLElement>(".export-setting-block, .settings-row"));
+      const cardRows = rows.filter((r) => card.contains(r));
       if (cardRows.length === 0) {
         const text = (card.textContent ?? "").toLowerCase();
         card.classList.toggle("is-search-hidden", !terms.every((term) => text.includes(term)));
