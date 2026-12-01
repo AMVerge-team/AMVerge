@@ -16,6 +16,8 @@ export type ImportOptions = {
   detection: SceneDetectionMethod;
   /** keep pre-computed .npy scene detection cache files in the episode folder */
   preserveSceneCache?: boolean;
+  /** suppress global scene_progress events when overlapped behind another foreground job */
+  quiet?: boolean;
   /** the preview phase ended with clips still uncut (ai re-encodes); the cli is already stopped */
   onUncut: () => void;
 };
@@ -30,7 +32,7 @@ export const DETECT_CANCELED = "Scene detection was canceled.";
 
 /** detects and cuts one episode */
 export async function runImportPipeline(file: string, episodeId: string, options: ImportOptions): Promise<ImportResult> {
-  const { focusGrid, folderId, importMethod, detection, preserveSceneCache, onUncut } = options;
+  const { focusGrid, folderId, importMethod, detection, preserveSceneCache, quiet, onUncut } = options;
   const episodesPath = useGeneralSettingsStore.getState().episodesPath;
 
   // the ml pack may be gone since it was chosen, so prompt now instead of failing mid-import
@@ -46,6 +48,7 @@ export async function runImportPipeline(file: string, episodeId: string, options
       sceneDetectionMethod: detection,
       importMethod,
       preserveSceneCache: Boolean(preserveSceneCache),
+      quiet: Boolean(quiet),
     });
 
   const entry = (clips: EpisodeEntry["clips"], method: ImportOptions["importMethod"]): EpisodeEntry => ({

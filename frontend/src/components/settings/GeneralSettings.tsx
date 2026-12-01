@@ -20,6 +20,7 @@ import {
   previewTranscodeModeOptions,
   previewTranscodeQualityOptions,
   sceneDetectionOptions,
+  scoutIndexingQualityOptions,
 } from "./general/options";
 import { ConfirmModal } from "./general/ConfirmModal";
 import { useDavinciInstalled } from "../../features/davinci/useDavinciAvailable";
@@ -40,6 +41,7 @@ export default function GeneralSettings({
   const setImportMethod = useGeneralSettingsStore((s) => s.setImportMethod);
   const setPreviewTranscodeMode = useGeneralSettingsStore((s) => s.setPreviewTranscodeMode);
   const setPreviewTranscodeQuality = useGeneralSettingsStore((s) => s.setPreviewTranscodeQuality);
+  const setScoutIndexingQuality = useGeneralSettingsStore((s) => s.setScoutIndexingQuality);
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
   const hevcForced = !userHasHEVC;
   const effectivePreviewTranscodeMode: PreviewTranscodeMode =
@@ -306,6 +308,19 @@ export default function GeneralSettings({
         )}
 
         <SettingsSection id="general.sceneScout" title={t("general.sceneScout.title")}>
+        <SettingRow
+          label={t("general.sceneScout.indexingQuality.label")}
+          description={t("general.sceneScout.indexingQuality.description")}
+          control={
+            <Dropdown
+              className="settings-wide-dropdown"
+              options={scoutIndexingQualityOptions()}
+              value={generalSettings.scoutIndexingQuality}
+              onChange={(quality) => setScoutIndexingQuality(quality)}
+            />
+          }
+        />
+
         <SettingRow
           label={t("general.sceneScout.autoUpgrade.label")}
           description={t("general.sceneScout.autoUpgrade.description")}

@@ -101,6 +101,7 @@ export function scoutAddVideo(
     episodeCacheId?: string;
     episodesCustomPath?: string | null;
     mergeShort?: boolean;
+    indexingQuality?: string;
   }
 ): Promise<number> {
   return invoke<number>("scout_add_video", {
@@ -114,6 +115,7 @@ export function scoutAddVideo(
     episodeCacheId: options?.episodeCacheId ?? null,
     episodesCustomPath: options?.episodesCustomPath ?? null,
     mergeShort: options?.mergeShort ?? false,
+    indexingQuality: options?.indexingQuality ?? null,
   });
 }
 

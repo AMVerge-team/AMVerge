@@ -1,6 +1,7 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use tauri::{AppHandle, State};
 
@@ -26,6 +27,80 @@ fn cached_preview(path: &Path, track_usage: bool) -> Option<String> {
         touch(path);
     }
     Some(path.to_string_lossy().into_owned())
+}
+
+fn parse_ffprobe_time(val: Option<&serde_json::Value>) -> Option<f64> {
+    match val? {
+        serde_json::Value::String(s) => s.trim().parse::<f64>().ok().filter(|v| v.is_finite()),
+        serde_json::Value::Number(n) => n.as_f64().filter(|v| v.is_finite()),
+        _ => None,
+    }
+}
+
+/// Difference `video_stream.start_time - format.start_time` (in seconds) so input-side
+/// `ffmpeg -ss` lands on the video's clock even when another stream starts earlier.
+fn probe_seek_origin_cached(ffprobe: &Path, video_path: &str) -> f64 {
+    static CACHE: OnceLock<Mutex<HashMap<String, f64>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+
+    let cache_key = match std::fs::metadata(video_path) {
+        Ok(m) => {
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("{video_path}:{}:{mtime}", m.len())
+        }
+        Err(_) => video_path.to_string(),
+    };
+
+    if let Ok(map) = cache.lock() {
+        if let Some(&val) = map.get(&cache_key) {
+            return val;
+        }
+    }
+
+    let mut cmd = Command::new(ffprobe);
+    apply_no_window(&mut cmd);
+    cmd.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "format=start_time:stream=start_time",
+        "-of",
+        "json",
+        video_path,
+    ]);
+
+    let origin = output_bound(&mut cmd)
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| serde_json::from_slice::<serde_json::Value>(&out.stdout).ok())
+        .and_then(|json| {
+            let video_start = parse_ffprobe_time(
+                json.get("streams")
+                    .and_then(|s| s.get(0))
+                    .and_then(|s| s.get("start_time")),
+            )?;
+            let format_start = parse_ffprobe_time(
+                json.get("format").and_then(|f| f.get("start_time")),
+            )?;
+            let diff = video_start - format_start;
+            if diff.is_finite() { Some(diff) } else { None }
+        })
+        .unwrap_or(0.0);
+
+    if let Ok(mut map) = cache.lock() {
+        if map.len() >= 256 {
+            map.clear();
+        }
+        map.insert(cache_key, origin);
+    }
+    origin
 }
 
 #[derive(serde::Serialize, Clone, Copy)]
@@ -391,6 +466,7 @@ pub async fn ensure_scene_range_preview(
     let start_ms = (start_sec * 1000.0).round() as u64;
     let end_ms = (end_sec * 1000.0).round() as u64;
     let mut hasher = DefaultHasher::new();
+    "range_v2".hash(&mut hasher);
     video_path.hash(&mut hasher);
     start_ms.hash(&mut hasher);
     end_ms.hash(&mut hasher);
@@ -430,14 +506,23 @@ pub async fn ensure_scene_range_preview(
         .map_err(|e| format!("Preview transcode queue closed: {e}"))?;
 
     let ffmpeg = resolve_bundled_tool(&app, "ffmpeg")?;
+    let ffprobe = resolve_bundled_tool(&app, "ffprobe").ok();
     let _ = std::fs::remove_file(&preview_tmp_path);
 
     let input = input_path.clone();
+    let probe_video_path = video_path.clone();
     let output = preview_tmp_path.clone();
     let pids = ffmpeg_pids.pids.clone();
     let duration = end_sec - start_sec;
+    let cut_duration = if duration > 0.06 { duration - 0.002 } else { duration };
 
     let ffmpeg_output = tokio::task::spawn_blocking(move || {
+        let seek_origin = ffprobe
+            .as_deref()
+            .map(|probe| probe_seek_origin_cached(probe, &probe_video_path))
+            .unwrap_or(0.0);
+        let seek_start = (start_sec + seek_origin).max(0.0);
+
         let run = |hw_decode: bool| -> Result<std::process::Output, String> {
             let mut cmd = Command::new(&ffmpeg);
             apply_no_window(&mut cmd);
@@ -449,9 +534,10 @@ pub async fn ensure_scene_range_preview(
             }
             // input-side seek is frame accurate when re-encoding and skips decoding everything before the scene
             cmd.args(["-y", "-threads:v", &encode_threads.to_string(), "-filter_threads", "1"]);
-            cmd.args(["-ss", &format!("{start_sec:.3}"), "-i"]);
+            cmd.args(["-ss", &format!("{seek_start:.6}"), "-i"]);
             cmd.arg(&input);
-            cmd.args(["-t", &format!("{duration:.3}")]);
+            cmd.args(["-t", &format!("{cut_duration:.6}")]);
+            cmd.args(["-fps_mode", "passthrough"]);
             cmd.args(["-map", "0:v:0", "-map", "0:a:0?"]);
             cmd.args(["-c:v", "libx264"]);
             cmd.args(["-vf", &format!("scale=-2:'min({preview_height},ih)'")]);

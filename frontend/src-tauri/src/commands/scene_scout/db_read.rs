@@ -399,9 +399,11 @@ mod tests {
              CREATE TABLE video_embeddings (
                  video_id INTEGER PRIMARY KEY,
                  scene_count INTEGER NOT NULL,
+                 vector_count INTEGER NOT NULL,
                  dim INTEGER NOT NULL,
                  dtype TEXT NOT NULL,
-                 embeddings BLOB NOT NULL
+                 embeddings BLOB NOT NULL,
+                 scene_map BLOB
              );
              CREATE TABLE processed_videos (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
