@@ -17,6 +17,10 @@
       "keyframe": {
         "label": "",
         "description": ""
+      },
+      "none": {
+        "label": "",
+        "description": ""
       }
     },
     "previewMethod": {
@@ -72,10 +76,20 @@
     "version": "",
     "import": {
       "title": "",
+      "alwaysMoveSource": {
+        "label": "",
+        "description": ""
+      },
       "sceneDetection": {
         "label": "",
         "description": "",
         "info": {
+          "none": {
+            "title": "",
+            "p1": "",
+            "p2": "",
+            "p3": ""
+          },
           "ai": {
             "title": "",
             "p1": "",
