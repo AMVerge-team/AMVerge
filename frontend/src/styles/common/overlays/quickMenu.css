@@ -110,21 +110,26 @@
 }
 
 /* hover and the arrow keys both move the selection, so one card is ever highlighted */
+.quick-menu-card:focus,
+.quick-menu-card:focus-visible {
+    outline: none;
+}
+
 .quick-menu-card.is-selected {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: rgba(var(--accent-rgb), 0.4);
+    background: rgba(var(--accent-rgb), 0.1);
+    border-color: rgba(var(--accent-rgb), 0.55);
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38), 0 0 12px rgba(var(--accent-rgb), 0.16);
 }
 
 .quick-menu-card.is-selected .quick-menu-card-icon {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #000000;
+    background: rgba(var(--accent-rgb), 0.22);
+    border-color: rgba(var(--accent-rgb), 0.55);
+    color: #ffffff;
 }
 
 .quick-menu-card.is-selected .quick-menu-card-title {
-    color: var(--accent);
+    color: #ffffff;
 }
 
 .quick-menu-footer {
