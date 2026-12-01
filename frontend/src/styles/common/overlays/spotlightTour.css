@@ -1,0 +1,118 @@
+/* Interactive spotlight tour overlay: the highlight's huge shadow dims everything around the target */
+.spotlight-tour {
+    position: fixed;
+    inset: 0;
+    z-index: 11000;
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+}
+
+.spotlight-tour.is-interactive {
+    pointer-events: none;
+}
+
+.spotlight-tour.is-interactive .spotlight-tour-card,
+.spotlight-tour-shield {
+    pointer-events: auto;
+}
+
+.spotlight-tour-shield {
+    position: fixed;
+}
+
+.spotlight-tour-dim {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.spotlight-tour-highlight {
+    position: fixed;
+    border-radius: 10px;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6), 0 0 18px rgba(var(--accent-rgb), 0.45);
+    pointer-events: none;
+    transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+.spotlight-tour-card {
+    position: fixed;
+    width: 340px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 16px 18px 14px;
+    border-radius: 12px;
+    background: rgba(16, 16, 20, 0.97);
+    border: 1px solid rgba(var(--accent-rgb), 0.4);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
+    color: rgba(255, 255, 255, 0.85);
+    transition: top 0.25s ease, left 0.25s ease, opacity 0.15s ease;
+}
+
+/* first placement: the card jumps into position while hidden, then fades in, so it never slides in from elsewhere */
+.spotlight-tour-card.is-placing {
+    opacity: 0;
+    transition: none;
+}
+
+.spotlight-tour-title {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.spotlight-tour-body {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.spotlight-tour-body b {
+    color: #ffffff;
+}
+
+.spotlight-tour-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+}
+
+.spotlight-tour-count {
+    font-size: 12px;
+    opacity: 0.5;
+}
+
+.spotlight-tour-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.spotlight-tour-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.85);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.spotlight-tour-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.spotlight-tour-btn.is-ghost {
+    background: none;
+    border-color: transparent;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.spotlight-tour-btn.is-primary {
+    background: rgba(var(--accent-rgb), 0.2);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+}

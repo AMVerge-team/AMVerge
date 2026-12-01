@@ -95,6 +95,7 @@ export default function MainLayout({
             <div className="split-layout" style={{ flex: 1, minHeight: 0 }}>
                 <div
                     className={`left-pane ${intro ? "app-intro" : ""}`}
+                    data-scenepacks-tour="clips-grid"
                     style={{ width: fullWidth || previewCollapsed ? "100%" : `${leftWidth}%`, ...(intro ? { ["--intro-delay" as any]: "80ms" } : {}) }}
                 >
                     {left ?? <ClipsContainer active={active} />}
