@@ -47,6 +47,24 @@
       "480p": "均衡",
       "720p": "画质较高，速度慢",
       "1080p": "原始画质，速度最慢"
+    },
+    "scoutIndexingQuality": {
+      "instant": {
+        "label": "",
+        "description": ""
+      },
+      "fast": {
+        "label": "",
+        "description": ""
+      },
+      "balanced": {
+        "label": "",
+        "description": ""
+      },
+      "thorough": {
+        "label": "",
+        "description": ""
+      }
     }
   },
   "general": {
@@ -126,6 +144,10 @@
     },
     "sceneScout": {
       "title": "",
+      "indexingQuality": {
+        "label": "",
+        "description": ""
+      },
       "autoUpgrade": {
         "label": "",
         "description": ""
