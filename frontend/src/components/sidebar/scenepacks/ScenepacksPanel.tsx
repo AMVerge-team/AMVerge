@@ -115,6 +115,16 @@ export function ScenepacksPanel() {
     setSelectedScenepackFolderId(null);
   }, [setSelectedScenepackId, setSelectedScenepackFolderId]);
 
+  useEffect(() => {
+    const onCreate = () => {
+      setNewItemModal({ kind: "scenepack", parentId: null });
+      setNewItemName("");
+      setModalFolderId(null);
+    };
+    window.addEventListener("amverge:create-scenepack", onCreate);
+    return () => window.removeEventListener("amverge:create-scenepack", onCreate);
+  }, []);
+
   const handleOpenScenepack = useCallback((id: string) => {
     setOpenedScenepackId(id);
     setSelectedScenepackId(id);
@@ -373,7 +383,7 @@ export function ScenepacksPanel() {
       <div className="episode-panel">
         <div className="episode-panel-header">
           <div className="episode-panel-title">{t("scenepacks.header.title")}</div>
-          <div className="episode-panel-actions">
+          <div className="episode-panel-actions" data-scenepacks-tour="create-btn">
             <Tooltip content={sortLabel}>
               <button
                 type="button"
@@ -389,6 +399,7 @@ export function ScenepacksPanel() {
               <button
                 type="button"
                 className="episode-panel-action icon-only"
+                data-scenepacks-tour="new-folder-btn"
                 onClick={() => {
                   setNewItemModal({ kind: "folder", parentId: null });
                   setNewItemName("");
@@ -456,6 +467,7 @@ export function ScenepacksPanel() {
 
         <div
           className={`episode-panel-list${dropTarget === "root" ? " is-drop-target-root" : ""}`}
+          data-scenepacks-tour="pack-list"
           tabIndex={0}
           ref={panelRef}
           data-scenepacks-root="true"
@@ -489,6 +501,7 @@ export function ScenepacksPanel() {
               </span>
               <button
                 className="episode-modal-btn primary"
+                data-scenepacks-tour="empty-create-btn"
                 onClick={() => {
                   setNewItemModal({ kind: "scenepack", parentId: null });
                   setNewItemName("");
