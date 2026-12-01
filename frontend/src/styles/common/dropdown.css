@@ -140,6 +140,7 @@
   left: 0;
   right: 0;
   background: rgba(20, 20, 20, 0.95);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 8px;
