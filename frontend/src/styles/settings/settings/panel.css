@@ -406,3 +406,16 @@
   font-size: 10px;
   font-weight: 700;
 }
+
+
+/* Live inline Settings search filtering */
+.settings-tab-content.is-searching .is-search-hidden {
+  display: none !important;
+}
+
+.settings-search-no-results {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.5);
+}
