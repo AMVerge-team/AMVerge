@@ -422,6 +422,10 @@
 
 
 /* Clean 2-column Settings layout (Discord / macOS sidebar style) */
+.app-modal.settings-modal {
+  width: min(1240px, 94vw);
+}
+
 .settings-split-layout {
   display: flex;
   flex-direction: row;
@@ -517,7 +521,7 @@
 }
 
 .settings-main-scroll .settings-tab-content {
-  max-width: 820px;
+  max-width: 960px;
   margin: 0 auto;
 }
 
