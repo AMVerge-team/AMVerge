@@ -102,7 +102,16 @@ export function ScenepacksTour() {
   const previewDone = packOpened && focusedClipId !== null;
   const displayStep = !packCreated ? 0 : !packOpened ? 1 : !previewDone ? 2 : 3 + infoOffset;
 
-  const canMeasure = useCallback(() => sandboxReady, [sandboxReady]);
+  // Gate on the live sandbox state and the real DOM, never on a useState flag: StrictMode's
+  // double mount keeps state across its effect replay, so a boolean can read "ready" while the
+  // pre-sandbox ui (real packs, top "+" button) is still painted. Until the sandbox's own
+  // empty-state button exists there is nothing to measure — the highlight's first appearance
+  // must be on "Create your first Scenepack", not a glide down from the top of the app
+  const canMeasure = useCallback(() => {
+    if (savedRef.current === null) return false;
+    if (useScenepacksStore.getState().scenepacks.length > 0) return true;
+    return document.querySelector('[data-scenepacks-tour="empty-create-btn"]') !== null;
+  }, []);
 
   const steps = useMemo<TourStep[]>(
     () => [

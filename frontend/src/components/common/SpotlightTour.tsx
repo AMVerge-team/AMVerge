@@ -104,6 +104,9 @@ export function SpotlightTour({
   };
 
   const [box, setBox] = useState<Box | null>(null);
+  // the highlight waits for its first stable measurement before appearing; later steps keep gliding
+  const [highlightPlaced, setHighlightPlaced] = useState(false);
+  const highlightPlacedRef = useRef(false);
   const [cardSize, setCardSize] = useState({ w: cardWidth ?? 340, h: 180 });
   const [placed, setPlaced] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -141,6 +144,7 @@ export function SpotlightTour({
     let frame = 0;
     let prev = "";
     let scrolledForStep = false;
+    let stableFrames = 0;
 
     const tick = () => {
       if (canMeasure && !canMeasure()) {
@@ -165,6 +169,20 @@ export function SpotlightTour({
             height: r.height + PAD * 2,
           };
           const key = JSON.stringify(found);
+          if (!highlightPlacedRef.current) {
+            // while the sandbox ui settles (sidebar, modals, preview), the target rect keeps
+            // moving; showing the box now would slide it across the app. hold the dim until
+            // the rect stops changing, so the highlight simply appears where it belongs
+            if (key === prev) {
+              stableFrames += 1;
+              if (stableFrames >= 3) {
+                highlightPlacedRef.current = true;
+                setHighlightPlaced(true);
+              }
+            } else {
+              stableFrames = 0;
+            }
+          }
           if (key !== prev) {
             prev = key;
             setBox(found);
@@ -242,7 +260,11 @@ export function SpotlightTour({
         </>
       ) : null}
 
-      {box ? <div className="spotlight-tour-highlight" style={box} /> : <div className="spotlight-tour-dim" />}
+      {box && highlightPlaced ? (
+        <div className="spotlight-tour-highlight" style={box} />
+      ) : (
+        <div className="spotlight-tour-dim" />
+      )}
 
       <div
         ref={cardRef}
