@@ -918,6 +918,43 @@
   margin-top: 2px;
 }
 
+.ev-inspector-primary-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.ev-inspector-primary-row .ev-inspector-discord-btn {
+  flex: 1;
+}
+
+.ev-inspector-icon-btn {
+  flex: none;
+  width: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.ev-inspector-icon-btn:hover {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+.ev-inspector-icon-btn.is-copied {
+  border-color: #22c55e;
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.14);
+}
+
 .ev-inspector-discord-btn {
   display: inline-flex;
   align-items: center;

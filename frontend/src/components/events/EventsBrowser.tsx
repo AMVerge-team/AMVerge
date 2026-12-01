@@ -114,6 +114,7 @@ export default function EventsBrowser() {
   const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
 
   const openDetail = useEventsStore((s) => s.openDetail);
+  const closeDetail = useEventsStore((s) => s.closeDetail);
   const handleOpenEvent = (id: string) => {
     setPreviewCollapsed(false);
     openDetail(id);
@@ -236,6 +237,42 @@ export default function EventsBrowser() {
   }, [active, past, mine, hyetta, search, filter, sort, profile?.id]);
 
   const total = sections.reduce((sum, section) => sum + section.events.length, 0);
+
+  // Keyboard navigation across visible events (arrows step through, Esc closes inspector)
+  useEffect(() => {
+    const flatIds = sections
+      .filter((s) => !collapsed.has(s.title))
+      .flatMap((s) => s.events.map((e) => e.id));
+    if (flatIds.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      if (e.key === "Escape" && detailId) {
+        e.preventDefault();
+        closeDetail();
+        return;
+      }
+      if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        const idx = detailId ? flatIds.indexOf(detailId) : -1;
+        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+        const nextIdx =
+          idx === -1
+            ? step > 0
+              ? 0
+              : flatIds.length - 1
+            : (idx + step + flatIds.length) % flatIds.length;
+        e.preventDefault();
+        setPreviewCollapsed(false);
+        openDetail(flatIds[nextIdx]);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sections, collapsed, detailId, openDetail, closeDetail, setPreviewCollapsed]);
 
   return (
     <div className="events-pane" ref={paneRef}>

@@ -1,6 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
-import { FaCalendarAlt, FaClock, FaDiscord, FaEdit, FaPlay, FaTimes, FaTrash, FaTrophy, FaUser } from "react-icons/fa";
+import {
+  FaCalendarAlt,
+  FaCalendarPlus,
+  FaCheck,
+  FaClock,
+  FaCopy,
+  FaDiscord,
+  FaEdit,
+  FaPlay,
+  FaTimes,
+  FaTrash,
+  FaTrophy,
+  FaUser,
+} from "react-icons/fa";
 
 import { askNotice } from "../../features/notice/notice";
 import { useEventsStore } from "../../stores/eventsStore";
@@ -34,6 +47,52 @@ export default function EventDetailPane() {
 
   const [pendingDelete, setPendingDelete] = useState<CommunityEvent | null>(null);
   const [showVideo, setShowVideo] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  useEffect(() => {
+    setShowVideo(false);
+    setCopiedInvite(false);
+  }, [detailId]);
+
+  const copyDiscordInvite = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const downloadIcs = (ev: CommunityEvent) => {
+    const toIcsDate = (iso: string) =>
+      new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, "\\$&");
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//AMVerge//Events//EN",
+      "BEGIN:VEVENT",
+      `UID:${ev.id}@amverge.app`,
+      `DTSTAMP:${toIcsDate(new Date().toISOString())}`,
+      `DTSTART:${toIcsDate(ev.startsAt)}`,
+      `DTEND:${toIcsDate(ev.endsAt)}`,
+      `SUMMARY:${esc(ev.title)}`,
+      ...(ev.description ? [`DESCRIPTION:${esc(ev.description)}`] : []),
+      ...(ev.discordInviteUrl ? [`URL:${ev.discordInviteUrl}`] : []),
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const blob = new Blob([lines], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${ev.title.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() || "event"}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const allEvents = useMemo(
     () => dedupeById([...mine, ...active, ...past, ...hyetta]),
@@ -231,12 +290,32 @@ export default function EventDetailPane() {
         {/* Inline action buttons right below content (no giant empty gap) */}
         <div className="ev-inspector-actions">
           {detailEvent.discordInviteUrl && (
+            <div className="ev-inspector-primary-row">
+              <button
+                type="button"
+                className="ev-inspector-discord-btn"
+                onClick={() => void open(detailEvent.discordInviteUrl)}
+              >
+                <FaDiscord aria-hidden="true" /> Join on Discord
+              </button>
+              <button
+                type="button"
+                className={`ev-inspector-icon-btn${copiedInvite ? " is-copied" : ""}`}
+                onClick={() => void copyDiscordInvite(detailEvent.discordInviteUrl)}
+                title={copiedInvite ? "Copied!" : "Copy Discord invite"}
+                aria-label={copiedInvite ? "Copied!" : "Copy Discord invite"}
+              >
+                {copiedInvite ? <FaCheck aria-hidden="true" /> : <FaCopy aria-hidden="true" />}
+              </button>
+            </div>
+          )}
+          {!hasEnded(detailEvent) && (
             <button
               type="button"
-              className="ev-inspector-discord-btn"
-              onClick={() => void open(detailEvent.discordInviteUrl)}
+              className="ev-inspector-secondary-btn"
+              onClick={() => downloadIcs(detailEvent)}
             >
-              <FaDiscord aria-hidden="true" /> Join on Discord
+              <FaCalendarPlus aria-hidden="true" /> Add to Calendar (.ics)
             </button>
           )}
           {(isOwn || deletable) && (
