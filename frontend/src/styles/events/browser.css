@@ -690,6 +690,8 @@
   flex: 1;
   min-width: 0;
   padding: 4px 8px 4px 0;
+}
+
 /* Dedicated Events Sidebar Panel (matched to AMVerge's native sidebar panels) */
 .events-sidebar-panel {
   display: flex;
