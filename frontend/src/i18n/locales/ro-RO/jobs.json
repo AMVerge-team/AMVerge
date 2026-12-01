@@ -126,9 +126,7 @@
     "importEpisode": "Importa un episod",
     "import": "Importa",
     "refreshEpisode": "Reincarca episodul",
-    "noDetectionOn": "",
-    "noDetectionOff": "",
-    "detectionOffUseKeyframe": "",
+    "noDetectionActive": "",
     "showPreviewPanel": "Arata panoul de previzualizare",
     "hidePreviewPanel": "Ascunde panoul de previzualizare"
   },
