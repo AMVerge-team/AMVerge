@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FaArrowLeft, FaFilm, FaFolderOpen, FaPlus, FaSearch, FaThumbtack } from "react-icons/fa";
+import { FaArrowLeft, FaFilm, FaFolderOpen, FaPlus, FaThumbtack } from "react-icons/fa";
+import { SceneScoutIcon } from "../../icons/animated";
 
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { useUIStateStore } from "../../../stores/UIStore";
@@ -155,7 +156,7 @@ export function ScenepackEmptyDropZone({ pack }: { pack: ScenepackEntry }) {
             <FaFilm aria-hidden="true" /> Go to Library
           </button>
           <button type="button" className="episode-modal-btn" onClick={() => setActivePage("sceneScout")}>
-            <FaSearch aria-hidden="true" /> Open Scene Scout
+            <SceneScoutIcon aria-hidden="true" /> Open Scene Scout
           </button>
         </div>
       </div>
