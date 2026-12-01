@@ -102,12 +102,33 @@
     "batchCutting": "Découpage des vidéos {{current}}/{{total}} · {{file}}",
     "abort": "Interrompre"
   },
+  "plainImport": {
+    "defaultName": "",
+    "noVideosTitle": "",
+    "noVideosMsg": "",
+    "failedTitle": "",
+    "sourceTitle": "",
+    "sourceMsg": "",
+    "chooseFiles": "",
+    "chooseFolder": "",
+    "moveTitle": "",
+    "moveIntro": "",
+    "moveQuestion_one": "",
+    "moveQuestion_other": "",
+    "moveKeepNote": "",
+    "alwaysMove": "",
+    "move": "",
+    "keep": ""
+  },
   "importButtons": {
     "hideEpisodePanel": "Masquer le panneau des épisodes",
     "showEpisodePanel": "Afficher le panneau des épisodes",
     "importEpisode": "Importer un épisode",
     "import": "Importer",
     "refreshEpisode": "Actualiser l'épisode",
+    "noDetectionOn": "",
+    "noDetectionOff": "",
+    "detectionOffUseKeyframe": "",
     "showPreviewPanel": "Afficher le panneau d'aperçu",
     "hidePreviewPanel": "Masquer le panneau d'aperçu"
   },
