@@ -39,7 +39,7 @@ export function SceneScoutIcon({ size = '1em', className, ...rest }: SceneScoutI
       initial="rest"
       animate={playing}
     >
-      {/* Bold magnifying glass angled top-right */}
+      {/* Seamless single-path magnifying glass angled top-right (zero stroke overlap) */}
       <motion.g
         variants={{
           rest: { rotate: 0 },
@@ -54,34 +54,24 @@ export function SceneScoutIcon({ size = '1em', className, ...rest }: SceneScoutI
         }}
         style={{ transformBox: 'view-box', originX: '13px', originY: '13px' }}
       >
-        <circle
-          cx="11.2"
-          cy="14.2"
-          r="5.8"
-          stroke="currentColor"
-          strokeWidth={3.4}
-        />
-        <line
-          x1="15.8"
-          y1="10"
-          x2="21.4"
-          y2="4.8"
-          stroke="currentColor"
-          strokeWidth={4}
-          strokeLinecap="round"
+        <path
+          fill="currentColor"
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M11.2 7.2a7 7 0 1 0 5.45 2.6l3.9-3.6a1.9 1.9 0 0 0-2.6-2.78l-3.9 3.6A6.97 6.97 0 0 0 11.2 7.2Zm0 3.3a3.7 3.7 0 1 1 0 7.4 3.7 3.7 0 0 1 0-7.4Z"
         />
       </motion.g>
 
-      {/* 3 bold floating pixel squares top-left */}
+      {/* 3 crisp floating pixel squares top-left */}
       <motion.rect
-        x="1.8"
+        x="1.6"
         y="1.8"
-        width="4.1"
-        height="4.1"
+        width="3.9"
+        height="3.9"
         rx="0.7"
         fill="currentColor"
         variants={{
-          rest: { x: 0, y: 0, opacity: 1 },
+          rest: { x: 0, y: 0 },
           hover: {
             x: [0, -1.2, 0],
             y: [0, -1.2, 0],
@@ -95,13 +85,12 @@ export function SceneScoutIcon({ size = '1em', className, ...rest }: SceneScoutI
         }}
       />
       <motion.rect
-        x="7.2"
-        y="3.6"
-        width="3.2"
-        height="3.2"
+        x="6.8"
+        y="3.3"
+        width="3"
+        height="3"
         rx="0.6"
         fill="currentColor"
-        fillOpacity={0.9}
         variants={{
           rest: { x: 0, y: 0 },
           hover: {
@@ -117,13 +106,12 @@ export function SceneScoutIcon({ size = '1em', className, ...rest }: SceneScoutI
         }}
       />
       <motion.rect
-        x="2.4"
-        y="7.4"
-        width="3"
-        height="3"
+        x="2.2"
+        y="7.2"
+        width="2.9"
+        height="2.9"
         rx="0.6"
         fill="currentColor"
-        fillOpacity={0.8}
         variants={{
           rest: { x: 0, y: 0 },
           hover: {
