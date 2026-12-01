@@ -423,7 +423,8 @@
 
 /* Clean 2-column Settings layout (Discord / macOS sidebar style) */
 .app-modal.settings-modal {
-  width: min(1240px, 94vw);
+  width: min(1480px, 96vw);
+  max-width: 96vw;
 }
 
 .settings-split-layout {
@@ -489,6 +490,11 @@
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
+.settings-sidebar-btn:focus,
+.settings-sidebar-btn:focus-visible {
+  outline: none;
+}
+
 .settings-sidebar-btn:hover {
   background: rgba(255, 255, 255, 0.06);
   color: #ffffff;
@@ -521,7 +527,7 @@
 }
 
 .settings-main-scroll .settings-tab-content {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
