@@ -111,6 +111,7 @@
 .spotlight-chip {
     display: inline-flex;
     align-items: center;
+    gap: 5px;
     padding: 3px 8px;
     border-radius: 6px;
     background: transparent;
@@ -125,6 +126,11 @@
     white-space: nowrap;
     flex-shrink: 0;
     transition: background 0.12s ease, color 0.12s ease;
+}
+
+.spotlight-chip .chip-icon {
+    font-size: 0.72rem;
+    flex-shrink: 0;
 }
 
 .spotlight-chip:hover {

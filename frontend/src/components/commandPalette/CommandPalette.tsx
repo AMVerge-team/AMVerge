@@ -292,20 +292,24 @@ export default function CommandPalette() {
         </div>
 
         <div className="spotlight-pro-chips-bar">
-          {visibleChips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              className={`spotlight-chip${effectiveFilter === chip.id ? " active" : ""}`}
-              onClick={() => {
-                setActiveFilter(chip.id);
-                setSelectedIndex(0);
-                inputRef.current?.focus();
-              }}
-            >
-              <span>{t(`palette.chips.${chip.id}`)}</span>
-            </button>
-          ))}
+          {visibleChips.map((chip) => {
+            const ChipIcon = chip.icon;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                className={`spotlight-chip${effectiveFilter === chip.id ? " active" : ""}`}
+                onClick={() => {
+                  setActiveFilter(chip.id);
+                  setSelectedIndex(0);
+                  inputRef.current?.focus();
+                }}
+              >
+                <ChipIcon className="chip-icon" />
+                <span>{t(`palette.chips.${chip.id}`)}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="spotlight-pro-body">
