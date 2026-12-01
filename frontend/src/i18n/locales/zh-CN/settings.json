@@ -17,6 +17,10 @@
       "keyframe": {
         "label": "关键帧检测",
         "description": "在关键帧处切分，速度快，任何电脑都能用"
+      },
+      "none": {
+        "label": "",
+        "description": ""
       }
     },
     "previewMethod": {
@@ -72,10 +76,20 @@
     "version": "应用版本",
     "import": {
       "title": "导入",
+      "alwaysMoveSource": {
+        "label": "",
+        "description": ""
+      },
       "sceneDetection": {
         "label": "场景检测方式",
         "description": "导入时 AMVerge 查找场景切点的方式。",
         "info": {
+          "none": {
+            "title": "",
+            "p1": "",
+            "p2": "",
+            "p3": ""
+          },
           "ai": {
             "title": "AI 场景检测",
             "p1": "将视频的每一帧交给 TransNetV2 分析。这是一个经过训练的神经网络，能识别一个镜头结束、下一个镜头开始的瞬间。它是最精确的选项，能捕捉到其他方式遗漏的切点。",
