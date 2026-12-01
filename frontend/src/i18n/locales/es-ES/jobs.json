@@ -126,9 +126,7 @@
     "importEpisode": "",
     "import": "",
     "refreshEpisode": "",
-    "noDetectionOn": "",
-    "noDetectionOff": "",
-    "detectionOffUseKeyframe": "",
+    "noDetectionActive": "",
     "showPreviewPanel": "",
     "hidePreviewPanel": ""
   },
