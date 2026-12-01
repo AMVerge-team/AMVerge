@@ -8,7 +8,6 @@ import {
   canDelete,
   compareEvents,
   dedupeById,
-  eventTypeBadge,
   hasEnded,
   isLive,
   matchesSearch,
@@ -104,7 +103,6 @@ export default function EventsBrowser() {
   const error = useEventsStore((s) => s.error);
   const search = useEventsStore((s) => s.search);
   const filter = useEventsStore((s) => s.filter);
-  const formatFilter = useEventsStore((s) => s.formatFilter);
   const prizeOnly = useEventsStore((s) => s.prizeOnly);
   const sort = useEventsStore((s) => s.sort);
   const viewMode = useEventsStore((s) => s.viewMode);
@@ -211,7 +209,6 @@ export default function EventsBrowser() {
       if (filter === "mine" && !(Boolean(ownId) && event.hostDiscordId === ownId)) return false;
       if (filter === "hc" && event.eventType !== "hour") return false;
       if (filter === "ec" && event.eventType !== "contest") return false;
-      if (formatFilter && eventTypeBadge(event) !== formatFilter) return false;
       if (prizeOnly && !(event.prizePool && event.prizePool.trim().length > 0)) return false;
       return true;
     };
@@ -238,7 +235,7 @@ export default function EventsBrowser() {
       { title: "Active & Upcoming", events: activeSection },
       { title: "Past", events: matching([...past, ...hyetta.filter((event) => hasEnded(event))]) },
     ];
-  }, [active, past, mine, hyetta, search, filter, formatFilter, prizeOnly, sort, profile?.id]);
+  }, [active, past, mine, hyetta, search, filter, prizeOnly, sort, profile?.id]);
 
   const total = sections.reduce((sum, section) => sum + section.events.length, 0);
 

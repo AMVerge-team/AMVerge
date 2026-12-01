@@ -13,8 +13,6 @@ export function EventsPanel() {
   const hyetta = useEventsStore((s) => s.hyetta);
   const filter = useEventsStore((s) => s.filter);
   const setFilter = useEventsStore((s) => s.setFilter);
-  const formatFilter = useEventsStore((s) => s.formatFilter);
-  const setFormatFilter = useEventsStore((s) => s.setFormatFilter);
   const prizeOnly = useEventsStore((s) => s.prizeOnly);
   const setPrizeOnly = useEventsStore((s) => s.setPrizeOnly);
   const savedEventIds = useEventsStore((s) => s.savedEventIds);
@@ -35,15 +33,6 @@ export function EventsPanel() {
     return upcoming[0];
   }, [active, hyetta]);
 
-  const formats = useMemo(() => {
-    const set = new Set<string>();
-    for (const ev of allEvents) {
-      const badge = eventTypeBadge(ev);
-      if (badge) set.add(badge);
-    }
-    return Array.from(set).sort();
-  }, [allEvents]);
-
   const savedEvents = useMemo(() => {
     if (savedEventIds.length === 0) return [];
     const byId = new Map(allEvents.map((e) => [e.id, e]));
@@ -57,7 +46,7 @@ export function EventsPanel() {
     ...(profile ? [{ id: "mine" as EventFilter, label: "My Events" }] : []),
   ];
 
-  const hasActiveFilters = filter !== "all" || formatFilter !== null || prizeOnly;
+  const hasActiveFilters = filter !== "all" || prizeOnly;
 
   return (
     <div className="eps-container">
@@ -72,7 +61,6 @@ export function EventsPanel() {
                 disabled={!hasActiveFilters}
                 onClick={() => {
                   setFilter("all");
-                  setFormatFilter(null);
                   setPrizeOnly(false);
                 }}
                 aria-label="Reset filters"
@@ -125,24 +113,6 @@ export function EventsPanel() {
               ))}
             </div>
           </div>
-
-          {formats.length > 0 && (
-            <div className="events-sb-block">
-              <div className="events-sb-heading">Format</div>
-              <div className="events-sb-grid is-compact">
-                {formats.map((fmt) => (
-                  <button
-                    key={fmt}
-                    type="button"
-                    className={`events-sb-chip${formatFilter === fmt ? " is-active" : ""}`}
-                    onClick={() => setFormatFilter(formatFilter === fmt ? null : fmt)}
-                  >
-                    {fmt}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           <div className="events-sb-divider" />
 

@@ -46,8 +46,6 @@ export type EventsState = {
   sort: EventSort;
   /** grid cards vs compact horizontal list rows; persisted */
   viewMode: "grid" | "list";
-  /** optional badge filter from the Events sidebar (e.g. "2HC", "3HC", "4HC") */
-  formatFilter: string | null;
   /** only show events that list a prize pool */
   prizeOnly: boolean;
   /** user-bookmarked event ids; persisted */
@@ -84,7 +82,6 @@ export type EventsStore = EventsState & {
   setFilter: (filter: EventFilter) => void;
   setSort: (sort: EventSort) => void;
   setViewMode: (viewMode: "grid" | "list") => void;
-  setFormatFilter: (formatFilter: string | null) => void;
   setPrizeOnly: (prizeOnly: boolean) => void;
   toggleSavedEvent: (id: string) => void;
   loadEvents: () => Promise<void>;
@@ -146,7 +143,6 @@ const INITIAL_STATE: EventsState = {
   filter: "all",
   sort: "date-asc",
   viewMode: "grid",
-  formatFilter: null,
   prizeOnly: false,
   savedEventIds: [],
   detailId: null,
@@ -173,7 +169,6 @@ export const useEventsStore = create<EventsStore>()(
   setFilter: (filter) => set({ filter }),
   setSort: (sort) => set({ sort }),
   setViewMode: (viewMode) => set({ viewMode }),
-  setFormatFilter: (formatFilter) => set({ formatFilter }),
   setPrizeOnly: (prizeOnly) => set({ prizeOnly }),
   toggleSavedEvent: (id) =>
     set((state) => {
