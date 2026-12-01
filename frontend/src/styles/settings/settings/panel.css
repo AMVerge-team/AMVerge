@@ -529,17 +529,34 @@
 
 .settings-main-scroll .settings-tab-content {
   max-width: 1180px;
+  height: auto;
+  overflow: visible;
   margin: 0 auto;
+  padding-bottom: 0;
 }
 
-/* Seamless right pane: blend settings cards smoothly into the modal background */
+/* Seamless right pane: remove inner panel card chrome and let .settings-main-scroll own scrolling */
+.settings-main-scroll .panel.settings-panel,
 .settings-main-scroll .settings-card,
 .settings-main-scroll .about-card {
   background: transparent;
   border: none;
   border-radius: 0;
   box-shadow: none;
-  padding: 4px 0 18px;
+  height: auto;
+  overflow: visible;
+  padding: 0 0 18px;
+}
+
+.settings-main-scroll .panel.settings-panel > h3 {
+  position: static;
+  margin: 0 0 14px;
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 /* Subtle hairlines between setting rows for effortless scanning */
