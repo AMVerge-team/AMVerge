@@ -72,6 +72,7 @@ export default function HowToUse() {
   const activePage = useUIStateStore((s) => s.activePage);
   const scoutMode = useSceneScoutStore((s) => s.mode);
   const setTourSeen = useUIStateStore((s) => s.setSceneScoutTourSeen);
+  const setAnyTourSeen = useUIStateStore((s) => s.setTourSeen);
   const setGettingStartedSeen = useUIStateStore((s) => s.setGettingStartedSeen);
 
   // the guide follows the page the preview pane sits beside
@@ -127,6 +128,11 @@ export default function HowToUse() {
             {guide === "library" && (
               <button type="button" className="info-tour-link" onClick={() => setGettingStartedSeen(false)}>
                 {t("gettingStarted:ariaLabel")}
+              </button>
+            )}
+            {guide === "scenepacks" && (
+              <button type="button" className="info-tour-link" onClick={() => setAnyTourSeen("scenepacks", false)}>
+                {t("howToUse.showTour")}
               </button>
             )}
             {guide === "sceneScoutSearch" && (

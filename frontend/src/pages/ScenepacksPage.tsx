@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import GridPageLayout from "../components/layout/GridPageLayout";
+import ScenepacksTour from "../components/sidebar/scenepacks/ScenepacksTour";
 import { useAppStateStore } from "../stores/appStore";
 import { useScenepacksStore } from "../stores/scenepackStore";
 import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
@@ -30,6 +31,7 @@ function scenepackClipToClipItem(
 export default function ScenepacksPage() {
   const { t } = useTranslation("shell");
   const overlayOpen = useUIStateStore(selectOverlayOpen);
+  const scenepacksTourSeen = useUIStateStore((s) => Boolean(s.toursSeen.scenepacks));
   const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
   const openedScenepack = useMemo(
@@ -94,9 +96,12 @@ export default function ScenepacksPage() {
   }, [openedScenepack, pendingClips]);
 
   return (
-    <GridPageLayout
-      active={!overlayOpen}
-      showImportControls={false}
-    />
+    <>
+      <GridPageLayout
+        active={!overlayOpen}
+        showImportControls={false}
+      />
+      {!scenepacksTourSeen && !overlayOpen && <ScenepacksTour />}
+    </>
   );
 }

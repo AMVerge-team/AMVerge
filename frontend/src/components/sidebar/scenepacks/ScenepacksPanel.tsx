@@ -373,7 +373,7 @@ export function ScenepacksPanel() {
       <div className="episode-panel">
         <div className="episode-panel-header">
           <div className="episode-panel-title">{t("scenepacks.header.title")}</div>
-          <div className="episode-panel-actions">
+          <div className="episode-panel-actions" data-scenepacks-tour="create-btn">
             <Tooltip content={sortLabel}>
               <button
                 type="button"
@@ -456,6 +456,7 @@ export function ScenepacksPanel() {
 
         <div
           className={`episode-panel-list${dropTarget === "root" ? " is-drop-target-root" : ""}`}
+          data-scenepacks-tour="pack-list"
           tabIndex={0}
           ref={panelRef}
           data-scenepacks-root="true"
