@@ -19,18 +19,34 @@ export function separateExportNumbers(clips: ClipItem[]): number[] {
   return usable ? own : clips.flatMap(clipExportSpecs).map((_, i) => i);
 }
 
-/** an episode clip exports its source range (so copy snaps to keyframes) */
+/** a cut clip exports whole from the library; only webp and uncut scenes read a source range */
 export function clipExportSpecs(c: ClipItem): ClipExportSpec[] {
   if (c.mergedSrcs && c.mergedSrcs.length > 0) return c.mergedSrcs.map((input) => ({ input }));
-  // scene scout hits too, even once they play a library clip: that clip can carry copy-mode bleed
-  if (
-    (!c.sourceKind || c.database) &&
-    c.originalPath &&
-    Number.isFinite(c.startSec) &&
-    Number.isFinite(c.endSec)
-  ) {
-    return [{ input: c.originalPath, start_sec: c.startSec, end_sec: c.endSec }];
-  }
   if (c.clipPath) return [{ input: c.clipPath }];
   return [{ input: c.src, start_sec: c.startSec, end_sec: c.endSec }];
+}
+
+/** true when the whole-file clips were cut both ways: some stream-copied, some re-encoded */
+export function hasMixedCutModes(clips: ClipItem[]): boolean {
+  const modes = new Set<string>();
+  for (const c of clips) {
+    const whole = clipExportSpecs(c).every((spec) => spec.start_sec === undefined);
+    if (whole && c.clipMode) modes.add(c.clipMode);
+  }
+  return modes.has("copy") && modes.has("reencode");
+}
+
+/** a stream-copy profile, which is also what an export with no profile does */
+export function isStreamCopyExport(options?: { workflow: string; codec: string } | null): boolean {
+  if (!options) return true;
+  return options.workflow.includes("remux") || options.codec === "copy";
+}
+
+/** a merged stream copy cannot join clips cut both ways, so the user must pick a re-encode profile */
+export function needsReencodeProfile(
+  clips: ClipItem[],
+  options: { workflow: string; codec: string } | null | undefined,
+  merge: boolean
+): boolean {
+  return merge && isStreamCopyExport(options) && hasMixedCutModes(clips);
 }

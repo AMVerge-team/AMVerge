@@ -14,7 +14,7 @@ import {
   type PostExportPasses,
 } from "../features/export/postPasses";
 import { pickPassTargets, type PassClipPicks } from "../features/export/passTargets";
-import { clipExportSpecs, separateExportNumbers } from "../features/export/clipSpecs";
+import { clipExportSpecs, needsReencodeProfile, separateExportNumbers } from "../features/export/clipSpecs";
 import { deliverExportedFiles } from "../features/export/deliverExports";
 import { claimProcess } from "../features/processes/singleProcess";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../features/export/remuxPolicy";
@@ -229,6 +229,11 @@ export function useExport({ onRPCUpdate }: Params) {
         .clips.filter((c: ClipItem) => selectedClips.has(c.id));
       if (selected.length === 0) return;
 
+      if (needsReencodeProfile(selected, exportContext().exportOptions, mergeEnabled)) {
+        await showNotice(t("jobs:export.mixedCutsTitle"), t("jobs:export.mixedCutsMsg"));
+        return;
+      }
+
       let dir = persistedState.exportDir;
       if (!dir) {
         const picked = await open({ directory: true, multiple: false });
@@ -318,6 +323,7 @@ export function useExport({ onRPCUpdate }: Params) {
       persistedState,
       generalSettings.postExportPasses,
       generalSettings.postExportPassesEnabled,
+      exportContext,
       exportMergedWithPasses,
       exportContextForClips,
       runExportClips,

@@ -228,7 +228,9 @@
   "export": {
     "failedTitle": "Export failed",
     "failedMsg": "Export failed: {{message}}",
-    "noFiles": "Export produced no files."
+    "noFiles": "Export produced no files.",
+    "mixedCutsTitle": "Choose a re-encode profile",
+    "mixedCutsMsg": "Some of these clips were stream-copied when they were cut and others were re-encoded, so a stream-copy merge cannot join them cleanly. Choose an export profile that re-encodes, then export again."
   },
   "dialog": {
     "videoFilter": "Video"
