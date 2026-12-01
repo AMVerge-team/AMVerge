@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { FaPlay } from "react-icons/fa";
+import { FaBookmark, FaPlay, FaRegBookmark } from "react-icons/fa";
 import { FaCalendarAlt, FaTrash, FaTrophy } from '../icons/animated';
 
 import Tooltip from "../common/Tooltip";
+import { useEventsStore } from "../../stores/eventsStore";
 
 import { countdownLabel, eventTypeBadge, eventTypeLabel, formatSchedule, hasEnded, isLive, statusLabel } from "./format";
 import type { CommunityEvent } from "./types";
@@ -34,6 +35,8 @@ export default function EventCard({ event, onOpen, preview = false, onDelete, is
   const videoSrc = event.announcementVideoUrl?.trim() || null;
   const [hoverPlaying, setHoverPlaying] = useState(false);
   const hoverTimerRef = useRef<number | null>(null);
+  const saved = useEventsStore((s) => s.savedEventIds.includes(event.id));
+  const toggleSavedEvent = useEventsStore((s) => s.toggleSavedEvent);
 
   useEffect(() => () => {
     if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
@@ -79,6 +82,20 @@ export default function EventCard({ event, onOpen, preview = false, onDelete, is
         <span className="event-card-type" title={eventTypeLabel(event)}>
           {eventTypeBadge(event)}
         </span>
+        {!preview && (
+          <button
+            type="button"
+            className={`event-card-save-btn${saved ? " is-saved" : ""}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSavedEvent(event.id);
+            }}
+            title={saved ? "Remove from saved" : "Save event"}
+            aria-label={saved ? "Remove from saved" : "Save event"}
+          >
+            {saved ? <FaBookmark aria-hidden="true" /> : <FaRegBookmark aria-hidden="true" />}
+          </button>
+        )}
         {videoSrc && (
           <span className="event-card-video-badge" title="Includes announcement video">
             <FaPlay aria-hidden="true" /> Video
