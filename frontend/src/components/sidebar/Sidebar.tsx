@@ -3,16 +3,19 @@ import SidebarNav from "./SidebarNav";
 import EpisodePanel from "./episodePanel/EpisodePanel";
 import { ScenepacksPanel } from "./scenepacks/ScenepacksPanel";
 import SceneScoutPanel from "../sceneScout/SceneScoutPanel";
+import EventsPanel from "./events/EventsPanel";
 import { useUIStateStore } from "../../stores/UIStore";
 
 export default function Sidebar() {
-  // panelpage, not activepage: events has no panel and leaves the open one in place
+  const activePage = useUIStateStore((s) => s.activePage);
   const panelPage = useUIStateStore((s) => s.panelPage);
 
   return (
     <div className="sidebar-container">
       <SidebarNav />
-      {panelPage === "scenepacks" ? (
+      {activePage === "events" ? (
+        <EventsPanel />
+      ) : panelPage === "scenepacks" ? (
         <ScenepacksPanel />
       ) : panelPage === "sceneScout" ? (
         <SceneScoutPanel />
