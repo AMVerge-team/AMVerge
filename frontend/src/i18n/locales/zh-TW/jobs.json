@@ -102,12 +102,33 @@
     "batchCutting": "",
     "abort": ""
   },
+  "plainImport": {
+    "defaultName": "",
+    "noVideosTitle": "",
+    "noVideosMsg": "",
+    "failedTitle": "",
+    "sourceTitle": "",
+    "sourceMsg": "",
+    "chooseFiles": "",
+    "chooseFolder": "",
+    "moveTitle": "",
+    "moveIntro": "",
+    "moveQuestion_one": "",
+    "moveQuestion_other": "",
+    "moveKeepNote": "",
+    "alwaysMove": "",
+    "move": "",
+    "keep": ""
+  },
   "importButtons": {
     "hideEpisodePanel": "",
     "showEpisodePanel": "",
     "importEpisode": "",
     "import": "",
     "refreshEpisode": "",
+    "noDetectionOn": "",
+    "noDetectionOff": "",
+    "detectionOffUseKeyframe": "",
     "showPreviewPanel": "",
     "hidePreviewPanel": ""
   },
