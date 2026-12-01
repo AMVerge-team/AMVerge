@@ -3,12 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { FaSearch, FaTimes, FaArrowUp, FaArrowDown, FaFolderOpen } from "../icons/animated";
 import { MdKeyboardReturn } from "../icons/animated";
-import { useUIStateStore } from "../../stores/UIStore";
+import { selectOverlayOpen, useUIStateStore } from "../../stores/UIStore";
 import { useEpisodePanelRuntimeStore, useEpisodePanelMetadataStore } from "../../stores/episodeStore";
 import { useScenepacksStore } from "../../stores/scenepackStore";
 import { useAppStateStore } from "../../stores/appStore";
-import { useGeneralSettingsStore, useThemeSettingsStore } from "../../stores/settingsStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
+import { useEventsStore } from "../../stores/eventsStore";
+import { useToolsStore } from "../../stores/toolsStore";
 import { featureDef, type FeatureId } from "../../features/featureToggles";
 import { pickFlowClip } from "../../features/sceneScout/pickFlowClip";
 import { openEpisodeById } from "../../hooks/useEpisodePanelState";
@@ -26,9 +28,10 @@ export default function CommandPalette() {
   const { t, i18n } = useTranslation("shell");
   const open = useUIStateStore((s: any) => s.commandPaletteOpen);
   const setCommandPaletteOpen = useUIStateStore((s: any) => s.setCommandPaletteOpen);
-  const openMenu = useUIStateStore((s: any) => s.openMenu);
-  const openSettings = useUIStateStore((s: any) => s.openSettings);
-  const setActivePage = useUIStateStore((s: any) => s.setActivePage);
+  const openMenu = useUIStateStore((s) => s.openMenu);
+  const openSettings = useUIStateStore((s) => s.openSettings);
+  const openTools = useUIStateStore((s) => s.openTools);
+  const setActivePage = useUIStateStore((s) => s.setActivePage);
   const pinned = useUIStateStore((s: any) => s.pinned);
   const togglePinned = useUIStateStore((s: any) => s.togglePinned);
   const sidebarEnabled = useUIStateStore((s: any) => s.sidebarEnabled);
@@ -51,8 +54,11 @@ export default function CommandPalette() {
   const selectedClips = useAppStateStore((s) => s.selectedClips);
   const setSelectedClips = useAppStateStore((s) => s.setSelectedClips);
 
+  const activeEvents = useEventsStore((s) => s.active);
+  const openEventDetail = useEventsStore((s) => s.openDetail);
+  const openHostForm = useEventsStore((s) => s.openHostForm);
+
   const generalSettings = useGeneralSettingsStore();
-  const themeSettings = useThemeSettingsStore();
   const { onImportClick } = useImportExport();
 
   const featureState = (id: FeatureId) => {
@@ -72,9 +78,9 @@ export default function CommandPalette() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) return;
       e.preventDefault();
-      const { commandPaletteOpen, settingsOpen, menuOpen } = useUIStateStore.getState() as any;
-      if (settingsOpen || menuOpen || document.querySelector(BLOCKING_OVERLAYS)) return;
-      setCommandPaletteOpen(!commandPaletteOpen);
+      const state = useUIStateStore.getState();
+      if (selectOverlayOpen(state) || document.querySelector(BLOCKING_OVERLAYS)) return;
+      setCommandPaletteOpen(!state.commandPaletteOpen);
     };
 
     document.addEventListener("keydown", onKeyDown);
@@ -116,10 +122,7 @@ export default function CommandPalette() {
             previewCollapsed,
             cols,
             audioPlaybackHover: generalSettings.audioPlaybackHover,
-            episodesPath: generalSettings.episodesPath,
-            exportPath: generalSettings.exportPath,
-            discordRPCEnabled: generalSettings.discordRPCEnabled,
-            accentColor: themeSettings.accentColor,
+            activeEvents,
             closePalette: () => setCommandPaletteOpen(false),
             openEpisode: openEpisodeById,
             setActivePage,
@@ -133,6 +136,18 @@ export default function CommandPalette() {
             togglePinned,
             openMenu,
             openSettings,
+            openTools: (kind) => {
+              if (kind) useToolsStore.getState().setKind(kind);
+              openTools();
+            },
+            openEvent: (id) => {
+              setActivePage("events");
+              openEventDetail(id);
+            },
+            openHostEvent: () => {
+              setActivePage("events");
+              openHostForm();
+            },
             onImportClick,
             openScoutDatabase: (path) => {
               const scout = useSceneScoutStore.getState();
@@ -164,12 +179,15 @@ export default function CommandPalette() {
       previewCollapsed,
       cols,
       generalSettings,
-      themeSettings,
+      activeEvents,
       onImportClick,
       setSelectedScenepackId,
       setOpenedScenepackId,
       openMenu,
       openSettings,
+      openTools,
+      openEventDetail,
+      openHostForm,
       setActivePage,
       setSelectedClips,
       setCommandPaletteOpen,
@@ -214,8 +232,8 @@ export default function CommandPalette() {
       setSelectedIndex((prev) => (prev - 1 >= 0 ? prev - 1 : filteredCommands.length - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (e.altKey && activeCommand?.preview?.filePath) {
-        revealPath(activeCommand.preview.filePath);
+      if (e.altKey && activeCommand?.filePath) {
+        revealPath(activeCommand.filePath);
         return;
       }
       activeCommand?.action();
@@ -330,7 +348,7 @@ export default function CommandPalette() {
                 const isSelected = idx === selectedIndex;
                 const prevCategory = idx > 0 ? filteredCommands[idx - 1].category : null;
                 const showHeading = showGroupHeaders && cmd.category !== prevCategory;
-                const filePath = cmd.preview?.filePath;
+                const filePath = cmd.filePath;
 
                 return (
                   <React.Fragment key={cmd.id}>
@@ -366,8 +384,8 @@ export default function CommandPalette() {
                             <FaFolderOpen />
                           </button>
                         )}
-                        {cmd.preview?.shortcut ? (
-                          <kbd className="spotlight-item-kbd">{cmd.preview.shortcut}</kbd>
+                        {cmd.shortcut ? (
+                          <kbd className="spotlight-item-kbd">{cmd.shortcut}</kbd>
                         ) : isSelected ? (
                           <span className="spotlight-enter-hint" aria-hidden="true">
                             <MdKeyboardReturn />
@@ -394,7 +412,7 @@ export default function CommandPalette() {
             <span>
               <kbd>TAB</kbd> {t("palette.nextFilter")}
             </span>
-            {activeCommand?.preview?.filePath && (
+            {activeCommand?.filePath && (
               <span>
                 <kbd>ALT</kbd>
                 <kbd><MdKeyboardReturn /></kbd> Reveal

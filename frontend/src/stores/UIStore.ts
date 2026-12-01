@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ClipPage, Page } from "../components/sidebar/types";
+import type { MenuTabId } from "../features/navigation/registry";
 
 export type UIState = {
     cols: number;
@@ -15,6 +16,7 @@ export type UIState = {
     panelPage: ClipPage;
     settingsTab: string;
     settingsOpen: boolean;
+    menuTab: MenuTabId;
     menuOpen: boolean;
     /** the tools modal: one clip in, one upscale or depth map out */
     toolsOpen: boolean;
@@ -58,7 +60,8 @@ export type UIStateStore = UIState & {
     setSettingsTab: (tab: string) => void;
     openSettings: (tab?: string) => void;
     closeSettings: () => void;
-    openMenu: () => void;
+    setMenuTab: (tab: MenuTabId) => void;
+    openMenu: (tab?: MenuTabId) => void;
     closeMenu: () => void;
     openTools: () => void;
     closeTools: () => void;
@@ -90,6 +93,7 @@ export const DEFAULT_UI_STATE: UIState = {
     panelPage: "home",
     settingsTab: "general",
     settingsOpen: false,
+    menuTab: "about",
     menuOpen: false,
     toolsOpen: false,
     quickMenuOpen: false,
@@ -159,7 +163,11 @@ export const useUIStateStore = create<UIStateStore>()(
                     ? { settingsOpen: true, settingsTab: tab, quickMenuOpen: false, commandPaletteOpen: false }
                     : { settingsOpen: true, quickMenuOpen: false, commandPaletteOpen: false }),
             closeSettings: () => set({ settingsOpen: false }),
-            openMenu: () => set({ menuOpen: true, quickMenuOpen: false, commandPaletteOpen: false }),
+            setMenuTab: (menuTab) => set({ menuTab }),
+            openMenu: (tab) =>
+                set(tab
+                    ? { menuOpen: true, menuTab: tab, quickMenuOpen: false, commandPaletteOpen: false }
+                    : { menuOpen: true, quickMenuOpen: false, commandPaletteOpen: false }),
             closeMenu: () => set({ menuOpen: false }),
             openTools: () =>
                 set({ toolsOpen: true, menuOpen: false, settingsOpen: false, quickMenuOpen: false, commandPaletteOpen: false }),

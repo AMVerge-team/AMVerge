@@ -7,15 +7,7 @@ import ExportSection from "../components/settings/exportSettings/ExportSection";
 import StorageSection from "../components/settings/StorageSection";
 import { useUIStateStore } from "../stores/UIStore";
 import { useTabKeys } from "../components/common/useTabKeys";
-
-const PAGES = [
-  { key: "general" },
-  { key: "export" },
-  { key: "storage" },
-  { key: "appearance" },
-  { key: "features" },
-  { key: "discord" },
-];
+import { SETTINGS_TABS } from "../features/navigation/registry";
 
 type SettingsProps = {
   onGeneralSettingsReset: () => void;
@@ -29,14 +21,14 @@ export default function Settings({
   const { t } = useTranslation("shell");
   const activeTab = useUIStateStore(s => s.settingsTab);
   const setActiveTab = useUIStateStore(s => s.setSettingsTab);
-  useTabKeys(PAGES.map((page) => page.key), activeTab, setActiveTab);
+  useTabKeys(SETTINGS_TABS.map((page) => page.key), activeTab, setActiveTab);
 
   return (
     <div className="menu-page settings-page">
       <div className="menu-header">
         <h2 className="menu-title">{t("settingsPage.title")}</h2>
         <div className="menu-nav">
-          {PAGES.map((page) => (
+          {SETTINGS_TABS.map((page) => (
             <button
               key={page.key}
               className={`menu-nav-btn${activeTab === page.key ? " active" : ""}`}
