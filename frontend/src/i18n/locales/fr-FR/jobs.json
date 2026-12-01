@@ -126,9 +126,7 @@
     "importEpisode": "Importer un épisode",
     "import": "Importer",
     "refreshEpisode": "Actualiser l'épisode",
-    "noDetectionOn": "",
-    "noDetectionOff": "",
-    "detectionOffUseKeyframe": "",
+    "noDetectionActive": "",
     "showPreviewPanel": "Afficher le panneau d'aperçu",
     "hidePreviewPanel": "Masquer le panneau d'aperçu"
   },
