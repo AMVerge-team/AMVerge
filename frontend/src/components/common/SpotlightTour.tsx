@@ -54,10 +54,12 @@ const MARGIN = 12;
 
 function findTargetElement(targets: string[], dataAttr: string): HTMLElement | null {
   for (const target of targets) {
-    const el = document.querySelector(`[${dataAttr}="${target}"]`) as HTMLElement | null;
-    if (!el) continue;
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) return el;
+    const nodes = document.querySelectorAll(`[${dataAttr}="${target}"]`);
+    for (const node of nodes) {
+      const el = node as HTMLElement;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return el;
+    }
   }
   return null;
 }
