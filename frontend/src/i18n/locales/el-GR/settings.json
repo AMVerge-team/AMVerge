@@ -47,6 +47,24 @@
       "480p": "",
       "720p": "",
       "1080p": ""
+    },
+    "scoutIndexingQuality": {
+      "instant": {
+        "label": "",
+        "description": ""
+      },
+      "fast": {
+        "label": "",
+        "description": ""
+      },
+      "balanced": {
+        "label": "",
+        "description": ""
+      },
+      "thorough": {
+        "label": "",
+        "description": ""
+      }
     }
   },
   "general": {
@@ -126,6 +144,10 @@
     },
     "sceneScout": {
       "title": "",
+      "indexingQuality": {
+        "label": "",
+        "description": ""
+      },
       "autoUpgrade": {
         "label": "",
         "description": ""
