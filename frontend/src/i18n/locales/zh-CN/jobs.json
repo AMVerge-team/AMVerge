@@ -126,9 +126,7 @@
     "importEpisode": "导入视频",
     "import": "导入",
     "refreshEpisode": "刷新视频",
-    "noDetectionOn": "",
-    "noDetectionOff": "",
-    "detectionOffUseKeyframe": "",
+    "noDetectionActive": "",
     "showPreviewPanel": "显示预览面板",
     "hidePreviewPanel": "隐藏预览面板"
   },
