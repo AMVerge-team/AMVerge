@@ -1,44 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useUIStateStore } from "../../stores/UIStore";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useAppStateStore } from "../../stores/appStore";
 import { TUTORIAL_CLIPS } from "../../features/sceneScout/tutorialDemo";
-
-type Box = { top: number; left: number; width: number; height: number };
-
-const PAD = 6;
-const GAP = 14;
-const MARGIN = 12;
-const TOTAL_STEPS = 7;
-
-function findTarget(targets: string[]): Box | null {
-  for (const target of targets) {
-    const el = document.querySelector(`[data-scout-tour="${target}"]`);
-    const r = el?.getBoundingClientRect();
-    if (r && r.width > 0 && r.height > 0) {
-      return { top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 };
-    }
-  }
-  return null;
-}
-
-function placeCard(box: Box | null, w: number, h: number) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  if (!box) return { left: (vw - w) / 2, top: (vh - h) / 2 };
-  const clampTop = (t: number) => Math.min(Math.max(t, MARGIN), vh - h - MARGIN);
-  const clampLeft = (l: number) => Math.min(Math.max(l, MARGIN), vw - w - MARGIN);
-  if (box.left + box.width + GAP + w <= vw - MARGIN) return { left: box.left + box.width + GAP, top: clampTop(box.top) };
-  if (box.left - GAP - w >= MARGIN) return { left: box.left - GAP - w, top: clampTop(box.top) };
-  if (box.top + box.height + GAP + h <= vh - MARGIN) return { left: clampLeft(box.left), top: box.top + box.height + GAP };
-  return { left: clampLeft(box.left), top: clampTop(box.top - GAP - h) };
-}
+import { SpotlightTour, type TourStep } from "../common/SpotlightTour";
 
 /** interactive in-ui walkthrough: hands-on core loop (steps 1-4) + spotlighted feature tour (steps 5-7) */
 export function SceneScoutTour() {
-  const setSeen = useUIStateStore((s) => s.setSceneScoutTourSeen);
+  const setTourSeen = useUIStateStore((s) => s.setTourSeen);
   const setSidebarEnabled = useUIStateStore((s) => s.setSidebarEnabled);
   const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
 
@@ -51,21 +21,15 @@ export function SceneScoutTour() {
 
   // post-preview info steps: 0 = preview & export, 1 = manage collections, 2 = match & toolbar
   const [infoOffset, setInfoOffset] = useState(0);
-  const [box, setBox] = useState<Box | null>(null);
-  const [cardSize, setCardSize] = useState({ w: 360, h: 190 });
-  // false until the card's first position is settled; it stays hidden (and unanimated) until then
-  const [placed, setPlaced] = useState(false);
-  const cardRef = useRef<HTMLDivElement>(null);
 
   const step = tutorialStep ?? 0;
   const previewDone = step === 3 && focusedClipId !== null;
   const displayStep = previewDone ? 4 + infoOffset : step;
-  const isInteractiveStep = displayStep < 4;
 
-  const finish = () => {
+  const finish = useCallback(() => {
     endTutorial();
-    setSeen(true);
-  };
+    setTourSeen("sceneScout", true);
+  }, [endTutorial, setTourSeen]);
 
   // enter sandbox tutorial mode on mount, restore real workspace on unmount
   useEffect(() => {
@@ -88,149 +52,64 @@ export function SceneScoutTour() {
     return () => window.clearTimeout(timer);
   }, [step]);
 
-  const stepTargets =
-    displayStep === 0
-      ? ["create-modal", "hero-create-btn", "db-empty", "db-actions"]
-      : displayStep === 1
-        ? ["add-episodes-modal", "hero-add-btn", "add-episode"]
-        : displayStep === 2
-          ? ["search-field"]
-          : displayStep === 3
-            ? ["results-grid"]
-            : displayStep === 4
-              ? ["preview-panel"]
-              : displayStep === 5
-                ? ["searching", "all-databases"]
-                : ["mode-tabs"];
+  const fillRealSearch = useCallback(
+    (prompt: string) => {
+      setQuery(prompt);
+      const input = document.querySelector<HTMLInputElement>('[data-scout-tour="search-field"] input');
+      input?.focus();
+    },
+    [setQuery]
+  );
 
-  useEffect(() => {
-    let frame = 0;
-    let prev = "";
-    const tick = () => {
-      // the mount effect swaps in the empty sandbox (starttutorial), and react hasn't rendered it
-      // yet when this effect first runs. measuring now would catch a fallback target from the
-      // real ui (the sidebar's + button, top-left), and the highlight would then slide from there
-      // to the create button once the sandbox ui appears. so only measure once the sandbox is live.
-      const sandboxLive = useSceneScoutStore.getState().tutorialStep !== null;
-      const found = sandboxLive ? findTarget(stepTargets) : null;
-      const key = JSON.stringify(found);
-      if (key !== prev) {
-        prev = key;
-        setBox(found);
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    // first measure waits one frame so the sandbox render has been committed
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [displayStep]);
+  // wait until the sandbox render is live before measuring targets
+  const canMeasure = useCallback(() => useSceneScoutStore.getState().tutorialStep !== null, []);
 
-  useLayoutEffect(() => {
-    const el = cardRef.current;
-    if (el) setCardSize({ w: el.offsetWidth, h: el.offsetHeight });
-  }, [displayStep]);
-
-  // reveal the card shortly after the first target is measured, once it has jumped beside it while
-  // hidden. if the step has no target at all, reveal it centered after a short grace period.
-  useEffect(() => {
-    if (placed) return;
-    const timer = window.setTimeout(() => setPlaced(true), box ? 60 : 400);
-    return () => window.clearTimeout(timer);
-  }, [box, placed]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        finish();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  });
-
-  const fillRealSearch = (prompt: string) => {
-    setQuery(prompt);
-    const input = document.querySelector<HTMLInputElement>('[data-scout-tour="search-field"] input');
-    input?.focus();
-  };
-
-  const pos = placeCard(box, cardSize.w, cardSize.h);
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-
-  return createPortal(
-    <div
-      className={`scout-tour${isInteractiveStep ? " is-interactive" : ""}`}
-      role="dialog"
-      aria-modal={!isInteractiveStep}
-      aria-label="Scene Scout walkthrough"
-    >
-      {box ? (
-        <>
-          {isInteractiveStep && (
-            <>
-              <div className="scout-tour-shield" style={{ top: 0, left: 0, width: vw, height: Math.max(0, box.top) }} />
-              <div
-                className="scout-tour-shield"
-                style={{
-                  top: box.top + box.height,
-                  left: 0,
-                  width: vw,
-                  height: Math.max(0, vh - (box.top + box.height)),
-                }}
-              />
-              <div
-                className="scout-tour-shield"
-                style={{ top: box.top, left: 0, width: Math.max(0, box.left), height: box.height }}
-              />
-              <div
-                className="scout-tour-shield"
-                style={{
-                  top: box.top,
-                  left: box.left + box.width,
-                  width: Math.max(0, vw - (box.left + box.width)),
-                  height: box.height,
-                }}
-              />
-            </>
-          )}
-          <div className="scout-tour-highlight" style={box} />
-        </>
-      ) : (
-        <div className="scout-tour-dim" />
-      )}
-
-      <div ref={cardRef} className={`scout-tour-card${placed ? "" : " is-placing"}`} style={{ ...pos, width: 370 }}>
-        {displayStep === 0 && (
+  const steps = useMemo<TourStep[]>(
+    () => [
+      {
+        id: "create-collection",
+        targets: ["create-modal", "hero-create-btn", "db-empty", "db-actions"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "1. Create a Collection",
+        body: (
           <>
-            <h3 className="scout-tour-title">1. Create a Collection</h3>
-            <p className="scout-tour-body">
-              Click <b>Create Collection</b> and name it for an anime series or clip pack. Everything runs{" "}
-              <b>100% locally</b> on your computer, so your videos are never uploaded.
-            </p>
+            Click <b>Create Collection</b> and name it for an anime series or clip pack. Everything runs{" "}
+            <b>100% locally</b> on your computer, so your videos are never uploaded.
           </>
-        )}
-
-        {displayStep === 1 && (
+        ),
+      },
+      {
+        id: "add-videos",
+        targets: ["add-episodes-modal", "hero-add-btn", "add-episode"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "2. Add Videos & Detection Modes",
+        body: (
           <>
-            <h3 className="scout-tour-title">2. Add Videos &amp; Detection Modes</h3>
-            <p className="scout-tour-body">
+            <p style={{ margin: 0 }}>
               Click <b>Add Videos</b>, select the sample clips from <b>From Library</b>, and click{" "}
               <b>Add to collection</b>.
             </p>
-            <p className="scout-tour-body" style={{ marginTop: 8, fontSize: 12, opacity: 0.85 }}>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
               When importing from <b>From your computer</b>, you can pick <b>AI Scene Detection</b> (accurate cuts),{" "}
               <b>Keyframe Detection</b> (fast but less accurate), or <b>Skip detection</b> (treat each file as 1 scene).
             </p>
           </>
-        )}
-
-        {displayStep === 2 && (
+        ),
+      },
+      {
+        id: "search-description",
+        targets: ["search-field"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "3. Search by Description",
+        body: (
           <>
-            <h3 className="scout-tour-title">3. Search by Description</h3>
-            <p className="scout-tour-body">
+            <p style={{ margin: 0 }}>
               Describe what happens in the scene in the highlighted search bar and press <b>Enter</b> (or click a
               suggestion to fill it):
             </p>
@@ -239,7 +118,7 @@ export function SceneScoutTour() {
                 <button
                   key={clip.id}
                   type="button"
-                  className="scout-tour-btn"
+                  className="spotlight-tour-btn"
                   style={{ fontSize: 11, padding: "4px 8px" }}
                   onClick={() => fillRealSearch(clip.prompt)}
                 >
@@ -248,85 +127,84 @@ export function SceneScoutTour() {
               ))}
             </div>
           </>
-        )}
-
-        {displayStep === 3 && (
+        ),
+      },
+      {
+        id: "hover-click-preview",
+        targets: ["results-grid"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "4. Hover & Click to Preview",
+        body: (
           <>
-            <h3 className="scout-tour-title">4. Hover &amp; Click to Preview</h3>
-            <p className="scout-tour-body">
-              Hover over any tile to watch it in the grid, or <b>click a scene</b> to open it in the Preview panel on
-              the right.
-            </p>
+            Hover over any tile to watch it in the grid, or <b>click a scene</b> to open it in the Preview panel on
+            the right.
           </>
-        )}
-
-        {displayStep === 4 && (
+        ),
+      },
+      {
+        id: "preview-export",
+        targets: ["preview-panel"],
+        hideBack: true,
+        title: "5. Preview & Export",
+        body: (
           <>
-            <h3 className="scout-tour-title">5. Preview &amp; Export</h3>
-            <p className="scout-tour-body">
-              Your clicked scene plays here in the <b>Preview</b> panel. Select one or more clips in the grid, choose an
-              export profile and destination below, and click <b>Export Now</b> (or toggle <b>Merge clips</b>).
-            </p>
+            Your clicked scene plays here in the <b>Preview</b> panel. Select one or more clips in the grid, choose an
+            export profile and destination below, and click <b>Export Now</b> (or toggle <b>Merge clips</b>).
           </>
-        )}
-
-        {displayStep === 5 && (
+        ),
+      },
+      {
+        id: "manage-collections",
+        targets: ["searching", "all-databases"],
+        title: "6. Manage Collections & Episodes",
+        body: (
           <>
-            <h3 className="scout-tour-title">6. Manage Collections &amp; Episodes</h3>
-            <p className="scout-tour-body">
-              In the left panel, click a collection's <b>checkbox</b> (or double-click it) to include or exclude it from
-              search. Expand a collection to see its videos, click the <b>eye icon</b> to hide episodes, or{" "}
-              <b>right-click</b> any collection or video to rename, show in file explorer, remove from list, or{" "}
-              <b>delete from disk</b>.
-            </p>
+            In the left panel, click a collection's <b>checkbox</b> (or double-click it) to include or exclude it from
+            search. Expand a collection to see its videos, click the <b>eye icon</b> to hide episodes, or{" "}
+            <b>right-click</b> any collection or video to rename, show in file explorer, remove from list, or{" "}
+            <b>delete from disk</b>.
           </>
-        )}
-
-        {displayStep === 6 && (
+        ),
+      },
+      {
+        id: "match-toolbar",
+        targets: ["mode-tabs"],
+        title: "7. Match Mode & Toolbar",
+        body: (
           <>
-            <h3 className="scout-tour-title">7. Match Mode &amp; Toolbar</h3>
-            <p className="scout-tour-body">
-              Switch to <b>Match</b> anytime to drop a clip and find visually similar scenes across your collections. You
-              can also click <b>←</b> to return to the Scene Scout home screen, or use the gear icon to adjust result
-              count and search settings.
-            </p>
+            Switch to <b>Match</b> anytime to drop a clip and find visually similar scenes across your collections. You
+            can also click <b>←</b> to return to the Scene Scout home screen, or use the gear icon to adjust result
+            count and search settings.
           </>
-        )}
+        ),
+      },
+    ],
+    [fillRealSearch]
+  );
 
-        <div className="scout-tour-footer">
-          <span className="scout-tour-count">
-            {displayStep + 1} / {TOTAL_STEPS}
-          </span>
-          <div className="scout-tour-actions">
-            {displayStep < TOTAL_STEPS - 1 && (
-              <button type="button" className="scout-tour-btn is-ghost" onClick={finish}>
-                Skip
-              </button>
-            )}
-            {displayStep >= 4 && infoOffset > 0 && (
-              <button type="button" className="scout-tour-btn" onClick={() => setInfoOffset((n) => n - 1)}>
-                Back
-              </button>
-            )}
-            {displayStep >= 4 && displayStep < TOTAL_STEPS - 1 && (
-              <button
-                type="button"
-                className="scout-tour-btn is-primary"
-                onClick={() => setInfoOffset((n) => n + 1)}
-              >
-                Next
-              </button>
-            )}
-            {displayStep === TOTAL_STEPS - 1 && (
-              <button type="button" className="scout-tour-btn is-primary" onClick={finish}>
-                Start using Scene Scout
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body
+  const handleIndexChange = useCallback((nextIndex: number) => {
+    if (nextIndex >= 4) {
+      setInfoOffset(nextIndex - 4);
+    }
+  }, []);
+
+  return (
+    <SpotlightTour
+      steps={steps}
+      dataAttr="data-scout-tour"
+      ariaLabel="Scene Scout walkthrough"
+      index={displayStep}
+      onIndexChange={handleIndexChange}
+      canMeasure={canMeasure}
+      disableArrowKeys
+      cardWidth={370}
+      onFinish={finish}
+      labels={{
+        finish: "Start using Scene Scout",
+      }}
+    />
   );
 }
 
