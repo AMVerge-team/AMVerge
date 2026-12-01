@@ -126,9 +126,7 @@
     "importEpisode": "Import episode",
     "import": "Import",
     "refreshEpisode": "Refresh episode",
-    "noDetectionOn": "No Detection is on: videos are added as they are, folders included. Click to go back to Keyframe Detection.",
-    "noDetectionOff": "Add videos as they are, with no scene detection. Folders are accepted too.",
-    "detectionOffUseKeyframe": "No Detection is on. Click to switch to Keyframe Detection.",
+    "noDetectionActive": "No Detection: videos are added as they are, folders included. Click to switch to Keyframe Detection.",
     "showPreviewPanel": "Show preview panel",
     "hidePreviewPanel": "Hide preview panel"
   },

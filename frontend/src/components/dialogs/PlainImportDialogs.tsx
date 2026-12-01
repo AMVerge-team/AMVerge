@@ -18,14 +18,17 @@ function MovePrompt({ target, count }: { target: string; count: number }) {
           <span style={{ display: "block" }}>{t("jobs:plainImport.moveQuestion", { count })}</span>
           <code style={{ display: "block", margin: "6px 0 8px", wordBreak: "break-all" }}>{target}</code>
           <span style={{ display: "block", marginBottom: 10 }}>{t("jobs:plainImport.moveKeepNote")}</span>
-          <label className="custom-checkbox" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <input
-              type="checkbox"
-              className="checkbox"
-              checked={always}
-              onChange={(e) => setAlways(e.target.checked)}
-            />
-            <span className="checkmark"></span>
+          {/* the box is a fixed 25px, so the text sits beside it, not inside */}
+          <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
+            <span className="custom-checkbox" style={{ flex: "none", margin: 0 }}>
+              <input
+                type="checkbox"
+                className="checkbox"
+                checked={always}
+                onChange={(e) => setAlways(e.target.checked)}
+              />
+              <span className="checkmark"></span>
+            </span>
             <span>{t("jobs:plainImport.alwaysMove")}</span>
           </label>
         </span>

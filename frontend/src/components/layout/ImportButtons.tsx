@@ -1,4 +1,5 @@
 import { AiSceneDetectionIcon, KeyframeDetectionIcon, NoDetectionIcon } from "../icons/chrome/ChromeIcons";
+import { nextDetectionMethod } from "../../features/import/detectionCycle";
 import { useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { FaSyncAlt } from '../icons/animated';
@@ -37,20 +38,23 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
   const isNoneActive = sceneDetectionMethod === "none";
   const { onImportClick } = useImportExport();
 
-  // off goes back to keyframe detection, the app's default
-  const handleToggleNone = () => setSceneDetectionMethod(isNoneActive ? "keyframe_detection" : "none");
-
+  // keyframe, then AI, then no detection, then keyframe again
   const handleToggleDetection = async () => {
-    if (isAiActive || isNoneActive) {
-      setSceneDetectionMethod("keyframe_detection");
+    const step = nextDetectionMethod(sceneDetectionMethod, !aiStatus || mlInstalled);
+    if (step === "install_ai") {
+      const installed = await useAiDepsStore.getState().ensurePack("ml");
+      // declining the install skips AI, so the button can still reach no detection
+      if (!installed) {
+        setSceneDetectionMethod("none");
+        return;
+      }
+    }
+    if (step === "install_ai" || step === "transnetv2_gpu") {
+      useGeneralSettingsStore.setState({ aiSceneDetectionEnabled: true });
+      setSceneDetectionMethod("transnetv2_gpu");
       return;
     }
-    if (aiStatus && !mlInstalled) {
-      const installed = await useAiDepsStore.getState().ensurePack("ml");
-      if (!installed) return;
-    }
-    useGeneralSettingsStore.setState({ aiSceneDetectionEnabled: true });
-    setSceneDetectionMethod("transnetv2_gpu");
+    setSceneDetectionMethod(step);
   };
 
   // drives the one-shot spin animation on the refresh icon
@@ -91,37 +95,26 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
             <Tooltip
               content={
                 isNoneActive
-                  ? t("importButtons.detectionOffUseKeyframe")
+                  ? t("importButtons.noDetectionActive")
                   : isAiActive
-                    ? "Using AI Scene Detection (exact shot cuts). Click to switch to Keyframe Detection."
+                    ? "Using AI Scene Detection (exact shot cuts). Click to switch to No Detection."
                     : "Using Keyframe Detection (instant, no GPU needed). Click to switch to AI Scene Detection."
               }
             >
               <button
                 type="button"
-                className={`import-button panel-toggle-button${isAiActive ? " active" : ""}`}
+                className={`import-button panel-toggle-button${isAiActive || isNoneActive ? " active" : ""}`}
                 onClick={() => void handleToggleDetection()}
                 aria-label={
                   isNoneActive
-                    ? t("importButtons.detectionOffUseKeyframe")
+                    ? t("importButtons.noDetectionActive")
                     : isAiActive
-                      ? "AI Scene Detection active. Switch to Keyframe Detection"
+                      ? "AI Scene Detection active. Switch to No Detection"
                       : "Keyframe Detection active. Switch to AI Scene Detection"
                 }
-                aria-pressed={isAiActive}
+                aria-pressed={isAiActive || isNoneActive}
               >
-                {isAiActive ? <AiSceneDetectionIcon filled /> : <KeyframeDetectionIcon />}
-              </button>
-            </Tooltip>
-            <Tooltip content={isNoneActive ? t("importButtons.noDetectionOn") : t("importButtons.noDetectionOff")}>
-              <button
-                type="button"
-                className={`import-button panel-toggle-button${isNoneActive ? " active" : ""}`}
-                onClick={handleToggleNone}
-                aria-label={isNoneActive ? t("importButtons.noDetectionOn") : t("importButtons.noDetectionOff")}
-                aria-pressed={isNoneActive}
-              >
-                <NoDetectionIcon />
+                {isNoneActive ? <NoDetectionIcon /> : isAiActive ? <AiSceneDetectionIcon filled /> : <KeyframeDetectionIcon />}
               </button>
             </Tooltip>
             </>
