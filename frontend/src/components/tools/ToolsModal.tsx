@@ -183,36 +183,38 @@ function ToolsPage() {
   return (
     <div className="menu-page tools-page" ref={pageRef}>
       <div className="menu-header">
-        <div className="menu-nav" role="tablist" aria-label={t("tools.tabsLabel")} data-tools-tour="tabs">
-          {TABS.map((entry) => {
-            const Icon = entry.icon;
-            return (
-              <button
-                key={entry.kind}
-                type="button"
-                role="tab"
-                aria-selected={kind === entry.kind}
-                className={`menu-nav-btn${kind === entry.kind ? " active" : ""}`}
-                onClick={() => chooseKind(entry.kind)}
-                disabled={running && kind !== entry.kind}
-              >
-                <Icon className="menu-nav-icon" />
-                <span>{t(entry.labelKey)}</span>
-              </button>
-            );
-          })}
+        <div className="menu-nav" role="tablist" aria-label={t("tools.tabsLabel")}>
+          <div style={{ display: "inline-flex", gap: 8 }} data-tools-tour="tabs">
+            {TABS.map((entry) => {
+              const Icon = entry.icon;
+              return (
+                <button
+                  key={entry.kind}
+                  type="button"
+                  role="tab"
+                  aria-selected={kind === entry.kind}
+                  className={`menu-nav-btn${kind === entry.kind ? " active" : ""}`}
+                  onClick={() => chooseKind(entry.kind)}
+                  disabled={running && kind !== entry.kind}
+                >
+                  <Icon className="menu-nav-icon" />
+                  <span>{t(entry.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <Tooltip content="Show walkthrough">
+            <button
+              type="button"
+              className="menu-nav-btn"
+              onClick={() => setTourSeen("tools", false)}
+              aria-label="Show walkthrough"
+              style={{ padding: "8px 10px" }}
+            >
+              <FaQuestionCircle className="menu-nav-icon" aria-hidden="true" />
+            </button>
+          </Tooltip>
         </div>
-        <Tooltip content="Show walkthrough" align="end">
-          <button
-            type="button"
-            className="event-secondary-btn tools-small-btn"
-            style={{ marginLeft: "auto" }}
-            onClick={() => setTourSeen("tools", false)}
-            aria-label="Show walkthrough"
-          >
-            <FaQuestionCircle aria-hidden="true" /> Tour
-          </button>
-        </Tooltip>
       </div>
 
       <div className="tools-workspace">
