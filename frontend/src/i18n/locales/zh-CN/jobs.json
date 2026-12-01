@@ -228,7 +228,9 @@
   "export": {
     "failedTitle": "导出失败",
     "failedMsg": "导出失败：{{message}}",
-    "noFiles": "导出未生成任何文件。"
+    "noFiles": "导出未生成任何文件。",
+    "mixedCutsTitle": "",
+    "mixedCutsMsg": ""
   },
   "dialog": {
     "videoFilter": "视频"
