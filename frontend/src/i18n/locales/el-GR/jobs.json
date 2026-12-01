@@ -228,7 +228,9 @@
   "export": {
     "failedTitle": "",
     "failedMsg": "",
-    "noFiles": ""
+    "noFiles": "",
+    "mixedCutsTitle": "",
+    "mixedCutsMsg": ""
   },
   "dialog": {
     "videoFilter": ""
