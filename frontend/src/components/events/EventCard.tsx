@@ -20,10 +20,12 @@ type EventCardProps = {
   isNew?: boolean;
   /** true when the signed-in user hosts this event */
   isOwn?: boolean;
+  /** true when this event is currently open in the right-side inspector */
+  isSelected?: boolean;
 };
 
 /** grid tile, kept presentational so the host form previews a draft with the same component */
-export default function EventCard({ event, onOpen, preview = false, onDelete, isNew = false, isOwn = false }: EventCardProps) {
+export default function EventCard({ event, onOpen, preview = false, onDelete, isNew = false, isOwn = false, isSelected = false }: EventCardProps) {
   const ended = hasEnded(event);
   const countdown = countdownLabel(event);
   const status = statusLabel(event);
@@ -111,7 +113,7 @@ export default function EventCard({ event, onOpen, preview = false, onDelete, is
     </>
   );
 
-  const className = `event-card${ended ? " is-ended" : ""}${preview ? " is-preview" : ""}`;
+  const className = `event-card${ended ? " is-ended" : ""}${preview ? " is-preview" : ""}${isSelected ? " is-selected" : ""}`;
 
   if (preview) {
     return <div className={className}>{body}</div>;

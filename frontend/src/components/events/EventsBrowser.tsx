@@ -33,6 +33,7 @@ function Section({
   onToggle,
   highlighted,
   ownId,
+  selectedId,
 }: {
   title: string;
   events: CommunityEvent[];
@@ -44,6 +45,7 @@ function Section({
   onToggle: (title: string) => void;
   highlighted: Set<string>;
   ownId: string | undefined;
+  selectedId: string | null;
 }) {
   if (events.length === 0) return null;
 
@@ -77,6 +79,7 @@ function Section({
               onDelete={deletable(event) ? () => onDelete(event) : undefined}
               isNew={highlighted.has(event.id)}
               isOwn={Boolean(ownId) && event.hostDiscordId === ownId}
+              isSelected={selectedId === event.id}
             />
           ))}
         </div>
@@ -96,6 +99,7 @@ export default function EventsBrowser() {
   const search = useEventsStore((s) => s.search);
   const filter = useEventsStore((s) => s.filter);
   const sort = useEventsStore((s) => s.sort);
+  const detailId = useEventsStore((s) => s.detailId);
   const profile = useEventsStore((s) => s.profile);
   // the toolbar can't report a sign-in failure, so it surfaces here
   const loginError = useEventsStore((s) => s.loginError);
@@ -261,6 +265,7 @@ export default function EventsBrowser() {
             onToggle={toggleSection}
             highlighted={highlighted}
             ownId={profile?.id}
+            selectedId={detailId}
           />
         ))}
 

@@ -580,3 +580,10 @@
     color: #ffd479;
     white-space: nowrap;
 }
+
+
+/* Highlight the event card currently open in the right-side inspector */
+.event-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 16px rgba(var(--accent-rgb), 0.28);
+}
