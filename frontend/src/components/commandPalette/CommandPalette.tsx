@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
-import { open as openUrl } from "@tauri-apps/plugin-shell";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { FaSearch, FaTimes, FaAngleRight, FaDiscord, FaGithub, FaArrowUp, FaArrowDown } from '../icons/animated';
-import { MdKeyboardReturn } from '../icons/animated';
+import { FaSearch, FaTimes, FaArrowUp, FaArrowDown, FaFolderOpen } from "../icons/animated";
+import { MdKeyboardReturn } from "../icons/animated";
 import { useUIStateStore } from "../../stores/UIStore";
 import { useEpisodePanelRuntimeStore, useEpisodePanelMetadataStore } from "../../stores/episodeStore";
 import { useScenepacksStore } from "../../stores/scenepackStore";
@@ -15,10 +15,7 @@ import { openEpisodeById } from "../../hooks/useEpisodePanelState";
 import useImportExport from "../../hooks/useImportExport";
 import { CATEGORY_CHIPS, CategoryFilter, PREFIX_FILTERS } from "./types";
 import { buildCommands } from "./buildCommands";
-import { CommandInspector } from "./CommandInspector";
 
-const DISCORD_URL = "https://discord.gg/bmXjTgsAaN";
-const GITHUB_URL = "https://github.com/AMVerge-team/AMVerge";
 const FOCUS_DELAY_MS = 40;
 
 // the palette must not open on top of these, since they own the keyboard
@@ -104,53 +101,55 @@ export default function CommandPalette() {
   // nothing to show while closed; building it then reran for every clip and episode update
   const allCommands = useMemo(
     () =>
-      !open ? [] : buildCommands({
-        episodes,
-        episodeNamesById,
-        scenepacks,
-        scoutDatabases,
-        scoutDisplayNames,
-        clips,
-        selectedClips,
-        pinned,
-        sidebarEnabled,
-        previewCollapsed,
-        cols,
-        audioPlaybackHover: generalSettings.audioPlaybackHover,
-        episodesPath: generalSettings.episodesPath,
-        exportPath: generalSettings.exportPath,
-        discordRPCEnabled: generalSettings.discordRPCEnabled,
-        accentColor: themeSettings.accentColor,
-        closePalette: () => setCommandPaletteOpen(false),
-        openEpisode: openEpisodeById,
-        setActivePage,
-        setSelectedScenepackId,
-        setOpenedScenepackId,
-        setSelectedClips,
-        setSidebarEnabled,
-        setPreviewCollapsed,
-        setCols,
-        setAudioPlaybackHover: generalSettings.setAudioPlaybackHover,
-        togglePinned,
-        openMenu,
-        openSettings,
-        onImportClick,
-        openScoutDatabase: (path) => {
-          const scout = useSceneScoutStore.getState();
-          scout.selectDatabase(path, "single");
-          scout.setActiveDatabase(path);
-          setActivePage("sceneScout");
-        },
-        openScoutMode: (mode) => {
-          useSceneScoutStore.getState().setMode(mode);
-          setActivePage("sceneScout");
-        },
-        inputFlowFile: async () => {
-          const source = await pickFlowClip();
-          if (source) void useSceneScoutStore.getState().startFlowSearch(source);
-        },
-        featureState,
-      }),
+      !open
+        ? []
+        : buildCommands({
+            episodes,
+            episodeNamesById,
+            scenepacks,
+            scoutDatabases,
+            scoutDisplayNames,
+            clips,
+            selectedClips,
+            pinned,
+            sidebarEnabled,
+            previewCollapsed,
+            cols,
+            audioPlaybackHover: generalSettings.audioPlaybackHover,
+            episodesPath: generalSettings.episodesPath,
+            exportPath: generalSettings.exportPath,
+            discordRPCEnabled: generalSettings.discordRPCEnabled,
+            accentColor: themeSettings.accentColor,
+            closePalette: () => setCommandPaletteOpen(false),
+            openEpisode: openEpisodeById,
+            setActivePage,
+            setSelectedScenepackId,
+            setOpenedScenepackId,
+            setSelectedClips,
+            setSidebarEnabled,
+            setPreviewCollapsed,
+            setCols,
+            setAudioPlaybackHover: generalSettings.setAudioPlaybackHover,
+            togglePinned,
+            openMenu,
+            openSettings,
+            onImportClick,
+            openScoutDatabase: (path) => {
+              const scout = useSceneScoutStore.getState();
+              scout.selectDatabase(path, "single");
+              scout.setActiveDatabase(path);
+              setActivePage("sceneScout");
+            },
+            openScoutMode: (mode) => {
+              useSceneScoutStore.getState().setMode(mode);
+              setActivePage("sceneScout");
+            },
+            inputFlowFile: async () => {
+              const source = await pickFlowClip();
+              if (source) void useSceneScoutStore.getState().startFlowSearch(source);
+            },
+            featureState,
+          }),
     [
       open,
       episodes,
@@ -198,15 +197,27 @@ export default function CommandPalette() {
   // -1 once the pointer leaves the list, so nothing stays highlighted
   const activeCommand = filteredCommands[selectedIndex] ?? null;
 
+  const revealPath = (filePath: string) => {
+    void invoke("reveal_in_file_manager", { filePath }).catch((err) => {
+      console.error("Failed to reveal path:", err);
+    });
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      if (filteredCommands.length === 0) return;
       setSelectedIndex((prev) => (prev + 1 < filteredCommands.length ? prev + 1 : 0));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      if (filteredCommands.length === 0) return;
       setSelectedIndex((prev) => (prev - 1 >= 0 ? prev - 1 : filteredCommands.length - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
+      if (e.altKey && activeCommand?.preview?.filePath) {
+        revealPath(activeCommand.preview.filePath);
+        return;
+      }
       activeCommand?.action();
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -228,6 +239,8 @@ export default function CommandPalette() {
 
   if (!open) return null;
 
+  const showGroupHeaders = effectiveFilter === "all";
+
   return (
     <div
       className="quick-menu-overlay"
@@ -243,37 +256,35 @@ export default function CommandPalette() {
         onKeyDown={handleKeyDown}
       >
         <div className="spotlight-pro-header">
-          <div className="spotlight-pro-searchbox">
-            <FaSearch className="spotlight-pro-search-icon" />
-            <input
-              ref={inputRef}
-              type="text"
-              className="spotlight-pro-input"
-              placeholder={t("palette.placeholder")}
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
+          <FaSearch className="spotlight-pro-search-icon" />
+          <input
+            ref={inputRef}
+            type="text"
+            className="spotlight-pro-input"
+            placeholder={t("palette.placeholder")}
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="spotlight-pro-clear-btn"
+              aria-label={t("palette.clear")}
+              onClick={() => {
+                setSearchQuery("");
                 setSelectedIndex(0);
+                inputRef.current?.focus();
               }}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="spotlight-pro-clear-btn"
-                aria-label={t("palette.clear")}
-                onClick={() => {
-                  setSearchQuery("");
-                  setSelectedIndex(0);
-                  inputRef.current?.focus();
-                }}
-              >
-                <FaTimes />
-              </button>
-            )}
-          </div>
+            >
+              <FaTimes />
+            </button>
+          )}
           <button
             type="button"
-            className="spotlight-pro-close-pill"
+            className="spotlight-esc-kbd"
             onClick={() => setCommandPaletteOpen(false)}
           >
             ESC
@@ -281,24 +292,20 @@ export default function CommandPalette() {
         </div>
 
         <div className="spotlight-pro-chips-bar">
-          {visibleChips.map((chip) => {
-            const ChipIcon = chip.icon;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                className={`spotlight-chip${effectiveFilter === chip.id ? " active" : ""}`}
-                onClick={() => {
-                  setActiveFilter(chip.id);
-                  setSelectedIndex(0);
-                  inputRef.current?.focus();
-                }}
-              >
-                <ChipIcon className="chip-icon" />
-                <span>{t(`palette.chips.${chip.id}`)}</span>
-              </button>
-            );
-          })}
+          {visibleChips.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              className={`spotlight-chip${effectiveFilter === chip.id ? " active" : ""}`}
+              onClick={() => {
+                setActiveFilter(chip.id);
+                setSelectedIndex(0);
+                inputRef.current?.focus();
+              }}
+            >
+              <span>{t(`palette.chips.${chip.id}`)}</span>
+            </button>
+          ))}
         </div>
 
         <div className="spotlight-pro-body">
@@ -316,29 +323,58 @@ export default function CommandPalette() {
             ) : (
               filteredCommands.map((cmd, idx) => {
                 const Icon = cmd.icon;
+                const isSelected = idx === selectedIndex;
+                const prevCategory = idx > 0 ? filteredCommands[idx - 1].category : null;
+                const showHeading = showGroupHeaders && cmd.category !== prevCategory;
+                const filePath = cmd.preview?.filePath;
+
                 return (
-                  <div
-                    key={cmd.id}
-                    className={`spotlight-pro-item${idx === selectedIndex ? " is-selected" : ""}${cmd.disabled ? " is-disabled" : ""}`}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                    onClick={() => cmd.action()}
-                  >
-                    <div className="spotlight-pro-item-icon">
-                      <Icon />
+                  <React.Fragment key={cmd.id}>
+                    {showHeading && (
+                      <div className="spotlight-pro-group-label">
+                        {t(`palette.chips.${cmd.category}`)}
+                      </div>
+                    )}
+                    <div
+                      className={`spotlight-pro-item${isSelected ? " is-selected" : ""}${cmd.disabled ? " is-disabled" : ""}`}
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={() => cmd.action()}
+                    >
+                      <span className="spotlight-pro-item-icon">
+                        <Icon />
+                      </span>
+                      <div className="spotlight-pro-item-main">
+                        <span className="item-title">{cmd.title}</span>
+                        {cmd.subtitle && <span className="item-sub">{cmd.subtitle}</span>}
+                      </div>
+                      <div className="spotlight-pro-item-right">
+                        {isSelected && filePath && (
+                          <button
+                            type="button"
+                            className="spotlight-reveal-btn"
+                            title={filePath}
+                            aria-label={t("palette.open")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              revealPath(filePath);
+                            }}
+                          >
+                            <FaFolderOpen />
+                          </button>
+                        )}
+                        {cmd.preview?.shortcut ? (
+                          <kbd className="spotlight-item-kbd">{cmd.preview.shortcut}</kbd>
+                        ) : isSelected ? (
+                          <span className="spotlight-enter-hint" aria-hidden="true">
+                            <MdKeyboardReturn />
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="spotlight-pro-item-main">
-                      <span className="item-title">{cmd.title}</span>
-                      {cmd.subtitle && <span className="item-sub">{cmd.subtitle}</span>}
-                    </div>
-                    <FaAngleRight className="item-arrow" />
-                  </div>
+                  </React.Fragment>
                 );
               })
             )}
-          </div>
-
-          <div className="spotlight-pro-inspector-pane">
-            <CommandInspector command={activeCommand} />
           </div>
         </div>
 
@@ -354,28 +390,12 @@ export default function CommandPalette() {
             <span>
               <kbd>TAB</kbd> {t("palette.nextFilter")}
             </span>
-            <span>
-              <kbd>ESC</kbd> {t("palette.close")}
-            </span>
-          </div>
-
-          <div className="footer-actions">
-            <button
-              type="button"
-              className="spotlight-footer-btn discord"
-              onClick={() => void openUrl(DISCORD_URL)}
-            >
-              <FaDiscord />
-              <span>Discord</span>
-            </button>
-            <button
-              type="button"
-              className="spotlight-footer-btn github"
-              onClick={() => void openUrl(GITHUB_URL)}
-            >
-              <FaGithub />
-              <span>GitHub</span>
-            </button>
+            {activeCommand?.preview?.filePath && (
+              <span>
+                <kbd>ALT</kbd>
+                <kbd><MdKeyboardReturn /></kbd> Reveal
+              </span>
+            )}
           </div>
         </div>
       </div>
