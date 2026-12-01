@@ -102,12 +102,33 @@
     "batchCutting": "正在切割视频 {{current}}/{{total}} · {{file}}",
     "abort": "中止"
   },
+  "plainImport": {
+    "defaultName": "",
+    "noVideosTitle": "",
+    "noVideosMsg": "",
+    "failedTitle": "",
+    "sourceTitle": "",
+    "sourceMsg": "",
+    "chooseFiles": "",
+    "chooseFolder": "",
+    "moveTitle": "",
+    "moveIntro": "",
+    "moveQuestion_one": "",
+    "moveQuestion_other": "",
+    "moveKeepNote": "",
+    "alwaysMove": "",
+    "move": "",
+    "keep": ""
+  },
   "importButtons": {
     "hideEpisodePanel": "隐藏视频面板",
     "showEpisodePanel": "显示视频面板",
     "importEpisode": "导入视频",
     "import": "导入",
     "refreshEpisode": "刷新视频",
+    "noDetectionOn": "",
+    "noDetectionOff": "",
+    "detectionOffUseKeyframe": "",
     "showPreviewPanel": "显示预览面板",
     "hidePreviewPanel": "隐藏预览面板"
   },
