@@ -237,7 +237,7 @@ export default function EventsBrowser() {
 
   const total = sections.reduce((sum, section) => sum + section.events.length, 0);
 
-  // Keyboard navigation across visible events (arrows step through; Esc stays reserved for Quick Nav)
+  // Keyboard navigation: Left/Right in Grid view, Up/Down in List view (Esc stays reserved for Quick Nav)
   useEffect(() => {
     const flatIds = sections
       .filter((s) => !collapsed.has(s.title))
@@ -249,9 +249,11 @@ export default function EventsBrowser() {
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
         return;
       }
-      if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      const nextKey = viewMode === "list" ? "ArrowDown" : "ArrowRight";
+      const prevKey = viewMode === "list" ? "ArrowUp" : "ArrowLeft";
+      if (e.key === nextKey || e.key === prevKey) {
         const idx = detailId ? flatIds.indexOf(detailId) : -1;
-        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+        const step = e.key === nextKey ? 1 : -1;
         const nextIdx =
           idx === -1
             ? step > 0
@@ -266,7 +268,7 @@ export default function EventsBrowser() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [sections, collapsed, detailId, openDetail, setPreviewCollapsed]);
+  }, [sections, collapsed, detailId, viewMode, openDetail, setPreviewCollapsed]);
 
   return (
     <div className="events-pane" ref={paneRef}>
