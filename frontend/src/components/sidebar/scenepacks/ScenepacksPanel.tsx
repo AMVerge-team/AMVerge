@@ -115,6 +115,16 @@ export function ScenepacksPanel() {
     setSelectedScenepackFolderId(null);
   }, [setSelectedScenepackId, setSelectedScenepackFolderId]);
 
+  useEffect(() => {
+    const onCreate = () => {
+      setNewItemModal({ kind: "scenepack", parentId: null });
+      setNewItemName("");
+      setModalFolderId(null);
+    };
+    window.addEventListener("amverge:create-scenepack", onCreate);
+    return () => window.removeEventListener("amverge:create-scenepack", onCreate);
+  }, []);
+
   const handleOpenScenepack = useCallback((id: string) => {
     setOpenedScenepackId(id);
     setSelectedScenepackId(id);
@@ -389,6 +399,7 @@ export function ScenepacksPanel() {
               <button
                 type="button"
                 className="episode-panel-action icon-only"
+                data-scenepacks-tour="new-folder-btn"
                 onClick={() => {
                   setNewItemModal({ kind: "folder", parentId: null });
                   setNewItemName("");

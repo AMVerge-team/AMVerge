@@ -187,7 +187,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
             <InfoButton
               title={t("preview:howToUse.titles.scenepacks")}
               variant="toolbar"
-              icon="question"
+              icon="info"
               modalClassName="how-to-use-modal"
             >
               <p>

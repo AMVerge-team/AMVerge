@@ -9,19 +9,34 @@ import { useFeature } from "../../features/featureToggles";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { useScenepacksStore } from "../../stores/scenepackStore";
 import { materializeClipsForScenepack } from "../../utils/scenepackMaterialize";
+import { addClipsToScenepack } from "../../utils/scenepackAdd";
 
 export function SelectionActionBar() {
   const { t } = useTranslation("library");
   const selectedClips = useAppStateStore((s) => s.selectedClips);
   const setSelectedClips = useAppStateStore((s) => s.setSelectedClips);
+  const allClips = useAppStateStore((s) => s.clips);
   const activePage = useUIStateStore((s) => s.activePage);
-  const scenepacks = useFeature("scenepacks");
+  const scenepacksFeature = useFeature("scenepacks");
+  const scenepacks = useScenepacksStore((s) => s.scenepacks);
+  const activeTargetId = useScenepacksStore((s) => s.activeTargetScenepackId);
+  const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
   const [showModal, setShowModal] = useState(false);
 
-  // home only: pack clips are already materialized copies; hidden when the feature is off
-  const showAddToScenepack = activePage === "home" && scenepacks.enabled;
+  const pinnedPack = activeTargetId ? scenepacks.find((p) => p.id === activeTargetId) ?? null : null;
+
+  // home and sceneScout both let you collect clips into a scenepack
+  const showAddToScenepack = (activePage === "home" || activePage === "sceneScout") && scenepacksFeature.enabled;
 
   if (selectedClips.size === 0 || !showAddToScenepack) return null;
+
+  const quickAddToPinned = () => {
+    if (!pinnedPack) return;
+    const toAdd = allClips.filter((c) => selectedClips.has(c.id));
+    if (toAdd.length === 0) return;
+    addClipsToScenepack(toAdd, pinnedPack.id, activePage === "home" ? openedEpisodeId : null);
+    setSelectedClips(new Set());
+  };
 
   return (
     <>
@@ -29,6 +44,17 @@ export function SelectionActionBar() {
         <span className="selection-action-bar-count">
           {t("selection.count", { count: selectedClips.size })}
         </span>
+        {pinnedPack && (
+          <Tooltip content={`Add selected clips straight to "${pinnedPack.name}"`}>
+            <button
+              className="selection-action-bar-btn"
+              onClick={quickAddToPinned}
+            >
+              <FaLayerGroup />
+              <span>Add to {pinnedPack.name}</span>
+            </button>
+          </Tooltip>
+        )}
         {showAddToScenepack && (
           <Tooltip content={t("selection.addSelectedTooltip")}>
             <button
@@ -36,7 +62,7 @@ export function SelectionActionBar() {
               onClick={() => setShowModal(true)}
             >
               <FaLayerGroup />
-              <span>{t("addToScenepack.title")}</span>
+              <span>{pinnedPack ? "Other pack..." : t("addToScenepack.title")}</span>
             </button>
           </Tooltip>
         )}

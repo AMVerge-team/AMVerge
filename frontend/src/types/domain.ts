@@ -21,6 +21,8 @@ export type ClipItem = {
   scoutNeedsThumb?: boolean;
   /** scene scout results: how the scene starts and ends moving */
   motion?: SceneMotion | null;
+  /** scenepack placeholder tiles: live import percent, null while waiting for the first progress event */
+  pendingProgress?: number | null;
 };
 
 export type EpisodeFolder = {

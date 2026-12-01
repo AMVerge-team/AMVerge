@@ -9,6 +9,8 @@ export type PendingScenepackClip = {
   /** the episode clip being copied, used to draw the placeholder tile */
   source: ClipItem;
   error: string | null;
+  /** last import percent reported by the cli; null until the first progress line arrives */
+  progress: number | null;
 };
 
 export type ScenepackPendingState = {
@@ -17,6 +19,7 @@ export type ScenepackPendingState = {
 
 export type ScenepackPendingStore = ScenepackPendingState & {
   addPending: (entries: PendingScenepackClip[]) => void;
+  setPendingProgress: (keys: string[], progress: number) => void;
   resolvePending: (keys: string[]) => void;
   failPending: (keys: string[], error: string) => void;
   dismissFailed: (key: string) => void;
@@ -26,6 +29,16 @@ export const useScenepackPendingStore = create<ScenepackPendingStore>()((set) =>
   pending: [],
 
   addPending: (entries) => set((s) => ({ pending: [...s.pending, ...entries] })),
+
+  setPendingProgress: (keys, progress) =>
+    set((s) => {
+      const hit = new Set(keys);
+      return {
+        pending: s.pending.map((p) =>
+          hit.has(p.key) && !p.error ? { ...p, progress } : p
+        ),
+      };
+    }),
 
   resolvePending: (keys) =>
     set((s) => {

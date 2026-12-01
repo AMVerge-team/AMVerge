@@ -127,6 +127,12 @@ export const LazyClip = memo(function LazyClip({
     clip.originalName === "Merging..." ||
     clip.originalName === "Splitting..." ||
     clip.originalName === "Adding...";
+  const isAdding = clip.originalName === "Adding...";
+  // null until the cli reports its first progress line: indeterminate bar instead of a fake 0%
+  const importProgress =
+    typeof clip.pendingProgress === "number"
+      ? Math.round(Math.max(0, Math.min(100, clip.pendingProgress)))
+      : null;
   // the placeholder name is a marker value; only its display is translated
   const processingLabel =
     clip.originalName === "Merging..."
@@ -516,8 +522,32 @@ export const LazyClip = memo(function LazyClip({
           )}
 
           {isProcessing && (
-            <div className="clip-status-overlay">
-              <span className="status-text">{processingLabel}</span>
+            <div
+              className={`clip-status-overlay${isAdding ? " clip-import-overlay" : ""}`}
+              role={isAdding ? "progressbar" : undefined}
+              aria-label={isAdding ? t("clip.status.adding") : undefined}
+              aria-valuemin={isAdding ? 0 : undefined}
+              aria-valuemax={isAdding ? 100 : undefined}
+              aria-valuenow={isAdding && importProgress !== null ? importProgress : undefined}
+            >
+              {isAdding ? (
+                <div className="clip-import-progress">
+                  <span className="clip-import-progress-label">
+                    {t("clip.status.adding")}
+                    {importProgress !== null ? ` ${importProgress}%` : ""}
+                  </span>
+                  <div
+                    className={`clip-import-progress-track${importProgress === null ? " indeterminate" : ""}`}
+                  >
+                    <div
+                      className="clip-import-progress-fill"
+                      style={importProgress !== null ? { width: `${importProgress}%` } : undefined}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <span className="status-text">{processingLabel}</span>
+              )}
             </div>
           )}
 
