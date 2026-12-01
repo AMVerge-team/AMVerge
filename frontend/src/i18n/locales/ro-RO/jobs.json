@@ -102,12 +102,33 @@
     "batchCutting": "Se taie {{current}}/{{total}} din fisierul {{file}}",
     "abort": "Anuleaza"
   },
+  "plainImport": {
+    "defaultName": "",
+    "noVideosTitle": "",
+    "noVideosMsg": "",
+    "failedTitle": "",
+    "sourceTitle": "",
+    "sourceMsg": "",
+    "chooseFiles": "",
+    "chooseFolder": "",
+    "moveTitle": "",
+    "moveIntro": "",
+    "moveQuestion_one": "",
+    "moveQuestion_other": "",
+    "moveKeepNote": "",
+    "alwaysMove": "",
+    "move": "",
+    "keep": ""
+  },
   "importButtons": {
     "hideEpisodePanel": "Ascunde panoul de episoade",
     "showEpisodePanel": "Arata panoul de episoade",
     "importEpisode": "Importa un episod",
     "import": "Importa",
     "refreshEpisode": "Reincarca episodul",
+    "noDetectionOn": "",
+    "noDetectionOff": "",
+    "detectionOffUseKeyframe": "",
     "showPreviewPanel": "Arata panoul de previzualizare",
     "hidePreviewPanel": "Ascunde panoul de previzualizare"
   },
