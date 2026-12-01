@@ -100,6 +100,8 @@ export default function ScenepacksPage() {
       <GridPageLayout
         active={!overlayOpen}
         showImportControls={false}
+        left={leftContent}
+        infoText={infoText}
       />
       {!scenepacksTourSeen && !overlayOpen && <ScenepacksTour />}
     </>
