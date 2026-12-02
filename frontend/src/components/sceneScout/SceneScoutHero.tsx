@@ -16,6 +16,7 @@ import { AddEpisodeButton } from "./AddEpisodeButton";
 import { FlowHeroClip } from "./flow/FlowHeroClip";
 
 const MIWO_URL = "https://4miwo.carrd.co/";
+const SONICFREAK_URL = "https://www.youtube.com/@sonicfreak1111";
 
 /** the centered layout scene scout opens with each session, until the first search slides the bar up */
 export function SceneScoutHero() {
@@ -102,16 +103,28 @@ export function SceneScoutHero() {
       <div className="scene-scout-hero-inner">
         <div className="scene-scout-hero-logo-wrap">
           <SceneScoutLogo className="scene-scout-hero-logo" />
-          <span className="scene-scout-logo-credit">
-            Logo by:{" "}
-            <button
-              type="button"
-              className="scene-scout-credit-link"
-              onClick={() => void openUrl(MIWO_URL)}
-            >
-              Miwo
-            </button>
-          </span>
+          <div className="scene-scout-logo-credits">
+            <span className="scene-scout-logo-credit">
+              Developed by:{" "}
+              <button
+                type="button"
+                className="scene-scout-credit-link"
+                onClick={() => void openUrl(SONICFREAK_URL)}
+              >
+                Mark-Shun/Sonicfreak1111
+              </button>
+            </span>
+            <span className="scene-scout-logo-credit">
+              Logo by:{" "}
+              <button
+                type="button"
+                className="scene-scout-credit-link"
+                onClick={() => void openUrl(MIWO_URL)}
+              >
+                Miwo
+              </button>
+            </span>
+          </div>
         </div>
         <p className="events-subtitle" style={{ margin: "-6px 0 10px", textAlign: "center", opacity: 0.7 }}>
           {mode === "flow" ? t("hero.subtitleFlow") : t("hero.subtitleSearch")}

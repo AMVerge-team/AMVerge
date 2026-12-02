@@ -426,7 +426,7 @@ export function SceneScoutPanel() {
             <span className="scene-scout-credit">
               By{" "}
               <button type="button" className="scene-scout-credit-link" onClick={() => void openUrl(SONICFREAK_URL)}>
-                Mark Shun/Sonicfreak
+                Mark Shun/Sonicfreak1111
               </button>
             </span>
           </div>
