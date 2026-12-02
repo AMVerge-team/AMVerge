@@ -58,10 +58,16 @@
       "titleEpisode": "删除视频",
       "linkedIntro": "以下视频已关联到数据库：",
       "messageFolder": "确定要删除此文件夹吗？",
+      "messageFolderWithEpisodes_one": "",
+      "messageFolderWithEpisodes_other": "",
       "messageEpisodes": "确定要删除这些视频吗？",
       "messageEpisode": "确定要删除此视频吗？",
       "checkingDatabases": "正在检查场景搜索（Scene Scout）数据库…",
       "noteLinked": "这也会删除缓存的片段文件，并将这些视频从对应数据库中移除。",
+      "noteFolderWithEpisodes": "",
+      "noteFolderLinked": "",
+      "deleteFolderOnly": "",
+      "deleteFolderAndEpisodes": "",
       "note": "这也会删除磁盘上所有缓存的片段文件。"
     }
   },
