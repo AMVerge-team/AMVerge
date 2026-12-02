@@ -58,10 +58,16 @@
       "titleEpisode": "Sterge episodul",
       "linkedIntro": "Urmatoarele episoade sunt atasate in bazele de date:",
       "messageFolder": "Esti sigur ca vrei sa stergi acest dosar?",
+      "messageFolderWithEpisodes_one": "",
+      "messageFolderWithEpisodes_other": "",
       "messageEpisodes": "Esti sigur ca vrei sa stergi aceste episoade?",
       "messageEpisode": "Esti sigur ca vrei sa stergi acest episod?",
       "checkingDatabases": "Se verifica bazele de date ale Scene Scout-ului...",
       "noteLinked": "Aceasta sterge de asemenea fisierele clipului cache si elimina episoadele din acele baze de date.",
+      "noteFolderWithEpisodes": "",
+      "noteFolderLinked": "",
+      "deleteFolderOnly": "",
+      "deleteFolderAndEpisodes": "",
       "note": "Aceasta va sterge si toate fisierele clipului din cache de pe disc."
     }
   },
