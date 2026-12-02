@@ -801,7 +801,7 @@ export function SceneScoutPanel() {
             </div>
 
             <p className="scene-scout-delete-warning">
-              This will permanently erase the collection file and its saved scene data from disk. This action cannot be undone. If you only want to remove it from this list, right-click it and choose Remove from list instead.
+              This permanently deletes the Scene Scout collection file and its saved scene index from disk, and cannot be undone. Your cached clips in the Episode Panel and original video files on disk will be kept. If you only want to remove it from this list without deleting the file, right-click it and choose Remove from list instead.
             </p>
 
             <div className="denial-notice-actions">
