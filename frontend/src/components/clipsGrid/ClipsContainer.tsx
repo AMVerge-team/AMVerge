@@ -807,7 +807,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               )}
 
               <button
-                className="episode-context-menu-item"
+                className="episode-context-menu-item danger"
                 onClick={() => void handleDeleteFromScenepack()}
               >
                 {t("clip.deleteClips", { count: clipMenu.targets.length })}

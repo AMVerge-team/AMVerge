@@ -81,12 +81,9 @@ export default function EpisodePanelContextMenus({
             <>
               <button
                 type="button"
-                className="episode-context-menu-item"
+                className="episode-context-menu-item danger"
                 onClick={() => {
-                  for (const id of multiSelectedIds) {
-                    void onDeleteEpisode(id);
-                  }
-
+                  void onDeleteEpisode(contextMenu.episodeId);
                   setMultiSelectedIds(new Set());
                   setContextMenu(null);
                 }}
@@ -145,7 +142,7 @@ export default function EpisodePanelContextMenus({
 
               <button
                 type="button"
-                className="episode-context-menu-item"
+                className="episode-context-menu-item danger"
                 onClick={() => {
                   void onDeleteEpisode(contextMenu.episodeId);
                   setContextMenu(null);
@@ -188,7 +185,7 @@ export default function EpisodePanelContextMenus({
 
           <button
             type="button"
-            className="episode-context-menu-item"
+            className="episode-context-menu-item danger"
             onClick={() => {
               onDeleteFolder(folderContextMenu.folderId);
               setFolderContextMenu(null);

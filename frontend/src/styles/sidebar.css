@@ -394,6 +394,15 @@ body.is-resizing-sidebar {
     background: rgb(var(--accent-rgb) / 0.18);
 }
 
+.episode-context-menu-item.danger {
+    color: #ef4444;
+}
+
+.episode-context-menu-item.danger:hover {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+}
+
 .episode-context-menu-separator {
     height: 1px;
     background: rgba(255,255,255,0.12);

@@ -122,7 +122,7 @@ export function ScenepackContextMenu({
 
       <button
         type="button"
-        className="episode-context-menu-item"
+        className="episode-context-menu-item danger"
         onClick={() => {
           actions.setConfirmDelete({ kind: "scenepack", id: menu.id, name: pack?.name ?? "" });
           actions.close();
@@ -213,7 +213,7 @@ export function FolderContextMenu({
 
       <button
         type="button"
-        className="episode-context-menu-item"
+        className="episode-context-menu-item danger"
         onClick={() => {
           const name = folders.find((f) => f.id === menu.id)?.name ?? "";
           actions.setConfirmDelete({ kind: "folder", id: menu.id, name });
