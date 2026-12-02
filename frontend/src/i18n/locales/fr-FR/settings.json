@@ -69,6 +69,20 @@
         "label": "",
         "description": ""
       }
+    },
+    "scoutComputeDevice": {
+      "auto": {
+        "label": "",
+        "description": ""
+      },
+      "gpu": {
+        "label": "",
+        "description": ""
+      },
+      "cpu": {
+        "label": "",
+        "description": ""
+      }
     }
   },
   "general": {
@@ -158,6 +172,10 @@
     },
     "sceneScout": {
       "title": "",
+      "computeDevice": {
+        "label": "",
+        "description": ""
+      },
       "indexingQuality": {
         "label": "",
         "description": ""
