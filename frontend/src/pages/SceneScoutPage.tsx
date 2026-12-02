@@ -7,6 +7,7 @@ import { SceneScoutFlowToolbar } from "../components/sceneScout/flow/SceneScoutF
 import { SceneScoutFlowView } from "../components/sceneScout/flow/SceneScoutFlowView";
 import { MissingEpisodePrompt } from "../components/sceneScout/MissingEpisodePrompt";
 import { SceneScoutTour } from "../components/sceneScout/SceneScoutTour";
+import { useAiDepsStore } from "../stores/aiDepsStore";
 import { useAppStateStore } from "../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../stores/episodeStore";
 import { linkLibraryClips } from "../features/sceneScout/library";
@@ -26,6 +27,7 @@ export default function SceneScoutPage() {
   const refreshStatus = useSceneScoutStore((s) => s.refreshStatus);
   const heroDismissed = useSceneScoutStore((s) => s.heroDismissed);
   const tourSeen = useUIStateStore((s) => s.sceneScoutTourSeen);
+  const aiInstallOpen = useAiDepsStore((s) => s.open || Boolean(s.conflict));
 
   useScoutThumbnailQueue();
 
@@ -112,7 +114,7 @@ export default function SceneScoutPage() {
       </div>
 
       <MissingEpisodePrompt />
-      {!tourSeen && !overlayOpen && <SceneScoutTour />}
+      {!tourSeen && !overlayOpen && !aiInstallOpen && <SceneScoutTour />}
     </>
   );
 }
