@@ -453,6 +453,7 @@ pub async fn move_ai_storage_to_new_dir(
                         );
                         let mut cmd = std::process::Command::new(uv);
                         crate::utils::process::apply_no_window(&mut cmd);
+                        crate::utils::sidecar::sanitize_python_env(&mut cmd);
                         cmd.env("UV_PYTHON_INSTALL_DIR", &moved_python_dir)
                             .env("UV_CACHE_DIR", target_loc.runtime_dir.join("uv-cache"))
                             .arg("venv")

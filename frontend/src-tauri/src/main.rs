@@ -13,9 +13,44 @@ use utils::process::kill_process_tree;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
 
+#[cfg(target_os = "linux")]
+fn sanitize_appimage_python_env() {
+    let Ok(appdir_os) = std::env::var("APPDIR") else {
+        return;
+    };
+    let appdir = appdir_os.trim();
+    if appdir.is_empty() {
+        return;
+    }
+
+    // AppImage's AppRun exports PYTHONHOME/PYTHONPATH pointing into the read-only mount,
+    // which crashes AMVerge's managed Python 3.12 runtime during Py_Initialize (missing `encodings`).
+    // Keep LD_LIBRARY_PATH untouched on the main process so WebKitGTK retains bundled libraries.
+    if let Ok(python_home) = std::env::var("PYTHONHOME") {
+        if utils::sidecar::strip_prefixed_env_entries(&python_home, appdir, ':').is_none() {
+            unsafe {
+                std::env::remove_var("PYTHONHOME");
+            }
+        }
+    }
+
+    if let Ok(python_path) = std::env::var("PYTHONPATH") {
+        match utils::sidecar::strip_prefixed_env_entries(&python_path, appdir, ':') {
+            Some(cleaned) => unsafe {
+                std::env::set_var("PYTHONPATH", cleaned);
+            },
+            None => unsafe {
+                std::env::remove_var("PYTHONPATH");
+            },
+        }
+    }
+}
+
 fn main() {
     #[cfg(target_os = "linux")]
     {
+        sanitize_appimage_python_env();
+
         // on linux (especially inside vms or setups with mesa zink / nvidia), webkitgtk's
         // dma-buf renderer conflicts with video playback and causes crashes/error_code=4
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {

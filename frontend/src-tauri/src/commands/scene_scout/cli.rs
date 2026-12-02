@@ -262,6 +262,7 @@ print(json.dumps(out, separators=(',', ':')))"#;
 
     let mut std_cmd = std::process::Command::new(py_exe);
     apply_no_window(&mut std_cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut std_cmd);
     apply_ai_env_vars(app, &mut std_cmd);
     std_cmd
         .env("PYTHONUTF8", "1")
