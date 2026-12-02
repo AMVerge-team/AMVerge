@@ -217,8 +217,10 @@
     "lockedByImport": "导入进行中，此设置已禁用",
     "gpu": {
       "section": "",
+      "activeBackendLabel": "",
+      "cpuWithGpu": "",
       "cpuWithNvidia": "当前安装的是 CPU 版本，但此电脑有 NVIDIA GPU。AI 功能的运行速度远低于应有水平。",
-      "cpuInstalled": "当前安装的是 CPU 版本。如果此电脑有 NVIDIA GPU，重新安装 GPU 版本可大幅提升 AI 功能速度。",
+      "cpuInstalled": "",
       "reinstall": "重新安装 GPU 版本"
     },
     "modelWeights": "模型权重",
