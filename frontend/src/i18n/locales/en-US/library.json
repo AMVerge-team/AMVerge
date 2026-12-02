@@ -58,10 +58,16 @@
       "titleEpisode": "",
       "linkedIntro": "",
       "messageFolder": "",
+      "messageFolderWithEpisodes_one": "",
+      "messageFolderWithEpisodes_other": "",
       "messageEpisodes": "",
       "messageEpisode": "",
       "checkingDatabases": "",
       "noteLinked": "",
+      "noteFolderWithEpisodes": "",
+      "noteFolderLinked": "",
+      "deleteFolderOnly": "",
+      "deleteFolderAndEpisodes": "",
       "note": ""
     }
   },
