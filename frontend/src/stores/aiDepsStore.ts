@@ -7,6 +7,7 @@ import {
   VISIBLE_PACK_IDS,
   isPackInstalled,
   loadGpuPreference,
+  plannedTorchVariant,
   saveGpuPreference,
   wantsCudaWheel,
   type AiEnvStatus,
@@ -235,6 +236,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
 
     // driven by hardware, not the installed variant, which made a cpu torch sticky
     const gpu = wantsCudaWheel(status, gpuPreference);
+    const backend = gpu ? plannedTorchVariant(status, gpuPreference) : "cpu";
     set({
       stage: "installing",
       percent: 0,
@@ -248,7 +250,12 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     run = (async () => {
       try {
         // gpudecode left out: gpu decoding is its own setting, and the env keeps whatever it has
-        const next = await invoke<AiEnvStatus>("install_ai_pack", { pack, gpu, gpuDecode: undefined });
+        const next = await invoke<AiEnvStatus>("install_ai_pack", {
+          pack,
+          gpu,
+          gpuDecode: undefined,
+          backend,
+        });
         const installed = isTargetSatisfied(next, pack);
         if (canceledMinimized) {
           canceledMinimized = false;
@@ -319,20 +326,26 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     let run!: Promise<void>;
     run = (async () => {
       try {
+        const targetBackend =
+          status?.recommendedBackend && status.recommendedBackend !== "cpu"
+            ? status.recommendedBackend
+            : "cuda";
         const next = await invoke<AiEnvStatus>("install_ai_pack", {
           pack: installed[0],
           gpu: true,
           // a torch repair leaves the gpu decode profile as it is
           gpuDecode: undefined,
+          backend: targetBackend,
         });
+        const gpuActive = Boolean(next.torchVariant && next.torchVariant !== "cpu");
         set({
           status: next,
-          stage: next.torchVariant === "cuda" ? "done" : "error",
+          stage: gpuActive ? "done" : "error",
           percent: 100,
           indeterminate: false,
-          message: next.torchVariant === "cuda" ? t("jobs:aiDeps.gpuSupportInstalledMsg") : t("jobs:aiDeps.stillCpu"),
+          message: gpuActive ? t("jobs:aiDeps.gpuSupportInstalledMsg") : t("jobs:aiDeps.stillCpu"),
           error:
-            next.torchVariant === "cuda"
+            gpuActive
               ? null
               : t("jobs:aiDeps.stillCpuError"),
         });
@@ -377,7 +390,12 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     run = (async () => {
       try {
         // nelux needs the cuda build, so turning it on always asks for it
-        const next = await invoke<AiEnvStatus>("install_ai_pack", { pack: "ml", gpu: true, gpuDecode: enabled });
+        const next = await invoke<AiEnvStatus>("install_ai_pack", {
+          pack: "ml",
+          gpu: true,
+          gpuDecode: enabled,
+          backend: "cuda",
+        });
         const ok = next.gpuDecodeInstalled === enabled;
         set({
           status: next,

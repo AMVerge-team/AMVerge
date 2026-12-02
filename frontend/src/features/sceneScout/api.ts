@@ -68,7 +68,8 @@ export function scoutSearch(
   query: string,
   settings: ScoutSearchSettings,
   customPath: string | null,
-  flowFrom: FlowSource | null = null
+  flowFrom: FlowSource | null = null,
+  computeDevice: string | null = null
 ): Promise<ScoutHit[]> {
   return invoke<ScoutHit[]>("scout_search", {
     args: {
@@ -82,6 +83,7 @@ export function scoutSearch(
       // always the warm daemon with idle gpu offload; a cold process per search is just slower
       keepModelInMemory: true,
       gpuStandby: true,
+      computeDevice,
       flowFrom: flowFrom
         ? { path: flowFrom.path, startMs: flowFrom.startMs, endMs: flowFrom.endMs }
         : null,
@@ -102,6 +104,7 @@ export function scoutAddVideo(
     episodesCustomPath?: string | null;
     mergeShort?: boolean;
     indexingQuality?: string;
+    computeDevice?: string | null;
   }
 ): Promise<number> {
   return invoke<number>("scout_add_video", {
@@ -116,6 +119,7 @@ export function scoutAddVideo(
     episodesCustomPath: options?.episodesCustomPath ?? null,
     mergeShort: options?.mergeShort ?? false,
     indexingQuality: options?.indexingQuality ?? null,
+    computeDevice: options?.computeDevice ?? null,
   });
 }
 

@@ -886,7 +886,8 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
               });
 
               const existingScenes = precutScenes?.[videoPath] ?? existingLibraryScenes(videoPath);
-              const indexingQuality = useGeneralSettingsStore.getState().scoutIndexingQuality;
+              const { scoutIndexingQuality: indexingQuality, scoutComputeDevice: computeDevice } =
+                useGeneralSettingsStore.getState();
               if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
                 // run transnetv2 + siglip2 in the warm daemon first, writing .npy cache so cutintolibrary skips torch
                 const episodeCacheId = buildEpisodeCacheId(videoPath);
@@ -897,6 +898,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                   episodesCustomPath,
                   mergeShort: true,
                   indexingQuality,
+                  computeDevice,
                 });
                 if (importAbortRef.current) throw new Error(DETECT_CANCELED);
                 if (pendingCut) {
@@ -928,6 +930,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 runsDetection = detector === "transnetv2_gpu" && !scenes;
                 await scoutAddVideo(database, videoPath, detector, customPath(), scenes, {
                   indexingQuality,
+                  computeDevice,
                 });
               }
               console.log(`SCOUT|queue [${i + 1}/${totalVideos}] completed ${name}`);
@@ -1013,7 +1016,10 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         set({ searching: true, error: null, heroDismissed: true });
         try {
           const searchSettings = await currentSearchSettings();
-          const results = await withModelLoadingCard(() => scoutSearch(query, searchSettings, customPath()));
+          const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
+          const results = await withModelLoadingCard(() =>
+            scoutSearch(query, searchSettings, customPath(), null, computeDevice)
+          );
           if (gen !== searchGen) return;
           set({ results, lastQuery: query });
           prioritizeHits(results);
@@ -1098,7 +1104,10 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         set({ flowSearching: true, flowError: null });
         try {
           const flowSettings = await currentSearchSettings();
-          const flowResults = await withModelLoadingCard(() => scoutSearch("", flowSettings, customPath(), source));
+          const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
+          const flowResults = await withModelLoadingCard(() =>
+            scoutSearch("", flowSettings, customPath(), source, computeDevice)
+          );
           if (get().flowFrom === source) {
             set({ flowResults });
             prioritizeHits(flowResults);

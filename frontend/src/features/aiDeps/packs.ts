@@ -6,7 +6,15 @@ import { t } from "../../i18n";
 export type AiPackId = "ml" | "depth" | "upscale" | "scout";
 export type AiInstallTarget = AiPackId | "all";
 
-export type TorchVariant = "cuda" | "cpu";
+export type TorchVariant = "cuda" | "rocm" | "xpu" | "mps" | "cpu";
+
+export const TORCH_BACKEND_LABELS: Record<TorchVariant, string> = {
+  cuda: "NVIDIA CUDA",
+  rocm: "AMD ROCm",
+  xpu: "Intel XPU",
+  mps: "Apple MPS",
+  cpu: "CPU",
+};
 
 /** the nvidia probe result; "unknown" means it couldn't run, so never claim no gpu from it */
 export type GpuProbe = "detected" | "absent" | "unknown";
@@ -53,6 +61,10 @@ export type AiEnvStatus = {
   aiDefaultPath: string;
   /// non-null when the user chose a custom AI location in Settings > Storage
   aiCustomPath: string | null;
+  /// auto-recommended PyTorch backend for this machine
+  recommendedBackend?: TorchVariant | null;
+  /// detected GPU adapter name, when available
+  gpuName?: string | null;
 };
 
 export type AiPack = {
@@ -119,6 +131,9 @@ export const VISIBLE_PACK_IDS: AiPackId[] = ["ml", "depth", "upscale", "scout"];
 
 const TORCH_SIZE_MB: Record<TorchVariant, number> = {
   cuda: 2700,
+  rocm: 3200,
+  xpu: 2200,
+  mps: 350,
   cpu: 250,
 };
 
@@ -157,7 +172,8 @@ export function wantsCudaWheel(
 ): boolean {
   if (preference === "cuda") return true;
   if (preference === "cpu") return false;
-  return status?.gpuProbe === "detected";
+  if (status?.recommendedBackend && status.recommendedBackend !== "cpu") return true;
+  return Boolean(status?.gpuAvailable || status?.gpuProbe === "detected" || status?.mpsAvailable);
 }
 
 /// an env that already has torch keeps it, so later packs never re-download
@@ -166,7 +182,16 @@ export function plannedTorchVariant(
   preference: GpuPreference = "auto",
 ): TorchVariant {
   if (status?.torchVariant) return status.torchVariant;
-  return wantsCudaWheel(status, preference) ? "cuda" : "cpu";
+  if (preference === "cpu") return "cpu";
+  if (preference === "cuda") {
+    return status?.recommendedBackend && status.recommendedBackend !== "cpu"
+      ? status.recommendedBackend
+      : "cuda";
+  }
+  if (status?.recommendedBackend) return status.recommendedBackend;
+  if (status?.gpuProbe === "detected" || status?.gpuAvailable) return "cuda";
+  if (status?.mpsAvailable) return "mps";
+  return "cpu";
 }
 
 /// estimated download for installing `id` (or all missing packs) right now, in MB

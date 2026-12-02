@@ -105,6 +105,12 @@ pub struct ScoutStatus {
     pub model_version: String,
     #[serde(default)]
     pub device: Option<String>,
+    #[serde(default)]
+    pub backend: Option<String>,
+    #[serde(default)]
+    pub device_name: Option<String>,
+    #[serde(default)]
+    pub decode_backends: Vec<String>,
     pub root: String,
     pub database_count: u64,
 }
@@ -152,6 +158,8 @@ pub struct ScoutSearchArgs {
     pub keep_model_in_memory: Option<bool>,
     #[serde(default)]
     pub gpu_standby: Option<bool>,
+    #[serde(default)]
+    pub compute_device: Option<String>,
     /// rank scenes by how much they look like this clip's last frame
     #[serde(default)]
     pub flow_from: Option<ScoutFlowFrom>,

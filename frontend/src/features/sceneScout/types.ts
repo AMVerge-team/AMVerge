@@ -87,6 +87,9 @@ export type ScoutStatus = {
   modelAvailable: boolean;
   modelVersion: string;
   device: string | null;
+  backend?: string | null;
+  deviceName?: string | null;
+  decodeBackends?: string[];
   root: string;
   databaseCount: number;
 };
