@@ -216,9 +216,11 @@
     "freeUpSpace": "Libérer de la place",
     "lockedByImport": "Paramètre désactivé pendant les imports",
     "gpu": {
-      "section": "Carte graphique",
+      "section": "",
+      "activeBackendLabel": "",
+      "cpuWithGpu": "",
       "cpuWithNvidia": "La version processeur est installée, alors que ce PC a une carte NVIDIA. Les fonctionnalités IA sont bien plus lentes qu'elles ne pourraient l'être.",
-      "cpuInstalled": "La version processeur est installée. Si ce PC a une carte NVIDIA, réinstaller avec la prise en charge GPU rend les fonctionnalités IA bien plus rapides.",
+      "cpuInstalled": "",
       "reinstall": "Réinstaller avec la prise en charge GPU"
     },
     "modelWeights": "Poids des modèles",
