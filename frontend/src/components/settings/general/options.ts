@@ -5,6 +5,7 @@ import type {
   PreviewTranscodeMode,
   PreviewTranscodeQuality,
   SceneDetectionMethod,
+  ScoutComputeDevice,
   ScoutIndexingQuality,
 } from "../../../stores/settingsStore";
 
@@ -108,6 +109,26 @@ export function scoutIndexingQualityOptions(): DropdownOption<ScoutIndexingQuali
       value: "thorough",
       label: t("settings:options.scoutIndexingQuality.thorough.label"),
       description: t("settings:options.scoutIndexingQuality.thorough.description"),
+    },
+  ];
+}
+
+export function scoutComputeDeviceOptions(): DropdownOption<ScoutComputeDevice>[] {
+  return [
+    {
+      value: "auto",
+      label: t("settings:options.scoutComputeDevice.auto.label"),
+      description: t("settings:options.scoutComputeDevice.auto.description"),
+    },
+    {
+      value: "gpu",
+      label: t("settings:options.scoutComputeDevice.gpu.label"),
+      description: t("settings:options.scoutComputeDevice.gpu.description"),
+    },
+    {
+      value: "cpu",
+      label: t("settings:options.scoutComputeDevice.cpu.label"),
+      description: t("settings:options.scoutComputeDevice.cpu.description"),
     },
   ];
 }

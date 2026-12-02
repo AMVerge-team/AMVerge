@@ -71,6 +71,10 @@ pub struct AiEnvStatus {
     pub ai_default_path: String,
     /// non-null when the user chose a custom ai location in settings > storage
     pub ai_custom_path: Option<String>,
+    /// auto-recommended torch backend for this machine ("cuda" | "rocm" | "xpu" | "mps" | "cpu")
+    pub recommended_backend: String,
+    /// human-readable detected gpu name when available
+    pub gpu_name: Option<String>,
 }
 
 /// interpreters and wheel cache live in app data, so uninstalling leaves nothing behind
@@ -383,6 +387,155 @@ pub(crate) fn mps_available() -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64"))
 }
 
+pub(crate) fn parse_torch_variant(version: &str, mps: bool) -> &'static str {
+    if version.contains("+cu") {
+        "cuda"
+    } else if version.contains("+rocm") {
+        "rocm"
+    } else if version.contains("+xpu") {
+        "xpu"
+    } else if mps && !version.contains("+cpu") {
+        "mps"
+    } else {
+        "cpu"
+    }
+}
+
+pub(crate) fn nvidia_gpu_name() -> Option<String> {
+    for exe in nvidia_smi_candidates() {
+        let on_path = exe.parent().map(|p| p.as_os_str().is_empty()).unwrap_or(true);
+        if !on_path && !exe.is_file() {
+            continue;
+        }
+        let mut cmd = Command::new(&exe);
+        apply_no_window(&mut cmd);
+        let Ok(output) = cmd.arg("-L").output() else { continue };
+        if !output.status.success() {
+            continue;
+        }
+        if let Some(line) = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .find(|l| l.trim_start().starts_with("GPU "))
+        {
+            // "GPU 0: NVIDIA GeForce RTX 4070 (UUID: ...)" -> "NVIDIA GeForce RTX 4070"
+            let after_colon = line.split_once(':').map(|x| x.1).unwrap_or(line);
+            let clean = after_colon
+                .split(" (UUID:")
+                .next()
+                .unwrap_or(after_colon)
+                .trim();
+            if !clean.is_empty() {
+                return Some(clean.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Linux AMD ROCm probe: requires both the kernel compute driver `/dev/kfd` and an AMD DRM device.
+pub(crate) fn rocm_gpu_probe() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        if !Path::new("/dev/kfd").exists() {
+            return None;
+        }
+        if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if !name.starts_with("card") || name.contains('-') {
+                    continue;
+                }
+                let vendor_path = entry.path().join("device").join("vendor");
+                if let Ok(vendor) = std::fs::read_to_string(vendor_path) {
+                    if vendor.trim().eq_ignore_ascii_case("0x1002") {
+                        return Some("AMD GPU (ROCm)".to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Intel Arc / Xe XPU probe (Windows display registry / Linux DRM + render node).
+pub(crate) fn intel_xpu_probe() -> Option<String> {
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new("reg");
+        apply_no_window(&mut cmd);
+        cmd.args([
+            "query",
+            r"HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}",
+            "/s",
+            "/v",
+            "DriverDesc",
+        ]);
+        if let Ok(output) = cmd.output() {
+            if output.status.success() {
+                for line in String::from_utf8_lossy(&output.stdout).lines() {
+                    let trimmed = line.trim();
+                    if let Some((_, val)) = trimmed.split_once("REG_SZ") {
+                        let desc = val.trim();
+                        let lower = desc.to_ascii_lowercase();
+                        if lower.contains("intel")
+                            && (lower.contains("arc")
+                                || lower.contains("xe")
+                                || lower.contains("iris")
+                                || lower.contains("graphics"))
+                        {
+                            return Some(desc.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let has_render = std::fs::read_dir("/dev/dri")
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with("renderD"));
+        if has_render {
+            if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if !name.starts_with("card") || name.contains('-') {
+                        continue;
+                    }
+                    let vendor_path = entry.path().join("device").join("vendor");
+                    if let Ok(vendor) = std::fs::read_to_string(vendor_path) {
+                        if vendor.trim().eq_ignore_ascii_case("0x8086") {
+                            return Some("Intel Arc / Xe (XPU)".to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Recommended PyTorch backend for this machine.
+pub(crate) fn detect_recommended_backend() -> (&'static str, GpuProbe, Option<String>) {
+    let nvidia_probe = nvidia_gpu_probe();
+    if nvidia_probe == GpuProbe::Detected {
+        return ("cuda", nvidia_probe, nvidia_gpu_name());
+    }
+    if let Some(name) = rocm_gpu_probe() {
+        return ("rocm", nvidia_probe, Some(name));
+    }
+    if let Some(name) = intel_xpu_probe() {
+        return ("xpu", nvidia_probe, Some(name));
+    }
+    if mps_available() {
+        return ("mps", nvidia_probe, Some("Apple Silicon (MPS)".to_string()));
+    }
+    ("cpu", nvidia_probe, None)
+}
+
 /// the cli's weights folder for the active ai location
 pub(crate) fn cli_models_dir(app: &AppHandle) -> Option<PathBuf> {
     cli_models_dir_for_app(app)
@@ -436,13 +589,10 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
                     packs.insert(pack.id.to_string(), ok);
                 }
                 torch_version = installed.get("torch").cloned();
-                torch_variant = torch_version.as_ref().map(|v| {
-                    if v.contains("+cu") {
-                        "cuda".to_string()
-                    } else {
-                        "cpu".to_string()
-                    }
-                });
+                let mps = mps_available();
+                torch_variant = torch_version
+                    .as_ref()
+                    .map(|v| parse_torch_variant(v, mps).to_string());
                 env_cli_version = installed.get("amverge").cloned();
                 gpu_decode_installed = installed.contains_key("nelux");
             }
@@ -474,7 +624,8 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
         .and_then(|l| l.custom_path)
         .map(|p| p.to_string_lossy().to_string());
 
-    let gpu_probe = nvidia_gpu_probe();
+    let (recommended_backend, gpu_probe, gpu_name) = detect_recommended_backend();
+    let gpu_available = recommended_backend != "cpu";
 
     Ok(AiEnvStatus {
         env_ready,
@@ -484,7 +635,7 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
         torch_version,
         env_cli_version,
         bundled_cli_version: bundled_cli_version(app),
-        gpu_available: gpu_probe == GpuProbe::Detected,
+        gpu_available,
         gpu_probe,
         gpu_decode_supported: nvidia_compute_capability()
             .map(|cap| cap >= GPU_DECODE_MIN_COMPUTE)
@@ -501,6 +652,8 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
         ai_root_path,
         ai_default_path,
         ai_custom_path,
+        recommended_backend: recommended_backend.to_string(),
+        gpu_name,
     })
 }
 
@@ -523,5 +676,16 @@ mod disk_usage_tests {
         println!("models       {:.2} GB  {}", gb(dir_size_bytes(&models)), models.display());
         let scout = legacy_scout_model_dir().unwrap();
         println!("scout model  {:.2} GB  {}", gb(dir_size_bytes(&scout)), scout.display());
+    }
+
+    #[test]
+    fn parses_multi_vendor_torch_variants() {
+        assert_eq!(parse_torch_variant("2.11.0+cu128", false), "cuda");
+        assert_eq!(parse_torch_variant("2.14.0+cu130", false), "cuda");
+        assert_eq!(parse_torch_variant("2.6.0+rocm6.2", false), "rocm");
+        assert_eq!(parse_torch_variant("2.11.0+xpu", false), "xpu");
+        assert_eq!(parse_torch_variant("2.11.0", true), "mps");
+        assert_eq!(parse_torch_variant("2.11.0+cpu", true), "cpu");
+        assert_eq!(parse_torch_variant("2.11.0", false), "cpu");
     }
 }

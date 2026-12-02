@@ -21,7 +21,7 @@ use cli::{
 use db_read::{
     try_list_databases_v4, try_read_database_info_v4, try_read_videos_batch_v4, try_read_videos_v4,
 };
-use worker::{emit_loading_model, ensure_worker};
+use worker::{emit_loading_model, ensure_worker, normalize_compute_device};
 
 pub use types::*;
 pub use worker::SceneScoutWorkerState;
@@ -289,10 +289,21 @@ pub async fn scout_search(
 ) -> Result<Vec<ScoutHit>, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
 
+    let requested_device = normalize_compute_device(args.compute_device.as_deref());
+
     if args.keep_model_in_memory.unwrap_or(true) {
         let mut worker_guard = worker_state.inner.lock().await;
         let gpu_standby = args.gpu_standby.unwrap_or(true);
-        if let Some(session) = ensure_worker(&app, &mut worker_guard, &root, gpu_standby, true).await {
+        if let Some(session) = ensure_worker(
+            &app,
+            &mut worker_guard,
+            &root,
+            gpu_standby,
+            requested_device.as_deref(),
+            true,
+        )
+        .await
+        {
             let req = serde_json::json!({
                 "action": "search",
                 "query": args.query,
@@ -303,6 +314,7 @@ pub async fn scout_search(
                 "threshold": args.threshold.unwrap_or(-1.0),
                 "include_thumbnails": args.include_thumbnails.unwrap_or(true),
                 "skip_edges_ms": args.skip_edges_ms.unwrap_or(0),
+                "device": requested_device,
                 "flow_from": args.flow_from.as_ref().map(|f| serde_json::json!({
                     "path": f.path,
                     "start_ms": f.start_ms,
@@ -376,6 +388,9 @@ pub async fn scout_search(
     if let Some(ms) = args.skip_edges_ms.filter(|ms| *ms > 0) {
         argv.extend(["--skip-edges-ms".into(), ms.to_string()]);
     }
+    if let Some(dev) = &requested_device {
+        argv.extend(["--device".into(), dev.clone()]);
+    }
 
     let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
     let envelope: ResultsEnvelope = scout_json(&app, &borrowed).await?;
@@ -443,9 +458,11 @@ pub async fn scout_add_video(
     episodes_custom_path: Option<String>,
     merge_short: Option<bool>,
     indexing_quality: Option<String>,
+    compute_device: Option<String>,
     active_index: State<'_, ActiveScoutIndex>,
     worker_state: State<'_, SceneScoutWorkerState>,
 ) -> Result<u64, String> {
+    let requested_device = normalize_compute_device(compute_device.as_deref());
     let root = scout_root(&app, custom_path.as_deref())?;
     let method = detector.unwrap_or_else(|| "keyframe_detection".to_string());
     let quality = indexing_quality
@@ -488,7 +505,16 @@ pub async fn scout_add_video(
     if keep_model_in_memory.unwrap_or(true) {
         let mut worker_guard = worker_state.inner.lock().await;
         let gpu_standby = gpu_standby.unwrap_or(true);
-        if let Some(session) = ensure_worker(&app, &mut worker_guard, &root, gpu_standby, false).await {
+        if let Some(session) = ensure_worker(
+            &app,
+            &mut worker_guard,
+            &root,
+            gpu_standby,
+            requested_device.as_deref(),
+            false,
+        )
+        .await
+        {
             let child_pid = session.child.id().unwrap_or_default();
             console_log("SCOUT|pid", &format!("pid={child_pid}"));
             active_index.start(child_pid);
@@ -502,6 +528,7 @@ pub async fn scout_add_video(
                 "merge_short": merge_short,
                 "scene_cache_dir": scene_cache_dir,
                 "indexing_quality": quality,
+                "device": requested_device,
             });
             let res = session.send_request_streaming(req, emit_progress).await;
             active_index.finish(child_pid);
@@ -553,6 +580,9 @@ pub async fn scout_add_video(
     }
     if let Some(cache_dir) = &scene_cache_dir {
         args.extend(["--scene-cache-dir", cache_dir.as_str()]);
+    }
+    if let Some(dev) = &requested_device {
+        args.extend(["--device", dev.as_str()]);
     }
     let (mut child, child_pid) = spawn_scout(&app, "add", &args)?;
     console_log("SCOUT|pid", &format!("pid={child_pid}"));

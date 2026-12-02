@@ -16,6 +16,7 @@ import { useScenepacksStore } from "../../stores/scenepackStore";
 import { clearScenepacksStorage } from "../../utils/scenepackStorage";
 import { FEATURES, type FeatureId } from "../../features/featureToggles";
 import {
+  TORCH_BACKEND_LABELS,
   VISIBLE_PACK_IDS,
   estimateDownloadMb,
   formatSizeMb,
@@ -83,7 +84,9 @@ export default function FeaturesSection() {
     }
   };
 
-  // a cpu torch on a machine with an nvidia gpu runs every ai feature far slower than it could
+  // a cpu torch on a machine with a supported GPU runs every ai feature far slower than it could
+  const activeBackend = status?.torchVariant ?? status?.recommendedBackend ?? "cpu";
+  const activeBackendLabel = TORCH_BACKEND_LABELS[activeBackend];
   const gpuRepairAvailable = Boolean(status?.envReady && status?.torchVariant === "cpu");
   const allAiInstalled = Boolean(status) && VISIBLE_PACK_IDS.every((id) => isPackInstalled(status, id));
 
@@ -195,26 +198,41 @@ export default function FeaturesSection() {
           })}
         </SettingsSection>
 
-        {gpuRepairAvailable ? (
+        {status ? (
           <SettingsSection id="features.gpu" title={t("features.gpu.section")}>
             <SettingRow
-              label="PyTorch"
+              label={t("features.gpu.activeBackendLabel")}
               description={
-                status?.gpuAvailable
-                  ? t("features.gpu.cpuWithNvidia")
-                  : t("features.gpu.cpuInstalled")
+                status.gpuName && activeBackend !== "cpu"
+                  ? `${activeBackendLabel} (${status.gpuName})`
+                  : activeBackendLabel
               }
               control={
-                <button
-                  type="button"
-                  className="aid-btn aid-btn-primary"
-                  onClick={() => void useAiDepsStore.getState().repairGpu()}
-                  disabled={busy !== null}
-                >
-                  {t("features.gpu.reinstall")}
-                </button>
+                gpuRepairAvailable ? (
+                  <button
+                    type="button"
+                    className="aid-btn aid-btn-primary"
+                    onClick={() => void useAiDepsStore.getState().repairGpu()}
+                    disabled={busy !== null}
+                  >
+                    {t("features.gpu.reinstall")}
+                  </button>
+                ) : (
+                  <span className={`aid-state${activeBackend !== "cpu" ? " installed" : ""}`}>
+                    {activeBackendLabel}
+                  </span>
+                )
               }
             />
+            {gpuRepairAvailable ? (
+              <p className="setting-description" style={{ marginTop: 4 }}>
+                {status.gpuAvailable
+                  ? t("features.gpu.cpuWithGpu", {
+                      backend: TORCH_BACKEND_LABELS[status.recommendedBackend ?? "cuda"],
+                    })
+                  : t("features.gpu.cpuInstalled")}
+              </p>
+            ) : null}
           </SettingsSection>
         ) : null}
 

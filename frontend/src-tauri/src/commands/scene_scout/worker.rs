@@ -17,6 +17,7 @@ pub struct SceneScoutWorkerSession {
     pub stdin: tokio::process::ChildStdin,
     pub stdout_lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
     pub root: String,
+    pub compute_device: Option<String>,
     pub req_id: u64,
 }
 
@@ -85,11 +86,34 @@ impl SceneScoutWorkerState {
     }
 }
 
-fn spawn_scout_worker(app: &AppHandle, root: &str, gpu_standby: bool) -> Result<SceneScoutWorkerSession, String> {
-    console_log("SCOUT|daemon", &format!("spawning daemon root={root} standby={gpu_standby}"));
+pub(super) fn normalize_compute_device(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim().to_ascii_lowercase();
+    if trimmed.is_empty() || trimmed == "auto" {
+        None
+    } else {
+        Some(trimmed)
+    }
+}
+
+fn spawn_scout_worker(
+    app: &AppHandle,
+    root: &str,
+    gpu_standby: bool,
+    compute_device: Option<&str>,
+) -> Result<SceneScoutWorkerSession, String> {
+    console_log(
+        "SCOUT|daemon",
+        &format!(
+            "spawning daemon root={root} standby={gpu_standby} device={}",
+            compute_device.unwrap_or("auto")
+        ),
+    );
 
     let mut cmd = amverge_ai_command(app)?;
     cmd.args(["scout", "daemon", "--root", root]);
+    if let Some(dev) = compute_device {
+        cmd.args(["--device", dev]);
+    }
     if !gpu_standby {
         cmd.args(["--idle-seconds", "0"]);
     }
@@ -112,6 +136,7 @@ fn spawn_scout_worker(app: &AppHandle, root: &str, gpu_standby: bool) -> Result<
         stdin,
         stdout_lines: BufReader::new(stdout).lines(),
         root: root.to_string(),
+        compute_device: compute_device.map(str::to_string),
         req_id: 0,
     })
 }
@@ -124,22 +149,27 @@ pub(super) fn emit_loading_model(app: &AppHandle) {
     );
 }
 
-/// the running daemon for `root`, spawning (or respawning for a new root) as needed
+/// the running daemon for `root`, spawning (or respawning for a new root / compute device) as needed
 pub(super) async fn ensure_worker<'a>(
     app: &AppHandle,
     guard: &'a mut Option<SceneScoutWorkerSession>,
     root: &str,
     gpu_standby: bool,
+    compute_device: Option<&str>,
     announce_loading: bool,
 ) -> Option<&'a mut SceneScoutWorkerSession> {
-    if guard.as_ref().map_or(true, |session| session.root != root) {
+    let normalized = normalize_compute_device(compute_device);
+    let mismatch = guard.as_ref().map_or(true, |session| {
+        session.root != root || session.compute_device != normalized
+    });
+    if mismatch {
         if announce_loading {
             emit_loading_model(app);
         }
         if let Some(mut old) = guard.take() {
             old.shutdown().await;
         }
-        match spawn_scout_worker(app, root, gpu_standby) {
+        match spawn_scout_worker(app, root, gpu_standby, normalized.as_deref()) {
             Ok(session) => *guard = Some(session),
             Err(e) => console_log("SCOUT|daemon", &format!("failed to spawn daemon: {e}, falling back to CLI")),
         }

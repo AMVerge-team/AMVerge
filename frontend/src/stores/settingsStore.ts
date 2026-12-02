@@ -19,6 +19,7 @@ export type ExportFormat = "mp4" | "mov" | "xml";
 /** "none" imports videos as they are, with no scene cuts */
 export type SceneDetectionMethod = "transnetv2_gpu" | "keyframe_detection" | "none";
 export type ScoutIndexingQuality = "instant" | "fast" | "balanced" | "thorough";
+export type ScoutComputeDevice = "auto" | "gpu" | "cpu";
 export type importMethod = "video_files" | "webp_files";
 
 export type PreviewTranscodeMode = "off" | "hevc" | "always";
@@ -78,6 +79,7 @@ export type GeneralSettings = {
     scoutAutoUpgradeDatabases: boolean;
     scoutBackupBeforeUpgrade: boolean;
     scoutIndexingQuality: ScoutIndexingQuality;
+    scoutComputeDevice: ScoutComputeDevice;
 };
 
 export type GeneralSettingsStore = GeneralSettings & {
@@ -113,6 +115,7 @@ export type GeneralSettingsStore = GeneralSettings & {
     setPreviewTranscodeMode: (mode: PreviewTranscodeMode) => void;
     setPreviewTranscodeQuality: (quality: PreviewTranscodeQuality) => void;
     setScoutIndexingQuality: (quality: ScoutIndexingQuality) => void;
+    setScoutComputeDevice: (device: ScoutComputeDevice) => void;
     setPostExportPassesEnabled: (enabled: boolean) => void;
     updatePostExportPasses: <K extends PostExportPassKind>(
         pass: K,
@@ -161,6 +164,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     scoutAutoUpgradeDatabases: false,
     scoutBackupBeforeUpgrade: true,
     scoutIndexingQuality: "balanced",
+    scoutComputeDevice: "auto",
 };
 
 const LEGACY_FAST_REMUX_PROFILE_ID = "remux-fast-mov";
@@ -276,6 +280,8 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                 set({ previewTranscodeQuality: quality }),
             setScoutIndexingQuality: (quality) =>
                 set({ scoutIndexingQuality: quality }),
+            setScoutComputeDevice: (device) =>
+                set({ scoutComputeDevice: device }),
             setAudioPlaybackHover: (enabled) =>
                 set({ audioPlaybackHover: enabled }),
             setPreviewAudioEnabled: (enabled) =>
@@ -415,6 +421,12 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                         persisted.scoutIndexingQuality === "thorough"
                             ? persisted.scoutIndexingQuality
                             : currentState.scoutIndexingQuality,
+                    scoutComputeDevice:
+                        persisted.scoutComputeDevice === "auto" ||
+                        persisted.scoutComputeDevice === "gpu" ||
+                        persisted.scoutComputeDevice === "cpu"
+                            ? persisted.scoutComputeDevice
+                            : currentState.scoutComputeDevice,
                 };
             },
         }

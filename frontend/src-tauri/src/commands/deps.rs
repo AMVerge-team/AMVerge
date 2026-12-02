@@ -39,7 +39,7 @@ pub async fn ai_env_status(app: AppHandle) -> Result<AiEnvStatus, String> {
         .map_err(|e| format!("status task panicked: {e}"))?
 }
 
-/// install one pack. `gpu` picks the cuda wheel, `gpu_decode` rebuilds on the nvdec profile
+/// install one pack. `gpu` picks GPU wheels, `gpu_decode` rebuilds on the nvdec profile
 #[tauri::command]
 pub async fn install_ai_pack(
     app: AppHandle,
@@ -48,6 +48,7 @@ pub async fn install_ai_pack(
     pack: String,
     gpu: bool,
     gpu_decode: Option<bool>,
+    backend: Option<String>,
 ) -> Result<AiEnvStatus, String> {
     let target = pack_by_id(&pack)?;
 
@@ -66,7 +67,14 @@ pub async fn install_ai_pack(
     let app_for_task = app.clone();
     let state_for_task = state.clone();
     let outcome = tokio::task::spawn_blocking(move || {
-        let result = install_ai_pack_inner(&app_for_task, &state_for_task, target, gpu, gpu_decode);
+        let result = install_ai_pack_inner(
+            &app_for_task,
+            &state_for_task,
+            target,
+            gpu,
+            gpu_decode,
+            backend.as_deref(),
+        );
         state_for_task.finish();
         result
     })

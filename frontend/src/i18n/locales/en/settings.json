@@ -69,6 +69,20 @@
         "label": "Thorough",
         "description": "Dense frame sampling and stricter clustering for complex scenes"
       }
+    },
+    "scoutComputeDevice": {
+      "auto": {
+        "label": "Auto (Recommended)",
+        "description": "Automatically pick the fastest GPU backend (CUDA, ROCm, Intel XPU, Apple MPS) or tuned CPU"
+      },
+      "gpu": {
+        "label": "GPU",
+        "description": "Prefer GPU acceleration whenever an accelerated backend is installed"
+      },
+      "cpu": {
+        "label": "CPU",
+        "description": "Force Scene Scout AI inference onto the CPU (hardware video decode still applies)"
+      }
     }
   },
   "general": {
@@ -158,6 +172,10 @@
     },
     "sceneScout": {
       "title": "Scene Scout",
+      "computeDevice": {
+        "label": "Compute Device",
+        "description": "Active backend: {{backend}} · Hardware decode: {{decode}}"
+      },
       "indexingQuality": {
         "label": "Indexing Quality",
         "description": "How many frames per scene are sampled and pooled when indexing videos. Higher presets improve search accuracy at the cost of slower indexing."

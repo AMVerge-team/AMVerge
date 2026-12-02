@@ -11,6 +11,7 @@ import { useEscapeToClose } from "../common/useEscapeToClose";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import {
   AI_PACKS,
+  TORCH_BACKEND_LABELS,
   VISIBLE_PACK_IDS,
   estimateDownloadMb,
   formatSizeMb,
@@ -274,10 +275,8 @@ export default function AiInstallModal() {
                 <dd>
                   {status?.torchVersion
                     ? t("aiInstall.torchAlreadyInstalled", { variant: status.torchVariant?.toUpperCase() })
-                    : variant === "cuda"
-                      ? gpuPreference === "cuda"
-                        ? "GPU / CUDA"
-                        : t("aiInstall.torchCudaDetected")
+                    : variant !== "cpu"
+                      ? `${TORCH_BACKEND_LABELS[variant]}${status?.gpuName ? ` (${status.gpuName})` : ""}`
                       : gpuUndetermined
                         ? t("aiInstall.torchCpuUnknown")
                         : t("aiInstall.torchCpuNoGpu")}

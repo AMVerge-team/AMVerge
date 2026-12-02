@@ -13,13 +13,14 @@ import SettingsSection from "../common/SettingsSection";
 import InfoButton from "../common/InfoButton";
 import Tooltip from "../common/Tooltip";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
-import { isPackInstalled } from "../../features/aiDeps/packs";
+import { isPackInstalled, TORCH_BACKEND_LABELS } from "../../features/aiDeps/packs";
 import { runningProcess } from "../../features/processes/singleProcess";
 import {
   previewMethodOptions,
   previewTranscodeModeOptions,
   previewTranscodeQualityOptions,
   sceneDetectionOptions,
+  scoutComputeDeviceOptions,
   scoutIndexingQualityOptions,
 } from "./general/options";
 import { ConfirmModal } from "./general/ConfirmModal";
@@ -42,6 +43,7 @@ export default function GeneralSettings({
   const setPreviewTranscodeMode = useGeneralSettingsStore((s) => s.setPreviewTranscodeMode);
   const setPreviewTranscodeQuality = useGeneralSettingsStore((s) => s.setPreviewTranscodeQuality);
   const setScoutIndexingQuality = useGeneralSettingsStore((s) => s.setScoutIndexingQuality);
+  const setScoutComputeDevice = useGeneralSettingsStore((s) => s.setScoutComputeDevice);
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
   const hevcForced = !userHasHEVC;
   const effectivePreviewTranscodeMode: PreviewTranscodeMode =
@@ -58,6 +60,7 @@ export default function GeneralSettings({
 
   // transnetv2 needs the `ml` pack, so the install is offered when it is chosen
   const aiStatus = useAiDepsStore((s) => s.status);
+  const scoutStatus = useSceneScoutStore((s) => s.status);
   const mlInstalled = isPackInstalled(aiStatus, "ml");
   const aiDepsBusy = useAiDepsStore((s) => s.stage === "installing");
   // a running import has nelux loaded, so swapping it underneath fails or breaks the episode
@@ -65,7 +68,17 @@ export default function GeneralSettings({
 
   useEffect(() => {
     if (!useAiDepsStore.getState().status) void useAiDepsStore.getState().refresh();
+    if (!useSceneScoutStore.getState().status) void useSceneScoutStore.getState().refreshStatus();
   }, []);
+
+  const detectedBackendKey = aiStatus?.torchVariant ?? aiStatus?.recommendedBackend ?? "cpu";
+  const detectedBackendLabel = TORCH_BACKEND_LABELS[detectedBackendKey];
+  const backendDisplay = aiStatus?.gpuName && detectedBackendKey !== "cpu"
+    ? `${detectedBackendLabel} · ${aiStatus.gpuName}`
+    : detectedBackendLabel;
+  const decodeLabel = scoutStatus?.decodeBackends?.length
+    ? scoutStatus.decodeBackends.join(", ")
+    : "cpu";
 
   const handleSceneDetectionChange = async (method: SceneDetectionMethod) => {
     if (method === "transnetv2_gpu") {
@@ -322,6 +335,22 @@ export default function GeneralSettings({
         )}
 
         <SettingsSection id="general.sceneScout" title={t("general.sceneScout.title")}>
+        <SettingRow
+          label={t("general.sceneScout.computeDevice.label")}
+          description={t("general.sceneScout.computeDevice.description", {
+            backend: backendDisplay,
+            decode: decodeLabel,
+          })}
+          control={
+            <Dropdown
+              className="settings-wide-dropdown"
+              options={scoutComputeDeviceOptions()}
+              value={generalSettings.scoutComputeDevice}
+              onChange={(device) => setScoutComputeDevice(device)}
+            />
+          }
+        />
+
         <SettingRow
           label={t("general.sceneScout.indexingQuality.label")}
           description={t("general.sceneScout.indexingQuality.description")}

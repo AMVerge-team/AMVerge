@@ -4,6 +4,12 @@ pub(crate) const AI_ENV_PYTHON_VERSION: &str = "3.12";
 /// cuda wheel index used when an nvidia gpu is present
 pub(crate) const TORCH_CUDA_INDEX: &str = "https://download.pytorch.org/whl/cu128";
 
+/// rocm wheel index used on linux amd gpus when `/dev/kfd` is present
+pub(crate) const TORCH_ROCM_INDEX: &str = "https://download.pytorch.org/whl/rocm6.2";
+
+/// intel xpu wheel index used on intel arc / xe gpus (windows & linux)
+pub(crate) const TORCH_XPU_INDEX: &str = "https://download.pytorch.org/whl/xpu";
+
 // gpu decode (Nelux/NVDEC): opt-in, because cu130 drops every pre-turing gpu
 
 /// nelux ships no wheels below this
