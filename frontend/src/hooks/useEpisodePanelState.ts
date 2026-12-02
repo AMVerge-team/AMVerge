@@ -223,13 +223,26 @@ export default function useEpisodePanelState() {
 	};
 
 	const handleDeleteFolder = (folderId: string) => {
+		const targetFolder = episodeMetadataState.episodeFolders.find((f) => f.id === folderId);
+		const promotedParentId = targetFolder?.parentId ?? null;
 		episodeMetadataState.setEpisodeFolders((prev) =>
 			prev
 				.filter((f) => f.id !== folderId)
-				.map((f) => (f.parentId === folderId ? { ...f, parentId: null } : f))
+				.map((f) => (f.parentId === folderId ? { ...f, parentId: promotedParentId } : f))
 		);
-		episodeRuntimeState.setEpisodes((prev) => prev.map((e) => (e.folderId === folderId ? { ...e, folderId: null } : e)));
+		episodeRuntimeState.setEpisodes((prev) =>
+			prev.map((e) => (e.folderId === folderId ? { ...e, folderId: promotedParentId } : e))
+		);
 		if (episodeRuntimeState.selectedFolderId === folderId) episodeRuntimeState.setSelectedFolderId(null);
+	};
+
+	const handleDeleteFolderAndContents = async (folderIds: string[], episodeIds: string[]) => {
+		const folderSet = new Set(folderIds);
+		episodeMetadataState.setEpisodeFolders((prev) => prev.filter((f) => !folderSet.has(f.id)));
+		if (episodeRuntimeState.selectedFolderId && folderSet.has(episodeRuntimeState.selectedFolderId)) {
+			episodeRuntimeState.setSelectedFolderId(null);
+		}
+		await Promise.all(episodeIds.map((epId) => handleDeleteEpisode(epId)));
 	};
 
 	const handleDeleteEpisode = async (episodeId: string) => {
@@ -309,6 +322,7 @@ export default function useEpisodePanelState() {
 		handleRenameEpisode,
 		handleRenameFolder,
 		handleDeleteFolder,
+		handleDeleteFolderAndContents,
 		handleDeleteEpisode,
 		handleCreateFolder,
 		handleToggleFolderExpanded,
