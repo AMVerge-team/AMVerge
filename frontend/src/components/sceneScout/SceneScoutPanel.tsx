@@ -12,6 +12,7 @@ import HoverMarqueeText from "../common/HoverMarqueeText";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
+import { getRevealInFileManagerLabel } from "../../utils/platformUtils";
 import type { ScoutDatabase, ScoutVideo } from "../../features/sceneScout/types";
 import { useAddEpisodes } from "./useAddEpisodes";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
@@ -199,7 +200,7 @@ export function SceneScoutPanel() {
   };
 
   const revealPath = (targetPath: string) => {
-    void invoke("reveal_in_file_manager", { path: targetPath }).catch((err) => {
+    void invoke("reveal_in_file_manager", { filePath: targetPath }).catch((err) => {
       console.error("reveal_in_file_manager failed", err);
     });
   };
@@ -615,7 +616,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
-                  Reveal file in file manager
+                  {getRevealInFileManagerLabel()}
                 </button>
               )}
               <div className="episode-context-menu-separator" />
@@ -695,7 +696,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
-                  Show in File Explorer
+                  {getRevealInFileManagerLabel()}
                 </button>
               </>
             )}
