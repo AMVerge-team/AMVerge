@@ -12,8 +12,8 @@ use crate::utils::sidecar::{
 
 use super::packs::{
     Pack, AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE, NELUX_PIN_GPU_DECODE, PACKS,
-    TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY, TORCH_PIN_GPU_DECODE,
-    TORCH_ROCM_INDEX, TORCH_XPU_INDEX,
+    TORCH_CPU_INDEX, TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY,
+    TORCH_PIN_GPU_DECODE, TORCH_ROCM_INDEX, TORCH_XPU_INDEX,
 };
 use super::progress::{emit_log, emit_progress, report_uv_progress, DiskWatcher, LiveStatus};
 use super::status::{
@@ -34,6 +34,8 @@ pub(crate) fn torch_index_for_backend(
         }),
         "rocm" => Some(TORCH_ROCM_INDEX),
         "xpu" => Some(TORCH_XPU_INDEX),
+        #[cfg(not(target_os = "macos"))]
+        "cpu" => Some(TORCH_CPU_INDEX),
         _ => None,
     }
 }
@@ -509,6 +511,9 @@ error: Failed to download `colorama==0.4.6`
         assert!(torch_index_for_backend("rocm", false, false).unwrap().contains("rocm"));
         assert!(torch_index_for_backend("xpu", false, false).unwrap().contains("xpu"));
         assert!(torch_index_for_backend("mps", false, false).is_none());
+        #[cfg(not(target_os = "macos"))]
+        assert!(torch_index_for_backend("cpu", false, false).unwrap().contains("cpu"));
+        #[cfg(target_os = "macos")]
         assert!(torch_index_for_backend("cpu", false, false).is_none());
 
         assert!(torch_variant_matches("2.11.0+xpu", "xpu", false));

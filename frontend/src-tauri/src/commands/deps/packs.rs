@@ -4,6 +4,9 @@ pub(crate) const AI_ENV_PYTHON_VERSION: &str = "3.12";
 /// cuda wheel index used when an nvidia gpu is present
 pub(crate) const TORCH_CUDA_INDEX: &str = "https://download.pytorch.org/whl/cu128";
 
+/// cpu-only wheel index (prevents pypi from pulling linux/default cuda torch + nvidia-* deps)
+pub(crate) const TORCH_CPU_INDEX: &str = "https://download.pytorch.org/whl/cpu";
+
 /// rocm wheel index used on linux amd gpus when `/dev/kfd` is present
 pub(crate) const TORCH_ROCM_INDEX: &str = "https://download.pytorch.org/whl/rocm6.2";
 
