@@ -394,6 +394,15 @@ body.is-resizing-sidebar {
     background: rgb(var(--accent-rgb) / 0.18);
 }
 
+.episode-context-menu-item.danger {
+    color: #ef4444;
+}
+
+.episode-context-menu-item.danger:hover {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+}
+
 .episode-context-menu-separator {
     height: 1px;
     background: rgba(255,255,255,0.12);
@@ -543,6 +552,7 @@ body.is-resizing-sidebar {
 
 .episode-modal-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
     margin-top: 12px;

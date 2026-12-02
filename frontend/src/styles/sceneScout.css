@@ -360,9 +360,17 @@
     margin: 0;
 }
 
-.scene-scout-logo-credit {
-    align-self: flex-end;
+.scene-scout-logo-credits {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    width: 100%;
     margin-top: 2px;
+}
+
+.scene-scout-logo-credit {
     font-family: var(--ui-font);
     font-size: 0.62rem;
     font-weight: 400;
@@ -1510,6 +1518,11 @@ body.scene-scout-resizing {
 
 .scene-scout-db-menu .scene-scout-menu-danger {
     color: #ef4444;
+}
+
+.scene-scout-db-menu .scene-scout-menu-danger:hover {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
 }
 
 .scene-scout-db-menu .episode-context-menu-item:disabled {

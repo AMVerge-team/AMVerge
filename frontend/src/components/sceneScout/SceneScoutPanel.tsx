@@ -12,6 +12,7 @@ import HoverMarqueeText from "../common/HoverMarqueeText";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
+import { getRevealInFileManagerLabel } from "../../utils/platformUtils";
 import type { ScoutDatabase, ScoutVideo } from "../../features/sceneScout/types";
 import { useAddEpisodes } from "./useAddEpisodes";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
@@ -199,7 +200,7 @@ export function SceneScoutPanel() {
   };
 
   const revealPath = (targetPath: string) => {
-    void invoke("reveal_in_file_manager", { path: targetPath }).catch((err) => {
+    void invoke("reveal_in_file_manager", { filePath: targetPath }).catch((err) => {
       console.error("reveal_in_file_manager failed", err);
     });
   };
@@ -425,12 +426,12 @@ export function SceneScoutPanel() {
             <span className="scene-scout-credit">
               By{" "}
               <button type="button" className="scene-scout-credit-link" onClick={() => void openUrl(SONICFREAK_URL)}>
-                Mark Shun/Sonicfreak
+                Mark Shun/Sonicfreak1111
               </button>
             </span>
           </div>
           <div className="episode-panel-actions" data-scout-tour="db-actions">
-            <Tooltip content={isOpening ? "Opening collection…" : "Import a collection file (.scoutdb)"}>
+            <Tooltip content={isOpening ? "Opening collection" : "Import a collection file (.scoutdb)"}>
               <button
                 type="button"
                 className="episode-panel-action icon-only"
@@ -516,7 +517,7 @@ export function SceneScoutPanel() {
           {isOpening && openingName && (
             <div className="episode-panel-row episode-row" style={{ opacity: 0.75, pointerEvents: "none" }}>
               <FaSpinner className="episode-panel-import-icon spinner" style={{ animation: "spin 1s linear infinite" }} />
-              <span className="episode-panel-episode-name">Opening {openingName}…</span>
+              <span className="episode-panel-episode-name">Opening {openingName}</span>
               <span className="episode-panel-count">loading</span>
             </div>
           )}
@@ -559,7 +560,7 @@ export function SceneScoutPanel() {
                   void startCreate();
                 }}
               >
-                New Collection…
+                New Collection
               </button>
               <button
                 type="button"
@@ -569,7 +570,7 @@ export function SceneScoutPanel() {
                   void startOpen();
                 }}
               >
-                Import Collection (.scoutdb)…
+                Import Collection (.scoutdb)
               </button>
               <div className="episode-context-menu-separator" />
               <button
@@ -615,7 +616,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
-                  Reveal file in file manager
+                  {getRevealInFileManagerLabel()}
                 </button>
               )}
               <div className="episode-context-menu-separator" />
@@ -655,7 +656,7 @@ export function SceneScoutPanel() {
                   void startAddEpisodes();
                 }}
               >
-                Add Videos…
+                Add Videos
               </button>
             )}
             <button
@@ -685,7 +686,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
-                  Rename…
+                  Rename
                 </button>
                 <button
                   type="button"
@@ -695,7 +696,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
-                  Show in File Explorer
+                  {getRevealInFileManagerLabel()}
                 </button>
               </>
             )}
@@ -720,7 +721,7 @@ export function SceneScoutPanel() {
                   close();
                 }}
               >
-                Delete from disk…
+                Delete from disk
               </button>
             )}
           </div>
@@ -801,7 +802,7 @@ export function SceneScoutPanel() {
             </div>
 
             <p className="scene-scout-delete-warning">
-              This will permanently erase the collection file and its saved scene data from disk. This action cannot be undone. If you only want to remove it from this list, right-click it and choose Remove from list instead.
+              This permanently deletes the Scene Scout collection file and its saved scene index from disk, and cannot be undone. Your cached clips in the Episode Panel and original video files on disk will be kept. If you only want to remove it from this list without deleting the file, right-click it and choose Remove from list instead.
             </p>
 
             <div className="denial-notice-actions">
