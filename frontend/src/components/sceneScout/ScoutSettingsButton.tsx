@@ -183,7 +183,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
               </label>
             </Tooltip>
 
-            <Tooltip content="Hides repeated identical shots (such as openings or endings across episodes) and fills the results with the next unique scenes">
+            <Tooltip content="Hides repeated identical shots (such as openings or endings across episodes) and fills the results with the next unique scenes. Threshold can be adjusted in Settings > Scene Scout.">
               <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">
                 <input
                   type="checkbox"
