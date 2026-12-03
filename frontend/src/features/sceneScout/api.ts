@@ -69,8 +69,7 @@ export function scoutSearch(
   settings: ScoutSearchSettings,
   customPath: string | null,
   flowFrom: FlowSource | null = null,
-  computeDevice: string | null = null,
-  similarThreshold: number | null = null
+  computeDevice: string | null = null
 ): Promise<ScoutHit[]> {
   return invoke<ScoutHit[]>("scout_search", {
     args: {
@@ -82,7 +81,6 @@ export function scoutSearch(
       includeThumbnails: settings.includeThumbnails,
       skipEdgesMs: settings.skipEpisodeEdges ? EPISODE_EDGE_MS : 0,
       hideSimilar: settings.hideSimilarScenes !== false,
-      similarThreshold,
       // always the warm daemon with idle gpu offload; a cold process per search is just slower
       keepModelInMemory: true,
       gpuStandby: true,

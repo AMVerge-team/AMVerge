@@ -180,10 +180,6 @@
         "label": "Indexing Quality",
         "description": "How many frames per scene are sampled and pooled when indexing videos. Higher presets improve search accuracy at the cost of slower indexing."
       },
-      "similarThreshold": {
-        "label": "Hide duplicate scenes threshold",
-        "description": "How closely two scenes must match in both AI meaning and frame appearance to be treated as duplicates when Hide duplicate scenes is enabled. Higher values hide only near-identical shots."
-      },
       "autoUpgrade": {
         "label": "Automatically upgrade older databases",
         "description": "Automatically migrate legacy Scene Scout collections to the newest schema without asking first. Older app versions will no longer be able to read upgraded files."

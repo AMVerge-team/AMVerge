@@ -44,7 +44,6 @@ export default function GeneralSettings({
   const setPreviewTranscodeQuality = useGeneralSettingsStore((s) => s.setPreviewTranscodeQuality);
   const setScoutIndexingQuality = useGeneralSettingsStore((s) => s.setScoutIndexingQuality);
   const setScoutComputeDevice = useGeneralSettingsStore((s) => s.setScoutComputeDevice);
-  const setScoutSimilarThreshold = useGeneralSettingsStore((s) => s.setScoutSimilarThreshold);
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
   const hevcForced = !userHasHEVC;
   const effectivePreviewTranscodeMode: PreviewTranscodeMode =
@@ -362,26 +361,6 @@ export default function GeneralSettings({
               value={generalSettings.scoutIndexingQuality}
               onChange={(quality) => setScoutIndexingQuality(quality)}
             />
-          }
-        />
-
-        <SettingRow
-          label={t("general.sceneScout.similarThreshold.label")}
-          description={t("general.sceneScout.similarThreshold.description")}
-          control={
-            <div className="settings-control">
-              <input
-                type="range"
-                min="0.75"
-                max="0.99"
-                step="0.01"
-                value={generalSettings.scoutSimilarThreshold}
-                onChange={(e) => setScoutSimilarThreshold(parseFloat(e.target.value))}
-              />
-              <span className="settings-value">
-                {Math.round(generalSettings.scoutSimilarThreshold * 100)}%
-              </span>
-            </div>
           }
         />
 

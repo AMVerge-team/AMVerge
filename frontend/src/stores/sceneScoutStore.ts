@@ -1016,10 +1016,9 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         set({ searching: true, error: null, heroDismissed: true });
         try {
           const searchSettings = await currentSearchSettings();
-          const { scoutComputeDevice: computeDevice, scoutSimilarThreshold: similarThreshold } =
-            useGeneralSettingsStore.getState();
+          const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
           const results = await withModelLoadingCard(() =>
-            scoutSearch(query, searchSettings, customPath(), null, computeDevice, similarThreshold)
+            scoutSearch(query, searchSettings, customPath(), null, computeDevice)
           );
           if (gen !== searchGen) return;
           set({ results, lastQuery: query });
@@ -1105,10 +1104,9 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         set({ flowSearching: true, flowError: null });
         try {
           const flowSettings = await currentSearchSettings();
-          const { scoutComputeDevice: computeDevice, scoutSimilarThreshold: similarThreshold } =
-            useGeneralSettingsStore.getState();
+          const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
           const flowResults = await withModelLoadingCard(() =>
-            scoutSearch("", flowSettings, customPath(), source, computeDevice, similarThreshold)
+            scoutSearch("", flowSettings, customPath(), source, computeDevice)
           );
           if (get().flowFrom === source) {
             set({ flowResults });

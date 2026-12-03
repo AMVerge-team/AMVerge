@@ -80,7 +80,6 @@ export type GeneralSettings = {
     scoutBackupBeforeUpgrade: boolean;
     scoutIndexingQuality: ScoutIndexingQuality;
     scoutComputeDevice: ScoutComputeDevice;
-    scoutSimilarThreshold: number;
 };
 
 export type GeneralSettingsStore = GeneralSettings & {
@@ -117,7 +116,6 @@ export type GeneralSettingsStore = GeneralSettings & {
     setPreviewTranscodeQuality: (quality: PreviewTranscodeQuality) => void;
     setScoutIndexingQuality: (quality: ScoutIndexingQuality) => void;
     setScoutComputeDevice: (device: ScoutComputeDevice) => void;
-    setScoutSimilarThreshold: (threshold: number) => void;
     setPostExportPassesEnabled: (enabled: boolean) => void;
     updatePostExportPasses: <K extends PostExportPassKind>(
         pass: K,
@@ -167,7 +165,6 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     scoutBackupBeforeUpgrade: true,
     scoutIndexingQuality: "balanced",
     scoutComputeDevice: "auto",
-    scoutSimilarThreshold: 0.9,
 };
 
 const LEGACY_FAST_REMUX_PROFILE_ID = "remux-fast-mov";
@@ -285,10 +282,6 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                 set({ scoutIndexingQuality: quality }),
             setScoutComputeDevice: (device) =>
                 set({ scoutComputeDevice: device }),
-            setScoutSimilarThreshold: (threshold) => {
-                const clamped = Math.min(0.99, Math.max(0.75, Math.round(threshold * 100) / 100));
-                set({ scoutSimilarThreshold: clamped });
-            },
             setAudioPlaybackHover: (enabled) =>
                 set({ audioPlaybackHover: enabled }),
             setPreviewAudioEnabled: (enabled) =>
@@ -434,14 +427,6 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                         persisted.scoutComputeDevice === "cpu"
                             ? persisted.scoutComputeDevice
                             : currentState.scoutComputeDevice,
-                    scoutSimilarThreshold:
-                        typeof persisted.scoutSimilarThreshold === "number" &&
-                        Number.isFinite(persisted.scoutSimilarThreshold)
-                            ? Math.min(
-                                  0.99,
-                                  Math.max(0.75, Math.round(persisted.scoutSimilarThreshold * 100) / 100)
-                              )
-                            : currentState.scoutSimilarThreshold,
                 };
             },
         }
