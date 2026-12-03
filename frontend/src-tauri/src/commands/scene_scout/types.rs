@@ -155,6 +155,10 @@ pub struct ScoutSearchArgs {
     #[serde(default)]
     pub skip_edges_ms: Option<u64>,
     #[serde(default)]
+    pub hide_similar: Option<bool>,
+    #[serde(default)]
+    pub similar_threshold: Option<f64>,
+    #[serde(default)]
     pub keep_model_in_memory: Option<bool>,
     #[serde(default)]
     pub gpu_standby: Option<bool>,

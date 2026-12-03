@@ -314,6 +314,8 @@ pub async fn scout_search(
                 "threshold": args.threshold.unwrap_or(-1.0),
                 "include_thumbnails": args.include_thumbnails.unwrap_or(true),
                 "skip_edges_ms": args.skip_edges_ms.unwrap_or(0),
+                "hide_similar": args.hide_similar.unwrap_or(false),
+                "similar_threshold": args.similar_threshold.unwrap_or(0.90),
                 "device": requested_device,
                 "flow_from": args.flow_from.as_ref().map(|f| serde_json::json!({
                     "path": f.path,
@@ -387,6 +389,12 @@ pub async fn scout_search(
     }
     if let Some(ms) = args.skip_edges_ms.filter(|ms| *ms > 0) {
         argv.extend(["--skip-edges-ms".into(), ms.to_string()]);
+    }
+    if args.hide_similar == Some(true) {
+        argv.push("--hide-similar".into());
+        if let Some(t) = args.similar_threshold {
+            argv.extend(["--similar-threshold".into(), t.to_string()]);
+        }
     }
     if let Some(dev) = &requested_device {
         argv.extend(["--device".into(), dev.clone()]);

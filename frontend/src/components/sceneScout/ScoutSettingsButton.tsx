@@ -183,6 +183,20 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
               </label>
             </Tooltip>
 
+            <Tooltip content="Hides repeated identical shots (such as openings or endings across episodes) and fills the results with the next unique scenes">
+              <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.hideSimilarScenes)}
+                  onChange={(e) => {
+                    updateSettings({ hideSimilarScenes: e.target.checked });
+                    rerun();
+                  }}
+                />
+                Hide similar scenes
+              </label>
+            </Tooltip>
+
             <Tooltip content="Also adds full episodes to your Library in a folder named after the collection so search results play as pre-cut clips.">
               <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">
                 <input

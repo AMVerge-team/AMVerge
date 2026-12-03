@@ -119,6 +119,8 @@ export type ScoutSearchSettings = {
   lastIndexDetection?: "transnetv2_gpu" | "keyframe_detection" | "single_scene";
   /** leave scenes near each episode's start and end out of results, where openings and endings usually sit */
   skipEpisodeEdges?: boolean;
+  /** hide near-identical repeated shots (e.g. openings/endings) and backfill with unique scenes */
+  hideSimilarScenes?: boolean;
   /** full episodes are cut into the library (a folder per database) and indexed on those scenes */
   cutToLibrary?: boolean;
 };
