@@ -218,6 +218,8 @@
     "gpu": {
       "section": "Compute Hardware",
       "activeBackendLabel": "AI Compute Backend",
+      "deviceLabel": "Compute Device",
+      "deviceDescription": "Select which GPU or CPU runs Scene Scout, AI scene detection, and AI tools. Switching stops any idle Scene Scout model to free memory.",
       "cpuWithGpu": "The CPU version is installed, but this PC supports {{backend}}. AI features are running much slower than they could.",
       "cpuWithNvidia": "The CPU version is installed, but this PC has an NVIDIA GPU. AI features are running much slower than they could.",
       "cpuInstalled": "The CPU version is installed. If this PC has a supported GPU, reinstalling with GPU support makes AI features much faster.",

@@ -279,6 +279,10 @@ function App() {
   const [minimizeOverride, setMinimizeOverride] = useState<boolean | null>(null);
 
   useEffect(() => {
+    const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
+    if (computeDevice && computeDevice !== "auto") {
+      void invoke("set_ai_compute_device", { device: computeDevice }).catch(() => {});
+    }
     void useAiDepsStore.getState().refresh();
     // scene scout's library cuts from earlier sessions go on in the background
     resumeBackgroundCuts();

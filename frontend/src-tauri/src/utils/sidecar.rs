@@ -361,6 +361,15 @@ pub(crate) fn scout_model_dir_for_app(app: &AppHandle) -> Option<PathBuf> {
 pub(crate) fn apply_ai_env_vars(app: &AppHandle, cmd: &mut Command) {
     cmd.env("AMVERGE_CALLER_APP", "amverge")
         .env("AMVERGE_CALLER_VERSION", app.package_info().version.to_string());
+    let selected_device = app
+        .try_state::<crate::state::AiComputeDeviceState>()
+        .and_then(|s| s.0.lock().ok().map(|v| v.trim().to_ascii_lowercase()))
+        .filter(|v| !v.is_empty() && v != "auto");
+    if let Some(dev) = selected_device {
+        cmd.env("AMVERGE_AI_DEVICE", dev);
+    } else {
+        cmd.env_remove("AMVERGE_AI_DEVICE");
+    }
     if let Ok(loc) = resolve_ai_location(app) {
         if let Some(config) = loc.config_dir {
             cmd.env("AMVERGE_CONFIG_DIR", config);

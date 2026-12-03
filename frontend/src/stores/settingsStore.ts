@@ -19,7 +19,7 @@ export type ExportFormat = "mp4" | "mov" | "xml";
 /** "none" imports videos as they are, with no scene cuts */
 export type SceneDetectionMethod = "transnetv2_gpu" | "keyframe_detection" | "none";
 export type ScoutIndexingQuality = "instant" | "fast" | "balanced" | "thorough";
-export type ScoutComputeDevice = "auto" | "gpu" | "cpu";
+export type ScoutComputeDevice = string;
 export type importMethod = "video_files" | "webp_files";
 
 export type PreviewTranscodeMode = "off" | "hevc" | "always";
@@ -422,10 +422,8 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                             ? persisted.scoutIndexingQuality
                             : currentState.scoutIndexingQuality,
                     scoutComputeDevice:
-                        persisted.scoutComputeDevice === "auto" ||
-                        persisted.scoutComputeDevice === "gpu" ||
-                        persisted.scoutComputeDevice === "cpu"
-                            ? persisted.scoutComputeDevice
+                        typeof persisted.scoutComputeDevice === "string" && persisted.scoutComputeDevice.trim()
+                            ? persisted.scoutComputeDevice.trim().toLowerCase()
                             : currentState.scoutComputeDevice,
                 };
             },
