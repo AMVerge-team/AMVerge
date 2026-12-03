@@ -187,7 +187,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
               <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">
                 <input
                   type="checkbox"
-                  checked={Boolean(settings.hideSimilarScenes)}
+                  checked={settings.hideSimilarScenes !== false}
                   onChange={(e) => {
                     updateSettings({ hideSimilarScenes: e.target.checked });
                     rerun();
