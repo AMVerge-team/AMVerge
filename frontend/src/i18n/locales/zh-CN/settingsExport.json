@@ -218,6 +218,8 @@
     "gpu": {
       "section": "",
       "activeBackendLabel": "",
+      "deviceLabel": "",
+      "deviceDescription": "",
       "cpuWithGpu": "",
       "cpuWithNvidia": "当前安装的是 CPU 版本，但此电脑有 NVIDIA GPU。AI 功能的运行速度远低于应有水平。",
       "cpuInstalled": "",
