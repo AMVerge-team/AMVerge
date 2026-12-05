@@ -218,6 +218,8 @@
     "gpu": {
       "section": "",
       "activeBackendLabel": "",
+      "deviceLabel": "",
+      "deviceDescription": "",
       "cpuWithGpu": "",
       "cpuWithNvidia": "La version processeur est installée, alors que ce PC a une carte NVIDIA. Les fonctionnalités IA sont bien plus lentes qu'elles ne pourraient l'être.",
       "cpuInstalled": "",
