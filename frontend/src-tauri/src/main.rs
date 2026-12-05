@@ -6,8 +6,9 @@ mod state;
 mod utils;
 
 use state::{
-    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, DiscordRPCState, EditorImportAbortState,
-    ExportAbortState, PreviewProxyLocks, PreviewTranscodeSlots, WebpFingerprintCache,
+    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, AiComputeDeviceState,
+    DiscordRPCState, EditorImportAbortState, ExportAbortState, PreviewProxyLocks,
+    PreviewTranscodeSlots, WebpFingerprintCache,
 };
 use utils::process::kill_process_tree;
 use std::sync::atomic::Ordering;
@@ -41,6 +42,7 @@ fn main() {
         .manage(ActiveFfmpegPids::default())
         .manage(ActiveResume::default())
         .manage(ActiveInstall::default())
+        .manage(AiComputeDeviceState::default())
         .manage(commands::auth::DiscordAuthState::default())
         .manage(crate::commands::scene_scout::SceneScoutWorkerState::default())
         .manage(crate::commands::scene_scout::ActiveScoutIndex::default())
@@ -63,6 +65,8 @@ fn main() {
             commands::events::acknowledge_event_approval,
             commands::system_specs::detect_pc_specs,
             commands::deps::ai_env_status,
+            commands::deps::list_ai_compute_devices,
+            commands::deps::set_ai_compute_device,
             commands::deps::install_ai_pack,
             commands::deps::abort_ai_install,
             commands::deps::uninstall_ai_pack,

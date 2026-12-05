@@ -20,9 +20,9 @@ import {
   previewTranscodeModeOptions,
   previewTranscodeQualityOptions,
   sceneDetectionOptions,
-  scoutComputeDeviceOptions,
   scoutIndexingQualityOptions,
 } from "./general/options";
+import { selectAiComputeDevice, useAiComputeDevices } from "../../hooks/useAiComputeDevices";
 import { ConfirmModal } from "./general/ConfirmModal";
 import { useDavinciInstalled } from "../../features/davinci/useDavinciAvailable";
 import LanguagePicker from "./general/LanguagePicker";
@@ -43,7 +43,7 @@ export default function GeneralSettings({
   const setPreviewTranscodeMode = useGeneralSettingsStore((s) => s.setPreviewTranscodeMode);
   const setPreviewTranscodeQuality = useGeneralSettingsStore((s) => s.setPreviewTranscodeQuality);
   const setScoutIndexingQuality = useGeneralSettingsStore((s) => s.setScoutIndexingQuality);
-  const setScoutComputeDevice = useGeneralSettingsStore((s) => s.setScoutComputeDevice);
+  const computeDeviceOptions = useAiComputeDevices(generalSettings.scoutComputeDevice);
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
   const hevcForced = !userHasHEVC;
   const effectivePreviewTranscodeMode: PreviewTranscodeMode =
@@ -344,9 +344,9 @@ export default function GeneralSettings({
           control={
             <Dropdown
               className="settings-wide-dropdown"
-              options={scoutComputeDeviceOptions()}
+              options={computeDeviceOptions}
               value={generalSettings.scoutComputeDevice}
-              onChange={(device) => setScoutComputeDevice(device)}
+              onChange={selectAiComputeDevice}
             />
           }
         />

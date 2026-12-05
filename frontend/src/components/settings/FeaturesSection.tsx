@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
+import Dropdown from "../common/Dropdown";
 import SettingRow from "../common/SettingRow";
 import SettingsSection from "../common/SettingsSection";
 import Tooltip from "../common/Tooltip";
 import AiModelsSection from "./AiModelsSection";
 import { ConfirmModal } from "./general/ConfirmModal";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
+import { selectAiComputeDevice, useAiComputeDevices } from "../../hooks/useAiComputeDevices";
 import { useAppStateStore } from "../../stores/appStore";
 import { runningProcess } from "../../features/processes/singleProcess";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
@@ -31,6 +33,7 @@ export default function FeaturesSection() {
   const settings = useGeneralSettingsStore();
   const status = useAiDepsStore((s) => s.status);
   const gpuPreference = useAiDepsStore((s) => s.gpuPreference);
+  const computeDeviceOptions = useAiComputeDevices(settings.scoutComputeDevice);
   const scenepacksCount = useScenepacksStore((s) => s.scenepacks.length);
   const [busy, setBusy] = useState<FeatureId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -233,6 +236,18 @@ export default function FeaturesSection() {
                   : t("features.gpu.cpuInstalled")}
               </p>
             ) : null}
+            <SettingRow
+              label={t("features.gpu.deviceLabel")}
+              description={t("features.gpu.deviceDescription")}
+              control={
+                <Dropdown
+                  className="settings-wide-dropdown"
+                  options={computeDeviceOptions}
+                  value={settings.scoutComputeDevice}
+                  onChange={selectAiComputeDevice}
+                />
+              }
+            />
           </SettingsSection>
         ) : null}
 

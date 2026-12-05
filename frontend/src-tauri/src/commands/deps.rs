@@ -9,7 +9,10 @@ use crate::commands::settings::{
     path_is_inside_fs, remove_with_retries, replace_staged_entry, same_fs_path,
     scan_path_stats, MoveProgressTracker,
 };
-use crate::state::{ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, ExportAbortState};
+use crate::state::{
+    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, AiComputeDeviceState,
+    ExportAbortState,
+};
 use crate::utils::logging::console_log;
 use crate::utils::paths::STORAGE_MOVE_LOCK;
 use crate::utils::process::kill_process_tree;
@@ -542,6 +545,87 @@ pub async fn move_ai_storage_to_new_dir(
     install_guard.finish();
     outcome?;
     ai_env_status(app).await
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiComputeDeviceOption {
+    pub id: String,
+    pub backend: String,
+    pub index: Option<u32>,
+    pub name: String,
+    #[serde(alias = "vram_gb")]
+    pub vram_gb: f64,
+    #[serde(alias = "is_integrated")]
+    pub is_integrated: bool,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiComputeDevicesPayload {
+    pub recommended: String,
+    pub devices: Vec<AiComputeDeviceOption>,
+}
+
+fn cpu_compute_fallback() -> AiComputeDevicesPayload {
+    AiComputeDevicesPayload {
+        recommended: "cpu".to_string(),
+        devices: vec![AiComputeDeviceOption {
+            id: "cpu".to_string(),
+            backend: "cpu".to_string(),
+            index: None,
+            name: "CPU".to_string(),
+            vram_gb: 0.0,
+            is_integrated: false,
+            label: "CPU".to_string(),
+        }],
+    }
+}
+
+/// enumerate compute devices known to the AI runtime (`amverge gpu --json`)
+#[tauri::command]
+pub async fn list_ai_compute_devices(app: AppHandle) -> Result<AiComputeDevicesPayload, String> {
+    let Ok(mut cmd) = crate::utils::sidecar::amverge_ai_command(&app) else {
+        return Ok(cpu_compute_fallback());
+    };
+    cmd.args(["gpu", "--json"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+
+    let Ok(output) = tokio::process::Command::from(cmd).output().await else {
+        return Ok(cpu_compute_fallback());
+    };
+    if !output.status.success() {
+        return Ok(cpu_compute_fallback());
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let Some(last_line) = stdout.lines().rev().find(|l| !l.trim().is_empty()) else {
+        return Ok(cpu_compute_fallback());
+    };
+    Ok(serde_json::from_str::<AiComputeDevicesPayload>(last_line).unwrap_or_else(|_| cpu_compute_fallback()))
+}
+
+/// update active AI compute device override and stop any warm Scene Scout daemon to apply cleanly
+#[tauri::command]
+pub async fn set_ai_compute_device(
+    device: String,
+    device_state: State<'_, AiComputeDeviceState>,
+    worker_state: State<'_, SceneScoutWorkerState>,
+) -> Result<String, String> {
+    let normalized = {
+        let trimmed = device.trim().to_ascii_lowercase();
+        if trimmed.is_empty() {
+            "auto".to_string()
+        } else {
+            trimmed
+        }
+    };
+    if let Ok(mut guard) = device_state.0.lock() {
+        *guard = normalized.clone();
+    }
+    worker_state.stop_daemon("changing compute device").await;
+    Ok(normalized)
 }
 
 fn find_base_python_in(dir: &std::path::Path) -> Option<PathBuf> {

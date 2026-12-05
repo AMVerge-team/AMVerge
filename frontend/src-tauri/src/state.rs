@@ -126,3 +126,12 @@ pub struct ActiveFfmpegPids {
 pub struct WebpFingerprintCache {
     pub inner: Arc<Mutex<HashMap<String, String>>>,
 }
+
+/// active AI compute device override ("auto", "cpu", "cuda:0", "cuda:1", etc.)
+pub struct AiComputeDeviceState(pub Mutex<String>);
+
+impl Default for AiComputeDeviceState {
+    fn default() -> Self {
+        Self(Mutex::new("auto".to_string()))
+    }
+}
