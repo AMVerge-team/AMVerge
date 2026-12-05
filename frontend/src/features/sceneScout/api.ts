@@ -80,6 +80,7 @@ export function scoutSearch(
       topK: settings.topK,
       includeThumbnails: settings.includeThumbnails,
       skipEdgesMs: settings.skipEpisodeEdges ? EPISODE_EDGE_MS : 0,
+      hideSimilar: settings.hideSimilarScenes !== false,
       // always the warm daemon with idle gpu offload; a cold process per search is just slower
       keepModelInMemory: true,
       gpuStandby: true,
