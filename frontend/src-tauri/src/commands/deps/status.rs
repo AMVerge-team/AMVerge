@@ -89,6 +89,7 @@ pub(crate) fn uv_command(app: &AppHandle) -> Result<Command, String> {
     let mut cmd = Command::new(uv);
     // below normal priority: unpacking torch pegs every core, and the window must still get cpu first
     crate::utils::process::apply_low_priority(&mut cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut cmd);
     #[cfg(not(windows))]
     {
         use std::os::unix::process::CommandExt;
@@ -368,6 +369,7 @@ fn nvidia_compute_capability() -> Option<f32> {
 pub(crate) fn env_python_version_of(python: &Path) -> Option<String> {
     let mut cmd = Command::new(python);
     apply_no_window(&mut cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut cmd);
     let output = cmd
         .args([
             "-c",

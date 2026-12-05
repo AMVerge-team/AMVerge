@@ -713,6 +713,7 @@ pub fn amverge_ai_command(app: &AppHandle) -> Result<Command, String> {
 fn base_command(exe: PathBuf) -> Command {
     let mut cmd = Command::new(exe);
     apply_no_window(&mut cmd);
+    sanitize_python_env(&mut cmd);
     // utf-8 pipes and files: windows python otherwise decodes stdin as cp1252, so the daemon read "c³" as "cÂ³"
     cmd.env("PYTHONUTF8", "1");
     // a user's own pythonioencoding would override utf-8 mode for the pipes
@@ -815,4 +816,94 @@ where
         stderr: stderr_string,
         status,
     })
+}
+
+/// Remove delimiter-separated entries equal to or nested under `prefix` (used for `$APPDIR` cleanup).
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn strip_prefixed_env_entries(value: &str, prefix: &str, sep: char) -> Option<String> {
+    let clean_prefix = prefix.trim().trim_end_matches(['/', '\\']);
+    if clean_prefix.is_empty() {
+        let kept: Vec<&str> = value
+            .split(sep)
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        return (!kept.is_empty()).then(|| kept.join(&sep.to_string()));
+    }
+
+    let slash_prefix = format!("{clean_prefix}/");
+    let backslash_prefix = format!("{clean_prefix}\\");
+    let kept: Vec<&str> = value
+        .split(sep)
+        .map(|s| s.trim())
+        .filter(|seg| {
+            !seg.is_empty()
+                && *seg != clean_prefix
+                && !seg.starts_with(&slash_prefix)
+                && !seg.starts_with(&backslash_prefix)
+        })
+        .collect();
+    (!kept.is_empty()).then(|| kept.join(&sep.to_string()))
+}
+
+/// Strip Python and AppImage host variables so managed Python and `uv` runtimes stay isolated.
+pub(crate) fn sanitize_python_env(cmd: &mut Command) {
+    cmd.env_remove("PYTHONHOME")
+        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONSTARTUP");
+
+    #[cfg(target_os = "linux")]
+    if let Ok(appdir) = std::env::var("APPDIR") {
+        let appdir = appdir.trim();
+        if !appdir.is_empty() {
+            if let Ok(ld_path) = std::env::var("LD_LIBRARY_PATH") {
+                match strip_prefixed_env_entries(&ld_path, appdir, ':') {
+                    Some(cleaned) => {
+                        cmd.env("LD_LIBRARY_PATH", cleaned);
+                    }
+                    None => {
+                        cmd.env_remove("LD_LIBRARY_PATH");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod python_env_tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn strip_prefixed_env_entries_filters_appimage_paths_without_clobbering_siblings() {
+        let appdir = "/tmp/.mount_AMVergHHKlel";
+        assert_eq!(
+            strip_prefixed_env_entries("/tmp/.mount_AMVergHHKlel/usr/share/pyshared/:", appdir, ':'),
+            None
+        );
+        assert_eq!(
+            strip_prefixed_env_entries("/tmp/.mount_AMVergHHKlel/usr/", appdir, ':'),
+            None
+        );
+        assert_eq!(
+            strip_prefixed_env_entries(
+                "/tmp/.mount_AMVergHHKlel/usr/lib:/opt/rocm/lib:/tmp/.mount_AMVergHHKlel2/lib",
+                appdir,
+                ':'
+            ),
+            Some("/opt/rocm/lib:/tmp/.mount_AMVergHHKlel2/lib".to_string())
+        );
+    }
+
+    #[test]
+    fn sanitize_python_env_marks_python_vars_removed() {
+        let mut cmd = Command::new("python");
+        sanitize_python_env(&mut cmd);
+
+        let envs: Vec<(&OsStr, Option<&OsStr>)> = cmd.get_envs().collect();
+        assert!(envs.contains(&(OsStr::new("PYTHONHOME"), None)));
+        assert!(envs.contains(&(OsStr::new("PYTHONPATH"), None)));
+        assert!(envs.contains(&(OsStr::new("PYTHONSTARTUP"), None)));
+    }
 }
