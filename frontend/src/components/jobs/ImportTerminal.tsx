@@ -297,7 +297,7 @@ export default function ImportTerminal({
             onClick={() => void openQueueModal(queueActiveDatabase)}
             aria-label="Open Collection Queue"
           >
-            <QueueAddIcon size={13} aria-hidden="true" />
+            <QueueAddIcon size={16} aria-hidden="true" />
           </button>
         </Tooltip>
         {queueRunState === "running" || queueRunState === "pausing" ? (
@@ -308,7 +308,7 @@ export default function ImportTerminal({
               onClick={() => (queueRunState === "pausing" ? cancelPause() : pauseQueue())}
               aria-label={queueRunState === "pausing" ? "Resume queue" : "Pause queue"}
             >
-              {queueRunState === "pausing" ? <FaPlay size={10} aria-hidden="true" /> : <FaPause size={10} aria-hidden="true" />}
+              {queueRunState === "pausing" ? <FaPlay size={12} aria-hidden="true" /> : <FaPause size={12} aria-hidden="true" />}
             </button>
           </Tooltip>
         ) : null}
