@@ -63,6 +63,8 @@
     "keyframeClipsReady": "keyframe clips ready",
     "scenesDetected": "scenes detected · encoding exact previews",
     "loadingSiglip": "starting AI scene search…",
+    "downloadingSiglip": "downloading AI model (~3.5 GB) for first-time setup; this may take a few minutes…",
+    "downloadingSiglipProgress": "downloading AI model",
     "detectingScenes": "detecting scenes…",
     "sampling_one": "reading {{count}} scene frame…",
     "sampling_other": "reading {{count}} scene frames…",

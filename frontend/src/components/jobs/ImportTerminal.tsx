@@ -196,11 +196,23 @@ export default function ImportTerminal({
           "scout_progress",
           (e) => {
             const { stage, done, total } = e.payload;
-            if (stage === "loading_model") {
+            if (stage === "downloading_model") {
+              if (!(stage in lastStep)) {
+                lastStep[stage] = 0;
+                pushLine("event", translate("jobs:terminal.downloadingSiglip"));
+              }
+              if (total > 0 && done > 0) {
+                const step = Math.floor((done * 5) / total);
+                if (step > lastStep[stage]) {
+                  lastStep[stage] = step;
+                  const pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+                  pushLine("event", `${translate("jobs:terminal.downloadingSiglipProgress")} ${pct}%`);
+                }
+              }
+            } else if (stage === "loading_model") {
               if (!(stage in lastStep)) {
                 lastStep[stage] = 0;
                 pushLine("event", translate("jobs:terminal.loadingSiglip"));
-                pushLine("event", "First search downloads the ~3.5 GB AI model in the background; this may take a few minutes.");
               }
             } else if (stage === "detecting") {
               // repeats as detection streams its percent; the live bar shows that

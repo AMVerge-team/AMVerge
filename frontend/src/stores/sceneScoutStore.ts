@@ -1267,11 +1267,21 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
               });
             }
 
-            if (stage === "loading_model") {
+            if (stage === "downloading_model") {
+              appState.setLoading(true);
+              const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : null;
+              appState.setProgressMsg(
+                pct !== null && pct > 0
+                  ? `Downloading AI model (~3.5 GB)… (${pct}%)`
+                  : "Downloading AI model (~3.5 GB)…"
+              );
+              if (pct !== null) appState.setProgress(pct);
+              useAppStateStore.setState((s) => ({ ...s, bgProgress: null }));
+            } else if (stage === "loading_model") {
               appState.setLoading(true);
               const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : null;
               appState.setProgressMsg(pct !== null && pct > 0 ? `Loading AI model… (${pct}%)` : "Loading AI model…");
-              if (pct !== null && useAppStateStore.getState().progress < pct) advance(pct);
+              if (pct !== null) appState.setProgress(pct);
               useAppStateStore.setState((s) => ({ ...s, bgProgress: null }));
             } else if (stage === "detecting") {
               appState.setProgressMsg("Detecting scenes…");
