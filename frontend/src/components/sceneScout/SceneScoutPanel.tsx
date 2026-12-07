@@ -374,7 +374,7 @@ export function SceneScoutPanel() {
           />
           {((database.queuePendingCount ?? 0) > 0 || (database.queueFailedCount ?? 0) > 0) && (
             <Tooltip
-              content={`${database.queuePendingCount ?? 0} queued, ${database.queueFailedCount ?? 0} failed — click to open queue`}
+              content={`${database.queuePendingCount ?? 0} queued / ${database.queueFailedCount ?? 0} failed`}
             >
               <button
                 type="button"

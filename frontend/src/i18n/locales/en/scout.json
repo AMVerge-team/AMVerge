@@ -28,7 +28,7 @@
     "pausing": "Pausing…",
     "queueProgress": "Queue · {{done}}/{{total}}",
     "openMonitor": "Click to open Collection Queue live monitor",
-    "queuedHint": "{{count}} queued — click to open Collection Queue"
+    "queuedHint": "{{count}} queued - click to open Collection Queue"
   },
   "queue": {
     "title": "Collection Queue",
@@ -47,7 +47,7 @@
     "addLibraryOne": "Add to queue",
     "addLibraryMany": "Add {{count}} to queue",
     "enqueueSummary": "Added {{added}} video(s) · {{indexed}} already indexed skipped · {{duplicates}} duplicate(s) · {{unsupported}} unsupported",
-    "pausedBanner": "Queue paused — remaining videos are saved",
+    "pausedBanner": "Queue paused - remaining videos are saved",
     "sessionComplete": "Queue run finished",
     "resumeHint": "Resumable queue: {{count}} video(s) saved from an earlier session.",
     "empty": "Queue is empty. Add video files, a folder, or Library episodes above.",

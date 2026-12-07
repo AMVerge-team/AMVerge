@@ -238,7 +238,7 @@ export function SceneScoutHero() {
                   </li>
                   <li>
                     <b style={{ color: "rgba(255,255,255,0.92)" }}>Queue &amp; add videos</b> (files, recursive folders,
-                    or pre-cut Library episodes — persisted across pauses and restarts).
+                    or pre-cut Library episodes - persisted across pauses and restarts).
                   </li>
                   <li>
                     <b style={{ color: "rgba(255,255,255,0.92)" }}>Search by description</b> (e.g.{" "}
