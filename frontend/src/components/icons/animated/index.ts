@@ -65,6 +65,7 @@ export { FaPauseIcon } from './FaPauseIcon';
 export { FaPencilAltIcon } from './FaPencilAltIcon';
 export { FaPlayIcon } from './FaPlayIcon';
 export { FaPlusIcon } from './FaPlusIcon';
+export { QueueAddIcon } from './QueueAddIcon';
 export { FaQuestionCircleIcon } from './FaQuestionCircleIcon';
 export { FaRedoIcon } from './FaRedoIcon';
 export { FaRegCalendarAltIcon } from './FaRegCalendarAltIcon';
