@@ -9,6 +9,12 @@ import { useToolsStore } from "../stores/toolsStore";
 import { ensureToolPack, isToolPackReady } from "../features/tools/runTool";
 import { useToolsRunState } from "../features/processes/singleProcess";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
+import {
+  fileNameFromPath,
+  isSupportedImagePath,
+  SUPPORTED_IMAGE_LABEL,
+} from "../features/sceneScout/referenceImage";
+import { t } from "../i18n";
 
 type UseDragDropImportProps = {
   handleImport: (file: string) => void | Promise<void>;
@@ -59,6 +65,22 @@ export default function useDragDropImport({
 
         lastExternalDropRef.current = { path: paths[0], ts: now };
 
+        const scout = useSceneScoutStore.getState();
+        const page = useUIStateStore.getState().activePage;
+
+        // Scene Scout search accepts dropped reference images directly without leaving the page.
+        if (page === "sceneScout" && scout.mode === "search") {
+          const imagePath = paths.find(isSupportedImagePath);
+          if (imagePath) {
+            scout.setQueryImage({ path: imagePath, name: fileNameFromPath(imagePath) });
+            return;
+          }
+          if (paths.every((p) => !isVideoPath(p))) {
+            scout.setSearchError(t("scout:searchField.unsupportedImage", { formats: SUPPORTED_IMAGE_LABEL }));
+            return;
+          }
+        }
+
         const videoFiles = paths.filter(isVideoPath);
         // only no detection takes folders; every other method still needs a video file
         const plainMode = useGeneralSettingsStore.getState().sceneDetectionMethod === "none";
@@ -81,8 +103,6 @@ export default function useDragDropImport({
         }
 
         // the flow tab takes a dropped video as the clip to continue, same as its import button
-        const scout = useSceneScoutStore.getState();
-        const page = useUIStateStore.getState().activePage;
         if (page === "sceneScout" && scout.mode === "flow") {
           if (videoFiles.length === 0) return;
           const path = videoFiles[0];

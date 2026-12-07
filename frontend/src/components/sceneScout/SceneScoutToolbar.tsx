@@ -18,6 +18,7 @@ import { usePreviewPaneClearance } from "./PanelToggles";
 export function SceneScoutToolbar() {
   const { t } = useTranslation("scout");
   const query = useSceneScoutStore((s) => s.query);
+  const queryImage = useSceneScoutStore((s) => s.queryImage);
   const runSearch = useSceneScoutStore((s) => s.runSearch);
   const searching = useSceneScoutStore((s) => s.searching);
   const opened = useSceneScoutStore((s) => s.openedDatabase);
@@ -43,7 +44,7 @@ export function SceneScoutToolbar() {
   const gateHint = t("toolbar.gateHint");
 
   const rerunSearch = () => {
-    if (query.trim()) void runSearch();
+    if (query.trim() || queryImage) void runSearch();
   };
 
   const { startAddEpisodes, modal: addModal, error: addError } = useAddEpisodes();

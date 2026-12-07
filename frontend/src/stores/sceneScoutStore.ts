@@ -21,6 +21,7 @@ import {
 import {
   DEFAULT_SEARCH_SETTINGS,
   type FlowSource,
+  type QueryImage,
   type ScoutDatabase,
   type ScoutHit,
   type ScoutIndexProgress,
@@ -78,9 +79,12 @@ type SceneScoutState = {
   hiddenVideos: string[];
 
   query: string;
+  queryImage: QueryImage | null;
+  hybridTextWeight: number;
   results: ScoutHit[];
   /** the query the current results came from, so the grid can caption itself */
   lastQuery: string;
+  lastQueryImage: string | null;
 
   loading: boolean;
   searching: boolean;
@@ -161,6 +165,10 @@ type SceneScoutActions = {
   showHero: () => void;
   unloadModel: () => Promise<void>;
   setQuery: (query: string) => void;
+  setQueryImage: (image: QueryImage | null) => void;
+  clearQueryImage: () => void;
+  setHybridTextWeight: (weight: number) => void;
+  setSearchError: (error: string | null) => void;
   runSearch: () => Promise<void>;
   clearResults: () => void;
   updateSettings: (changes: Partial<ScoutSearchSettings>) => void;
@@ -190,8 +198,11 @@ const INITIAL: SceneScoutState = {
   selectedDatabases: [],
   hiddenVideos: [],
   query: "",
+  queryImage: null,
+  hybridTextWeight: 0.5,
   results: [],
   lastQuery: "",
+  lastQueryImage: null,
   loading: false,
   searching: false,
   indexing: null,
@@ -220,8 +231,10 @@ type TutorialSnapshot = Pick<
   | "videosByDatabase"
   | "selectedDatabases"
   | "query"
+  | "queryImage"
   | "results"
   | "lastQuery"
+  | "lastQueryImage"
   | "heroDismissed"
   | "mode"
   | "error"
@@ -986,14 +999,25 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
       setQuery: (query) => set({ query }),
 
+      setQueryImage: (queryImage) => set({ queryImage, error: null }),
+
+      clearQueryImage: () => set({ queryImage: null }),
+
+      setHybridTextWeight: (weight) =>
+        set({ hybridTextWeight: Math.max(0, Math.min(1, Number.isFinite(weight) ? weight : 0.5)) }),
+
+      setSearchError: (error) => set({ error }),
+
       runSearch: async () => {
         const query = get().query.trim();
-        if (!query) return;
+        const queryImage = get().queryImage;
+        if (!query && !queryImage) return;
         if (get().tutorialStep !== null) {
-          const results = searchTutorialHits(query, tutorialDbName, tutorialSelectedUrls);
+          const results = searchTutorialHits(query || queryImage?.name || "", tutorialDbName, tutorialSelectedUrls);
           set({
             results,
             lastQuery: query,
+            lastQueryImage: queryImage?.path ?? null,
             heroDismissed: true,
             searching: false,
             error: null,
@@ -1013,15 +1037,17 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
 
         const gen = ++searchGen;
+        const imagePath = queryImage?.path ?? null;
+        const textWeight = query && imagePath ? get().hybridTextWeight : null;
         set({ searching: true, error: null, heroDismissed: true });
         try {
           const searchSettings = await currentSearchSettings();
           const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
           const results = await withModelLoadingCard(() =>
-            scoutSearch(query, searchSettings, customPath(), null, computeDevice)
+            scoutSearch(query, searchSettings, customPath(), null, computeDevice, imagePath, textWeight)
           );
           if (gen !== searchGen) return;
-          set({ results, lastQuery: query });
+          set({ results, lastQuery: query, lastQueryImage: imagePath });
           prioritizeHits(results);
 
           // hits name their database by file stem, so map back to the searched paths
@@ -1036,7 +1062,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      clearResults: () => set({ results: [], lastQuery: "", query: "" }),
+      clearResults: () => set({ results: [], lastQuery: "", lastQueryImage: null, query: "", queryImage: null, error: null }),
 
       updateSettings: (changes) =>
         set((state) => ({ settings: { ...state.settings, ...changes } })),
@@ -1128,8 +1154,10 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             videosByDatabase: s.videosByDatabase,
             selectedDatabases: s.selectedDatabases,
             query: s.query,
+            queryImage: s.queryImage,
             results: s.results,
             lastQuery: s.lastQuery,
+            lastQueryImage: s.lastQueryImage,
             heroDismissed: s.heroDismissed,
             mode: s.mode,
             error: s.error,
@@ -1144,8 +1172,10 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           videosByDatabase: {},
           selectedDatabases: [],
           query: "",
+          queryImage: null,
           results: [],
           lastQuery: "",
+          lastQueryImage: null,
           heroDismissed: false,
           mode: "search",
           error: null,
