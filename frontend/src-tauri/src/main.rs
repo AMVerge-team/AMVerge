@@ -190,6 +190,7 @@ fn main() {
             commands::scene_scout::scout_delete_video,
             commands::scene_scout::scout_status,
             commands::scene_scout::scout_search,
+            commands::scene_scout::scout_save_temp_query_image,
             commands::scene_scout::scout_add_video,
             commands::scene_scout::abort_scout_index,
             commands::scene_scout::scout_unload_model,

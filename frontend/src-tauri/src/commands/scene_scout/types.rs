@@ -85,6 +85,12 @@ pub struct ScoutHit {
     /// `{start, end}` motion tags; absent for scenes indexed without motion
     #[serde(default)]
     pub motion: Option<serde_json::Value>,
+    #[serde(default)]
+    pub score_kind: Option<String>,
+    #[serde(default)]
+    pub text_score: Option<f64>,
+    #[serde(default)]
+    pub image_score: Option<f64>,
 }
 
 /// the clip a flow search continues: a whole file, or a range inside one
@@ -167,6 +173,10 @@ pub struct ScoutSearchArgs {
     /// rank scenes by how much they look like this clip's last frame
     #[serde(default)]
     pub flow_from: Option<ScoutFlowFrom>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub text_weight: Option<f64>,
 }
 
 #[derive(Deserialize)]

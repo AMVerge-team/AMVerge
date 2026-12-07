@@ -8,7 +8,7 @@ mod worker;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::utils::ffmpeg::resolve_bundled_tool;
 use crate::utils::logging::{console_log, emit_console_log, sanitize_for_console};
@@ -307,6 +307,8 @@ pub async fn scout_search(
             let req = serde_json::json!({
                 "action": "search",
                 "query": args.query,
+                "image": args.image,
+                "text_weight": args.text_weight,
                 "databases": args.databases,
                 "videos": args.videos,
                 "exclude_videos": args.exclude_videos,
@@ -366,6 +368,14 @@ pub async fn scout_search(
         "--threshold".into(),
         args.threshold.unwrap_or(-1.0).to_string(),
     ]);
+    if let Some(img) = args.image.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        argv.extend(["--image".into(), img.to_string()]);
+        if !args.query.trim().is_empty() {
+            if let Some(w) = args.text_weight {
+                argv.extend(["--text-weight".into(), w.to_string()]);
+            }
+        }
+    }
     if let Some(flow) = &args.flow_from {
         argv.extend(["--flow-from".into(), flow.path.clone()]);
         if let Some(ms) = flow.start_ms {
@@ -711,4 +721,64 @@ pub async fn extract_scout_thumbnail_memory(
     })
     .await
     .map_err(|e| format!("Thumbnail extraction task panicked: {e}"))?
+}
+
+/// Validates and writes a pasted clipboard image into the app cache so the CLI/daemon can embed it.
+#[tauri::command]
+pub async fn scout_save_temp_query_image(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    extension: String,
+) -> Result<String, String> {
+    const MAX_BYTES: usize = 50 * 1024 * 1024;
+    if bytes.is_empty() {
+        return Err("Clipboard image is empty.".to_string());
+    }
+    if bytes.len() > MAX_BYTES {
+        return Err("Reference image exceeds the 50 MB size limit.".to_string());
+    }
+
+    let ext = extension.trim().trim_start_matches('.').to_ascii_lowercase();
+    let safe_ext = match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" => ext,
+        _ => {
+            return Err(
+                "Unsupported image format. Supported formats: PNG, JPG, JPEG, WebP, BMP, GIF."
+                    .to_string(),
+            )
+        }
+    };
+
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("Could not resolve cache directory: {e}"))?;
+    let query_dir = cache_dir.join("scene_scout_query");
+    tokio::fs::create_dir_all(&query_dir)
+        .await
+        .map_err(|e| format!("Could not create query image cache directory: {e}"))?;
+
+    // Clean older pasted query images so temp files do not accumulate across searches.
+    if let Ok(mut entries) = tokio::fs::read_dir(&query_dir).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if entry
+                .file_name()
+                .to_str()
+                .map_or(false, |name| name.starts_with("pasted_"))
+            {
+                let _ = tokio::fs::remove_file(entry.path()).await;
+            }
+        }
+    }
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let dest = query_dir.join(format!("pasted_{stamp}.{safe_ext}"));
+    tokio::fs::write(&dest, &bytes)
+        .await
+        .map_err(|e| format!("Could not save reference image: {e}"))?;
+
+    Ok(dest.to_string_lossy().into_owned())
 }
