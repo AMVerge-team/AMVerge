@@ -1,7 +1,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { FaImage, FaTimes, SceneScoutIcon } from "../icons/animated";
+import { FaTimes, ImageSearchIcon, SceneScoutIcon } from "../icons/animated";
 
 import Tooltip from "../common/Tooltip";
 import {
@@ -199,7 +199,7 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null }: Pro
             aria-label={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
             title={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
           >
-            <FaImage aria-hidden="true" />
+            <ImageSearchIcon aria-hidden="true" />
           </button>
 
           {(query || queryImage) && (
