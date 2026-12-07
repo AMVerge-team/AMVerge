@@ -66,7 +66,7 @@ pub(super) fn resolve_db_path(raw: &str, root: &Path) -> PathBuf {
     std::fs::canonicalize(&joined).unwrap_or(joined)
 }
 
-fn strip_verbatim_prefix(p: PathBuf) -> String {
+pub(super) fn strip_verbatim_prefix(p: PathBuf) -> String {
     let s = p.to_string_lossy().to_string();
     #[cfg(windows)]
     if let Some(rest) = s.strip_prefix(r"\\?\") {
@@ -241,6 +241,32 @@ fn read_database_info_file_any(path: &Path) -> Option<ScoutDatabase> {
         }
     }
 
+    let mut queue_pending_count: u64 = 0;
+    let mut queue_failed_count: u64 = 0;
+    if tables.contains("index_queue") {
+        let has_status_col: bool = conn
+            .query_row(
+                "SELECT COUNT(*) > 0 FROM pragma_table_info('index_queue') WHERE name = 'status'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if has_status_col {
+            if let Ok((pend, fail)) = conn.query_row(
+                "SELECT COALESCE(SUM(CASE WHEN status IN ('pending', 'processing') THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0)
+                 FROM index_queue",
+                [],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+            ) {
+                queue_pending_count = pend.max(0) as u64;
+                queue_failed_count = fail.max(0) as u64;
+            }
+        } else if let Ok(total) = conn.query_row("SELECT COUNT(*) FROM index_queue", [], |r| r.get::<_, i64>(0)) {
+            queue_pending_count = total.max(0) as u64;
+        }
+    }
+
     let clean_path = strip_verbatim_prefix(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()));
 
     Some(ScoutDatabase {
@@ -260,6 +286,8 @@ fn read_database_info_file_any(path: &Path) -> Option<ScoutDatabase> {
         updated_by_version: meta.remove("updated_by_version"),
         updated_at: meta.remove("updated_at"),
         media_roots,
+        queue_pending_count,
+        queue_failed_count,
     })
 }
 
