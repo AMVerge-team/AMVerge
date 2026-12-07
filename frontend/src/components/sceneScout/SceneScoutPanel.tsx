@@ -14,7 +14,6 @@ import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { getRevealInFileManagerLabel } from "../../utils/platformUtils";
 import type { ScoutDatabase, ScoutVideo } from "../../features/sceneScout/types";
-import { useAddEpisodes } from "./useAddEpisodes";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 import { EpisodeVisibilityPopover } from "./EpisodeVisibilityPopover";
 
@@ -51,13 +50,13 @@ export function SceneScoutPanel() {
   const refresh = useSceneScoutStore((s) => s.refresh);
   const displayNames = useSceneScoutStore((s) => s.displayNames);
 
+  const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
   const { startCreate, modal: createModal, error: createError } = useCreateScoutDatabase((path) => {
     addToSearch([path]);
     setActiveDatabase(path);
   });
-  const { startAddEpisodes, modal: addModal, error: addError } = useAddEpisodes();
   const [panelError, setError] = useState("");
-  const error = panelError || createError || addError;
+  const error = panelError || createError;
   const [searchQuery, setSearchQuery] = useState("");
   const [isOpening, setIsOpening] = useState(false);
   const [openingName, setOpeningName] = useState<string | null>(null);
@@ -373,6 +372,24 @@ export function SceneScoutPanel() {
             className="episode-panel-episode-name"
             hoverTargetSelector=".episode-panel-row"
           />
+          {((database.queuePendingCount ?? 0) > 0 || (database.queueFailedCount ?? 0) > 0) && (
+            <Tooltip
+              content={`${database.queuePendingCount ?? 0} queued, ${database.queueFailedCount ?? 0} failed — click to open queue`}
+            >
+              <button
+                type="button"
+                className="scout-panel-queue-badge"
+                onDoubleClick={stop}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveDatabase(path);
+                  void openQueueModal(path);
+                }}
+              >
+                {(database.queuePendingCount ?? 0) + (database.queueFailedCount ?? 0)}
+              </button>
+            </Tooltip>
+          )}
           <span className="episode-panel-count">{database.sceneCount}</span>
           {searched && (
             <Tooltip content={hiddenHere > 0 ? `${hiddenHere} episodes hidden from searches` : "Choose which episodes are searched"}>
@@ -653,10 +670,10 @@ export function SceneScoutPanel() {
                 onClick={() => {
                   setActiveDatabase(single.path);
                   close();
-                  void startAddEpisodes();
+                  void openQueueModal(single.path);
                 }}
               >
-                Add Videos
+                Open Collection Queue
               </button>
             )}
             <button
@@ -729,7 +746,6 @@ export function SceneScoutPanel() {
       })()}
 
       {createModal}
-      {addModal}
 
       {databaseToRename && (
         <ModalShell

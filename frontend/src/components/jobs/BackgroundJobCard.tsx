@@ -27,6 +27,7 @@ type BackgroundJobCardProps = {
   onExpand?: () => void;
   onClose?: () => void;
   closeLabel?: string;
+  headerActions?: ReactNode;
   /** the progress rows between the title and the log */
   children: ReactNode;
   footer?: ReactNode;
@@ -42,6 +43,7 @@ export default function BackgroundJobCard({
   onExpand,
   onClose,
   closeLabel,
+  headerActions,
   children,
   footer,
 }: BackgroundJobCardProps) {
@@ -125,6 +127,7 @@ export default function BackgroundJobCard({
         <span className="lm-spinner">{done ? "✓" : SPINNER[spinnerFrame]}</span>
         <span className="lm-title">{title}</span>
         <div className="lm-actions">
+          {headerActions}
           {onExpand ? (
             <Tooltip content={t("jobCard.expand")}>
               <button type="button" className="lm-btn" onClick={onExpand} aria-label={t("jobCard.expand")}>
