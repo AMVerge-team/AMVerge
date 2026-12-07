@@ -205,7 +205,7 @@ export function SceneScoutHero() {
               <FlowHeroClip blockedHint={blockedHint} />
             ) : (
               <div className="scene-scout-hero-search">
-                <ScoutSearchField fieldRef={fieldRef} onSubmit={startFirstSearch} blockedHint={blockedHint} />
+                <ScoutSearchField fieldRef={fieldRef} onSubmit={startFirstSearch} blockedHint={blockedHint} showImageLabel />
               </div>
             )}
 

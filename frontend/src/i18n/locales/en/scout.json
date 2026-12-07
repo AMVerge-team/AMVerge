@@ -35,6 +35,7 @@
     "placeholderWithImage": "Add text to refine, or press Enter to search by image...",
     "placeholderNoDatabase": "Create a collection to start searching...",
     "tooltip": "Search the selected collections and episodes",
+    "addReferenceImage": "Add reference image",
     "attachImage": "Search with a reference image (or drop / Ctrl+V paste)",
     "changeImage": "Change reference image",
     "removeImage": "Remove reference image",

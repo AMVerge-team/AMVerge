@@ -26,10 +26,12 @@ type Props = {
   onSubmit?: () => void;
   /** a reason searching is not possible yet; shown as the placeholder and blocks submit */
   blockedHint?: string | null;
+  /** shows "Add reference image" label beside the icon (used on the hero page) */
+  showImageLabel?: boolean;
 };
 
 /** the scene search field, shared by the centered first-visit layout and the top toolbar */
-export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null }: Props) {
+export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showImageLabel = false }: Props) {
   const { t } = useTranslation("scout");
   const query = useSceneScoutStore((s) => s.query);
   const queryImage = useSceneScoutStore((s) => s.queryImage);
@@ -190,17 +192,23 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null }: Pro
             onChange={(e) => setQuery(e.target.value)}
           />
 
-          <button
-            type="button"
-            data-scout-tour="search-image-btn"
-            className={`scene-scout-search-image-btn${queryImage ? " is-active" : ""}`}
-            onClick={() => void handlePickImage()}
-            disabled={blocked || Boolean(indexing)}
-            aria-label={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
-            title={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
-          >
-            <ImageSearchIcon aria-hidden="true" />
-          </button>
+          {(() => {
+            const showLabel = showImageLabel && !queryImage;
+            return (
+              <button
+                type="button"
+                data-scout-tour="search-image-btn"
+                className={`scene-scout-search-image-btn${showLabel ? " has-label" : ""}${queryImage ? " is-active" : ""}`}
+                onClick={() => void handlePickImage()}
+                disabled={blocked || Boolean(indexing)}
+                aria-label={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
+                title={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
+              >
+                <ImageSearchIcon aria-hidden="true" size={showLabel ? 17 : 18} className="scene-scout-search-image-icon" />
+                {showLabel && <span>{t("searchField.addReferenceImage")}</span>}
+              </button>
+            );
+          })()}
 
           {(query || queryImage) && (
             <button
