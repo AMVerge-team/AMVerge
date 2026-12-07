@@ -735,8 +735,12 @@
 .scene-scout-hero-db-list::-webkit-scrollbar,
 .scene-scout-delete-list::-webkit-scrollbar,
 .flow-db-prompt-list::-webkit-scrollbar,
-.scout-guide-scroll::-webkit-scrollbar {
+.scout-guide-scroll::-webkit-scrollbar,
+.scout-queue-list::-webkit-scrollbar,
+.scout-queue-db-options::-webkit-scrollbar,
+.scout-queue-tabs::-webkit-scrollbar {
     width: 8px;
+    height: 6px;
     background: transparent;
 }
 
@@ -747,7 +751,10 @@
 .scene-scout-hero-db-list::-webkit-scrollbar-track,
 .scene-scout-delete-list::-webkit-scrollbar-track,
 .flow-db-prompt-list::-webkit-scrollbar-track,
-.scout-guide-scroll::-webkit-scrollbar-track {
+.scout-guide-scroll::-webkit-scrollbar-track,
+.scout-queue-list::-webkit-scrollbar-track,
+.scout-queue-db-options::-webkit-scrollbar-track,
+.scout-queue-tabs::-webkit-scrollbar-track {
     background: transparent;
 }
 
@@ -758,7 +765,10 @@
 .scene-scout-hero-db-list::-webkit-scrollbar-thumb,
 .scene-scout-delete-list::-webkit-scrollbar-thumb,
 .flow-db-prompt-list::-webkit-scrollbar-thumb,
-.scout-guide-scroll::-webkit-scrollbar-thumb {
+.scout-guide-scroll::-webkit-scrollbar-thumb,
+.scout-queue-list::-webkit-scrollbar-thumb,
+.scout-queue-db-options::-webkit-scrollbar-thumb,
+.scout-queue-tabs::-webkit-scrollbar-thumb {
     background: rgb(var(--accent-rgb) / 0.35);
     border-radius: 999px;
 }
@@ -770,7 +780,10 @@
 .scene-scout-hero-db-list::-webkit-scrollbar-thumb:hover,
 .scene-scout-delete-list::-webkit-scrollbar-thumb:hover,
 .flow-db-prompt-list::-webkit-scrollbar-thumb:hover,
-.scout-guide-scroll::-webkit-scrollbar-thumb:hover {
+.scout-guide-scroll::-webkit-scrollbar-thumb:hover,
+.scout-queue-list::-webkit-scrollbar-thumb:hover,
+.scout-queue-db-options::-webkit-scrollbar-thumb:hover,
+.scout-queue-tabs::-webkit-scrollbar-thumb:hover {
     background: rgb(var(--accent-rgb) / 0.6);
 }
 
@@ -781,7 +794,10 @@
 .scene-scout-hero-db-list::-webkit-scrollbar-button,
 .scene-scout-delete-list::-webkit-scrollbar-button,
 .flow-db-prompt-list::-webkit-scrollbar-button,
-.scout-guide-scroll::-webkit-scrollbar-button {
+.scout-guide-scroll::-webkit-scrollbar-button,
+.scout-queue-list::-webkit-scrollbar-button,
+.scout-queue-db-options::-webkit-scrollbar-button,
+.scout-queue-tabs::-webkit-scrollbar-button {
     display: none;
 }
 
