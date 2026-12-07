@@ -19,7 +19,7 @@ export function SceneScoutTour() {
 
   const focusedClipId = useAppStateStore((s) => s.focusedClipId);
 
-  // post-preview info steps: 0 = preview & export, 1 = manage collections, 2 = match & toolbar
+  // post-preview info steps: 0 = preview & export, 1 = manage collections, 2 = reference image search, 3 = match & toolbar
   const [infoOffset, setInfoOffset] = useState(0);
   // the tour opens on a centered welcome card (like getting started); the spotlight steps follow
   const [introDone, setIntroDone] = useState(false);
@@ -192,9 +192,26 @@ export function SceneScoutTour() {
         ),
       },
       {
+        id: "search-reference-image",
+        targets: ["search-image-btn"],
+        title: "7. Search by Reference Image",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Click the <b>image icon</b> (or drag &amp; drop an image or press <b>Ctrl+V</b> to paste a screenshot) to
+              search your collections by visual reference instead of—or alongside—text.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              Leave the text box empty to match the image on its own, or add a description and use the{" "}
+              <b>Image ↔ Text</b> slider to balance both.
+            </p>
+          </>
+        ),
+      },
+      {
         id: "match-toolbar",
         targets: ["mode-tabs"],
-        title: "7. Match Mode & Toolbar",
+        title: "8. Match Mode & Toolbar",
         body: (
           <>
             Switch to <b>Match</b> anytime to drop a clip and find visually similar scenes across your collections. You
