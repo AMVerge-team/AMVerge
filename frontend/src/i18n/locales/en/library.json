@@ -177,7 +177,8 @@
     "fair": "Fair Confidence",
     "low": "Low Confidence",
     "match": "Match: {{pct}}%",
-    "matchWithLabel": "Match: {{pct}}% ({{label}})"
+    "matchWithLabel": "Match: {{pct}}% ({{label}})",
+    "hybridBreakdown": "Text: {{textPct}}% · Image: {{imagePct}}%"
   },
   "emptyGrid": {
     "noScenepack": {
