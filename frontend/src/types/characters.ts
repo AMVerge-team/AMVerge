@@ -63,6 +63,16 @@ export type CharacterProgressPayload = {
   message: string;
 };
 
+export type CharacterPreviewPayload = {
+  thumbPath: string;
+  episodeName: string;
+  sceneIndex: number;
+  totalScenes: number;
+  facesFound: number;
+  tracksFound: number;
+  quality: number;
+};
+
 export type CharacterClipFilters = {
   soloOnly: boolean;
   closeUpsOnly: boolean;

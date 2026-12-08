@@ -1,9 +1,32 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import {
   scopeKeyForEpisodeIds,
+  type CharacterPreviewPayload,
+  type CharacterProgressPayload,
+  type CharacterScanEpisodeInput,
+  type CharacterScanMode,
   type CharacterScanResult,
 } from "../types/characters";
+import type { EpisodeEntry } from "../types/domain";
+
+const MAX_LIVE_PREVIEWS = 24;
+
+function buildEpisodeInputs(episodes: EpisodeEntry[]): CharacterScanEpisodeInput[] {
+  return episodes.map((ep) => ({
+    episodeId: ep.id,
+    episodeName: ep.displayName,
+    sourcePath: ep.videoPath,
+    scenes: ep.clips.map((clip) => ({
+      clipId: clip.id,
+      startSec: clip.startSec ?? 0,
+      endSec: clip.endSec ?? 0,
+      clipPath: clip.clipPath || undefined,
+      thumbPath: clip.thumbnail || undefined,
+    })),
+  }));
+}
 
 export type CharacterStore = {
   /** Cached scan results keyed by `scopeKeyForEpisodeIds(episodeIds)` */
@@ -16,11 +39,29 @@ export type CharacterStore = {
   modalOpen: boolean;
   modalInitialEpisodeIds: string[];
 
+  /** Active background-capable scan state */
+  scanning: boolean;
+  scanScopeKey: string | null;
+  scanEpisodeIds: string[];
+  scanMode: CharacterScanMode;
+  scanProgress: CharacterProgressPayload | null;
+  scanPreviews: CharacterPreviewPayload[];
+  scanError: string | null;
+  /** Set when a scan finishes so reopening the modal jumps directly to Review Cast */
+  lastCompletedScanScopeKey: string | null;
+
   openModal: (episodeIds?: string[]) => void;
   closeModal: () => void;
   setResultForScope: (scopeKey: string, result: CharacterScanResult) => void;
   loadCharactersForEpisodes: (episodeIds: string[]) => Promise<CharacterScanResult | null>;
   setEpisodeCharacterFilter: (episodeId: string, characterId: string | null) => void;
+  startScan: (
+    episodes: EpisodeEntry[],
+    mode: CharacterScanMode
+  ) => Promise<CharacterScanResult | null>;
+  cancelScan: () => Promise<void>;
+  clearScanError: () => void;
+  clearLastCompletedScan: () => void;
 };
 
 export const useCharacterStore = create<CharacterStore>((set, get) => ({
@@ -29,6 +70,15 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   activeCharacterFilterByEpisode: {},
   modalOpen: false,
   modalInitialEpisodeIds: [],
+
+  scanning: false,
+  scanScopeKey: null,
+  scanEpisodeIds: [],
+  scanMode: "fast",
+  scanProgress: null,
+  scanPreviews: [],
+  scanError: null,
+  lastCompletedScanScopeKey: null,
 
   openModal: (episodeIds = []) =>
     set({
@@ -81,4 +131,92 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
         [episodeId]: characterId,
       },
     })),
+
+  startScan: async (episodes, mode) => {
+    if (episodes.length === 0 || get().scanning) return null;
+
+    const episodeIds = episodes.map((ep) => ep.id);
+    const scopeKey = scopeKeyForEpisodeIds(episodeIds);
+
+    set({
+      scanning: true,
+      scanScopeKey: scopeKey,
+      scanEpisodeIds: episodeIds,
+      scanMode: mode,
+      scanError: null,
+      scanPreviews: [],
+      lastCompletedScanScopeKey: null,
+      scanProgress: {
+        stage: "initializing",
+        current: 0,
+        total: 0,
+        percent: 0,
+        message: "Starting character scan...",
+      },
+    });
+
+    const unlistenProgress = await listen<CharacterProgressPayload>(
+      "characters_progress",
+      (event) => {
+        set({ scanProgress: event.payload });
+      }
+    );
+
+    const unlistenPreview = await listen<CharacterPreviewPayload>(
+      "characters_preview",
+      (event) => {
+        const nextItem = event.payload;
+        if (!nextItem?.thumbPath) return;
+        set((s) => {
+          const filtered = s.scanPreviews.filter(
+            (p) => p.thumbPath !== nextItem.thumbPath
+          );
+          const next = [...filtered, nextItem];
+          return {
+            scanPreviews:
+              next.length > MAX_LIVE_PREVIEWS
+                ? next.slice(next.length - MAX_LIVE_PREVIEWS)
+                : next,
+          };
+        });
+      }
+    );
+
+    try {
+      const inputs = buildEpisodeInputs(episodes);
+      const scanResult = await invoke<CharacterScanResult>("scan_episode_characters", {
+        episodes: inputs,
+        mode,
+      });
+      set((s) => ({
+        resultsByScope: { ...s.resultsByScope, [scopeKey]: scanResult },
+        checkedScopes: { ...s.checkedScopes, [scopeKey]: true },
+        lastCompletedScanScopeKey: scopeKey,
+        scanning: false,
+      }));
+      return scanResult;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({
+        scanning: false,
+        scanError: msg.toLowerCase().includes("canceled") ? null : msg,
+      });
+      return null;
+    } finally {
+      unlistenProgress();
+      unlistenPreview();
+    }
+  },
+
+  cancelScan: async () => {
+    try {
+      await invoke("abort_character_scan");
+    } catch (err) {
+      console.error("abort_character_scan failed:", err);
+    }
+  },
+
+  clearScanError: () => set({ scanError: null }),
+
+  clearLastCompletedScan: () => set({ lastCompletedScanScopeKey: null }),
 }));

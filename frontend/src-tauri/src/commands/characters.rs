@@ -128,6 +128,24 @@ pub struct CharacterProgressPayload {
     pub message: String,
 }
 
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterPreviewPayload {
+    pub thumb_path: String,
+    #[serde(default)]
+    pub episode_name: String,
+    #[serde(default)]
+    pub scene_index: usize,
+    #[serde(default)]
+    pub total_scenes: usize,
+    #[serde(default)]
+    pub faces_found: usize,
+    #[serde(default)]
+    pub tracks_found: usize,
+    #[serde(default)]
+    pub quality: f64,
+}
+
 /// Deterministic cache scope key: single sanitized episode ID for 1 episode,
 /// or a 24-char SHA-256 hex digest of sorted unique episode IDs for multi-episode scans.
 pub(crate) fn compute_scope_key(episode_ids: &[String]) -> Result<String, String> {
@@ -424,6 +442,10 @@ pub async fn scan_episode_characters(
                     message,
                 },
             );
+        } else if let Some(json_str) = trimmed.strip_prefix("PREVIEW|") {
+            if let Ok(preview) = serde_json::from_str::<CharacterPreviewPayload>(json_str) {
+                let _ = app.emit("characters_preview", preview);
+            }
         } else if let Some(json_str) = trimmed.strip_prefix("RESULT|") {
             match serde_json::from_str::<CharacterScanResult>(json_str) {
                 Ok(res) => parsed_result = Some(res),
@@ -597,5 +619,18 @@ mod tests {
     #[test]
     fn empty_episode_ids_returns_error() {
         assert!(compute_scope_key(&[]).is_err());
+    }
+
+    #[test]
+    fn preview_payload_deserializes_from_camel_case_json() {
+        let json = r#"{"thumbPath":"/tmp/head_01.jpg","episodeName":"Ep 01","sceneIndex":42,"totalScenes":422,"facesFound":118,"tracksFound":64,"quality":0.87}"#;
+        let payload: CharacterPreviewPayload = serde_json::from_str(json).unwrap();
+        assert_eq!(payload.thumb_path, "/tmp/head_01.jpg");
+        assert_eq!(payload.episode_name, "Ep 01");
+        assert_eq!(payload.scene_index, 42);
+        assert_eq!(payload.total_scenes, 422);
+        assert_eq!(payload.faces_found, 118);
+        assert_eq!(payload.tracks_found, 64);
+        assert!((payload.quality - 0.87).abs() < 1e-6);
     }
 }

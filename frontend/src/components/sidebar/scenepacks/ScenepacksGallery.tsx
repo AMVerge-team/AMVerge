@@ -48,6 +48,12 @@ export function ScenepacksGallery() {
   const setOpenedScenepackId = useScenepacksStore((s) => s.setOpenedScenepackId);
   const setSelectedScenepackId = useScenepacksStore((s) => s.setSelectedScenepackId);
 
+  const charScanning = useCharacterStore((s) => s.scanning);
+  const charScanProgress = useCharacterStore((s) => s.scanProgress);
+  const charScanPreviews = useCharacterStore((s) => s.scanPreviews);
+  const charReadyScope = useCharacterStore((s) => s.lastCompletedScanScopeKey);
+  const charModalOpen = useCharacterStore((s) => s.modalOpen);
+
   const [query, setQuery] = useState("");
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
 
@@ -101,7 +107,20 @@ export function ScenepacksGallery() {
             className="episode-modal-btn sp-gallery-char-btn"
             onClick={() => useCharacterStore.getState().openModal()}
           >
-            <CharacterScanIcon /> Auto-Build from Characters
+            {charScanning && !charModalOpen ? (
+              <>
+                <span className="char-live-pill-dot" aria-hidden="true" />
+                Scanning Characters ({charScanProgress?.percent ?? 0}%)
+              </>
+            ) : charReadyScope && !charModalOpen ? (
+              <>
+                <CharacterScanIcon /> Review Detected Cast
+              </>
+            ) : (
+              <>
+                <CharacterScanIcon /> Auto-Build from Characters
+              </>
+            )}
           </button>
           <button
             type="button"
@@ -113,6 +132,22 @@ export function ScenepacksGallery() {
           </button>
         </div>
       </div>
+
+      {charScanning && !charModalOpen && (
+        <button
+          type="button"
+          className="char-bg-scan-banner"
+          onClick={() => useCharacterStore.getState().openModal()}
+        >
+          <span className="char-stage-dot" aria-hidden="true" />
+          <span className="char-bg-scan-label">
+            Scanning characters · {charScanProgress?.percent ?? 0}%
+            {charScanPreviews.length > 0 &&
+              ` · ${charScanPreviews[charScanPreviews.length - 1].facesFound} heads`}
+          </span>
+          <span className="char-bg-scan-action">View progress</span>
+        </button>
+      )}
 
       {folders.length > 0 && (
         <div className="sp-gallery-folders">

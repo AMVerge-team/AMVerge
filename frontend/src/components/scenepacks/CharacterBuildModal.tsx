@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import {
   FaCheck,
   FaCog,
   FaDownload,
+  FaExternalLinkAlt,
   FaLayerGroup,
   FaMagic,
   FaObjectGroup,
@@ -31,8 +31,6 @@ import {
   type CharacterClipFilters,
   type CharacterCluster,
   type CharacterNameSuggestion,
-  type CharacterProgressPayload,
-  type CharacterScanEpisodeInput,
   type CharacterScanMode,
   type CharacterScanResult,
   type CharacterSceneItem,
@@ -55,21 +53,6 @@ export function CharacterScanIcon({ className }: { className?: string }) {
       <path d="M12 3a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm0 10.5c-4.14 0-7.5 2.46-7.5 5.5 0 .83.67 1.5 1.5 1.5h12c.83 0 1.5-.67 1.5-1.5 0-3.04-3.36-5.5-7.5-5.5Zm7.25-9.75a.75.75 0 0 1 .75.75v1.5h1.5a.75.75 0 0 1 0 1.5H20V9a.75.75 0 0 1-1.5 0V7.5H17a.75.75 0 0 1 0-1.5h1.5V4.5a.75.75 0 0 1 .75-.75Z" />
     </svg>
   );
-}
-
-function buildEpisodeInputs(episodes: EpisodeEntry[]): CharacterScanEpisodeInput[] {
-  return episodes.map((ep) => ({
-    episodeId: ep.id,
-    episodeName: ep.displayName,
-    sourcePath: ep.videoPath,
-    scenes: ep.clips.map((clip) => ({
-      clipId: clip.id,
-      startSec: clip.startSec ?? 0,
-      endSec: clip.endSec ?? 0,
-      clipPath: clip.clipPath || undefined,
-      thumbPath: clip.thumbnail || undefined,
-    })),
-  }));
 }
 
 function sceneToClipItem(
@@ -95,12 +78,30 @@ function sceneToClipItem(
   };
 }
 
+function formatStageLabel(stage: string | undefined): string {
+  if (!stage) return "Scanning";
+  return stage.replace(/_/g, " ");
+}
+
 export default function CharacterBuildModal() {
   const open = useCharacterStore((s) => s.modalOpen);
   const initialEpisodeIds = useCharacterStore((s) => s.modalInitialEpisodeIds);
   const closeModal = useCharacterStore((s) => s.closeModal);
   const setResultForScope = useCharacterStore((s) => s.setResultForScope);
   const loadCharactersForEpisodes = useCharacterStore((s) => s.loadCharactersForEpisodes);
+
+  const scanning = useCharacterStore((s) => s.scanning);
+  const scanEpisodeIds = useCharacterStore((s) => s.scanEpisodeIds);
+  const scanMode = useCharacterStore((s) => s.scanMode);
+  const scanProgress = useCharacterStore((s) => s.scanProgress);
+  const scanPreviews = useCharacterStore((s) => s.scanPreviews);
+  const scanError = useCharacterStore((s) => s.scanError);
+  const lastCompletedScanScopeKey = useCharacterStore((s) => s.lastCompletedScanScopeKey);
+  const resultsByScope = useCharacterStore((s) => s.resultsByScope);
+  const startScan = useCharacterStore((s) => s.startScan);
+  const cancelScan = useCharacterStore((s) => s.cancelScan);
+  const clearScanError = useCharacterStore((s) => s.clearScanError);
+  const clearLastCompletedScan = useCharacterStore((s) => s.clearLastCompletedScan);
 
   const episodes = useEpisodePanelRuntimeStore((s) => s.episodes);
   const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
@@ -114,10 +115,8 @@ export default function CharacterBuildModal() {
   const [cachedResult, setCachedResult] = useState<CharacterScanResult | null>(null);
   const [checkingCache, setCheckingCache] = useState(false);
 
-  // Active scan state
-  const [scanning, setScanning] = useState(false);
-  const [progress, setProgress] = useState<CharacterProgressPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Local non-scan error (merge/rename/suggest)
+  const [localError, setLocalError] = useState<string | null>(null);
 
   // Step 2: Review Cast state
   const [result, setResult] = useState<CharacterScanResult | null>(null);
@@ -148,10 +147,37 @@ export default function CharacterBuildModal() {
     void useAiDepsStore.getState().refresh();
   }, [open]);
 
-  // Reset modal state on open
+  // Initialize modal state on open
   useEffect(() => {
     if (!open) return;
     const validIds = new Set(episodes.map((e) => e.id));
+
+    // If a scan is actively running in the background, resume viewing it
+    if (scanning) {
+      setStep(1);
+      setSelectedEpIds(scanEpisodeIds.filter((id) => validIds.has(id)));
+      setMode(scanMode);
+      setLocalError(null);
+      return;
+    }
+
+    // If a background scan just completed, open straight to Review Cast
+    if (lastCompletedScanScopeKey && resultsByScope[lastCompletedScanScopeKey]) {
+      const completed = resultsByScope[lastCompletedScanScopeKey];
+      setSelectedEpIds(scanEpisodeIds.filter((id) => validIds.has(id)));
+      setResult(completed);
+      setCachedResult(completed);
+      setSelectedCharIds([]);
+      setEditingId(null);
+      setSuggestionsByCharId({});
+      setCreatedPackByCharId({});
+      setFilters(DEFAULT_CHARACTER_CLIP_FILTERS);
+      setLocalError(null);
+      setStep(2);
+      clearLastCompletedScan();
+      return;
+    }
+
     const preselected = initialEpisodeIds.filter((id) => validIds.has(id));
     const fallback =
       preselected.length > 0
@@ -162,15 +188,25 @@ export default function CharacterBuildModal() {
 
     setStep(1);
     setSelectedEpIds(fallback);
-    setError(null);
-    setProgress(null);
+    setLocalError(null);
     setResult(null);
     setSelectedCharIds([]);
     setEditingId(null);
     setSuggestionsByCharId({});
     setCreatedPackByCharId({});
     setFilters(DEFAULT_CHARACTER_CLIP_FILTERS);
-  }, [open, initialEpisodeIds, episodes, openedEpisodeId]);
+  }, [
+    open,
+    initialEpisodeIds,
+    episodes,
+    openedEpisodeId,
+    scanning,
+    scanEpisodeIds,
+    scanMode,
+    lastCompletedScanScopeKey,
+    resultsByScope,
+    clearLastCompletedScan,
+  ]);
 
   // Probe cached DB whenever selected episodes change in Step 1
   const currentScopeKey = useMemo(
@@ -179,9 +215,11 @@ export default function CharacterBuildModal() {
   );
 
   useEffect(() => {
-    if (!open || step !== 1 || selectedEpIds.length === 0) {
-      setCachedResult(null);
-      setCheckingCache(false);
+    if (!open || step !== 1 || scanning || selectedEpIds.length === 0) {
+      if (!scanning) {
+        setCachedResult(null);
+        setCheckingCache(false);
+      }
       return;
     }
     let cancelled = false;
@@ -194,7 +232,7 @@ export default function CharacterBuildModal() {
     return () => {
       cancelled = true;
     };
-  }, [open, step, selectedEpIds, loadCharactersForEpisodes]);
+  }, [open, step, scanning, selectedEpIds, loadCharactersForEpisodes]);
 
   // Focus inline rename input when opened
   useEffect(() => {
@@ -205,9 +243,8 @@ export default function CharacterBuildModal() {
   }, [editingId]);
 
   const handleClose = useCallback(() => {
-    if (scanning) return;
     closeModal();
-  }, [scanning, closeModal]);
+  }, [closeModal]);
 
   useEscapeToClose(() => {
     if (!open) return;
@@ -254,58 +291,23 @@ export default function CharacterBuildModal() {
 
   const handleStartScan = async () => {
     if (selectedEpisodes.length === 0 || scanning) return;
-    setError(null);
+    setLocalError(null);
+    clearScanError();
 
     if (!packInstalled) {
       const ok = await useAiDepsStore.getState().ensurePack("characters");
       if (!ok) return;
     }
 
-    setScanning(true);
-    setProgress({
-      stage: "initializing",
-      current: 0,
-      total: 0,
-      percent: 0,
-      message: "Starting character scan...",
-    });
-
-    const unlisten = await listen<CharacterProgressPayload>(
-      "characters_progress",
-      (event) => {
-        setProgress(event.payload);
-      }
-    );
-
-    try {
-      const inputs = buildEpisodeInputs(selectedEpisodes);
-      const scanResult = await invoke<CharacterScanResult>("scan_episode_characters", {
-        episodes: inputs,
-        mode,
-      });
-      setResultForScope(currentScopeKey, scanResult);
+    const scanResult = await startScan(selectedEpisodes, mode);
+    if (scanResult && useCharacterStore.getState().modalOpen) {
       setCachedResult(scanResult);
       setResult(scanResult);
       setSelectedCharIds([]);
       setSuggestionsByCharId({});
       setCreatedPackByCharId({});
       setStep(2);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (!msg.toLowerCase().includes("canceled")) {
-        setError(msg);
-      }
-    } finally {
-      unlisten();
-      setScanning(false);
-    }
-  };
-
-  const handleCancelScan = async () => {
-    try {
-      await invoke("abort_character_scan");
-    } catch (err) {
-      console.error("abort_character_scan failed:", err);
+      clearLastCompletedScan();
     }
   };
 
@@ -338,7 +340,7 @@ export default function CharacterBuildModal() {
   const handleMerge = async (targetId: string, sourceIds: string[]) => {
     if (!result || sourceIds.length === 0 || busyAction) return;
     setBusyAction("merge");
-    setError(null);
+    setLocalError(null);
     try {
       const updated = await invoke<CharacterScanResult>("merge_characters", {
         dbPath: result.dbPath,
@@ -348,7 +350,7 @@ export default function CharacterBuildModal() {
       applyUpdatedResult(updated);
       setSelectedCharIds([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setLocalError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyAction(null);
     }
@@ -373,7 +375,7 @@ export default function CharacterBuildModal() {
     if (existing && existing.name === trimmed) return;
 
     setBusyAction(`rename:${characterId}`);
-    setError(null);
+    setLocalError(null);
     try {
       const updated = await invoke<CharacterScanResult>("rename_character", {
         dbPath: result.dbPath,
@@ -387,7 +389,7 @@ export default function CharacterBuildModal() {
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setLocalError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyAction(null);
     }
@@ -396,7 +398,7 @@ export default function CharacterBuildModal() {
   const handleSuggestNames = async () => {
     if (!result || !animeTitle.trim() || suggesting) return;
     setSuggesting(true);
-    setError(null);
+    setLocalError(null);
     try {
       const suggestions = await invoke<CharacterNameSuggestion[]>(
         "suggest_character_names",
@@ -411,10 +413,10 @@ export default function CharacterBuildModal() {
       }
       setSuggestionsByCharId(map);
       if (suggestions.length === 0) {
-        setError(`No character name matches found for "${animeTitle.trim()}".`);
+        setLocalError(`No character name matches found for "${animeTitle.trim()}".`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setLocalError(err instanceof Error ? err.message : String(err));
     } finally {
       setSuggesting(false);
     }
@@ -479,12 +481,20 @@ export default function CharacterBuildModal() {
 
   if (!open) return null;
 
+  const displayError = localError || scanError;
   const suggestionCount = Object.keys(suggestionsByCharId).length;
+  const latestPreview =
+    scanPreviews.length > 0 ? scanPreviews[scanPreviews.length - 1] : null;
+  const sceneCurrent = latestPreview?.sceneIndex ?? scanProgress?.current ?? 0;
+  const sceneTotal = latestPreview?.totalScenes ?? scanProgress?.total ?? 0;
+  const facesFound = latestPreview?.facesFound ?? 0;
+  const tracksFound = latestPreview?.tracksFound ?? 0;
+  const progressPct = Math.max(0, Math.min(100, scanProgress?.percent ?? 0));
 
   return (
     <div className="char-modal-overlay" onClick={handleClose}>
       <div
-        className={`char-modal${step === 2 ? " is-wide" : ""}`}
+        className={`char-modal${step === 2 ? " is-wide" : ""}${scanning ? " is-scanning" : ""}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -495,20 +505,26 @@ export default function CharacterBuildModal() {
             <span className="char-modal-icon">
               <CharacterScanIcon />
             </span>
-            <div>
+            <div className="char-modal-title-text">
               <h2 className="char-modal-title">
-                {step === 1
-                  ? "Find Characters in Episodes"
-                  : "Review Cast & Build Scenepacks"}
+                {step === 2
+                  ? "Review Cast & Build Scenepacks"
+                  : scanning
+                    ? "Scanning Episodes for Characters"
+                    : "Find Characters in Episodes"}
               </h2>
               <p className="char-modal-subtitle">
-                {step === 1
-                  ? "Select imported Library episodes to detect and group recurring anime characters."
-                  : `${sortedCharacters.length} ${
+                {step === 2
+                  ? `${sortedCharacters.length} ${
                       sortedCharacters.length === 1 ? "character" : "characters"
                     } found across ${selectedEpisodes.length} ${
                       selectedEpisodes.length === 1 ? "episode" : "episodes"
-                    }.`}
+                    }.`
+                  : scanning
+                    ? `Analyzing ${selectedEpisodes.length} ${
+                        selectedEpisodes.length === 1 ? "episode" : "episodes"
+                      } in ${mode} mode.`
+                    : "Select imported Library episodes to detect and group recurring anime characters."}
               </p>
             </div>
           </div>
@@ -516,181 +532,265 @@ export default function CharacterBuildModal() {
             type="button"
             className="char-modal-close"
             onClick={handleClose}
-            disabled={scanning}
-            aria-label="Close"
+            title={scanning ? "Run in background" : "Close"}
+            aria-label={scanning ? "Run in background" : "Close"}
           >
             <FaTimes />
           </button>
         </div>
 
-        {error && <div className="char-modal-error">{error}</div>}
+        {displayError && <div className="char-modal-error">{displayError}</div>}
 
         {step === 1 ? (
           <div className="char-step-body">
-            {!packInstalled && (
-              <div className="char-pack-banner">
-                <div className="char-pack-banner-text">
-                  <strong>Character Recognition pack is not installed</strong>
-                  <span>
-                    Install the optional AI pack (ONNX Runtime, Pillow, OpenCV) to scan episodes for characters.
-                  </span>
-                </div>
-                <div className="char-pack-banner-actions">
-                  <button
-                    type="button"
-                    className="episode-modal-btn primary"
-                    onClick={() => void useAiDepsStore.getState().ensurePack("characters")}
-                  >
-                    <FaDownload aria-hidden="true" /> Install Pack
-                  </button>
-                  <button
-                    type="button"
-                    className="episode-modal-btn"
-                    onClick={() => {
-                      closeModal();
-                      useUIStateStore.getState().openSettings("features");
-                    }}
-                  >
-                    <FaCog aria-hidden="true" /> Settings
-                  </button>
-                </div>
-              </div>
-            )}
+            {scanning ? (
+              <div className="char-scan-live">
+                <div className="char-scan-status-card">
+                  <div className="char-scan-status-top">
+                    <span className="char-stage-badge">
+                      <span className="char-stage-dot" aria-hidden="true" />
+                      {formatStageLabel(scanProgress?.stage)}
+                    </span>
+                    <span className="char-progress-pct">{progressPct}%</span>
+                  </div>
 
-            <div className="char-section-head">
-              <span className="char-section-label">
-                Episodes ({selectedEpIds.length} of {episodes.length} selected)
-              </span>
-              {episodes.length > 0 && (
-                <div className="char-section-links">
-                  <button
-                    type="button"
-                    className="char-link-btn"
-                    onClick={selectAllEpisodes}
-                    disabled={scanning}
-                  >
-                    Select all
-                  </button>
-                  <button
-                    type="button"
-                    className="char-link-btn"
-                    onClick={clearEpisodeSelection}
-                    disabled={scanning || selectedEpIds.length === 0}
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
-            </div>
+                  <div className="char-progress-track">
+                    <div
+                      className="char-progress-fill"
+                      style={{ width: `${Math.max(3, progressPct)}%` }}
+                    />
+                  </div>
 
-            {episodes.length === 0 ? (
-              <div className="char-empty-state">
-                Import at least one episode in the Library first before scanning for characters.
+                  <div className="char-scan-counters">
+                    {sceneTotal > 0 && (
+                      <span>
+                        Scene <strong>{sceneCurrent}</strong> / {sceneTotal}
+                      </span>
+                    )}
+                    {(facesFound > 0 || tracksFound > 0) && (
+                      <>
+                        {sceneTotal > 0 && <span className="char-counter-sep">·</span>}
+                        <span>
+                          <strong>{facesFound}</strong>{" "}
+                          {facesFound === 1 ? "head" : "heads"}
+                        </span>
+                        <span className="char-counter-sep">·</span>
+                        <span>
+                          <strong>{tracksFound}</strong>{" "}
+                          {tracksFound === 1 ? "track" : "tracks"}
+                        </span>
+                      </>
+                    )}
+                    {sceneTotal === 0 && facesFound === 0 && tracksFound === 0 && (
+                      <span className="char-progress-msg">
+                        {scanProgress?.message || "Preparing detection models..."}
+                      </span>
+                    )}
+                  </div>
+
+                  {scanProgress?.message &&
+                    (sceneTotal > 0 || facesFound > 0 || tracksFound > 0) && (
+                      <div className="char-progress-msg">{scanProgress.message}</div>
+                    )}
+                </div>
+
+                <div className="char-live-heads-section">
+                  <div className="char-section-head">
+                    <span className="char-section-label">Live Detections</span>
+                    <span className="char-live-heads-hint">
+                      {scanPreviews.length > 0
+                        ? `Showing latest ${scanPreviews.length} detected heads`
+                        : "Waiting for first character detection..."}
+                    </span>
+                  </div>
+
+                  {scanPreviews.length === 0 ? (
+                    <div className="char-live-heads-empty">
+                      <div className="char-live-heads-skeleton-row" aria-hidden="true">
+                        {Array.from({ length: 8 }).map((_, idx) => (
+                          <span key={idx} className="char-live-head-skeleton" />
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="char-live-heads-grid">
+                      {scanPreviews.map((item) => (
+                        <div
+                          key={item.thumbPath}
+                          className="char-live-head-tile"
+                          title={
+                            item.episodeName
+                              ? `${item.episodeName} · Scene ${item.sceneIndex}`
+                              : `Scene ${item.sceneIndex}`
+                          }
+                        >
+                          <img
+                            src={mediaSrc(item.thumbPath)}
+                            alt=""
+                            loading="eager"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             ) : (
-              <div className="char-episode-list">
-                {episodes.map((ep) => {
-                  const checked = selectedEpIds.includes(ep.id);
-                  return (
-                    <label
-                      key={ep.id}
-                      className={`char-episode-row${checked ? " is-selected" : ""}`}
+              <>
+                {!packInstalled && (
+                  <div className="char-pack-banner">
+                    <div className="char-pack-banner-text">
+                      <strong>Character Recognition pack is not installed</strong>
+                      <span>
+                        Install the optional AI pack (ONNX Runtime, Pillow, OpenCV) to scan episodes for characters.
+                      </span>
+                    </div>
+                    <div className="char-pack-banner-actions">
+                      <button
+                        type="button"
+                        className="episode-modal-btn primary"
+                        onClick={() => void useAiDepsStore.getState().ensurePack("characters")}
+                      >
+                        <FaDownload aria-hidden="true" /> Install Pack
+                      </button>
+                      <button
+                        type="button"
+                        className="episode-modal-btn"
+                        onClick={() => {
+                          closeModal();
+                          useUIStateStore.getState().openSettings("features");
+                        }}
+                      >
+                        <FaCog aria-hidden="true" /> Settings
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="char-section-head">
+                  <span className="char-section-label">
+                    Episodes ({selectedEpIds.length} of {episodes.length} selected)
+                  </span>
+                  {episodes.length > 0 && (
+                    <div className="char-section-links">
+                      <button
+                        type="button"
+                        className="char-link-btn"
+                        onClick={selectAllEpisodes}
+                      >
+                        Select all
+                      </button>
+                      <button
+                        type="button"
+                        className="char-link-btn"
+                        onClick={clearEpisodeSelection}
+                        disabled={selectedEpIds.length === 0}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {episodes.length === 0 ? (
+                  <div className="char-empty-state">
+                    Import at least one episode in the Library first before scanning for characters.
+                  </div>
+                ) : (
+                  <div className="char-episode-list">
+                    {episodes.map((ep) => {
+                      const checked = selectedEpIds.includes(ep.id);
+                      return (
+                        <label
+                          key={ep.id}
+                          className={`char-episode-row${checked ? " is-selected" : ""}`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="char-sr-only"
+                            checked={checked}
+                            onChange={() => toggleEpisode(ep.id)}
+                          />
+                          <span
+                            className={`char-checkbox${checked ? " is-checked" : ""}`}
+                            aria-hidden="true"
+                          >
+                            {checked && <FaCheck />}
+                          </span>
+                          <span className="char-episode-name" title={ep.displayName}>
+                            {ep.displayName}
+                          </span>
+                          <span className="char-episode-meta">
+                            {ep.clips.length} {ep.clips.length === 1 ? "scene" : "scenes"}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="char-mode-row">
+                  <span className="char-section-label">Scan depth</span>
+                  <div className="char-mode-pills" role="radiogroup" aria-label="Scan mode">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === "fast"}
+                      className={`char-mode-pill${mode === "fast" ? " is-active" : ""}`}
+                      onClick={() => setMode("fast")}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={scanning}
-                        onChange={() => toggleEpisode(ep.id)}
-                      />
-                      <span className="char-episode-name" title={ep.displayName}>
-                        {ep.displayName}
-                      </span>
-                      <span className="char-episode-meta">
-                        {ep.clips.length} {ep.clips.length === 1 ? "scene" : "scenes"}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="char-mode-row">
-              <span className="char-section-label">Scan depth</span>
-              <div className="char-mode-toggle" role="radiogroup" aria-label="Scan mode">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === "fast"}
-                  className={`char-mode-btn${mode === "fast" ? " is-active" : ""}`}
-                  disabled={scanning}
-                  onClick={() => setMode("fast")}
-                >
-                  <strong>Fast</strong>
-                  <span>3-5 frames/scene</span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === "full"}
-                  className={`char-mode-btn${mode === "full" ? " is-active" : ""}`}
-                  disabled={scanning}
-                  onClick={() => setMode("full")}
-                >
-                  <strong>Full</strong>
-                  <span>Dense sampling</span>
-                </button>
-              </div>
-            </div>
-
-            {cachedResult && !scanning && (
-              <div className="char-cache-banner">
-                <span>
-                  Cached scan ready: <strong>{cachedResult.characters.length}</strong>{" "}
-                  {cachedResult.characters.length === 1 ? "character" : "characters"} detected.
-                </span>
-                <button
-                  type="button"
-                  className="episode-modal-btn primary"
-                  onClick={handleOpenCached}
-                >
-                  View Cached Cast
-                </button>
-              </div>
-            )}
-
-            {scanning && (
-              <div className="char-progress-box">
-                <div className="char-progress-top">
-                  <span className="char-progress-stage">
-                    {progress?.stage ? progress.stage.replace(/_/g, " ") : "Scanning"}
-                  </span>
-                  <span className="char-progress-pct">
-                    {progress?.total
-                      ? `${progress.current}/${progress.total} (${progress.percent}%)`
-                      : `${progress?.percent ?? 0}%`}
-                  </span>
+                      <span className="char-mode-pill-title">Fast</span>
+                      <span className="char-mode-pill-desc">3-5 frames/scene</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === "full"}
+                      className={`char-mode-pill${mode === "full" ? " is-active" : ""}`}
+                      onClick={() => setMode("full")}
+                    >
+                      <span className="char-mode-pill-title">Full</span>
+                      <span className="char-mode-pill-desc">Dense sampling</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="char-progress-track">
-                  <div
-                    className="char-progress-fill"
-                    style={{ width: `${Math.max(4, progress?.percent ?? 0)}%` }}
-                  />
-                </div>
-                <div className="char-progress-msg">
-                  {progress?.message || "Analyzing scenes..."}
-                </div>
-              </div>
+
+                {cachedResult && (
+                  <div className="char-cache-banner">
+                    <span>
+                      Cached scan ready: <strong>{cachedResult.characters.length}</strong>{" "}
+                      {cachedResult.characters.length === 1 ? "character" : "characters"} detected.
+                    </span>
+                    <button
+                      type="button"
+                      className="episode-modal-btn primary"
+                      onClick={handleOpenCached}
+                    >
+                      View Cached Cast
+                    </button>
+                  </div>
+                )}
+              </>
             )}
 
             <div className="char-modal-footer">
               {scanning ? (
-                <button
-                  type="button"
-                  className="episode-modal-btn danger"
-                  onClick={() => void handleCancelScan()}
-                >
-                  Cancel Scan
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="episode-modal-btn danger"
+                    onClick={() => void cancelScan()}
+                  >
+                    Cancel Scan
+                  </button>
+                  <button
+                    type="button"
+                    className="episode-modal-btn"
+                    onClick={handleClose}
+                  >
+                    <FaExternalLinkAlt aria-hidden="true" /> Run in Background
+                  </button>
+                </>
               ) : (
                 <>
                   <button
@@ -724,36 +824,54 @@ export default function CharacterBuildModal() {
           <div className="char-step-body char-step-review">
             <div className="char-toolbar">
               <div className="char-filters">
-                <label className={`char-filter-chip${filters.soloOnly ? " is-active" : ""}`}>
-                  <input
-                    type="checkbox"
-                    checked={filters.soloOnly}
-                    onChange={(e) =>
-                      setFilters((f) => ({ ...f, soloOnly: e.target.checked }))
-                    }
-                  />
+                <button
+                  type="button"
+                  aria-pressed={filters.soloOnly}
+                  className={`char-filter-chip${filters.soloOnly ? " is-active" : ""}`}
+                  onClick={() =>
+                    setFilters((f) => ({ ...f, soloOnly: !f.soloOnly }))
+                  }
+                >
+                  <span
+                    className={`char-chip-check${filters.soloOnly ? " is-checked" : ""}`}
+                    aria-hidden="true"
+                  >
+                    {filters.soloOnly && <FaCheck />}
+                  </span>
                   Solo shots only
-                </label>
-                <label className={`char-filter-chip${filters.closeUpsOnly ? " is-active" : ""}`}>
-                  <input
-                    type="checkbox"
-                    checked={filters.closeUpsOnly}
-                    onChange={(e) =>
-                      setFilters((f) => ({ ...f, closeUpsOnly: e.target.checked }))
-                    }
-                  />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filters.closeUpsOnly}
+                  className={`char-filter-chip${filters.closeUpsOnly ? " is-active" : ""}`}
+                  onClick={() =>
+                    setFilters((f) => ({ ...f, closeUpsOnly: !f.closeUpsOnly }))
+                  }
+                >
+                  <span
+                    className={`char-chip-check${filters.closeUpsOnly ? " is-checked" : ""}`}
+                    aria-hidden="true"
+                  >
+                    {filters.closeUpsOnly && <FaCheck />}
+                  </span>
                   Close-ups (face &gt;= 15%)
-                </label>
-                <label className={`char-filter-chip${filters.editLengthOnly ? " is-active" : ""}`}>
-                  <input
-                    type="checkbox"
-                    checked={filters.editLengthOnly}
-                    onChange={(e) =>
-                      setFilters((f) => ({ ...f, editLengthOnly: e.target.checked }))
-                    }
-                  />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filters.editLengthOnly}
+                  className={`char-filter-chip${filters.editLengthOnly ? " is-active" : ""}`}
+                  onClick={() =>
+                    setFilters((f) => ({ ...f, editLengthOnly: !f.editLengthOnly }))
+                  }
+                >
+                  <span
+                    className={`char-chip-check${filters.editLengthOnly ? " is-checked" : ""}`}
+                    aria-hidden="true"
+                  >
+                    {filters.editLengthOnly && <FaCheck />}
+                  </span>
                   Edit length (1-6s)
-                </label>
+                </button>
               </div>
 
               <div className="char-suggest-bar">
