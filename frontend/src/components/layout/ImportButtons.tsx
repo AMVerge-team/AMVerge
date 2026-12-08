@@ -2,7 +2,7 @@ import { AiSceneDetectionIcon, KeyframeDetectionIcon, NoDetectionIcon } from "..
 import { nextDetectionMethod } from "../../features/import/detectionCycle";
 import { useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { FaSyncAlt } from '../icons/animated';
+import { FaSyncAlt, SkipIntroIcon } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
 import InfoButton from "../common/InfoButton";
 import PreviewAllToggle from "../common/PreviewAllToggle";
@@ -150,11 +150,16 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
                 <span className="tooltip-anchor">
                   <button
                     type="button"
-                    className={`import-button icon-action-button import-text-button${hideSkipRanges ? " active" : ""}`}
+                    className={`import-button panel-toggle-button${hideSkipRanges ? " active" : ""}`}
                     onClick={toggleHideSkipRanges}
+                    aria-label={
+                      hideSkipRanges
+                        ? `Show ${skipClipCount} hidden OP/ED clips`
+                        : `Hide ${skipClipCount} OP/ED clips`
+                    }
                     aria-pressed={hideSkipRanges}
                   >
-                    {hideSkipRanges ? `OP/ED hidden (${skipClipCount})` : `Hide OP/ED (${skipClipCount})`}
+                    <SkipIntroIcon />
                   </button>
                 </span>
               </Tooltip>

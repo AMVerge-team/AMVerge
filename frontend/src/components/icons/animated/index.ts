@@ -71,6 +71,7 @@ export { FaRegCalendarAltIcon } from './FaRegCalendarAltIcon';
 export { FaSearchIcon } from './FaSearchIcon';
 export { FaSearchPlusIcon } from './FaSearchPlusIcon';
 export { SceneScoutIcon } from './SceneScoutIcon';
+export { SkipIntroIcon } from './SkipIntroIcon';
 export { SiDavinciresolveIcon } from './SiDavinciresolveIcon';
 export { FaSignOutAltIcon } from './FaSignOutAltIcon';
 export { FaSlidersHIcon } from './FaSlidersHIcon';
