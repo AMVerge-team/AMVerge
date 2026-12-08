@@ -177,7 +177,8 @@
     "fair": "Confiance moyenne",
     "low": "Confiance faible",
     "match": "Correspondance : {{pct}} %",
-    "matchWithLabel": "Correspondance : {{pct}} % ({{label}})"
+    "matchWithLabel": "Correspondance : {{pct}} % ({{label}})",
+    "hybridBreakdown": ""
   },
   "emptyGrid": {
     "noScenepack": {
