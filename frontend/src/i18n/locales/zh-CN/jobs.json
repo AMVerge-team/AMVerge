@@ -43,7 +43,7 @@
     "confirm": "开始体验！"
   },
   "jobCard": {
-    "dismiss": "关闭",
+    "dismiss": "",
     "expand": "展开"
   },
   "bgProgress": {
@@ -63,6 +63,8 @@
     "keyframeClipsReady": "关键帧片段已就绪",
     "scenesDetected": "场景检测完成 · 正在编码精确预览",
     "loadingSiglip": "",
+    "downloadingSiglip": "",
+    "downloadingSiglipProgress": "",
     "detectingScenes": "正在检测场景…",
     "sampling_one": "",
     "sampling_other": "",
