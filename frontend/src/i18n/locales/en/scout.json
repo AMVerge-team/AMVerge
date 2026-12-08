@@ -5,6 +5,7 @@
     "blockedNoDatabase": "Create a collection below to start searching...",
     "blockedNoScenes": "Add videos to the selected collection before searching...",
     "addTo": "Add videos to {{name}}",
+    "addCreate": "No collection selected. Create one to add videos to it",
     "addNoTarget": "Select or create a collection below first",
     "databaseFallback": "collection",
     "yourDatabases": "Your collections",
@@ -24,6 +25,7 @@
   },
   "addEpisode": {
     "label": "Add Videos",
+    "createLabel": "Create Collection",
     "indexing": "Scanning..."
   },
   "searchField": {

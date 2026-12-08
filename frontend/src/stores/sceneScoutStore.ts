@@ -70,6 +70,8 @@ type SceneScoutState = {
   databases: ScoutDatabase[];
   /** which database the panel has open; null before anything is selected */
   openedDatabase: string | null;
+  /** the collections outlined in the sidebar; the first one is where Add Videos goes */
+  highlightedDatabases: string[];
   videos: ScoutVideo[];
   videosByDatabase: Record<string, ScoutVideo[]>;
   expandedDatabases: Record<string, boolean>;
@@ -145,6 +147,8 @@ type SceneScoutActions = {
   addToSearch: (paths: string[]) => void;
   removeFromSearch: (paths: string[]) => void;
   setActiveDatabase: (path: string | null) => void;
+  /** the collections outlined in the sidebar; the first one is where Add Videos goes */
+  setHighlightedDatabases: (paths: string[]) => void;
   setPanelSplitPct: (pct: number) => void;
   loadVideos: (name: string) => Promise<void>;
   deleteVideo: (databasePath: string, videoId: number) => Promise<void>;
@@ -184,6 +188,7 @@ const INITIAL: SceneScoutState = {
   status: null,
   databases: [],
   openedDatabase: null,
+  highlightedDatabases: [],
   videos: [],
   videosByDatabase: {},
   expandedDatabases: {},
@@ -643,6 +648,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
       },
 
       setActiveDatabase: (path) => set({ openedDatabase: path }),
+      setHighlightedDatabases: (paths) => set({ highlightedDatabases: paths }),
 
       dismissHero: () => set({ heroDismissed: true }),
       showHero: () => set({ heroDismissed: false }),

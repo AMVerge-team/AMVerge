@@ -4,10 +4,13 @@ import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 
 /** scene scout's add episode, styled like home's import button */
 export function AddEpisodeButton({
+  label,
   hint,
   onClick,
   disabled,
 }: {
+  /** overrides the default "Add Videos", e.g. "Create Collection" when there is nothing to add to */
+  label?: string;
   hint: string;
   onClick: () => void;
   disabled: boolean;
@@ -24,7 +27,7 @@ export function AddEpisodeButton({
           onClick={onClick}
           disabled={disabled || Boolean(indexing)}
         >
-          {t("addEpisode.label")}
+          {label ?? t("addEpisode.label")}
         </button>
       </span>
     </Tooltip>
