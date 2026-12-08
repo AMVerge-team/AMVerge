@@ -177,7 +177,8 @@
     "fair": "置信度一般",
     "low": "置信度低",
     "match": "匹配度：{{pct}}%",
-    "matchWithLabel": "匹配度：{{pct}}%（{{label}}）"
+    "matchWithLabel": "匹配度：{{pct}}%（{{label}}）",
+    "hybridBreakdown": ""
   },
   "emptyGrid": {
     "noScenepack": {
