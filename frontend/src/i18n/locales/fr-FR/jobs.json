@@ -43,7 +43,7 @@
     "confirm": "Bon montage !"
   },
   "jobCard": {
-    "dismiss": "Masquer",
+    "dismiss": "",
     "expand": "Déplier"
   },
   "bgProgress": {
@@ -63,6 +63,8 @@
     "keyframeClipsReady": "clips par images clés prêts",
     "scenesDetected": "scènes détectées · encodage des aperçus exacts",
     "loadingSiglip": "",
+    "downloadingSiglip": "",
+    "downloadingSiglipProgress": "",
     "detectingScenes": "détection des scènes…",
     "sampling_one": "",
     "sampling_other": "",
