@@ -109,7 +109,7 @@ export function ScenepacksTour() {
   // Gate on the live sandbox state and the real DOM, never on a useState flag: StrictMode's
   // double mount keeps state across its effect replay, so a boolean can read "ready" while the
   // pre-sandbox ui (real packs, top "+" button) is still painted. Until the sandbox's own
-  // empty-state button exists there is nothing to measure — the highlight's first appearance
+  // empty-state button exists there is nothing to measure - the highlight's first appearance
   // must be on "Create your first Scenepack", not a glide down from the top of the app
   const canMeasure = useCallback(() => {
     if (savedRef.current === null) return false;

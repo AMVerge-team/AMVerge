@@ -157,7 +157,16 @@ export default function StartupNotificationModal({
   const bannerSrc = bannerCandidates[bannerIndex];
 
   return (
-    <div className="startup-notification-overlay" role="dialog" aria-modal="true" aria-labelledby="startup-notification-title">
+    <div
+      className="startup-notification-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="startup-notification-title"
+      // a press that starts on the backdrop (not inside the card, and not a drag that ends there) closes it
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose(isUpdateMode ? false : doNotShowAgain);
+      }}
+    >
       <div className={`startup-notification-modal ${isUpdateMode ? "startup-notification-modal--update" : ""}`.trim()}>
         {isUpdateMode ? (
           <Tooltip content={t("common:close")}>

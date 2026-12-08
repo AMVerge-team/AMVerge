@@ -1,4 +1,4 @@
-import type { SceneMotion } from "../features/sceneScout/types";
+import type { SceneMotion, ScoreKind } from "../features/sceneScout/types";
 
 export type ClipItem = {
   id: string;
@@ -19,6 +19,9 @@ export type ClipItem = {
   episodeId?: string;
   sourceKind?: "video" | "webp";
   score?: number;
+  scoreKind?: ScoreKind | null;
+  textScore?: number | null;
+  imageScore?: number | null;
   database?: string;
   scoutNeedsThumb?: boolean;
   /** scene scout results: how the scene starts and ends moving */

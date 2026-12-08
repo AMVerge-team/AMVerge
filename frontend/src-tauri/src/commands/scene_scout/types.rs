@@ -35,6 +35,39 @@ pub struct ScoutDatabase {
     pub updated_at: Option<String>,
     #[serde(default)]
     pub media_roots: Vec<String>,
+    #[serde(default)]
+    pub queue_pending_count: u64,
+    #[serde(default)]
+    pub queue_failed_count: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ScoutQueueItem {
+    pub id: i64,
+    pub path: String,
+    pub name: String,
+    pub status: String,
+    #[serde(default)]
+    pub detector: Option<String>,
+    pub position: i64,
+    #[serde(default)]
+    pub source_folder: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+    pub force_reprocess: bool,
+    #[serde(default)]
+    pub added_at: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ScoutEnqueueResult {
+    pub added: u64,
+    pub skipped_already_indexed: u64,
+    pub skipped_duplicates: u64,
+    pub skipped_unsupported: u64,
+    pub items: Vec<ScoutQueueItem>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -85,6 +118,12 @@ pub struct ScoutHit {
     /// `{start, end}` motion tags; absent for scenes indexed without motion
     #[serde(default)]
     pub motion: Option<serde_json::Value>,
+    #[serde(default)]
+    pub score_kind: Option<String>,
+    #[serde(default)]
+    pub text_score: Option<f64>,
+    #[serde(default)]
+    pub image_score: Option<f64>,
 }
 
 /// the clip a flow search continues: a whole file, or a range inside one
@@ -167,6 +206,10 @@ pub struct ScoutSearchArgs {
     /// rank scenes by how much they look like this clip's last frame
     #[serde(default)]
     pub flow_from: Option<ScoutFlowFrom>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub text_weight: Option<f64>,
 }
 
 #[derive(Deserialize)]
