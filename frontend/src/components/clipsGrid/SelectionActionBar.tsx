@@ -11,7 +11,7 @@ import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { useScenepacksStore } from "../../stores/scenepackStore";
 import { materializeClipsForScenepack } from "../../utils/scenepackMaterialize";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
-import { mergeClipsInList, mergedSceneLabel, syncEpisodeClips } from "../../features/clips/mergeClips";
+import { mergeClipsInList, syncEpisodeClips } from "../../features/clips/mergeClips";
 
 export function SelectionActionBar() {
   const { t } = useTranslation("library");
@@ -28,7 +28,6 @@ export function SelectionActionBar() {
   const mergeActive = useMergeModeStore((s) => s.active);
   const mergeOrder = useMergeModeStore((s) => s.order);
   const exitMergeMode = useMergeModeStore((s) => s.exit);
-  const removeMergeClip = useMergeModeStore((s) => s.removeClip);
   const clearMergeOrder = useMergeModeStore((s) => s.clear);
   const setJustMergedId = useMergeModeStore((s) => s.setJustMergedId);
   const [showModal, setShowModal] = useState(false);
@@ -58,42 +57,13 @@ export function SelectionActionBar() {
   };
 
   if (mergeActive && canMergeInGrid) {
-    const clipById = new Map(allClips.map((c) => [c.id, c]));
     return (
       <div className="selection-action-bar merge-order-strip">
         <span className="selection-action-bar-count">
           {mergeOrder.length === 0
-            ? "Click clips in playback order"
-            : `Merge order (${mergeOrder.length})`}
+            ? "Click clips to merge"
+            : t("selection.count", { count: mergeOrder.length })}
         </span>
-        {mergeOrder.length > 0 && (
-          <div className="merge-order-pills">
-            {mergeOrder.map((id, idx) => {
-              const clip = clipById.get(id);
-              const label = clip
-                ? clip.mergedClips?.length
-                  ? mergedSceneLabel(clip)
-                  : typeof clip.sceneIndex === "number"
-                    ? `#${clip.sceneIndex + 1}`
-                    : `Clip`
-                : `#${idx + 1}`;
-              return (
-                <span key={id} className="merge-order-pill">
-                  <span className="merge-order-pill-num">{idx + 1}</span>
-                  <span className="merge-order-pill-label">{label}</span>
-                  <button
-                    type="button"
-                    className="merge-order-pill-remove"
-                    onClick={() => removeMergeClip(id)}
-                    aria-label={`Remove ${label}`}
-                  >
-                    <FaTimes />
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        )}
         <div className="merge-order-actions">
           <button
             type="button"

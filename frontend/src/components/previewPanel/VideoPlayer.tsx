@@ -27,6 +27,11 @@ type VideoPlayerProps = {
   startTime?: number;
   endTime?: number;
   onTimeUpdate?: (time: number) => void;
+  onDurationChange?: (duration: number) => void;
+  /** imperative seek trigger from external scrubbers like ClipFilmstripBar */
+  seekRequest?: { time: number; seq: number } | null;
+  /** true while dragging playhead or trim handles: pauses playback and skips endTime loop bounce */
+  scrubbing?: boolean;
   onError?: () => void;
   /** image shown over the player until the first frame at the scene start is on screen, instead of black */
   poster?: string;
@@ -41,6 +46,9 @@ export default function VideoPlayer({
   startTime,
   endTime,
   onTimeUpdate,
+  onDurationChange,
+  seekRequest,
+  scrubbing = false,
   onError,
   poster,
   silent = false,
@@ -68,6 +76,36 @@ export default function VideoPlayer({
   const speedRef = useRef<HTMLDivElement | null>(null);
   // the level mid-drag, held locally; null follows the prop
   const [dragVolume, setDragVolume] = useState<number | null>(null);
+
+  const wasPlayingBeforeScrubRef = useRef(false);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (scrubbing) {
+      wasPlayingBeforeScrubRef.current = !v.paused;
+      if (!v.paused) v.pause();
+    } else if (wasPlayingBeforeScrubRef.current) {
+      wasPlayingBeforeScrubRef.current = false;
+      v.play().catch(() => {});
+    }
+  }, [scrubbing]);
+
+  useEffect(() => {
+    if (!seekRequest) return;
+    const v = videoRef.current;
+    if (!v || !Number.isFinite(seekRequest.time)) return;
+    const maxSeek = v.duration && Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.02) : seekRequest.time;
+    v.currentTime = Math.max(0, Math.min(maxSeek, seekRequest.time));
+    setCurrent(v.currentTime);
+    setFrameShown(true);
+    onTimeUpdate?.(v.currentTime);
+  }, [seekRequest, onTimeUpdate]);
+
+  useEffect(() => {
+    if (duration > 0 && Number.isFinite(duration)) {
+      onDurationChange?.(duration);
+    }
+  }, [duration, onDurationChange]);
 
   const hideTimerRef = useRef<number | null>(null);
   const commitTimerRef = useRef<number | null>(null);
@@ -284,7 +322,61 @@ export default function VideoPlayer({
     }
   }, []);
 
+  // NLE player shortcuts: Space/K (play/pause), J (-1s), L (speed/play), M (mute), F (fullscreen)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector(".modal-overlay, .command-palette-overlay")) return;
+
+      const key = e.key.toLowerCase();
+      if (e.code === "Space" || key === "k") {
+        // avoid double-toggling when a button itself has focus
+        if (e.code === "Space" && target?.tagName === "BUTTON") return;
+        e.preventDefault();
+        togglePlay();
+      } else if (key === "m" && !silent) {
+        e.preventDefault();
+        toggleMute();
+      } else if (key === "f") {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (key === "j") {
+        const v = videoRef.current;
+        if (!v) return;
+        e.preventDefault();
+        const floor = startTime ?? 0;
+        v.currentTime = Math.max(floor, v.currentTime - 1);
+        setCurrent(v.currentTime);
+        onTimeUpdate?.(v.currentTime);
+      } else if (key === "l") {
+        const v = videoRef.current;
+        if (!v) return;
+        e.preventDefault();
+        if (v.paused) {
+          v.play().catch(() => {});
+        } else {
+          const speeds = [1, 1.5, 2, 0.5] as const;
+          const idx = speeds.indexOf(playbackSpeed as (typeof speeds)[number]);
+          setPlaybackSpeed(speeds[(idx + 1) % speeds.length]);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [togglePlay, toggleMute, toggleFullscreen, silent, startTime, onTimeUpdate, playbackSpeed, setPlaybackSpeed]);
+
   const hasSceneRange =
+    !scrubbing &&
     startTime !== undefined &&
     endTime !== undefined &&
     isFinite(startTime) &&
@@ -299,13 +391,15 @@ export default function VideoPlayer({
   // jump to the scene start once per clip; canplay also fires after every user seek
   const initialSeekPendingRef = useRef(true);
   useEffect(() => {
+    if (scrubbing) return;
     initialSeekPendingRef.current = true;
-  }, [clipId, src, startTime]);
+  }, [clipId, src]);
 
   // a new clip in the same element (same src, new range) gets its poster back until it has a frame
   useEffect(() => {
+    if (scrubbing) return;
     setFrameShown(false);
-  }, [clipId, src, startTime]);
+  }, [clipId, src]);
 
   // reveals the video on the first composited frame that is not mid-seek, so it never flashes frame 0 or black
   const revealOnNextFrame = useCallback((v: HTMLVideoElement) => {

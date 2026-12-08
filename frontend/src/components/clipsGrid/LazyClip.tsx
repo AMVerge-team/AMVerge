@@ -39,6 +39,12 @@ import {
   syncEpisodeClips,
   unmergeClipInList,
 } from "../../features/clips/mergeClips.ts";
+import {
+  isSplitClip,
+  isTrimmedClip,
+  resetTrimInList,
+  restoreSplitGroupInList,
+} from "../../features/clips/splitTrimClips.ts";
 import { isGridScrolling, whenGridScrollSettles } from "./gridScroll.ts";
 import { scheduleIdle } from "../../utils/idle.ts";
 
@@ -193,7 +199,10 @@ export const LazyClip = memo(function LazyClip({
   });
 
   // play a short range preview for uncut scenes. only hover may fall back to the full source.
-  const seekIntoSource = isUncutScene && !source.rangeProxySrc;
+  const hasMaterializedTrim =
+    Boolean(clip.clipPath) &&
+    (typeof clip.trimStartSec === "number" || typeof clip.trimEndSec === "number");
+  const seekIntoSource = (isUncutScene && !source.rangeProxySrc) || hasMaterializedTrim;
 
   // mount on hover or preview-all only, so live decoders stay bounded
   const shouldMountVideo =
@@ -231,8 +240,8 @@ export const LazyClip = memo(function LazyClip({
     ensurePreviewProxyPath: source.ensurePreviewProxyPath,
     proxyInFlightRef: source.proxyInFlightRef,
     restartPlayback: source.restartPlayback,
-    startTime: seekIntoSource ? clip.startSec : undefined,
-    endTime: seekIntoSource ? clip.endSec : undefined,
+    startTime: hasMaterializedTrim ? clip.trimStartSec : seekIntoSource ? clip.startSec : undefined,
+    endTime: hasMaterializedTrim ? clip.trimEndSec : seekIntoSource ? clip.endSec : undefined,
   });
 
   const { tone: downloadTone, sample: sampleDownloadTone } = useDownloadTone();
@@ -483,6 +492,12 @@ export const LazyClip = memo(function LazyClip({
         </div>
       )}
 
+      {!clipIsMerged && (isTrimmedClip(clip) || isSplitClip(clip)) && (
+        <div className="clip-merged-badge">
+          {isTrimmedClip(clip) ? "Trimmed" : "Split"}
+        </div>
+      )}
+
       {videoClipPending ? (
         <div className="clip clip-skeleton" style={{ borderRadius: "var(--radius-xl)" }} />
       ) : (
@@ -677,6 +692,31 @@ export const LazyClip = memo(function LazyClip({
                         state.setFocusedClip(first.src);
                         state.setFocusedClipId(first.id);
                       }
+                    }
+                  : undefined
+              }
+              onResetTrim={
+                activePage === "home" && scenepackTargets.length === 1 && isTrimmedClip(clip)
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = resetTrimInList(state.clips, clip.id);
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setFocusedClip(res.restored.src);
+                      state.setFocusedClipId(res.restored.id);
+                    }
+                  : undefined
+              }
+              onRestoreSplit={
+                activePage === "home" && scenepackTargets.length === 1 && isSplitClip(clip)
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = restoreSplitGroupInList(state.clips, clip.id);
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setSelectedClips(new Set([res.restored.id]));
+                      state.setFocusedClip(res.restored.src);
+                      state.setFocusedClipId(res.restored.id);
                     }
                   : undefined
               }

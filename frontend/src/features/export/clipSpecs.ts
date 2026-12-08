@@ -30,11 +30,20 @@ export function separateExportNumbers(clips: ClipItem[]): number[] {
   return usable ? own : clips.flatMap(clipExportSpecs).map((_, i) => i);
 }
 
-/** a cut clip exports whole from the library; only webp and uncut scenes read a source range */
+/** a cut clip exports whole from the library unless trimmed/split; webp and uncut scenes read a source range */
 export function clipExportSpecs(c: ClipItem): ClipExportSpec[] {
   if (c.mergedClips && c.mergedClips.length > 0) return c.mergedClips.flatMap(clipExportSpecs);
   if (c.mergedSrcs && c.mergedSrcs.length > 0) return c.mergedSrcs.map((input) => ({ input }));
-  if (c.clipPath) return [{ input: c.clipPath }];
+  if (c.clipPath) {
+    const hasTrim = c.trimStartSec !== undefined || c.trimEndSec !== undefined;
+    return [
+      {
+        input: c.clipPath,
+        start_sec: hasTrim ? c.trimStartSec : undefined,
+        end_sec: hasTrim ? c.trimEndSec : undefined,
+      },
+    ];
+  }
   return [{ input: c.src, start_sec: c.startSec, end_sec: c.endSec }];
 }
 

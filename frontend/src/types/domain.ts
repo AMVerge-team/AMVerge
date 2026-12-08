@@ -14,6 +14,21 @@ export type ClipItem = {
   mergedSrcs?: string[];
   /** ordered constituent leaf clips for an in-grid unified clip (supports range playback & unmerge) */
   mergedClips?: ClipItem[];
+  /** relative [in, out] slice inside clipPath (0..clipDuration) for non-destructive trim/split */
+  trimStartSec?: number;
+  trimEndSec?: number;
+  /** original bounds before trim so user can 1-click Reset Trim */
+  originalRange?: {
+    startSec?: number;
+    endSec?: number;
+    trimStartSec?: number;
+    trimEndSec?: number;
+    thumbnail?: string;
+  };
+  /** shared id linking sibling pieces produced by a split */
+  splitGroupId?: string;
+  /** snapshot of the original clip before splitting (enables 1-click Restore Original Clip) */
+  splitParent?: ClipItem;
   clipPath?: string;
   clipMode?: string;
   episodeId?: string;
