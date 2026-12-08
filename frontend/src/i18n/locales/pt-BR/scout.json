@@ -5,6 +5,7 @@
     "blockedNoDatabase": "",
     "blockedNoScenes": "",
     "addTo": "",
+    "addCreate": "",
     "addNoTarget": "",
     "databaseFallback": "",
     "yourDatabases": "",
@@ -24,6 +25,7 @@
   },
   "addEpisode": {
     "label": "",
+    "createLabel": "",
     "indexing": ""
   },
   "searchField": {
