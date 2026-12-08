@@ -51,9 +51,6 @@ export function AddEpisodeButton({
         >
           <QueueAddIcon size={16} aria-hidden="true" />
           <span>{buttonText}</span>
-          {!isRunning && totalQueued > 0 && (
-            <span className="scout-queue-btn-badge">{totalQueued}</span>
-          )}
         </button>
       </span>
     </Tooltip>

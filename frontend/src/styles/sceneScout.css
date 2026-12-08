@@ -736,9 +736,7 @@
 .scene-scout-delete-list::-webkit-scrollbar,
 .flow-db-prompt-list::-webkit-scrollbar,
 .scout-guide-scroll::-webkit-scrollbar,
-.scout-queue-list::-webkit-scrollbar,
-.scout-queue-db-options::-webkit-scrollbar,
-.scout-queue-tabs::-webkit-scrollbar {
+.scout-queue-list::-webkit-scrollbar {
     width: 8px;
     height: 6px;
     background: transparent;
@@ -752,9 +750,7 @@
 .scene-scout-delete-list::-webkit-scrollbar-track,
 .flow-db-prompt-list::-webkit-scrollbar-track,
 .scout-guide-scroll::-webkit-scrollbar-track,
-.scout-queue-list::-webkit-scrollbar-track,
-.scout-queue-db-options::-webkit-scrollbar-track,
-.scout-queue-tabs::-webkit-scrollbar-track {
+.scout-queue-list::-webkit-scrollbar-track {
     background: transparent;
 }
 
@@ -766,9 +762,7 @@
 .scene-scout-delete-list::-webkit-scrollbar-thumb,
 .flow-db-prompt-list::-webkit-scrollbar-thumb,
 .scout-guide-scroll::-webkit-scrollbar-thumb,
-.scout-queue-list::-webkit-scrollbar-thumb,
-.scout-queue-db-options::-webkit-scrollbar-thumb,
-.scout-queue-tabs::-webkit-scrollbar-thumb {
+.scout-queue-list::-webkit-scrollbar-thumb {
     background: rgb(var(--accent-rgb) / 0.35);
     border-radius: 999px;
 }
@@ -781,9 +775,7 @@
 .scene-scout-delete-list::-webkit-scrollbar-thumb:hover,
 .flow-db-prompt-list::-webkit-scrollbar-thumb:hover,
 .scout-guide-scroll::-webkit-scrollbar-thumb:hover,
-.scout-queue-list::-webkit-scrollbar-thumb:hover,
-.scout-queue-db-options::-webkit-scrollbar-thumb:hover,
-.scout-queue-tabs::-webkit-scrollbar-thumb:hover {
+.scout-queue-list::-webkit-scrollbar-thumb:hover:hover:hover {
     background: rgb(var(--accent-rgb) / 0.6);
 }
 
@@ -795,9 +787,7 @@
 .scene-scout-delete-list::-webkit-scrollbar-button,
 .flow-db-prompt-list::-webkit-scrollbar-button,
 .scout-guide-scroll::-webkit-scrollbar-button,
-.scout-queue-list::-webkit-scrollbar-button,
-.scout-queue-db-options::-webkit-scrollbar-button,
-.scout-queue-tabs::-webkit-scrollbar-button {
+.scout-queue-list::-webkit-scrollbar-button {
     display: none;
 }
 
@@ -1775,22 +1765,24 @@ body.scene-scout-resizing {
 }
 
 /* --- Collection Queue Modal --- */
+/* fixed height so adding rows, switching collections, or toggling the library picker
+   never bounces or expands the modal frame */
 .app-modal.scout-queue-modal {
     width: min(860px, 94vw);
-    height: auto;
-    max-height: min(88vh, 760px);
+    height: min(640px, 86vh);
 }
 
 .scout-queue {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     padding: 18px 22px 18px;
     font-family: var(--ui-font);
     font-size-adjust: none;
     color: #fff;
+    height: 100%;
     min-height: 0;
-    max-height: calc(min(88vh, 760px) - 8px);
+    box-sizing: border-box;
 }
 
 .scout-queue-head {
@@ -1800,10 +1792,22 @@ body.scene-scout-resizing {
     padding-right: 28px;
 }
 
+.scout-queue-title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
 .scout-queue-title-wrap {
     display: flex;
     align-items: center;
     gap: 9px;
+}
+
+.scout-queue-subtitle {
+    margin: 0;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.55);
 }
 
 .scout-queue-title-icon {
@@ -1817,268 +1821,216 @@ body.scene-scout-resizing {
     font-weight: 500;
 }
 
+/* quiet status indicator (dot + label), no pill box */
 .scout-queue-run-pill {
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    border: 1px solid transparent;
-}
-
-.scout-queue-run-pill.is-running {
-    background: rgb(var(--accent-rgb) / 0.18);
-    border-color: rgb(var(--accent-rgb) / 0.45);
-    color: var(--accent);
-}
-
-.scout-queue-run-pill.is-pausing {
-    background: rgba(245, 158, 11, 0.18);
-    border-color: rgba(245, 158, 11, 0.45);
-    color: #fbbf24;
-}
-
-.scout-queue-run-pill.is-paused {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: rgba(255, 255, 255, 0.85);
-}
-
-.scout-queue-tabs-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    padding-bottom: 8px;
-}
-
-.scout-queue-tabs {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1;
-    min-width: 0;
-    overflow-x: auto;
-    padding-bottom: 2px;
-}
-
-.scout-queue-tab {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 10px;
-    border-radius: 7px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 12px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background 120ms ease, border-color 120ms ease;
-}
-
-.scout-queue-tab:hover {
-    background: rgba(255, 255, 255, 0.09);
-}
-
-.scout-queue-tab.is-active {
-    background: rgb(var(--accent-rgb) / 0.16);
-    border-color: rgb(var(--accent-rgb) / 0.55);
-    color: #fff;
+    padding: 0 2px;
+    font-size: 11px;
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(255, 255, 255, 0.65);
 }
 
-.scout-queue-tab-dot {
+.scout-queue-run-pill::before {
+    content: "";
     width: 7px;
     height: 7px;
     border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+}
+
+.scout-queue-run-pill.is-running {
+    color: var(--accent);
+}
+
+.scout-queue-run-pill.is-running::before {
     background: var(--accent);
     box-shadow: 0 0 6px var(--accent);
 }
 
-.scout-queue-tab-name {
-    max-width: 150px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.scout-queue-run-pill.is-pausing {
+    color: #fbbf24;
 }
 
-.scout-queue-tab-badge {
-    padding: 0 5px;
-    border-radius: 999px;
-    font-size: 10px;
-    font-weight: 700;
-    background: rgba(255, 255, 255, 0.14);
-    color: #fff;
+.scout-queue-run-pill.is-pausing::before {
+    background: #fbbf24;
 }
 
-.scout-queue-tab-badge.is-failed {
-    background: rgba(239, 68, 68, 0.25);
-    color: #fca5a5;
+.scout-queue-run-pill.is-paused {
+    color: rgba(255, 255, 255, 0.65);
 }
 
-.scout-queue-db-switcher {
-    position: relative;
+/* setup block: collection picker + default options grouped above a single divider */
+.scout-queue-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 0 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scout-queue-target {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.scout-queue-target-label {
     flex: none;
+    width: 100px;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.65);
 }
 
-.scout-queue-db-switch-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 5px 10px;
-    border-radius: 7px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.05);
-    color: rgba(255, 255, 255, 0.85);
-    font-size: 12px;
-    cursor: pointer;
+.scout-queue-target-dropdown {
+    flex: 1;
+    min-width: 0;
 }
 
-.scout-queue-db-switch-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
+.scout-queue-target-dropdown .dropdown-trigger {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 13px;
 }
 
-.scout-queue-db-popover {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 6px);
-    z-index: 30;
-    width: 240px;
-    padding: 8px;
-    border-radius: 9px;
-    background: rgba(18, 18, 22, 0.98);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+.scout-queue-target-dropdown .dropdown-value:not(.rich),
+.scout-queue-target-dropdown .dropdown-item-label {
+    font-size: 13px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
-.scout-queue-db-filter {
-    width: 100%;
-    padding: 5px 8px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.05);
-    color: #fff;
-    font-size: 12px;
-    box-sizing: border-box;
+/* the modal is a paint-contained box: the collection list must fit inside it, so
+   the menu scrolls instead of growing past the frame. the menu's own max-height
+   is forced to none by the shared rule, so the cap goes on the wrapper instead */
+.scout-queue-target-dropdown .dropdown-menu {
+    max-height: min(300px, 36vh) !important;
+    overflow-y: auto !important;
 }
 
-.scout-queue-db-options {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    max-height: 200px;
-    overflow-y: auto;
+.scout-queue-target-dropdown .dropdown-menu::-webkit-scrollbar {
+    display: block !important;
+    width: 6px !important;
 }
 
-.scout-queue-db-option {
+.scout-queue-target-dropdown .dropdown-menu::-webkit-scrollbar-thumb {
+    background: rgb(var(--accent-rgb) / 0.35);
+    border-radius: 999px;
+}
+
+.scout-queue-opt-field {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 5px 8px;
-    border-radius: 6px;
-    border: none;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.85);
+    gap: 10px;
+    min-width: 0;
+}
+
+.scout-queue-detector-dropdown {
+    width: 310px;
+    max-width: 100%;
+}
+
+.scout-queue-detector-dropdown .dropdown-trigger {
+    height: 30px;
+    min-height: 0;
+    padding: 0 10px;
     font-size: 12px;
-    text-align: left;
-    cursor: pointer;
 }
 
-.scout-queue-db-option:hover,
-.scout-queue-db-option.is-active {
-    background: rgb(var(--accent-rgb) / 0.16);
-    color: #fff;
+.scout-queue-detector-dropdown .dropdown-value:not(.rich),
+.scout-queue-detector-dropdown .dropdown-item-label {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
-.scout-queue-controls {
+/* minimal compact add strip: zero outline, zero box, single horizontal flow */
+.scout-queue-add {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.scout-queue-add-buttons {
+.scout-queue-zone {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 2px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--accent);
+}
+
+.scout-queue-zone > svg {
+    flex: none;
+    display: block;
+    width: 17px;
+    height: 17px;
+}
+
+.scout-queue-zone-text {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 12px;
+    line-height: 1.2;
+    min-width: 0;
 }
 
-.scout-queue-add-btn {
-    display: inline-flex;
+.scout-queue-zone-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.scout-queue-zone-actions {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    padding: 6px 12px;
+    gap: 4px 16px;
 }
 
-.scout-queue-add-btn.is-secondary {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.18);
+.scout-queue-link {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--accent);
+    cursor: pointer;
+    white-space: nowrap;
 }
 
-.scout-queue-add-btn.is-secondary.is-open {
-    border-color: rgb(var(--accent-rgb) / 0.65);
-    background: rgb(var(--accent-rgb) / 0.15);
+.scout-queue-sep {
+    margin: 0 9px;
+    color: rgba(255, 255, 255, 0.3);
+    user-select: none;
+}
+
+.scout-queue-link:hover,
+.scout-queue-link.is-open {
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .scout-queue-options-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px 14px;
+    gap: 8px 18px;
+    padding: 0;
 }
 
-.scout-queue-detector-pills {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-}
-
+/* detection is a labelled dropdown now, matching the target collection label width */
 .scout-queue-opt-label {
-    font-size: 11.5px;
+    flex: none;
+    width: 100px;
+    font-size: 12.5px;
     color: rgba(255, 255, 255, 0.65);
-    margin-right: 2px;
-}
-
-.scout-queue-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 11.5px;
-    cursor: pointer;
-}
-
-.scout-queue-pill.is-active {
-    border-color: rgb(var(--accent-rgb) / 0.65);
-    background: rgb(var(--accent-rgb) / 0.18);
-    color: #fff;
-}
-
-.scout-queue-pill.is-muted {
-    opacity: 0.72;
-}
-
-.scout-queue-rec-tag {
-    font-size: 9.5px;
-    font-weight: 700;
-    padding: 0 4px;
-    border-radius: 4px;
-    background: rgb(var(--accent-rgb) / 0.25);
-    color: var(--accent);
+    white-space: nowrap;
 }
 
 .scout-queue-checks {
@@ -2091,21 +2043,90 @@ body.scene-scout-resizing {
 .scout-queue-check {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     font-size: 12px;
     color: rgba(255, 255, 255, 0.84);
     cursor: pointer;
     user-select: none;
 }
 
-.scout-queue-library-drawer {
+.scout-queue-check:first-of-type {
+    margin-left: auto;
+}
+
+.scout-queue-check .custom-checkbox {
+    width: 17px;
+    height: 17px;
+    margin-right: 0;
+    flex: none;
+}
+
+.scout-queue-check .custom-checkbox > .checkmark {
+    border-width: 1.5px;
+    border-radius: 5px;
+}
+
+.scout-queue-check .custom-checkbox input:checked + .checkmark::after {
+    width: 4px;
+    height: 7.5px;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(45deg) translateY(-1px) translateX(-0.5px);
+}
+
+.scout-queue-library-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.scout-queue-library-trigger svg {
+    transition: transform 140ms ease;
+}
+
+.scout-queue-library-trigger.is-open svg {
+    transform: rotate(180deg);
+}
+
+.scout-queue-library-popover {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(18, 18, 22, 0.97);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    color: #fff;
+    animation: scene-scout-pop-in 120ms ease-out;
+}
+
+.scout-queue-library-popover .scout-add-list {
+    max-height: 210px;
+    gap: 2px;
+}
+
+.scout-queue-library-popover .scout-add-row {
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 5px;
+    background: transparent;
+    padding: 6px 6px;
+}
+
+.scout-queue-library-popover .scout-add-row:last-child {
+    border-bottom: none;
+}
+
+.scout-queue-library-popover .scout-add-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.scout-queue-library-popover .scout-add-row.is-picked {
+    background: rgb(var(--accent-rgb) / 0.12);
 }
 
 .scout-queue-library-head {
@@ -2114,30 +2135,15 @@ body.scene-scout-resizing {
     justify-content: space-between;
     gap: 10px;
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.75);
+    color: rgba(255, 255, 255, 0.7);
 }
 
 .scout-queue-library-go {
+    height: 26px;
+    min-height: 0;
+    padding: 0 11px;
     font-size: 11.5px;
-    padding: 4px 10px;
-}
-
-.scout-queue-notice {
-    padding: 6px 10px;
-    border-radius: 7px;
-    font-size: 12px;
-    background: rgb(var(--accent-rgb) / 0.12);
-    border: 1px solid rgb(var(--accent-rgb) / 0.35);
-    color: rgba(255, 255, 255, 0.92);
-}
-
-.scout-queue-resume-banner {
-    padding: 6px 10px;
-    border-radius: 7px;
-    font-size: 12px;
-    background: rgba(245, 158, 11, 0.12);
-    border: 1px solid rgba(245, 158, 11, 0.35);
-    color: #fde68a;
+    border-radius: 6px;
 }
 
 .scout-queue-error {
@@ -2149,10 +2155,9 @@ body.scene-scout-resizing {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 9px 12px;
-    border-radius: 9px;
-    background: rgba(0, 0, 0, 0.28);
-    border: 1px solid rgb(var(--accent-rgb) / 0.3);
+    padding: 10px 2px 2px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: transparent;
 }
 
 .scout-queue-monitor-top {
@@ -2178,6 +2183,9 @@ body.scene-scout-resizing {
 }
 
 .scout-queue-monitor-bar {
+    width: 100%;
+    max-width: none;
+    margin: 0;
     height: 6px;
 }
 
@@ -2186,6 +2194,7 @@ body.scene-scout-resizing {
     flex-wrap: wrap;
     gap: 10px 18px;
     font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
     color: rgba(255, 255, 255, 0.72);
 }
 
@@ -2196,61 +2205,165 @@ body.scene-scout-resizing {
 .scout-queue-list {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    min-height: 120px;
-    max-height: 270px;
+    gap: 4px;
+    flex: 1 1 0;
+    min-height: 0;
     overflow-y: auto;
     padding-right: 3px;
 }
 
 .scout-queue-empty {
-    padding: 26px 14px;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 14px;
     text-align: center;
     font-size: 12.5px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(255, 255, 255, 0.48);
 }
 
+/* list rows: hairline separators and a 2px state rail instead of boxed cards */
 .scout-queue-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 10px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.scout-queue-row:last-child {
+    border-bottom: none;
+}
+
+.scout-queue-row:hover {
+    background: rgba(255, 255, 255, 0.03);
 }
 
 .scout-queue-row.is-processing {
-    border-color: rgb(var(--accent-rgb) / 0.5);
-    background: rgb(var(--accent-rgb) / 0.08);
+    background: rgb(var(--accent-rgb) / 0.06);
 }
 
 .scout-queue-row.is-failed {
-    border-color: rgba(239, 68, 68, 0.4);
-    background: rgba(239, 68, 68, 0.07);
+    background: rgba(239, 68, 68, 0.06);
 }
 
-.scout-queue-status-pill {
+.scout-queue-row.is-selected {
+    background: rgb(var(--accent-rgb) / 0.14);
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.scout-queue-row.is-selected:hover {
+    background: rgb(var(--accent-rgb) / 0.18);
+}
+
+.scout-queue-ctx-menu {
+    position: fixed;
+    z-index: 10070;
+    min-width: 150px;
+}
+
+.scout-queue-ctx-menu .episode-context-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.scout-queue-ctx-menu .episode-context-menu-item.is-danger {
+    color: #f87171;
+}
+
+.scout-queue-ctx-menu .episode-context-menu-item.is-danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+}
+
+.scout-queue-ctx-menu .episode-context-menu-item:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* compact 16px status indicator: loader spinner while processing, subtle dot when pending */
+.scout-queue-status-icon {
     flex: none;
-    padding: 2px 7px;
-    border-radius: 999px;
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.scout-queue-drag-handle {
+    display: block;
+    flex: none;
+}
+
+.scout-queue-status-icon .loading-spinner {
+    width: 13px;
+    height: 13px;
+    border-width: 1.8px;
+}
+
+.scout-queue-status-icon.is-draggable {
+    cursor: grab;
+    color: rgba(255, 255, 255, 0.48);
+    transition: color 120ms ease;
+}
+
+.scout-queue-row:hover .scout-queue-status-icon.is-draggable,
+.scout-queue-status-icon.is-draggable:hover {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.scout-queue-row.is-drag-slot {
+    border: 1px dashed rgb(var(--accent-rgb) / 0.65);
+    background: rgb(var(--accent-rgb) / 0.06);
+}
+
+.scout-queue-row.is-drag-slot > * {
+    opacity: 0.16;
+}
+
+.scout-queue-drag-ghost {
+    position: fixed;
+    z-index: 10060;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: rgba(20, 20, 24, 0.94);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgb(var(--accent-rgb) / 0.6);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    color: #fff;
+    box-sizing: border-box;
+    transform: scale(1.01);
+}
+
+body.scout-queue-dragging,
+body.scout-queue-dragging * {
+    cursor: grabbing !important;
+    user-select: none;
+}
+
+.scout-queue-fail-mark {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-size: 10px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.scout-queue-status-pill.is-pending {
-    background: rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.78);
-}
-
-.scout-queue-status-pill.is-processing {
-    background: rgb(var(--accent-rgb) / 0.22);
-    color: var(--accent);
-}
-
-.scout-queue-status-pill.is-failed {
     background: rgba(239, 68, 68, 0.22);
     color: #fca5a5;
 }
@@ -2278,22 +2391,26 @@ body.scene-scout-resizing {
     white-space: nowrap;
 }
 
+/* folder / re-index are plain muted text, not boxed chips */
 .scout-queue-folder-chip,
 .scout-queue-reindex-chip {
     flex: none;
-    padding: 1px 6px;
-    border-radius: 5px;
-    font-size: 10px;
-    background: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.7);
-    max-width: 120px;
+    padding: 0;
+    border-radius: 0;
+    font-size: 11px;
+    background: none;
+    color: rgba(255, 255, 255, 0.45);
+    max-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+.scout-queue-folder-chip::before {
+    content: "- ";
+}
+
 .scout-queue-reindex-chip {
-    background: rgba(245, 158, 11, 0.18);
     color: #fbbf24;
 }
 
@@ -2305,15 +2422,73 @@ body.scene-scout-resizing {
     white-space: nowrap;
 }
 
-.scout-queue-det-select {
+/* compact per-row Dropdown: hugs its label + chevron tightly and opens via portal */
+.scout-queue-row-det {
     flex: none;
-    padding: 3px 6px;
+    min-width: 0;
+}
+
+.scout-queue-row-det .dropdown-trigger {
+    width: fit-content;
+    min-width: 0;
+    height: 26px;
+    min-height: 0;
+    padding: 0 8px;
+    gap: 6px;
     border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(18, 18, 22, 0.9);
-    color: rgba(255, 255, 255, 0.9);
-    font-size: 11.5px;
-    cursor: pointer;
+    border-color: transparent;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.scout-queue-row-det .dropdown-trigger:hover {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: none;
+}
+
+.scout-queue-row-det .dropdown-value {
+    flex: 0 1 auto;
+}
+
+.scout-queue-row-det .dropdown-value:not(.rich),
+.scout-queue-row-det .dropdown-item-label {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.scout-queue-row-det .dropdown-icon {
+    margin-left: 0;
+    font-size: 10px;
+}
+
+.scout-queue-row-det-lock {
+    display: inline-flex;
+    flex: none;
+    cursor: not-allowed;
+}
+
+.scout-queue-row-det.is-locked .dropdown-trigger {
+    opacity: 0.48;
+    pointer-events: none;
+}
+
+.scout-queue-row-det-menu {
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+}
+
+.scout-queue-row-det-menu .dropdown-item {
+    padding: 6px 8px;
+}
+
+.scout-queue-row-det-menu .dropdown-item-label {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 .scout-queue-row-btn {

@@ -36,14 +36,14 @@
     "switchCollection": "Collection",
     "filterCollections": "Filter collections...",
     "noCollection": "Create or select a ready v4 collection first.",
-    "addFiles": "Add Files…",
-    "addFolder": "Add Folder…",
+    "addFiles": "Add Files",
+    "addFolder": "Add Folder",
     "fromLibrary": "From Library ({{count}})",
     "defaultDetection": "Default detection",
     "skipDetection": "Skip detection",
     "recursive": "Include subfolders",
     "reindexExisting": "Re-index existing",
-    "libraryHint": "Pick episodes already cut in your Library (reuses scenes, skips detection).",
+    "libraryHint": "Pick episodes already cut in your Library.",
     "addLibraryOne": "Add to queue",
     "addLibraryMany": "Add {{count}} to queue",
     "enqueueSummary": "Added {{added}} video(s) · {{indexed}} already indexed skipped · {{duplicates}} duplicate(s) · {{unsupported}} unsupported",
@@ -82,7 +82,11 @@
       "failed": "Failed",
       "elapsed": "Elapsed",
       "eta": "ETA"
-    }
+    },
+    "addTarget": "Add to collection",
+    "addPrompt": "Add videos to this collection",
+    "subtitle": "Add episodes to a collection to search through it later.",
+    "librarySkipTooltip": "Clips already cut, skipping detection"
   },
   "searchField": {
     "placeholderOne": "Describe a scene to search in \"{{name}}\"...",

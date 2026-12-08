@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { FaBan, FaCheck, FaChevronDown, FaFolder, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
+import { FaBan, FaBars, FaCheck, FaChevronDown, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
 
 import ModalShell from "../common/ModalShell";
 import Tooltip from "../common/Tooltip";
+import Dropdown, { type DropdownOption } from "../common/Dropdown";
+import LoadingSpinner from "../common/LoadingSpinner";
 import { ImportIcon } from "../icons/ToolbarIcons";
 import { isPackInstalled } from "../../features/aiDeps/packs";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
@@ -65,13 +68,11 @@ export function CollectionQueueModal() {
   const videosByDatabase = useSceneScoutStore((s) => s.videosByDatabase);
 
   const queueActiveTab = useSceneScoutStore((s) => s.queueActiveTab);
-  const queueOpenTabs = useSceneScoutStore((s) => s.queueOpenTabs);
   const queueByDatabase = useSceneScoutStore((s) => s.queueByDatabase);
   const queueRunState = useSceneScoutStore((s) => s.queueRunState);
   const queueRunScope = useSceneScoutStore((s) => s.queueRunScope);
   const queueActiveDatabase = useSceneScoutStore((s) => s.queueActiveDatabase);
   const queueSession = useSceneScoutStore((s) => s.queueSession);
-  const queueLastResult = useSceneScoutStore((s) => s.queueLastResult);
   const indexing = useSceneScoutStore((s) => s.indexing);
   const settings = useSceneScoutStore((s) => s.settings);
   const tutorialStep = useSceneScoutStore((s) => s.tutorialStep);
@@ -82,6 +83,7 @@ export function CollectionQueueModal() {
   const enqueuePaths = useSceneScoutStore((s) => s.enqueuePaths);
   const enqueueLibraryEpisodes = useSceneScoutStore((s) => s.enqueueLibraryEpisodes);
   const removeQueueItems = useSceneScoutStore((s) => s.removeQueueItems);
+  const reorderQueue = useSceneScoutStore((s) => s.reorderQueue);
   const updateQueueDetector = useSceneScoutStore((s) => s.updateQueueDetector);
   const retryFailedQueueItems = useSceneScoutStore((s) => s.retryFailedQueueItems);
   const clearQueue = useSceneScoutStore((s) => s.clearQueue);
@@ -101,18 +103,37 @@ export function CollectionQueueModal() {
   const aiAvailable = aiSceneDetectionEnabled && mlInstalled;
   const homeEpisodes = useEpisodePanelRuntimeStore((s) => s.episodes);
 
-  const [defaultDetector, setDefaultDetector] = useState<UiIndexDetector>(
-    () => (settings.lastIndexDetection ?? (aiSceneDetectionEnabled ? "transnetv2_gpu" : "keyframe_detection")) as UiIndexDetector
-  );
+  const [defaultDetector, setDefaultDetector] = useState<UiIndexDetector>(() => {
+    const saved = settings.lastIndexDetection;
+    if (saved && saved !== "single_scene") return saved as UiIndexDetector;
+    return "transnetv2_gpu";
+  });
   const [forceReprocess, setForceReprocess] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [pickedLibrary, setPickedLibrary] = useState<Set<string>>(new Set());
   const libraryAnchorRef = useRef<string | null>(null);
-  const [dbMenuOpen, setDbMenuOpen] = useState(false);
-  const [dbFilter, setDbFilter] = useState("");
+  const libraryBtnRef = useRef<HTMLButtonElement | null>(null);
+  const libraryPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [libraryPopoverStyle, setLibraryPopoverStyle] = useState<CSSProperties | undefined>(undefined);
   const [confirmClear, setConfirmClear] = useState(false);
   const [localError, setLocalError] = useState("");
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragGhost, setDragGhost] = useState<{
+    name: string;
+    folder: string | null;
+    left: number;
+    width: number;
+    top: number;
+  } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const selectionAnchorRef = useRef<number | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; ids: number[] } | null>(null);
+  const ctxMenuRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const suppressClickRef = useRef(false);
+  const preDoubleClickRef = useRef<Set<number>>(new Set());
 
   const recursive = settings.queueRecursive ?? true;
 
@@ -133,52 +154,44 @@ export function CollectionQueueModal() {
     return readyDatabases[0]?.path ?? null;
   }, [queueActiveTab, readyDatabases, openedDatabase, selectedDatabases]);
 
-  // Smart tab strip: primary collection first, then any collection with queued/failed items or active run, plus opened tabs
-  const smartTabs = useMemo(() => {
-    const primary = openedDatabase || selectedDatabases[0] || activeTab;
-    const picked: typeof readyDatabases = [];
-    const seen = new Set<string>();
-    const pushIfReady = (path: string | null | undefined) => {
-      if (!path) return;
-      const match = readyDatabases.find((d) => samePath(d.path, path));
-      if (!match) return;
-      const key = match.path.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      picked.push(match);
-    };
-
-    pushIfReady(primary);
-    pushIfReady(activeTab);
-    pushIfReady(queueActiveDatabase);
-    for (const db of readyDatabases) {
-      if ((db.queuePendingCount ?? 0) > 0 || (db.queueFailedCount ?? 0) > 0) {
-        pushIfReady(db.path);
-      }
-    }
-    for (const p of queueOpenTabs) {
-      pushIfReady(p);
-    }
-    return picked;
-  }, [readyDatabases, openedDatabase, selectedDatabases, activeTab, queueActiveDatabase, queueOpenTabs]);
-
-  const remainingDbOptions = useMemo(() => {
-    const q = dbFilter.trim().toLowerCase();
-    return readyDatabases.filter((d) => !q || labelFor(d.path).toLowerCase().includes(q));
-  }, [readyDatabases, dbFilter, displayNames]);
+  // One picker, one job: which collection the added videos land in.
+  // The pending/failed count rides along as the trailing label so the user can
+  // see at a glance where work is waiting without a second tab strip.
+  const collectionOptions = useMemo<DropdownOption<string>[]>(
+    () =>
+      readyDatabases.map((db) => {
+        const pending = db.queuePendingCount ?? 0;
+        const failed = db.queueFailedCount ?? 0;
+        const trailing =
+          failed > 0
+            ? `${pending} pending · ${failed} failed`
+            : pending > 0
+              ? `${pending} pending`
+              : undefined;
+        return {
+          value: db.path,
+          label: labelFor(db.path),
+          description: db.path,
+          trailingLabel: trailing,
+        };
+      }),
+    [readyDatabases, displayNames, databases]
+  );
 
   const offeredLibrary = useMemo(
     () => (tutorialStep !== null ? makeTutorialLibraryEpisodes() : precutEpisodes(homeEpisodes)),
     [homeEpisodes, tutorialStep]
   );
 
-  // Sync tutorial sandbox defaults & refresh queue when modal opens
+  // Reset transient UI state when the modal closes; refresh the queue when it opens
   useEffect(() => {
     if (!queueModalOpen) {
       setShowLibrary(false);
-      setDbMenuOpen(false);
       setConfirmClear(false);
       setLocalError("");
+      setSelectedIds(new Set());
+      setCtxMenu(null);
+      selectionAnchorRef.current = null;
       return;
     }
     if (tutorialStep !== null) {
@@ -188,6 +201,99 @@ export function CollectionQueueModal() {
       void loadQueue(activeTab);
     }
   }, [queueModalOpen, activeTab, tutorialStep]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setCtxMenu(null);
+    selectionAnchorRef.current = null;
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (selectedIds.size === 0) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(".scout-queue-row") ||
+        target.closest(".dropdown-menu") ||
+        target.closest(".custom-dropdown") ||
+        target.closest(".scout-queue-library-popover") ||
+        ctxMenuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setSelectedIds(new Set());
+      selectionAnchorRef.current = null;
+    };
+    document.addEventListener("mousedown", onDown, true);
+    return () => document.removeEventListener("mousedown", onDown, true);
+  }, [selectedIds.size]);
+
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (ctxMenuRef.current?.contains(e.target as Node)) return;
+      setCtxMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setCtxMenu(null);
+      }
+    };
+    document.addEventListener("mousedown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [ctxMenu]);
+
+  // Position floating From Library dropdown cleanly under its trigger without shifting the queue
+  useLayoutEffect(() => {
+    if (!showLibrary) return;
+    const updatePos = () => {
+      const btn = libraryBtnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const modalRect = btn.closest(".scout-queue")?.getBoundingClientRect();
+      const pad = 16;
+      const width = modalRect ? Math.min(modalRect.width - 44, 620) : Math.min(620, window.innerWidth - pad * 2);
+      const left = modalRect
+        ? Math.max(pad, Math.min(modalRect.left + 22, window.innerWidth - width - pad))
+        : Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad));
+      setLibraryPopoverStyle({
+        position: "fixed",
+        top: rect.bottom + 8,
+        left,
+        width,
+        zIndex: 10040,
+      });
+    };
+    updatePos();
+    window.addEventListener("resize", updatePos);
+    window.addEventListener("scroll", updatePos, true);
+    return () => {
+      window.removeEventListener("resize", updatePos);
+      window.removeEventListener("scroll", updatePos, true);
+    };
+  }, [showLibrary]);
+
+  useEffect(() => {
+    if (!showLibrary) return;
+    const onOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        libraryBtnRef.current?.contains(target) ||
+        libraryPopoverRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setShowLibrary(false);
+    };
+    document.addEventListener("mousedown", onOutside, true);
+    return () => document.removeEventListener("mousedown", onOutside, true);
+  }, [showLibrary]);
 
   // Live 1s elapsed timer while running or pausing
   useEffect(() => {
@@ -319,15 +425,223 @@ export function CollectionQueueModal() {
     }
   };
 
-  const isActiveRun = queueRunState === "running" || queueRunState === "pausing";
-  const showMonitor =
-    isActiveRun ||
-    queueRunState === "paused" ||
-    queueSession.completedCount > 0 ||
-    queueSession.failedCount > 0;
+  const displayItems = useMemo(() => {
+    if (dragId === null || dragIndex === null) return activeItems;
+    const fromIdx = activeItems.findIndex((i) => i.id === dragId);
+    if (fromIdx === -1 || fromIdx === dragIndex) return activeItems;
+    const next = [...activeItems];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(dragIndex, 0, moved);
+    return next;
+  }, [activeItems, dragId, dragIndex]);
 
+  const startRowDrag = (itemId: number, e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !activeTab || activeItems.length < 2) return;
+    const target = e.target as HTMLElement;
+    if (
+      target.closest(".scout-queue-row-det") ||
+      target.closest(".scout-queue-row-det-lock") ||
+      target.closest(".scout-queue-row-btn")
+    ) {
+      return;
+    }
+    const rowEl = e.currentTarget;
+    const item = activeItems.find((i) => i.id === itemId);
+    if (!item) return;
+
+    const startY = e.clientY;
+    const rowRect = rowEl.getBoundingClientRect();
+    const grabOffsetY = e.clientY - rowRect.top;
+    const startIdx = activeItems.findIndex((i) => i.id === itemId);
+    const minIdx = Math.max(
+      0,
+      activeItems.findIndex((i) => i.status !== "processing")
+    );
+    let currentIdx = startIdx;
+    let started = false;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.abs(ev.clientY - startY) < 5) return;
+        started = true;
+        suppressClickRef.current = true;
+        setDragId(itemId);
+        setDragIndex(startIdx);
+        setDragGhost({
+          name: item.name,
+          folder: item.sourceFolder ? baseName(item.sourceFolder) : null,
+          left: rowRect.left,
+          width: rowRect.width,
+          top: rowRect.top,
+        });
+        document.body.classList.add("scout-queue-dragging");
+      }
+
+      const container = listRef.current;
+      if (!container) return;
+      const listRect = container.getBoundingClientRect();
+      const clampedTop = Math.max(
+        listRect.top - 4,
+        Math.min(ev.clientY - grabOffsetY, listRect.bottom - rowRect.height + 4)
+      );
+      setDragGhost((g) => (g ? { ...g, top: clampedTop } : null));
+
+      const rows = Array.from(container.querySelectorAll<HTMLElement>("[data-queue-row-id]"));
+      let nextIdx = rows.length - 1;
+      for (let i = 0; i < rows.length; i++) {
+        const rect = rows[i].getBoundingClientRect();
+        if (ev.clientY < rect.top + rect.height / 2) {
+          nextIdx = i;
+          break;
+        }
+      }
+      nextIdx = Math.max(minIdx, Math.min(rows.length - 1, nextIdx));
+      if (nextIdx !== currentIdx) {
+        currentIdx = nextIdx;
+        setDragIndex(nextIdx);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (!started) return;
+      document.body.classList.remove("scout-queue-dragging");
+      setDragId(null);
+      setDragIndex(null);
+      setDragGhost(null);
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+
+      if (!activeTab || currentIdx === startIdx) return;
+      const ids = activeItems.map((i) => i.id);
+      const fromIdx = ids.indexOf(itemId);
+      if (fromIdx === -1) return;
+      ids.splice(fromIdx, 1);
+      ids.splice(currentIdx, 0, itemId);
+      void reorderQueue(activeTab, ids);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
+  const handleRowClick = (itemId: number, e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) return;
+    const target = e.target as HTMLElement;
+    if (
+      target.closest(".scout-queue-status-icon") ||
+      target.closest(".scout-queue-row-det") ||
+      target.closest(".scout-queue-row-det-lock") ||
+      target.closest(".scout-queue-row-btn")
+    ) {
+      return;
+    }
+    const anchor = selectionAnchorRef.current ?? (selectedIds.size > 0 ? Array.from(selectedIds)[0] : null);
+
+    if (e.shiftKey) {
+      if (anchor === null) {
+        selectionAnchorRef.current = itemId;
+        setSelectedIds(new Set([itemId]));
+        return;
+      }
+      const from = displayItems.findIndex((i) => i.id === anchor);
+      const to = displayItems.findIndex((i) => i.id === itemId);
+      if (from >= 0 && to >= 0) {
+        const lo = Math.min(from, to);
+        const hi = Math.max(from, to);
+        setSelectedIds(new Set(displayItems.slice(lo, hi + 1).map((i) => i.id)));
+        return;
+      }
+    }
+
+    selectionAnchorRef.current = itemId;
+    if (e.ctrlKey || e.metaKey) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(itemId)) next.delete(itemId);
+        else next.add(itemId);
+        return next;
+      });
+      return;
+    }
+    if (e.detail >= 2) {
+      const next = new Set(preDoubleClickRef.current);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      setSelectedIds(next);
+      return;
+    }
+    preDoubleClickRef.current = new Set(selectedIds);
+    setSelectedIds((prev) => (prev.size === 1 && prev.has(itemId) ? new Set() : new Set([itemId])));
+  };
+
+  const handleRowContextMenu = (itemId: number, e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const ids = selectedIds.has(itemId) ? Array.from(selectedIds) : [itemId];
+    if (!selectedIds.has(itemId)) {
+      setSelectedIds(new Set([itemId]));
+      selectionAnchorRef.current = itemId;
+    }
+    const pad = 8;
+    const menuW = 176;
+    const menuH = 44;
+    const x = Math.min(e.clientX, window.innerWidth - menuW - pad);
+    const y = Math.min(e.clientY, window.innerHeight - menuH - pad);
+    setCtxMenu({ x, y, ids });
+  };
+
+  const handleDeleteSelected = async () => {
+    if (!activeTab || !ctxMenu) return;
+    const targetSet = new Set(ctxMenu.ids);
+    const removable = activeItems
+      .filter((i) => targetSet.has(i.id) && i.status !== "processing")
+      .map((i) => i.id);
+    setCtxMenu(null);
+    if (!removable.length) return;
+    await removeQueueItems(activeTab, removable);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of removable) next.delete(id);
+      return next;
+    });
+  };
+
+  const isActiveRun = queueRunState === "running" || queueRunState === "pausing";
+  const isViewingActiveDb =
+    isActiveRun && !!activeTab && !!queueActiveDatabase && samePath(activeTab, queueActiveDatabase);
+  const isViewingPausedDb =
+    queueRunState === "paused" &&
+    !!activeTab &&
+    (!queueActiveDatabase || samePath(activeTab, queueActiveDatabase));
   const fallbackUi = (defaultDetector ?? "transnetv2_gpu") as UiIndexDetector;
   const errorBanner = localError || storeError;
+
+  // Detection mode as a proper segmented control: one choice, no stacked pill rows
+  const detectorOptions: DropdownOption<UiIndexDetector>[] = [
+    ...sceneDetectionOptions(aiAvailable).map((opt) => ({
+      value: opt.value as SceneDetectionMethod as UiIndexDetector,
+      label: opt.label,
+      description: opt.description,
+      muted: opt.muted,
+    })),
+    {
+      value: "single_scene",
+      label: t("queue.skipDetection"),
+      description: "Treat each file as 1 scene (pre-cut clips / scenepacks)",
+    },
+  ];
+  const activeDetectorOption = detectorOptions.find((o) => o.value === defaultDetector) ?? detectorOptions[0];
+
+  const rowDetectorOptions: DropdownOption<QueueDetector>[] = [
+    { value: "transnetv2", label: "AI Detection" },
+    { value: "keyframe", label: "Keyframe" },
+    { value: "single_scene", label: "Skip detection" },
+  ];
 
   return (
     <ModalShell
@@ -339,300 +653,168 @@ export function CollectionQueueModal() {
       <div className="scout-queue" data-scout-tour="add-episodes-modal">
         {/* Header */}
         <div className="scout-queue-head">
-          <div className="scout-queue-title-wrap">
-            <QueueAddIcon size={20} className="scout-queue-title-icon" aria-hidden="true" />
-            <h2 className="scout-queue-title">{t("queue.title")}</h2>
-            {queueRunState !== "idle" && (
-              <span className={`scout-queue-run-pill is-${queueRunState}`}>
-                {queueRunState === "running"
-                  ? t("queue.state.running")
-                  : queueRunState === "pausing"
-                    ? t("queue.state.pausing")
-                    : t("queue.state.paused")}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Smart Collection Tab Strip */}
-        <div className="scout-queue-tabs-row">
-          <div className="scout-queue-tabs" role="tablist" aria-label={t("queue.collectionTabsLabel")}>
-            {smartTabs.map((db) => {
-              const selected = activeTab !== null && samePath(db.path, activeTab);
-              const pending = db.queuePendingCount ?? 0;
-              const failed = db.queueFailedCount ?? 0;
-              const badge = pending + failed;
-              const isDbRunning =
-                isActiveRun && queueActiveDatabase !== null && samePath(db.path, queueActiveDatabase);
-              return (
-                <button
-                  key={db.path}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  className={`scout-queue-tab${selected ? " is-active" : ""}${isDbRunning ? " is-running" : ""}`}
-                  onClick={() => void setQueueActiveTab(db.path)}
-                  title={db.path}
-                >
-                  {isDbRunning && <span className="scout-queue-tab-dot" aria-hidden="true" />}
-                  <span className="scout-queue-tab-name">{labelFor(db.path)}</span>
-                  {badge > 0 && (
-                    <span className={`scout-queue-tab-badge${failed > 0 && pending === 0 ? " is-failed" : ""}`}>
-                      {badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {readyDatabases.length > 1 && (
-            <div className="scout-queue-db-switcher">
-              <button
-                type="button"
-                className="scout-queue-db-switch-btn"
-                onClick={() => setDbMenuOpen((v) => !v)}
-                aria-expanded={dbMenuOpen}
-              >
-                <span>{t("queue.switchCollection")}</span>
-                <FaChevronDown size={10} aria-hidden="true" />
-              </button>
-              {dbMenuOpen && (
-                <div className="scout-queue-db-popover">
-                  <input
-                    type="text"
-                    className="scout-queue-db-filter"
-                    placeholder={t("queue.filterCollections")}
-                    value={dbFilter}
-                    onChange={(e) => setDbFilter(e.target.value)}
-                    autoFocus
-                  />
-                  <div className="scout-queue-db-options">
-                    {remainingDbOptions.map((db) => {
-                      const count = (db.queuePendingCount ?? 0) + (db.queueFailedCount ?? 0);
-                      return (
-                        <button
-                          key={db.path}
-                          type="button"
-                          className={`scout-queue-db-option${activeTab && samePath(db.path, activeTab) ? " is-active" : ""}`}
-                          onClick={() => {
-                            setDbMenuOpen(false);
-                            setDbFilter("");
-                            void setQueueActiveTab(db.path);
-                          }}
-                        >
-                          <span>{labelFor(db.path)}</span>
-                          {count > 0 && <span className="scout-queue-tab-badge">{count}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+          <div className="scout-queue-title-block">
+            <div className="scout-queue-title-wrap">
+              <QueueAddIcon size={20} className="scout-queue-title-icon" aria-hidden="true" />
+              <h2 className="scout-queue-title">{t("queue.title")}</h2>
             </div>
-          )}
+            <p className="scout-queue-subtitle">{t("queue.subtitle")}</p>
+          </div>
         </div>
 
         {!activeTab ? (
           <div className="scout-queue-empty">{t("queue.noCollection")}</div>
         ) : (
           <>
-            {/* Add Content & Options Bar */}
-            <div className="scout-queue-controls">
-              <div className="scout-queue-add-buttons">
-                <button type="button" className="event-host-btn scout-queue-add-btn" onClick={() => void pickFiles()}>
-                  <ImportIcon />
-                  <span>{t("queue.addFiles")}</span>
-                </button>
-                <button type="button" className="event-host-btn scout-queue-add-btn" onClick={() => void pickFolder()}>
-                  <FaFolder aria-hidden="true" />
-                  <span>{t("queue.addFolder")}</span>
-                </button>
-                {offeredLibrary.length > 0 && (
-                  <button
-                    type="button"
-                    className={`event-host-btn scout-queue-add-btn is-secondary${showLibrary ? " is-open" : ""}`}
-                    onClick={() => setShowLibrary((v) => !v)}
-                  >
-                    <span>{t("queue.fromLibrary", { count: offeredLibrary.length })}</span>
-                  </button>
-                )}
+            {/* Target collection + default queue options */}
+            <div className="scout-queue-setup">
+              <div className="scout-queue-target">
+                <span className="scout-queue-target-label">{t("queue.addTarget")}</span>
+                <Dropdown
+                  className="scout-queue-target-dropdown"
+                  options={collectionOptions}
+                  value={activeTab}
+                  onChange={(path) => void setQueueActiveTab(path)}
+                  showTriggerDescription={false}
+                />
               </div>
 
               <div className="scout-queue-options-row">
-                <div className="scout-queue-detector-pills" role="radiogroup" aria-label={t("queue.defaultDetection")}>
-                  <span className="scout-queue-opt-label">{t("queue.defaultDetection")}:</span>
-                  {sceneDetectionOptions(aiAvailable).map((opt) => {
-                    const active = opt.value === defaultDetector;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`scout-queue-pill${active ? " is-active" : ""}${opt.muted ? " is-muted" : ""}`}
-                        onClick={() => void handleSelectDefaultDetector(opt.value as SceneDetectionMethod as UiIndexDetector)}
-                        title={opt.description}
-                      >
-                        {opt.label}
-                        {opt.value === "transnetv2_gpu" && (
-                          <span className="scout-queue-rec-tag">Rec</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={defaultDetector === "single_scene"}
-                    className={`scout-queue-pill${defaultDetector === "single_scene" ? " is-active" : ""}`}
-                    onClick={() => void handleSelectDefaultDetector("single_scene")}
-                    title="Treat each file as 1 scene (pre-cut clips / scenepacks)"
-                  >
-                    {t("queue.skipDetection")}
-                  </button>
+                <div className="scout-queue-opt-field">
+                  <span className="scout-queue-opt-label">{t("queue.defaultDetection")}</span>
+                  <Dropdown
+                    className="scout-queue-detector-dropdown"
+                    options={detectorOptions}
+                    value={activeDetectorOption.value}
+                    onChange={(v) => void handleSelectDefaultDetector(v)}
+                    showTriggerDescription={false}
+                  />
                 </div>
-
-                <div className="scout-queue-checks">
-                  <label className="scout-queue-check">
+                <label className="scout-queue-check">
+                  <span className="custom-checkbox">
                     <input
                       type="checkbox"
+                      className="checkbox"
                       checked={recursive}
                       onChange={(e) => updateSettings({ queueRecursive: e.target.checked })}
                     />
-                    <span>{t("queue.recursive")}</span>
-                  </label>
-                  <label className="scout-queue-check">
+                    <span className="checkmark" />
+                  </span>
+                  <span>{t("queue.recursive")}</span>
+                </label>
+                <label className="scout-queue-check">
+                  <span className="custom-checkbox">
                     <input
                       type="checkbox"
+                      className="checkbox"
                       checked={forceReprocess}
                       onChange={(e) => setForceReprocess(e.target.checked)}
                     />
-                    <span>{t("queue.reindexExisting")}</span>
-                  </label>
+                    <span className="checkmark" />
+                  </span>
+                  <span>{t("queue.reindexExisting")}</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Add videos surface */}
+            <div className="scout-queue-add" data-scout-tour="add-episodes-sources">
+              <div className="scout-queue-zone">
+                <ImportIcon />
+                <div className="scout-queue-zone-text">
+                  <span className="scout-queue-zone-title">{t("queue.addPrompt")}</span>
+                  <span className="scout-queue-zone-actions">
+                    <button type="button" className="scout-queue-link" onClick={() => void pickFiles()}>
+                      {t("queue.addFiles")}
+                    </button>
+                    <button type="button" className="scout-queue-link" onClick={() => void pickFolder()}>
+                      {t("queue.addFolder")}
+                    </button>
+                    {offeredLibrary.length > 0 && (
+                      <button
+                        ref={libraryBtnRef}
+                        type="button"
+                        className={`scout-queue-link scout-queue-library-trigger${showLibrary ? " is-open" : ""}`}
+                        aria-expanded={showLibrary}
+                        onClick={() => setShowLibrary((v) => !v)}
+                      >
+                        <span>{t("queue.fromLibrary", { count: offeredLibrary.length })}</span>
+                        <FaChevronDown size={9} aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Inline From Library Picker */}
-            {showLibrary && offeredLibrary.length > 0 && (
-              <div className="scout-queue-library-drawer">
-                <div className="scout-queue-library-head">
-                  <span>{t("queue.libraryHint")}</span>
-                  <button
-                    type="button"
-                    className="event-host-btn scout-queue-library-go"
-                    disabled={pickedLibrary.size === 0}
-                    onClick={() => void handleAddLibrary()}
-                  >
-                    {pickedLibrary.size > 1
-                      ? t("queue.addLibraryMany", { count: pickedLibrary.size })
-                      : t("queue.addLibraryOne")}
-                  </button>
-                </div>
-                <div className="scout-add-list" role="listbox" aria-multiselectable="true" aria-label="Library episodes">
-                  {offeredLibrary.map((episode) => {
-                    const isPicked = pickedLibrary.has(episode.id);
-                    const sceneCount = episodeSceneRanges(episode).length;
-                    return (
-                      <button
-                        key={episode.id}
-                        type="button"
-                        role="option"
-                        aria-selected={isPicked}
-                        className={`scout-add-row${isPicked ? " is-picked" : ""}`}
-                        onClick={(e) => pickLibraryEpisode(episode.id, e.shiftKey)}
-                        onMouseDown={(e) => {
-                          if (e.shiftKey) e.preventDefault();
-                        }}
-                        title={episode.videoPath}
-                      >
-                        <span className="scout-add-check" aria-hidden="true">
-                          {isPicked && <FaCheck />}
-                        </span>
-                        <span className="scout-add-name">{episode.displayName}</span>
-                        <span className="scout-add-meta">
-                          {alreadyIndexed(episode.videoPath) ? "in collection · " : ""}
-                          {sceneCount} scenes
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Enqueue Result Summary */}
-            {queueLastResult && (
-              <div className="scout-queue-notice">
-                <span>
-                  {t("queue.enqueueSummary", {
-                    added: queueLastResult.added,
-                    indexed: queueLastResult.skippedAlreadyIndexed,
-                    duplicates: queueLastResult.skippedDuplicates,
-                    unsupported: queueLastResult.skippedUnsupported,
-                  })}
-                </span>
-              </div>
-            )}
+            {/* Floating From Library Dropdown */}
+            {showLibrary &&
+              offeredLibrary.length > 0 &&
+              createPortal(
+                <div
+                  ref={libraryPopoverRef}
+                  className="scout-queue-library-popover"
+                  style={libraryPopoverStyle}
+                >
+                  <div className="scout-queue-library-head">
+                    <span>{t("queue.libraryHint")}</span>
+                    <button
+                      type="button"
+                      className="event-host-btn scout-queue-library-go"
+                      disabled={pickedLibrary.size === 0}
+                      onClick={() => void handleAddLibrary()}
+                    >
+                      {pickedLibrary.size > 1
+                        ? t("queue.addLibraryMany", { count: pickedLibrary.size })
+                        : t("queue.addLibraryOne")}
+                    </button>
+                  </div>
+                  <div className="scout-add-list" role="listbox" aria-multiselectable="true" aria-label="Library episodes">
+                    {offeredLibrary.map((episode) => {
+                      const isPicked = pickedLibrary.has(episode.id);
+                      const sceneCount = episodeSceneRanges(episode).length;
+                      return (
+                        <button
+                          key={episode.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isPicked}
+                          className={`scout-add-row${isPicked ? " is-picked" : ""}`}
+                          onClick={(e) => pickLibraryEpisode(episode.id, e.shiftKey)}
+                          onMouseDown={(e) => {
+                            if (e.shiftKey) e.preventDefault();
+                          }}
+                          title={episode.videoPath}
+                        >
+                          <span className="scout-add-check" aria-hidden="true">
+                            {isPicked && <FaCheck />}
+                          </span>
+                          <span className="scout-add-name">{episode.displayName}</span>
+                          <span className="scout-add-meta">
+                            {alreadyIndexed(episode.videoPath) ? "in collection · " : ""}
+                            {sceneCount} {sceneCount === 1 ? "scene" : "scenes"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>,
+                document.body
+              )}
 
             {errorBanner && <p className="events-error scout-queue-error">{errorBanner}</p>}
 
-            {/* Live Monitor Strip */}
-            {showMonitor && (
-              <div className="scout-queue-monitor">
-                <div className="scout-queue-monitor-top">
-                  <span className="scout-queue-monitor-file" title={indexing?.video ?? undefined}>
-                    {isActiveRun
-                      ? batchCurrentFile || (indexing?.video ? baseName(indexing.video) : t("queue.state.running"))
-                      : queueRunState === "paused"
-                        ? t("queue.pausedBanner")
-                        : t("queue.sessionComplete")}
-                  </span>
-                  <span className="scout-queue-monitor-stage">
-                    {isActiveRun ? appProgressMsg || indexing?.stage || "" : ""}
-                  </span>
-                </div>
-                {isActiveRun && (
-                  <div className="progress-bar scout-queue-monitor-bar">
-                    <div className="progress-fill" style={{ width: `${Math.max(0, Math.min(100, appProgress))}%` }} />
-                  </div>
-                )}
-                <div className="scout-queue-stats">
-                  <span>
-                    {t("queue.stats.processed")}: <strong>{queueSession.completedCount}</strong>
-                  </span>
-                  <span>
-                    {t("queue.stats.remaining")}: <strong>{totalPendingInScope}</strong>
-                  </span>
-                  <span>
-                    {t("queue.stats.failed")}: <strong>{queueSession.failedCount}</strong>
-                  </span>
-                  <span>
-                    {t("queue.stats.elapsed")}: <strong>{formatDurationMs(elapsedMs)}</strong>
-                  </span>
-                  <span>
-                    {t("queue.stats.eta")}: <strong>{formatDurationMs(etaMs)}</strong>
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Resumable Queue Banner */}
-            {queueRunState === "idle" && activePending > 0 && queueSession.completedCount === 0 && (
-              <div className="scout-queue-resume-banner">
-                <span>{t("queue.resumeHint", { count: activePending })}</span>
-              </div>
-            )}
-
             {/* Queue Items List */}
-            <div className="scout-queue-list">
-              {activeItems.length === 0 ? (
+            <div ref={listRef} className="scout-queue-list">
+              {displayItems.length === 0 ? (
                 <div className="scout-queue-empty">{t("queue.empty")}</div>
               ) : (
-                activeItems.map((item) => {
+                displayItems.map((item) => {
                   const isProc = item.status === "processing";
                   const isFailed = item.status === "failed";
+                  const isDragSlot = dragId === item.id;
+                  const isSelected = selectedIds.has(item.id);
+                  const isFromLibrary = offeredLibrary.some((e) => samePath(e.videoPath, item.path));
                   const effectiveUiDet = toUiDetector(item.detector, fallbackUi);
                   const canonDet =
                     effectiveUiDet === "transnetv2_gpu"
@@ -640,14 +822,67 @@ export function CollectionQueueModal() {
                       : effectiveUiDet === "keyframe_detection"
                         ? "keyframe"
                         : "single_scene";
+                  const rowDetDropdown = (
+                    <Dropdown
+                      portal
+                      className={`scout-queue-row-det${isFromLibrary ? " is-locked" : ""}`}
+                      disabled={isProc || isFromLibrary}
+                      options={rowDetectorOptions}
+                      value={isFromLibrary ? "single_scene" : canonDet}
+                      onChange={(next) => {
+                        const bulkIds =
+                          isSelected && selectedIds.size > 1
+                            ? activeItems
+                                .filter(
+                                  (i) =>
+                                    selectedIds.has(i.id) &&
+                                    i.status !== "processing" &&
+                                    !offeredLibrary.some((e) => samePath(e.videoPath, i.path))
+                                )
+                                .map((i) => i.id)
+                            : [item.id];
+                        void updateQueueDetector(activeTab, bulkIds.length ? bulkIds : [item.id], next);
+                      }}
+                      showTriggerDescription={false}
+                    />
+                  );
                   return (
-                    <div key={item.id} className={`scout-queue-row is-${item.status}`}>
-                      <span className={`scout-queue-status-pill is-${item.status}`}>
-                        {isProc
-                          ? t("queue.status.processing")
-                          : isFailed
-                            ? t("queue.status.failed")
-                            : t("queue.status.pending")}
+                    <div
+                      key={item.id}
+                      data-queue-row-id={item.id}
+                      data-queue-row-proc={isProc ? "true" : "false"}
+                      className={`scout-queue-row is-${item.status}${isSelected ? " is-selected" : ""}${isDragSlot ? " is-drag-slot" : ""}`}
+                      onPointerDown={!isProc ? (e) => startRowDrag(item.id, e) : undefined}
+                      onClick={(e) => handleRowClick(item.id, e)}
+                      onMouseDown={(e) => {
+                        if (e.shiftKey) e.preventDefault();
+                      }}
+                      onContextMenu={(e) => handleRowContextMenu(item.id, e)}
+                    >
+                      <span
+                        className={`scout-queue-status-icon is-${item.status}${!isProc && activeItems.length > 1 ? " is-draggable" : ""}`}
+                        title={
+                          isProc
+                            ? t("queue.status.processing")
+                            : isFailed
+                              ? t("queue.status.failed")
+                              : "Drag to reorder"
+                        }
+                        aria-label={
+                          isProc
+                            ? t("queue.status.processing")
+                            : isFailed
+                              ? t("queue.status.failed")
+                              : "Drag to reorder"
+                        }
+                      >
+                        {isProc ? (
+                          <LoadingSpinner label={t("queue.status.processing")} />
+                        ) : isFailed ? (
+                          <span className="scout-queue-fail-mark" aria-hidden="true">!</span>
+                        ) : (
+                          <FaBars size={12} className="scout-queue-drag-handle" aria-hidden="true" />
+                        )}
                       </span>
                       <div className="scout-queue-row-main">
                         <div className="scout-queue-row-title" title={item.path}>
@@ -667,19 +902,13 @@ export function CollectionQueueModal() {
                           </div>
                         )}
                       </div>
-                      <select
-                        className="scout-queue-det-select"
-                        disabled={isProc}
-                        value={canonDet}
-                        aria-label={`Detection mode for ${item.name}`}
-                        onChange={(e) =>
-                          void updateQueueDetector(activeTab, [item.id], e.target.value as QueueDetector)
-                        }
-                      >
-                        <option value="transnetv2">AI Detection</option>
-                        <option value="keyframe">Keyframe</option>
-                        <option value="single_scene">Skip</option>
-                      </select>
+                      {isFromLibrary ? (
+                        <Tooltip content={t("queue.librarySkipTooltip")}>
+                          <span className="scout-queue-row-det-lock">{rowDetDropdown}</span>
+                        </Tooltip>
+                      ) : (
+                        rowDetDropdown
+                      )}
                       {isFailed && (
                         <Tooltip content={t("queue.retryItem")}>
                           <button
@@ -707,6 +936,102 @@ export function CollectionQueueModal() {
                   );
                 })
               )}
+            </div>
+
+            {/* Right-click context menu for queue rows */}
+            {ctxMenu &&
+              createPortal(
+                <div
+                  ref={ctxMenuRef}
+                  className="episode-context-menu scout-queue-ctx-menu"
+                  style={{ left: ctxMenu.x, top: ctxMenu.y }}
+                  role="menu"
+                >
+                  {(() => {
+                    const targetSet = new Set(ctxMenu.ids);
+                    const removableCount = activeItems.filter(
+                      (i) => targetSet.has(i.id) && i.status !== "processing"
+                    ).length;
+                    return (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="episode-context-menu-item is-danger"
+                        disabled={removableCount === 0}
+                        onClick={() => void handleDeleteSelected()}
+                      >
+                        <FaTrashAlt size={11} aria-hidden="true" />
+                        <span>
+                          {removableCount > 1
+                            ? `Remove ${removableCount} items from queue`
+                            : "Remove from queue"}
+                        </span>
+                      </button>
+                    );
+                  })()}
+                </div>,
+                document.body
+              )}
+
+            {/* Floating Ghost Row while dragging */}
+            {dragGhost &&
+              createPortal(
+                <div
+                  className="scout-queue-drag-ghost"
+                  style={{
+                    left: dragGhost.left,
+                    top: dragGhost.top,
+                    width: dragGhost.width,
+                  }}
+                >
+                  <FaBars size={12} className="scout-queue-drag-handle" aria-hidden="true" />
+                  <span className="scout-queue-row-name">{dragGhost.name}</span>
+                  {dragGhost.folder && (
+                    <span className="scout-queue-folder-chip">{dragGhost.folder}</span>
+                  )}
+                </div>,
+                document.body
+              )}
+
+            {/* Always-visible Progress & Stats Strip at the bottom (scoped to viewed collection) */}
+            <div className="scout-queue-monitor">
+              <div className="scout-queue-monitor-top">
+                <span className="scout-queue-monitor-file" title={isViewingActiveDb ? (indexing?.video ?? undefined) : undefined}>
+                  {isViewingActiveDb
+                    ? batchCurrentFile || (indexing?.video ? baseName(indexing.video) : t("queue.state.running"))
+                    : isViewingPausedDb
+                      ? t("queue.pausedBanner")
+                      : activePending > 0
+                        ? "Ready"
+                        : "Idle"}
+                </span>
+                <span className="scout-queue-monitor-stage">
+                  {isViewingActiveDb ? appProgressMsg || indexing?.stage || "" : ""}
+                </span>
+              </div>
+              <div className="progress-bar scout-queue-monitor-bar">
+                <div
+                  className="progress-fill"
+                  style={{ width: `${isViewingActiveDb ? Math.max(0, Math.min(100, appProgress)) : 0}%` }}
+                />
+              </div>
+              <div className="scout-queue-stats">
+                <span>
+                  {t("queue.stats.processed")}: <strong>{isViewingActiveDb ? queueSession.completedCount : 0}</strong>
+                </span>
+                <span>
+                  {t("queue.stats.remaining")}: <strong>{activePending}</strong>
+                </span>
+                <span>
+                  {t("queue.stats.failed")}: <strong>{isViewingActiveDb ? queueSession.failedCount : activeFailed}</strong>
+                </span>
+                <span>
+                  {t("queue.stats.elapsed")}: <strong>{formatDurationMs(isViewingActiveDb ? elapsedMs : 0)}</strong>
+                </span>
+                <span>
+                  {t("queue.stats.eta")}: <strong>{formatDurationMs(isViewingActiveDb ? etaMs : null)}</strong>
+                </span>
+              </div>
             </div>
 
             {/* Footer */}
@@ -766,9 +1091,6 @@ export function CollectionQueueModal() {
                       <FaBan size={11} aria-hidden="true" />
                       <span>{t("queue.stop")}</span>
                     </button>
-                    <button type="button" className="event-host-btn" onClick={closeQueueModal}>
-                      {t("queue.minimize")}
-                    </button>
                   </>
                 ) : queueRunState === "pausing" ? (
                   <>
@@ -779,9 +1101,6 @@ export function CollectionQueueModal() {
                     <button type="button" className="scout-queue-footer-btn is-danger" onClick={() => void stopQueue()}>
                       <FaBan size={11} aria-hidden="true" />
                       <span>{t("queue.stopNow")}</span>
-                    </button>
-                    <button type="button" className="event-host-btn" onClick={closeQueueModal}>
-                      {t("queue.minimize")}
                     </button>
                   </>
                 ) : (

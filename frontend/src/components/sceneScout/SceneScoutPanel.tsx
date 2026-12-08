@@ -372,24 +372,6 @@ export function SceneScoutPanel() {
             className="episode-panel-episode-name"
             hoverTargetSelector=".episode-panel-row"
           />
-          {((database.queuePendingCount ?? 0) > 0 || (database.queueFailedCount ?? 0) > 0) && (
-            <Tooltip
-              content={`${database.queuePendingCount ?? 0} queued / ${database.queueFailedCount ?? 0} failed`}
-            >
-              <button
-                type="button"
-                className="scout-panel-queue-badge"
-                onDoubleClick={stop}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveDatabase(path);
-                  void openQueueModal(path);
-                }}
-              >
-                {(database.queuePendingCount ?? 0) + (database.queueFailedCount ?? 0)}
-              </button>
-            </Tooltip>
-          )}
           <span className="episode-panel-count">{database.sceneCount}</span>
           {searched && (
             <Tooltip content={hiddenHere > 0 ? `${hiddenHere} episodes hidden from searches` : "Choose which episodes are searched"}>

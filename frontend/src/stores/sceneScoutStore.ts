@@ -1040,44 +1040,71 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
       removeQueueItems: async (dbPath, itemIds) => {
         if (!itemIds.length) return;
-        if (get().tutorialStep !== null) {
-          const drop = new Set(itemIds);
-          set((state) => {
-            const next = (state.queueByDatabase[dbPath] ?? []).filter((i) => !drop.has(i.id));
-            return {
-              queueByDatabase: { ...state.queueByDatabase, [dbPath]: next },
-              databases: syncDbQueueCounts(state.databases, dbPath, next),
-            };
-          });
-          return;
+        const drop = new Set(itemIds);
+        set((state) => {
+          const next = (state.queueByDatabase[dbPath] ?? []).filter(
+            (i) => !drop.has(i.id) || i.status === "processing"
+          );
+          return {
+            queueByDatabase: { ...state.queueByDatabase, [dbPath]: next },
+            databases: syncDbQueueCounts(state.databases, dbPath, next),
+          };
+        });
+        if (get().tutorialStep !== null) return;
+        try {
+          await scoutQueueRemove(dbPath, itemIds, customPath());
+        } catch {
+          await get().loadQueue(dbPath);
         }
-        await scoutQueueRemove(dbPath, itemIds, customPath());
-        await get().loadQueue(dbPath);
       },
 
       updateQueueDetector: async (dbPath, itemIds, detector) => {
         if (!itemIds.length) return;
         const canon = toCanonicalDetector(detector);
-        if (get().tutorialStep !== null) {
-          const targets = new Set(itemIds);
-          set((state) => ({
-            queueByDatabase: {
-              ...state.queueByDatabase,
-              [dbPath]: (state.queueByDatabase[dbPath] ?? []).map((i) =>
-                targets.has(i.id) && i.status !== "processing" ? { ...i, detector: canon } : i
-              ),
-            },
-          }));
-          return;
+        const targets = new Set(itemIds);
+        set((state) => ({
+          queueByDatabase: {
+            ...state.queueByDatabase,
+            [dbPath]: (state.queueByDatabase[dbPath] ?? []).map((i) =>
+              targets.has(i.id) && i.status !== "processing" ? { ...i, detector: canon } : i
+            ),
+          },
+        }));
+        if (get().tutorialStep !== null) return;
+        try {
+          await scoutQueueUpdateDetector(dbPath, itemIds, canon, customPath());
+        } catch {
+          await get().loadQueue(dbPath);
         }
-        await scoutQueueUpdateDetector(dbPath, itemIds, canon, customPath());
-        await get().loadQueue(dbPath);
       },
 
       reorderQueue: async (dbPath, orderedIds) => {
-        if (!orderedIds.length || get().tutorialStep !== null) return;
-        await scoutQueueReorder(dbPath, orderedIds, customPath());
-        await get().loadQueue(dbPath);
+        if (!orderedIds.length) return;
+        set((state) => {
+          const list = state.queueByDatabase[dbPath] ?? [];
+          const byId = new Map(list.map((i) => [i.id, i]));
+          const reordered: typeof list = [];
+          const seen = new Set<number>();
+          for (const id of orderedIds) {
+            const item = byId.get(id);
+            if (item) {
+              reordered.push(item);
+              seen.add(id);
+            }
+          }
+          for (const item of list) {
+            if (!seen.has(item.id)) reordered.push(item);
+          }
+          return {
+            queueByDatabase: { ...state.queueByDatabase, [dbPath]: reordered },
+          };
+        });
+        if (get().tutorialStep !== null) return;
+        try {
+          await scoutQueueReorder(dbPath, orderedIds, customPath());
+        } catch {
+          await get().loadQueue(dbPath);
+        }
       },
 
       retryFailedQueueItems: async (dbPath, itemIds) => {
@@ -1099,8 +1126,26 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           });
           return;
         }
+        if (!failedOnly) {
+          const st = get();
+          if (st.queueRunState === "running" || st.queueRunState === "pausing") {
+            await st.stopQueue();
+          }
+          await scoutQueueResetStale([dbPath], customPath());
+        }
         await scoutQueueClear(dbPath, customPath(), failedOnly);
         await get().loadQueue(dbPath);
+        if (!failedOnly) {
+          const cur = get();
+          if (cur.queueActiveDatabase === null || samePath(cur.queueActiveDatabase, dbPath)) {
+            set({
+              queueRunState: "idle",
+              queueActiveDatabase: null,
+              indexing: null,
+              queueSession: EMPTY_QUEUE_SESSION,
+            });
+          }
+        }
       },
 
       pauseQueue: () => {

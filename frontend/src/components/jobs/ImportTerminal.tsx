@@ -384,7 +384,14 @@ export default function ImportTerminal({
   }
 
   return (
-    <div className="loading-overlay">
+    <div
+      className="loading-overlay"
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (onToggleMinimize) onToggleMinimize();
+        else if (onClose) onClose();
+      }}
+    >
       <div className="import-terminal" role="log" aria-label={t("terminal.outputAria")}>
         <div className="it-header">
           <span className="it-title">
