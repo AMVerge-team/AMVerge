@@ -69,7 +69,12 @@ export function buildMergeSegments(clip: ClipItem): MergePreviewSegment[] {
   }
   return leaves.map((c) => {
     if (c.clipPath) {
-      return { path: c.clipPath };
+      const hasTrim = typeof c.trimStartSec === "number" || typeof c.trimEndSec === "number";
+      return {
+        path: c.clipPath,
+        startSec: hasTrim ? c.trimStartSec : undefined,
+        endSec: hasTrim ? c.trimEndSec : undefined,
+      };
     }
     return {
       path: c.originalPath || c.src,
