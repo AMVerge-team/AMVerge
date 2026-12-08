@@ -1,0 +1,1038 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import {
+  FaCheck,
+  FaCog,
+  FaDownload,
+  FaLayerGroup,
+  FaMagic,
+  FaObjectGroup,
+  FaPen,
+  FaPlay,
+  FaRedo,
+  FaTimes,
+} from "react-icons/fa";
+
+import { useEscapeToClose } from "../common/useEscapeToClose";
+import { isPackInstalled } from "../../features/aiDeps/packs";
+import { useAiDepsStore } from "../../stores/aiDepsStore";
+import { useCharacterStore } from "../../stores/characterStore";
+import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
+import { useScenepacksStore } from "../../stores/scenepackStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
+import { useUIStateStore } from "../../stores/UIStore";
+import type { ClipItem, EpisodeEntry } from "../../types/domain";
+import {
+  DEFAULT_CHARACTER_CLIP_FILTERS,
+  filterCharacterScenes,
+  formatCharacterDuration,
+  scopeKeyForEpisodeIds,
+  type CharacterClipFilters,
+  type CharacterCluster,
+  type CharacterNameSuggestion,
+  type CharacterProgressPayload,
+  type CharacterScanEpisodeInput,
+  type CharacterScanMode,
+  type CharacterScanResult,
+  type CharacterSceneItem,
+} from "../../types/characters";
+import { mediaSrc } from "../../utils/mediaSrc";
+import { addClipsToScenepack } from "../../utils/scenepackAdd";
+
+/** Solid-filled NetsuIcon-style character recognition icon */
+export function CharacterScanIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="1em"
+      height="1em"
+      fill="currentColor"
+      stroke="none"
+      aria-hidden="true"
+    >
+      <path d="M12 3a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm0 10.5c-4.14 0-7.5 2.46-7.5 5.5 0 .83.67 1.5 1.5 1.5h12c.83 0 1.5-.67 1.5-1.5 0-3.04-3.36-5.5-7.5-5.5Zm7.25-9.75a.75.75 0 0 1 .75.75v1.5h1.5a.75.75 0 0 1 0 1.5H20V9a.75.75 0 0 1-1.5 0V7.5H17a.75.75 0 0 1 0-1.5h1.5V4.5a.75.75 0 0 1 .75-.75Z" />
+    </svg>
+  );
+}
+
+function buildEpisodeInputs(episodes: EpisodeEntry[]): CharacterScanEpisodeInput[] {
+  return episodes.map((ep) => ({
+    episodeId: ep.id,
+    episodeName: ep.displayName,
+    sourcePath: ep.videoPath,
+    scenes: ep.clips.map((clip) => ({
+      clipId: clip.id,
+      startSec: clip.startSec ?? 0,
+      endSec: clip.endSec ?? 0,
+      clipPath: clip.clipPath || undefined,
+      thumbPath: clip.thumbnail || undefined,
+    })),
+  }));
+}
+
+function sceneToClipItem(
+  scene: CharacterSceneItem,
+  index: number,
+  episodesById: Map<string, EpisodeEntry>
+): ClipItem {
+  const ep = episodesById.get(scene.episodeId);
+  const existing = ep?.clips.find((c) => c.id === scene.clipId);
+  if (existing) {
+    return existing;
+  }
+  return {
+    id: scene.clipId,
+    src: scene.clipPath || scene.sourcePath,
+    originalPath: scene.sourcePath,
+    clipPath: scene.clipPath || undefined,
+    thumbnail: scene.thumbPath || "",
+    startSec: scene.startSec,
+    endSec: scene.endSec,
+    episodeId: scene.episodeId,
+    sceneIndex: index,
+  };
+}
+
+export default function CharacterBuildModal() {
+  const open = useCharacterStore((s) => s.modalOpen);
+  const initialEpisodeIds = useCharacterStore((s) => s.modalInitialEpisodeIds);
+  const closeModal = useCharacterStore((s) => s.closeModal);
+  const setResultForScope = useCharacterStore((s) => s.setResultForScope);
+  const loadCharactersForEpisodes = useCharacterStore((s) => s.loadCharactersForEpisodes);
+
+  const episodes = useEpisodePanelRuntimeStore((s) => s.episodes);
+  const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
+  const aiStatus = useAiDepsStore((s) => s.status);
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [selectedEpIds, setSelectedEpIds] = useState<string[]>([]);
+  const [mode, setMode] = useState<CharacterScanMode>("fast");
+
+  // Cached scan check for currently selected episodes
+  const [cachedResult, setCachedResult] = useState<CharacterScanResult | null>(null);
+  const [checkingCache, setCheckingCache] = useState(false);
+
+  // Active scan state
+  const [scanning, setScanning] = useState(false);
+  const [progress, setProgress] = useState<CharacterProgressPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Step 2: Review Cast state
+  const [result, setResult] = useState<CharacterScanResult | null>(null);
+  const [selectedCharIds, setSelectedCharIds] = useState<string[]>([]);
+  const [filters, setFilters] = useState<CharacterClipFilters>(DEFAULT_CHARACTER_CLIP_FILTERS);
+  const [dragSourceId, setDragSourceId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+
+  // Inline rename state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  // AniList cast name suggestions
+  const [animeTitle, setAnimeTitle] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestionsByCharId, setSuggestionsByCharId] = useState<
+    Record<string, CharacterNameSuggestion>
+  >({});
+
+  // Created scenepack feedback (characterId -> packId)
+  const [createdPackByCharId, setCreatedPackByCharId] = useState<Record<string, string>>({});
+
+  // Refresh AI deps status when modal opens
+  useEffect(() => {
+    if (!open) return;
+    void useAiDepsStore.getState().refresh();
+  }, [open]);
+
+  // Reset modal state on open
+  useEffect(() => {
+    if (!open) return;
+    const validIds = new Set(episodes.map((e) => e.id));
+    const preselected = initialEpisodeIds.filter((id) => validIds.has(id));
+    const fallback =
+      preselected.length > 0
+        ? preselected
+        : openedEpisodeId && validIds.has(openedEpisodeId)
+          ? [openedEpisodeId]
+          : [];
+
+    setStep(1);
+    setSelectedEpIds(fallback);
+    setError(null);
+    setProgress(null);
+    setResult(null);
+    setSelectedCharIds([]);
+    setEditingId(null);
+    setSuggestionsByCharId({});
+    setCreatedPackByCharId({});
+    setFilters(DEFAULT_CHARACTER_CLIP_FILTERS);
+  }, [open, initialEpisodeIds, episodes, openedEpisodeId]);
+
+  // Probe cached DB whenever selected episodes change in Step 1
+  const currentScopeKey = useMemo(
+    () => scopeKeyForEpisodeIds(selectedEpIds),
+    [selectedEpIds]
+  );
+
+  useEffect(() => {
+    if (!open || step !== 1 || selectedEpIds.length === 0) {
+      setCachedResult(null);
+      setCheckingCache(false);
+      return;
+    }
+    let cancelled = false;
+    setCheckingCache(true);
+    void loadCharactersForEpisodes(selectedEpIds).then((cached) => {
+      if (cancelled) return;
+      setCachedResult(cached && cached.characters.length > 0 ? cached : null);
+      setCheckingCache(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, step, selectedEpIds, loadCharactersForEpisodes]);
+
+  // Focus inline rename input when opened
+  useEffect(() => {
+    if (editingId) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [editingId]);
+
+  const handleClose = useCallback(() => {
+    if (scanning) return;
+    closeModal();
+  }, [scanning, closeModal]);
+
+  useEscapeToClose(() => {
+    if (!open) return;
+    if (editingId) {
+      setEditingId(null);
+      return;
+    }
+    handleClose();
+  });
+
+  const episodesById = useMemo(
+    () => new Map(episodes.map((ep) => [ep.id, ep])),
+    [episodes]
+  );
+
+  const selectedEpisodes = useMemo(
+    () =>
+      selectedEpIds
+        .map((id) => episodesById.get(id))
+        .filter((ep): ep is EpisodeEntry => Boolean(ep)),
+    [selectedEpIds, episodesById]
+  );
+
+  const sortedCharacters = useMemo(() => {
+    if (!result) return [];
+    return [...result.characters].sort(
+      (a, b) =>
+        b.sceneCount - a.sceneCount ||
+        b.totalDurationSec - a.totalDurationSec
+    );
+  }, [result]);
+
+  const managed = aiStatus?.managed ?? true;
+  const packInstalled = !managed || isPackInstalled(aiStatus, "characters");
+
+  const toggleEpisode = (id: string) => {
+    setSelectedEpIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectAllEpisodes = () => setSelectedEpIds(episodes.map((e) => e.id));
+  const clearEpisodeSelection = () => setSelectedEpIds([]);
+
+  const handleStartScan = async () => {
+    if (selectedEpisodes.length === 0 || scanning) return;
+    setError(null);
+
+    if (!packInstalled) {
+      const ok = await useAiDepsStore.getState().ensurePack("characters");
+      if (!ok) return;
+    }
+
+    setScanning(true);
+    setProgress({
+      stage: "initializing",
+      current: 0,
+      total: 0,
+      percent: 0,
+      message: "Starting character scan...",
+    });
+
+    const unlisten = await listen<CharacterProgressPayload>(
+      "characters_progress",
+      (event) => {
+        setProgress(event.payload);
+      }
+    );
+
+    try {
+      const inputs = buildEpisodeInputs(selectedEpisodes);
+      const scanResult = await invoke<CharacterScanResult>("scan_episode_characters", {
+        episodes: inputs,
+        mode,
+      });
+      setResultForScope(currentScopeKey, scanResult);
+      setCachedResult(scanResult);
+      setResult(scanResult);
+      setSelectedCharIds([]);
+      setSuggestionsByCharId({});
+      setCreatedPackByCharId({});
+      setStep(2);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.toLowerCase().includes("canceled")) {
+        setError(msg);
+      }
+    } finally {
+      unlisten();
+      setScanning(false);
+    }
+  };
+
+  const handleCancelScan = async () => {
+    try {
+      await invoke("abort_character_scan");
+    } catch (err) {
+      console.error("abort_character_scan failed:", err);
+    }
+  };
+
+  const handleOpenCached = () => {
+    if (!cachedResult) return;
+    setResult(cachedResult);
+    setSelectedCharIds([]);
+    setSuggestionsByCharId({});
+    setCreatedPackByCharId({});
+    setStep(2);
+  };
+
+  const toggleCharSelect = (id: string) => {
+    setSelectedCharIds((prev) =>
+      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
+    );
+  };
+
+  const applyUpdatedResult = useCallback(
+    (updated: CharacterScanResult) => {
+      setResult(updated);
+      setCachedResult(updated);
+      if (currentScopeKey) {
+        setResultForScope(currentScopeKey, updated);
+      }
+    },
+    [currentScopeKey, setResultForScope]
+  );
+
+  const handleMerge = async (targetId: string, sourceIds: string[]) => {
+    if (!result || sourceIds.length === 0 || busyAction) return;
+    setBusyAction("merge");
+    setError(null);
+    try {
+      const updated = await invoke<CharacterScanResult>("merge_characters", {
+        dbPath: result.dbPath,
+        targetId,
+        sourceIds,
+      });
+      applyUpdatedResult(updated);
+      setSelectedCharIds([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleMergeSelected = () => {
+    if (selectedCharIds.length < 2) return;
+    const [targetId, ...sourceIds] = selectedCharIds;
+    void handleMerge(targetId, sourceIds);
+  };
+
+  const startInlineRename = (char: CharacterCluster) => {
+    setEditingId(char.id);
+    setEditingName(char.name);
+  };
+
+  const commitRename = async (characterId: string, nextName: string) => {
+    const trimmed = nextName.trim();
+    setEditingId(null);
+    if (!result || !trimmed) return;
+    const existing = result.characters.find((c) => c.id === characterId);
+    if (existing && existing.name === trimmed) return;
+
+    setBusyAction(`rename:${characterId}`);
+    setError(null);
+    try {
+      const updated = await invoke<CharacterScanResult>("rename_character", {
+        dbPath: result.dbPath,
+        characterId,
+        name: trimmed,
+      });
+      applyUpdatedResult(updated);
+      setSuggestionsByCharId((prev) => {
+        const next = { ...prev };
+        delete next[characterId];
+        return next;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSuggestNames = async () => {
+    if (!result || !animeTitle.trim() || suggesting) return;
+    setSuggesting(true);
+    setError(null);
+    try {
+      const suggestions = await invoke<CharacterNameSuggestion[]>(
+        "suggest_character_names",
+        {
+          dbPath: result.dbPath,
+          animeTitle: animeTitle.trim(),
+        }
+      );
+      const map: Record<string, CharacterNameSuggestion> = {};
+      for (const s of suggestions) {
+        map[s.characterId] = s;
+      }
+      setSuggestionsByCharId(map);
+      if (suggestions.length === 0) {
+        setError(`No character name matches found for "${animeTitle.trim()}".`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  const handleApplyAllSuggestions = async () => {
+    if (!result) return;
+    const entries = Object.values(suggestionsByCharId);
+    for (const suggestion of entries) {
+      await commitRename(suggestion.characterId, suggestion.suggestedName);
+    }
+  };
+
+  const createPackForCharacter = async (char: CharacterCluster) => {
+    const filteredScenes = filterCharacterScenes(char.scenes, filters);
+    if (filteredScenes.length === 0) return;
+
+    const spStore = useScenepacksStore.getState();
+    const packId = spStore.addScenepack(char.name, null);
+
+    if (char.thumbnailPath) {
+      spStore.setScenepackThumbnail(packId, char.thumbnailPath);
+      const customPath = useGeneralSettingsStore.getState().episodesPath;
+      void invoke<string>("save_scenepack_thumbnail", {
+        scenepackId: packId,
+        sourcePath: char.thumbnailPath,
+        customPath,
+      })
+        .then((savedPath) => {
+          useScenepacksStore.getState().setScenepackThumbnail(packId, savedPath);
+        })
+        .catch(() => {
+          // Keep direct cache path fallback if copy fails
+        });
+    }
+
+    const clipItems = filteredScenes.map((scene, idx) =>
+      sceneToClipItem(scene, idx, episodesById)
+    );
+    const fallbackEpId = filteredScenes[0]?.episodeId ?? null;
+    addClipsToScenepack(clipItems, packId, fallbackEpId);
+
+    setCreatedPackByCharId((prev) => ({ ...prev, [char.id]: packId }));
+  };
+
+  const handleCreateSelectedPacks = async () => {
+    if (!result || selectedCharIds.length === 0) return;
+    const targets = sortedCharacters.filter((c) => selectedCharIds.includes(c.id));
+    for (const char of targets) {
+      await createPackForCharacter(char);
+    }
+    setSelectedCharIds([]);
+  };
+
+  const handleOpenCreatedPack = (packId: string) => {
+    const spStore = useScenepacksStore.getState();
+    spStore.setSelectedScenepackId(packId);
+    spStore.setOpenedScenepackId(packId);
+    useUIStateStore.getState().setActivePage("scenepacks");
+    closeModal();
+  };
+
+  if (!open) return null;
+
+  const suggestionCount = Object.keys(suggestionsByCharId).length;
+
+  return (
+    <div className="char-modal-overlay" onClick={handleClose}>
+      <div
+        className={`char-modal${step === 2 ? " is-wide" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Build Scenepacks from Characters"
+      >
+        <div className="char-modal-header">
+          <div className="char-modal-title-group">
+            <span className="char-modal-icon">
+              <CharacterScanIcon />
+            </span>
+            <div>
+              <h2 className="char-modal-title">
+                {step === 1
+                  ? "Find Characters in Episodes"
+                  : "Review Cast & Build Scenepacks"}
+              </h2>
+              <p className="char-modal-subtitle">
+                {step === 1
+                  ? "Select imported Library episodes to detect and group recurring anime characters."
+                  : `${sortedCharacters.length} ${
+                      sortedCharacters.length === 1 ? "character" : "characters"
+                    } found across ${selectedEpisodes.length} ${
+                      selectedEpisodes.length === 1 ? "episode" : "episodes"
+                    }.`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="char-modal-close"
+            onClick={handleClose}
+            disabled={scanning}
+            aria-label="Close"
+          >
+            <FaTimes />
+          </button>
+        </div>
+
+        {error && <div className="char-modal-error">{error}</div>}
+
+        {step === 1 ? (
+          <div className="char-step-body">
+            {!packInstalled && (
+              <div className="char-pack-banner">
+                <div className="char-pack-banner-text">
+                  <strong>Character Recognition pack is not installed</strong>
+                  <span>
+                    Install the optional AI pack (ONNX Runtime, Pillow, OpenCV) to scan episodes for characters.
+                  </span>
+                </div>
+                <div className="char-pack-banner-actions">
+                  <button
+                    type="button"
+                    className="episode-modal-btn primary"
+                    onClick={() => void useAiDepsStore.getState().ensurePack("characters")}
+                  >
+                    <FaDownload aria-hidden="true" /> Install Pack
+                  </button>
+                  <button
+                    type="button"
+                    className="episode-modal-btn"
+                    onClick={() => {
+                      closeModal();
+                      useUIStateStore.getState().openSettings("features");
+                    }}
+                  >
+                    <FaCog aria-hidden="true" /> Settings
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="char-section-head">
+              <span className="char-section-label">
+                Episodes ({selectedEpIds.length} of {episodes.length} selected)
+              </span>
+              {episodes.length > 0 && (
+                <div className="char-section-links">
+                  <button
+                    type="button"
+                    className="char-link-btn"
+                    onClick={selectAllEpisodes}
+                    disabled={scanning}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="char-link-btn"
+                    onClick={clearEpisodeSelection}
+                    disabled={scanning || selectedEpIds.length === 0}
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {episodes.length === 0 ? (
+              <div className="char-empty-state">
+                Import at least one episode in the Library first before scanning for characters.
+              </div>
+            ) : (
+              <div className="char-episode-list">
+                {episodes.map((ep) => {
+                  const checked = selectedEpIds.includes(ep.id);
+                  return (
+                    <label
+                      key={ep.id}
+                      className={`char-episode-row${checked ? " is-selected" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={scanning}
+                        onChange={() => toggleEpisode(ep.id)}
+                      />
+                      <span className="char-episode-name" title={ep.displayName}>
+                        {ep.displayName}
+                      </span>
+                      <span className="char-episode-meta">
+                        {ep.clips.length} {ep.clips.length === 1 ? "scene" : "scenes"}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="char-mode-row">
+              <span className="char-section-label">Scan depth</span>
+              <div className="char-mode-toggle" role="radiogroup" aria-label="Scan mode">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === "fast"}
+                  className={`char-mode-btn${mode === "fast" ? " is-active" : ""}`}
+                  disabled={scanning}
+                  onClick={() => setMode("fast")}
+                >
+                  <strong>Fast</strong>
+                  <span>3-5 frames/scene</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === "full"}
+                  className={`char-mode-btn${mode === "full" ? " is-active" : ""}`}
+                  disabled={scanning}
+                  onClick={() => setMode("full")}
+                >
+                  <strong>Full</strong>
+                  <span>Dense sampling</span>
+                </button>
+              </div>
+            </div>
+
+            {cachedResult && !scanning && (
+              <div className="char-cache-banner">
+                <span>
+                  Cached scan ready: <strong>{cachedResult.characters.length}</strong>{" "}
+                  {cachedResult.characters.length === 1 ? "character" : "characters"} detected.
+                </span>
+                <button
+                  type="button"
+                  className="episode-modal-btn primary"
+                  onClick={handleOpenCached}
+                >
+                  View Cached Cast
+                </button>
+              </div>
+            )}
+
+            {scanning && (
+              <div className="char-progress-box">
+                <div className="char-progress-top">
+                  <span className="char-progress-stage">
+                    {progress?.stage ? progress.stage.replace(/_/g, " ") : "Scanning"}
+                  </span>
+                  <span className="char-progress-pct">
+                    {progress?.total
+                      ? `${progress.current}/${progress.total} (${progress.percent}%)`
+                      : `${progress?.percent ?? 0}%`}
+                  </span>
+                </div>
+                <div className="char-progress-track">
+                  <div
+                    className="char-progress-fill"
+                    style={{ width: `${Math.max(4, progress?.percent ?? 0)}%` }}
+                  />
+                </div>
+                <div className="char-progress-msg">
+                  {progress?.message || "Analyzing scenes..."}
+                </div>
+              </div>
+            )}
+
+            <div className="char-modal-footer">
+              {scanning ? (
+                <button
+                  type="button"
+                  className="episode-modal-btn danger"
+                  onClick={() => void handleCancelScan()}
+                >
+                  Cancel Scan
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="episode-modal-btn"
+                    onClick={handleClose}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="episode-modal-btn primary"
+                    disabled={selectedEpIds.length === 0 || checkingCache}
+                    onClick={() => void handleStartScan()}
+                  >
+                    {cachedResult ? (
+                      <>
+                        <FaRedo aria-hidden="true" /> Rescan
+                      </>
+                    ) : (
+                      <>
+                        <FaPlay aria-hidden="true" /> Scan Characters
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="char-step-body char-step-review">
+            <div className="char-toolbar">
+              <div className="char-filters">
+                <label className={`char-filter-chip${filters.soloOnly ? " is-active" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={filters.soloOnly}
+                    onChange={(e) =>
+                      setFilters((f) => ({ ...f, soloOnly: e.target.checked }))
+                    }
+                  />
+                  Solo shots only
+                </label>
+                <label className={`char-filter-chip${filters.closeUpsOnly ? " is-active" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={filters.closeUpsOnly}
+                    onChange={(e) =>
+                      setFilters((f) => ({ ...f, closeUpsOnly: e.target.checked }))
+                    }
+                  />
+                  Close-ups (face &gt;= 15%)
+                </label>
+                <label className={`char-filter-chip${filters.editLengthOnly ? " is-active" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={filters.editLengthOnly}
+                    onChange={(e) =>
+                      setFilters((f) => ({ ...f, editLengthOnly: e.target.checked }))
+                    }
+                  />
+                  Edit length (1-6s)
+                </label>
+              </div>
+
+              <div className="char-suggest-bar">
+                <input
+                  type="text"
+                  className="episode-modal-input char-suggest-input"
+                  value={animeTitle}
+                  onChange={(e) => setAnimeTitle(e.target.value)}
+                  placeholder="Anime title for AniList cast names..."
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleSuggestNames();
+                  }}
+                />
+                <button
+                  type="button"
+                  className="episode-modal-btn"
+                  disabled={!animeTitle.trim() || suggesting}
+                  onClick={() => void handleSuggestNames()}
+                >
+                  <FaMagic aria-hidden="true" />{" "}
+                  {suggesting ? "Matching..." : "Suggest Names"}
+                </button>
+                {suggestionCount > 0 && (
+                  <button
+                    type="button"
+                    className="episode-modal-btn primary"
+                    onClick={() => void handleApplyAllSuggestions()}
+                  >
+                    Apply All ({suggestionCount})
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {selectedCharIds.length > 0 && (
+              <div className="char-selection-bar">
+                <span>
+                  {selectedCharIds.length}{" "}
+                  {selectedCharIds.length === 1 ? "character" : "characters"} selected
+                </span>
+                <div className="char-selection-actions">
+                  {selectedCharIds.length >= 2 && (
+                    <button
+                      type="button"
+                      className="episode-modal-btn"
+                      disabled={busyAction !== null}
+                      onClick={handleMergeSelected}
+                    >
+                      <FaObjectGroup aria-hidden="true" /> Merge Selected
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="episode-modal-btn primary"
+                    onClick={() => void handleCreateSelectedPacks()}
+                  >
+                    <FaLayerGroup aria-hidden="true" /> Create Scenepacks ({selectedCharIds.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="char-link-btn"
+                    onClick={() => setSelectedCharIds([])}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {sortedCharacters.length === 0 ? (
+              <div className="char-empty-state">
+                No characters were detected in the selected episodes. Try Full scan mode for denser sampling.
+              </div>
+            ) : (
+              <div className="char-grid">
+                {sortedCharacters.map((char) => {
+                  const isSelected = selectedCharIds.includes(char.id);
+                  const isDragOver = dragOverId === char.id && dragSourceId !== char.id;
+                  const matchingScenes = filterCharacterScenes(char.scenes, filters);
+                  const matchingDuration = matchingScenes.reduce(
+                    (acc, sc) =>
+                      acc +
+                      (sc.durationSec > 0
+                        ? sc.durationSec
+                        : Math.max(0, sc.endSec - sc.startSec)),
+                    0
+                  );
+                  const suggestion = suggestionsByCharId[char.id];
+                  const createdPackId = createdPackByCharId[char.id];
+                  const isEditing = editingId === char.id;
+
+                  return (
+                    <div
+                      key={char.id}
+                      className={`char-card${isSelected ? " is-selected" : ""}${
+                        isDragOver ? " is-drag-over" : ""
+                      }`}
+                      draggable={!isEditing}
+                      onDragStart={(e) => {
+                        setDragSourceId(char.id);
+                        e.dataTransfer.effectAllowed = "move";
+                      }}
+                      onDragEnd={() => {
+                        setDragSourceId(null);
+                        setDragOverId(null);
+                      }}
+                      onDragOver={(e) => {
+                        if (dragSourceId && dragSourceId !== char.id) {
+                          e.preventDefault();
+                          setDragOverId(char.id);
+                        }
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverId === char.id) setDragOverId(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const src = dragSourceId;
+                        setDragSourceId(null);
+                        setDragOverId(null);
+                        if (src && src !== char.id) {
+                          void handleMerge(char.id, [src]);
+                        }
+                      }}
+                    >
+                      <div
+                        className="char-card-thumb-wrap"
+                        onClick={() => toggleCharSelect(char.id)}
+                      >
+                        {char.thumbnailPath ? (
+                          <img
+                            className="char-card-thumb"
+                            src={mediaSrc(char.thumbnailPath)}
+                            alt={char.name}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="char-card-thumb-empty">
+                            <CharacterScanIcon />
+                          </div>
+                        )}
+                        <span
+                          className={`char-card-check${isSelected ? " is-checked" : ""}`}
+                          aria-hidden="true"
+                        >
+                          {isSelected && <FaCheck />}
+                        </span>
+                        {isDragOver && (
+                          <div className="char-card-drop-hint">Drop to merge</div>
+                        )}
+                      </div>
+
+                      <div className="char-card-body">
+                        {isEditing ? (
+                          <input
+                            ref={renameInputRef}
+                            type="text"
+                            className="episode-modal-input char-rename-input"
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            onBlur={() => void commitRename(char.id, editingName)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                void commitRename(char.id, editingName);
+                              } else if (e.key === "Escape") {
+                                e.stopPropagation();
+                                setEditingId(null);
+                              }
+                            }}
+                          />
+                        ) : (
+                          <div className="char-card-name-row">
+                            <span
+                              className="char-card-name"
+                              title={char.name}
+                              onDoubleClick={() => startInlineRename(char)}
+                            >
+                              {char.name}
+                            </span>
+                            <button
+                              type="button"
+                              className="char-icon-btn"
+                              title="Rename character"
+                              onClick={() => startInlineRename(char)}
+                            >
+                              <FaPen aria-hidden="true" />
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="char-card-stats">
+                          <span>
+                            {matchingScenes.length === char.sceneCount
+                              ? `${char.sceneCount} ${char.sceneCount === 1 ? "scene" : "scenes"}`
+                              : `${matchingScenes.length} / ${char.sceneCount} scenes`}
+                          </span>
+                          <span>{formatCharacterDuration(matchingDuration || char.totalDurationSec)}</span>
+                        </div>
+
+                        {suggestion && (
+                          <div className="char-suggestion-chip">
+                            {suggestion.portraitUrl && (
+                              <img
+                                className="char-suggestion-avatar"
+                                src={suggestion.portraitUrl}
+                                alt=""
+                              />
+                            )}
+                            <span
+                              className="char-suggestion-name"
+                              title={`${suggestion.suggestedName} (${Math.round(
+                                suggestion.confidence * 100
+                              )}%)`}
+                            >
+                              {suggestion.suggestedName}
+                            </span>
+                            <button
+                              type="button"
+                              className="char-suggestion-apply"
+                              onClick={() =>
+                                void commitRename(char.id, suggestion.suggestedName)
+                              }
+                            >
+                              Apply
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="char-card-actions">
+                          {createdPackId ? (
+                            <button
+                              type="button"
+                              className="episode-modal-btn char-card-build-btn is-created"
+                              onClick={() => handleOpenCreatedPack(createdPackId)}
+                            >
+                              <FaCheck aria-hidden="true" /> Open Pack
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="episode-modal-btn primary char-card-build-btn"
+                              disabled={matchingScenes.length === 0}
+                              onClick={() => void createPackForCharacter(char)}
+                            >
+                              <FaLayerGroup aria-hidden="true" /> Create Scenepack
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="char-modal-footer">
+              <button
+                type="button"
+                className="episode-modal-btn"
+                onClick={() => setStep(1)}
+              >
+                Back to Episodes
+              </button>
+              <div className="char-footer-right">
+                <span className="char-merge-hint">
+                  Tip: Drag one character card onto another to merge duplicate clusters.
+                </span>
+                <button
+                  type="button"
+                  className="episode-modal-btn primary"
+                  onClick={handleClose}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

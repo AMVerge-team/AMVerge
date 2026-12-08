@@ -26,6 +26,7 @@ type EpisodePanelContextMenusProps = {
   openRenameFolderModal: (folderId: string) => void;
 
   onRevealEpisode: (episodeId: string) => void | Promise<void>;
+  onFindCharacters: (episodeIds: string[]) => void;
   onDeleteEpisode: (episodeId: string) => void | Promise<void>;
   onDeleteFolder: (folderId: string) => void;
   onMoveEpisodeToFolder: (episodeId: string, folderId: string | null) => void;
@@ -45,6 +46,7 @@ export default function EpisodePanelContextMenus({
   openRenameEpisodeModal,
   openRenameFolderModal,
   onRevealEpisode,
+  onFindCharacters,
   onDeleteEpisode,
   onDeleteFolder,
   onMoveEpisodeToFolder,
@@ -79,6 +81,17 @@ export default function EpisodePanelContextMenus({
         >
           {multiSelectedIds.size > 1 && multiSelectedIds.has(contextMenu.episodeId) ? (
             <>
+              <button
+                type="button"
+                className="episode-context-menu-item"
+                onClick={() => {
+                  onFindCharacters([...multiSelectedIds]);
+                  setContextMenu(null);
+                }}
+              >
+                Find Characters ({multiSelectedIds.size})
+              </button>
+
               <button
                 type="button"
                 className="episode-context-menu-item danger"
@@ -118,6 +131,17 @@ export default function EpisodePanelContextMenus({
             </>
           ) : (
             <>
+              <button
+                type="button"
+                className="episode-context-menu-item"
+                onClick={() => {
+                  onFindCharacters([contextMenu.episodeId]);
+                  setContextMenu(null);
+                }}
+              >
+                Find Characters
+              </button>
+
               <button
                 type="button"
                 className="episode-context-menu-item"

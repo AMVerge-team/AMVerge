@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { FaFolder, FaLayerGroup, FaPlus, FaSearch, FaThumbtack } from "react-icons/fa";
 
 import { useScenepacksStore } from "../../../stores/scenepackStore";
+import { useCharacterStore } from "../../../stores/characterStore";
+import { CharacterScanIcon } from "../../scenepacks/CharacterBuildModal";
 import { imageThumbnail } from "../../../utils/mediaSrc";
 import { formatPackDuration } from "./ScenepacksHero";
 import type { ScenepackEntry } from "../../../types/domain";
@@ -94,6 +96,13 @@ export function ScenepacksGallery() {
               />
             </div>
           )}
+          <button
+            type="button"
+            className="episode-modal-btn sp-gallery-char-btn"
+            onClick={() => useCharacterStore.getState().openModal()}
+          >
+            <CharacterScanIcon /> Auto-Build from Characters
+          </button>
           <button
             type="button"
             className="episode-modal-btn primary sp-gallery-new-btn"

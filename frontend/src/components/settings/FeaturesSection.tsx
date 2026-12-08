@@ -199,6 +199,47 @@ export default function FeaturesSection() {
               />
             );
           })}
+          {(() => {
+            const installed = isPackInstalled(status, "characters");
+            const needsDownload = !installed && managed;
+            const downloadSize = needsDownload
+              ? formatSizeMb(estimateDownloadMb(status, "characters", gpuPreference))
+              : "";
+            return (
+              <SettingRow
+                label="Character Recognition"
+                description="Detect and cluster anime characters across episodes to build character scenepacks."
+                control={
+                  <div className="aid-pack-row">
+                    <span className={`aid-state${installed ? " installed" : ""}`}>
+                      {installed ? "Installed" : needsDownload ? `Not installed (${downloadSize})` : "Ready"}
+                    </span>
+                    {managed ? (
+                      installed ? (
+                        <button
+                          type="button"
+                          className="aid-btn"
+                          onClick={() => void freeUpSpace("scenepacks", "characters")}
+                          disabled={busy !== null}
+                        >
+                          {busy === "scenepacks" ? t("features.removing") : t("features.freeUpSpace")}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="aid-btn aid-btn-primary"
+                          onClick={() => void useAiDepsStore.getState().ensurePack("characters")}
+                          disabled={busy !== null || status?.uvAvailable === false}
+                        >
+                          Install
+                        </button>
+                      )
+                    ) : null}
+                  </div>
+                }
+              />
+            );
+          })()}
         </SettingsSection>
 
         {status ? (

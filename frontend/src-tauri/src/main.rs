@@ -6,9 +6,9 @@ mod state;
 mod utils;
 
 use state::{
-    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, AiComputeDeviceState,
-    DiscordRPCState, EditorImportAbortState, ExportAbortState, PreviewProxyLocks,
-    PreviewTranscodeSlots, WebpFingerprintCache,
+    ActiveCharacterScan, ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar,
+    AiComputeDeviceState, DiscordRPCState, EditorImportAbortState, ExportAbortState,
+    PreviewProxyLocks, PreviewTranscodeSlots, WebpFingerprintCache,
 };
 use utils::process::kill_process_tree;
 use std::sync::atomic::Ordering;
@@ -76,6 +76,7 @@ fn main() {
         .manage(ExportAbortState::default())
         .manage(ActiveFfmpegPids::default())
         .manage(ActiveResume::default())
+        .manage(ActiveCharacterScan::default())
         .manage(ActiveInstall::default())
         .manage(AiComputeDeviceState::default())
         .manage(commands::auth::DiscordAuthState::default())
@@ -168,6 +169,12 @@ fn main() {
             commands::scenepacks::save_scenepack_thumbnail,
             commands::scenepacks::delete_scenepack_storage,
             commands::scenepacks::clear_scenepacks_storage,
+            commands::characters::scan_episode_characters,
+            commands::characters::abort_character_scan,
+            commands::characters::list_episode_characters,
+            commands::characters::merge_characters,
+            commands::characters::rename_character,
+            commands::characters::suggest_character_names,
             commands::settings::save_background_image,
             commands::settings::crop_and_save_image,
             commands::settings::crop_and_save_profile_icon,
@@ -268,6 +275,11 @@ fn kill_all_child_processes(app: &tauri::AppHandle) {
 
     // an in-flight dependency install (uv + its download children)
     pids.extend(take_pid(&app.state::<ActiveInstall>().pid));
+
+    // an in-flight anime character scan
+    let char_scan = app.state::<ActiveCharacterScan>();
+    char_scan.cancel_requested.store(true, Ordering::SeqCst);
+    pids.extend(take_pid(&char_scan.pid));
 
     for pid in pids {
         let _ = kill_process_tree(pid);

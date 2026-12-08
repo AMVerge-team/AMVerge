@@ -35,6 +35,7 @@ const BanNoticeModal = lazy(() => import("./components/events/BanNoticeModal"));
 const DenialNoticeModal = lazy(() => import("./components/events/DenialNoticeModal"));
 const ApprovalNoticeModal = lazy(() => import("./components/events/ApprovalNoticeModal"));
 const ScenepacksPage = lazy(() => import("./pages/ScenepacksPage"));
+const CharacterBuildModal = lazy(() => import("./components/scenepacks/CharacterBuildModal"));
 const SceneScoutPage = lazy(() => import("./pages/SceneScoutPage"));
 const StartupNotificationModal = lazy(() => import("./components/dialogs/StartupNotificationModal"));
 const V1ImportNotice = lazy(() =>
@@ -605,6 +606,7 @@ function App() {
         <CommandPalette />
         <MenuModal />
         <ToolsModal />
+        <CharacterBuildModal />
         <FlowDatabasePrompt />
         <CollectionQueueModal />
         <HostEventModal />
