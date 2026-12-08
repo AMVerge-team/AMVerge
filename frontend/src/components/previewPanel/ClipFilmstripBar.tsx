@@ -141,7 +141,7 @@ export function ClipFilmstripBar({
     };
   }, [dragging, clientXToRel, draftIn, draftOut, duration, windowStart, onSeek, onDraftRangeChange]);
 
-  // Premiere / LosslessCut keyboard shortcuts when preview clip is focused
+  // After Effects / Premiere / LosslessCut keyboard shortcuts when preview clip is focused
   useEffect(() => {
     if (isMergedClip(clip) || duration <= MIN_TRIM_SEC) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -150,27 +150,45 @@ export function ClipFilmstripBar({
       if (document.querySelector(".modal-overlay, .command-palette-overlay")) return;
 
       const key = e.key.toLowerCase();
-      if (e.key === "ArrowLeft" || e.key === ",") {
+      const mod = e.metaKey || e.ctrlKey;
+
+      // Frame step backward: PageUp, Left, comma (Shift = 10 frames, AE PageUp/Cmd+Left)
+      if (e.key === "PageUp" || e.key === "ArrowLeft" || (!mod && e.key === ",")) {
         e.preventDefault();
         const step = e.shiftKey ? FRAME_STEP_SEC * 10 : FRAME_STEP_SEC;
         onSeek(windowStart + Math.max(draftIn, relTime - step));
-      } else if (e.key === "ArrowRight" || e.key === ".") {
+      } else if (e.key === "PageDown" || e.key === "ArrowRight" || (!mod && e.key === ".")) {
         e.preventDefault();
         const step = e.shiftKey ? FRAME_STEP_SEC * 10 : FRAME_STEP_SEC;
         onSeek(windowStart + Math.min(draftOut, relTime + step));
-      } else if (key === "i" && !e.metaKey && !e.ctrlKey) {
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        onSeek(windowStart + draftIn);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        onSeek(windowStart + draftOut);
+      } else if (
+        // Set In handle: I, B (AE work area start), or Alt+[ (AE trim in)
+        (!mod && !e.altKey && (key === "i" || key === "b")) ||
+        (e.altKey && e.key === "[")
+      ) {
         e.preventDefault();
         const nextIn = Math.max(0, Math.min(draftOut - MIN_TRIM_SEC, relTime));
         setDraftIn(nextIn);
         onDraftRangeChange?.({ start: windowStart + nextIn, end: windowStart + draftOut });
-      } else if (key === "o" && !e.metaKey && !e.ctrlKey) {
+      } else if (
+        // Set Out handle: O, N (AE work area end), or Alt+] (AE trim out)
+        (!mod && !e.altKey && (key === "o" || key === "n")) ||
+        (e.altKey && e.key === "]")
+      ) {
         e.preventDefault();
         const nextOut = Math.min(duration, Math.max(draftIn + MIN_TRIM_SEC, relTime));
         setDraftOut(nextOut);
         onDraftRangeChange?.({ start: windowStart + draftIn, end: windowStart + nextOut });
       } else if (
-        (key === "s" && !e.metaKey && !e.ctrlKey && !e.altKey) ||
-        ((e.metaKey || e.ctrlKey) && key === "k" && e.shiftKey)
+        // Split at playhead: S, Cmd/Ctrl+Shift+D (AE Split Layer), or Cmd/Ctrl+Shift+K (Premiere)
+        (!mod && !e.altKey && key === "s") ||
+        (mod && e.shiftKey && (key === "d" || key === "k"))
       ) {
         if (!canSplit) return;
         e.preventDefault();
