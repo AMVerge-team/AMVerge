@@ -1,34 +1,131 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FaLayerGroup, FaSpinner } from '../icons/animated';
+import { FaLayerGroup, FaSpinner, FaTimes } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { useAppStateStore } from "../../stores/appStore";
 import { useUIStateStore } from "../../stores/UIStore";
+import { useMergeModeStore } from "../../stores/mergeModeStore";
 import { useFeature } from "../../features/featureToggles";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { useScenepacksStore } from "../../stores/scenepackStore";
 import { materializeClipsForScenepack } from "../../utils/scenepackMaterialize";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
+import { mergeClipsInList, mergedSceneLabel, syncEpisodeClips } from "../../features/clips/mergeClips";
 
 export function SelectionActionBar() {
   const { t } = useTranslation("library");
   const selectedClips = useAppStateStore((s) => s.selectedClips);
   const setSelectedClips = useAppStateStore((s) => s.setSelectedClips);
+  const setFocusedClip = useAppStateStore((s) => s.setFocusedClip);
+  const setFocusedClipId = useAppStateStore((s) => s.setFocusedClipId);
   const allClips = useAppStateStore((s) => s.clips);
   const activePage = useUIStateStore((s) => s.activePage);
   const scenepacksFeature = useFeature("scenepacks");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
   const activeTargetId = useScenepacksStore((s) => s.activeTargetScenepackId);
   const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
+  const mergeActive = useMergeModeStore((s) => s.active);
+  const mergeOrder = useMergeModeStore((s) => s.order);
+  const enterMergeMode = useMergeModeStore((s) => s.enter);
+  const exitMergeMode = useMergeModeStore((s) => s.exit);
+  const removeMergeClip = useMergeModeStore((s) => s.removeClip);
+  const clearMergeOrder = useMergeModeStore((s) => s.clear);
+  const setJustMergedId = useMergeModeStore((s) => s.setJustMergedId);
   const [showModal, setShowModal] = useState(false);
+
+  useEscapeToClose(exitMergeMode, mergeActive && !showModal);
 
   const pinnedPack = activeTargetId ? scenepacks.find((p) => p.id === activeTargetId) ?? null : null;
 
   // home and sceneScout both let you collect clips into a scenepack
   const showAddToScenepack = (activePage === "home" || activePage === "sceneScout") && scenepacksFeature.enabled;
+  const canMergeInGrid = activePage === "home";
 
-  if (selectedClips.size === 0 || !showAddToScenepack) return null;
+  const commitMerge = (orderedIds: string[]) => {
+    const res = mergeClipsInList(allClips, orderedIds);
+    if (!res) return;
+    syncEpisodeClips(openedEpisodeId, res.nextClips);
+    setSelectedClips(new Set([res.unified.id]));
+    setFocusedClip(res.unified.src);
+    setFocusedClipId(res.unified.id);
+    setJustMergedId(res.unified.id);
+    window.setTimeout(() => {
+      if (useMergeModeStore.getState().justMergedId === res.unified.id) {
+        useMergeModeStore.getState().setJustMergedId(null);
+      }
+    }, 450);
+    exitMergeMode();
+  };
+
+  if (mergeActive && canMergeInGrid) {
+    const clipById = new Map(allClips.map((c) => [c.id, c]));
+    return (
+      <div className="selection-action-bar merge-order-strip">
+        <span className="selection-action-bar-count">
+          {mergeOrder.length === 0
+            ? "Click clips in playback order"
+            : `Merge order (${mergeOrder.length})`}
+        </span>
+        {mergeOrder.length > 0 && (
+          <div className="merge-order-pills">
+            {mergeOrder.map((id, idx) => {
+              const clip = clipById.get(id);
+              const label = clip
+                ? clip.mergedClips?.length
+                  ? mergedSceneLabel(clip)
+                  : typeof clip.sceneIndex === "number"
+                    ? `#${clip.sceneIndex + 1}`
+                    : `Clip`
+                : `#${idx + 1}`;
+              return (
+                <span key={id} className="merge-order-pill">
+                  <span className="merge-order-pill-num">{idx + 1}</span>
+                  <span className="merge-order-pill-label">{label}</span>
+                  <button
+                    type="button"
+                    className="merge-order-pill-remove"
+                    onClick={() => removeMergeClip(id)}
+                    aria-label={`Remove ${label}`}
+                  >
+                    <FaTimes />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        )}
+        <div className="merge-order-actions">
+          <button
+            type="button"
+            className="selection-action-bar-btn merge-confirm-btn"
+            disabled={mergeOrder.length < 2}
+            onClick={() => commitMerge(mergeOrder)}
+          >
+            Merge {mergeOrder.length >= 2 ? `${mergeOrder.length} clips` : "clips"}
+          </button>
+          {mergeOrder.length > 0 && (
+            <button
+              type="button"
+              className="selection-action-bar-btn"
+              onClick={clearMergeOrder}
+            >
+              {t("selection.clear")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="selection-action-bar-btn"
+            onClick={exitMergeMode}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (selectedClips.size === 0 || (!showAddToScenepack && !canMergeInGrid)) return null;
 
   const quickAddToPinned = () => {
     if (!pinnedPack) return;
@@ -44,6 +141,30 @@ export function SelectionActionBar() {
         <span className="selection-action-bar-count">
           {t("selection.count", { count: selectedClips.size })}
         </span>
+        {canMergeInGrid && selectedClips.size >= 2 && (
+          <Tooltip content="Combine selected clips into one unified clip in the grid">
+            <button
+              className="selection-action-bar-btn merge-confirm-btn"
+              onClick={() => commitMerge([...selectedClips])}
+            >
+              <span>Merge {selectedClips.size} clips</span>
+            </button>
+          </Tooltip>
+        )}
+        {canMergeInGrid && (
+          <Tooltip content="Pick clips in exact playback order (1, 2, 3...) to merge">
+            <button
+              className="selection-action-bar-btn"
+              onClick={() => {
+                const initial = [...selectedClips];
+                setSelectedClips(new Set());
+                enterMergeMode(initial);
+              }}
+            >
+              <span>Merge Order</span>
+            </button>
+          </Tooltip>
+        )}
         {pinnedPack && (
           <Tooltip content={`Add selected clips straight to "${pinnedPack.name}"`}>
             <button

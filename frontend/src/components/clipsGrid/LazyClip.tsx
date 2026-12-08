@@ -25,6 +25,15 @@ import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { removeClipsFromScenepack } from "../../utils/scenepackStorage.ts";
 import { canFindFlowFrom, describeMotion, flowSourceForClip } from "../../features/sceneScout/motion.ts";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore.ts";
+import { useMergeModeStore } from "../../stores/mergeModeStore.ts";
+import {
+  isMergedClip,
+  mergeClipsInList,
+  mergedDurationSec,
+  mergedSceneLabel,
+  syncEpisodeClips,
+  unmergeClipInList,
+} from "../../features/clips/mergeClips.ts";
 import { isGridScrolling, whenGridScrollSettles } from "./gridScroll.ts";
 import { scheduleIdle } from "../../utils/idle.ts";
 
@@ -121,8 +130,9 @@ export const LazyClip = memo(function LazyClip({
     clip.startSec !== undefined &&
     clip.endSec !== undefined &&
     clip.endSec > clip.startSec;
-  const isVideoPlayable = (isVideoMode || isUncutScene) && clip.clipMode !== "failed";
-  const usesRangePreview = isUncutScene;
+  const clipIsMergedEarly = isMergedClip(clip);
+  const isVideoPlayable = (isVideoMode || isUncutScene || clipIsMergedEarly) && clip.clipMode !== "failed";
+  const usesRangePreview = isUncutScene || clipIsMergedEarly;
   const isProcessing =
     clip.originalName === "Merging..." ||
     clip.originalName === "Splitting..." ||
@@ -351,10 +361,20 @@ export const LazyClip = memo(function LazyClip({
   };
 
   const isScout = activePage === "sceneScout";
+  const mergeActive = useMergeModeStore((s) => activePage === "home" && s.active);
+  const mergeOrderPos = useMergeModeStore((s) =>
+    activePage === "home" && s.active ? s.order.indexOf(clip.id) + 1 : 0
+  );
+  const isJustMerged = useMergeModeStore((s) => s.justMergedId === clip.id);
+  const clipIsMerged = isMergedClip(clip);
+  const mergedCount = clip.mergedClips?.length ?? clip.mergedSrcs?.length ?? 0;
+  const mergedDur = clipIsMerged ? mergedDurationSec(clip) : null;
   const durationLabel = showClipDuration && (activePage === "home" || isScout)
-    ? formatClipDuration(clip.startSec, clip.endSec)
+    ? mergedDur !== null
+      ? formatClipDuration(0, mergedDur)
+      : formatClipDuration(clip.startSec, clip.endSec)
     : null;
-  const startTimeLabel = showClipTimestamps ? formatClipTime(clip.startSec) : null;
+  const startTimeLabel = !clipIsMerged && showClipTimestamps ? formatClipTime(clip.startSec) : null;
   const endTimeLabel = startTimeLabel && showClipEndTime &&
     clip.startSec !== undefined && clip.endSec !== undefined && clip.endSec > clip.startSec
     ? formatClipTime(clip.endSec)
@@ -369,12 +389,14 @@ export const LazyClip = memo(function LazyClip({
       ]
         .filter(Boolean)
         .join("\n")
-    : undefined;
+    : clipIsMerged
+      ? `Merged ×${mergedCount} (${mergedSceneLabel(clip)})`
+      : undefined;
 
   return (
     <div
       ref={wrapperRef}
-      className={`clip-wrapper ${isFocused ? "focused" : ""} ${isSelected ? "selected" : ""} ${dragOver ? "scenepack-drag-over" : ""} ${appearDelayMs !== null ? "clip-appear" : ""}`}
+      className={`clip-wrapper ${isFocused ? "focused" : ""} ${isSelected || mergeOrderPos > 0 ? "selected" : ""} ${mergeActive ? "merge-mode-tile" : ""} ${isJustMerged ? "clip-just-merged" : ""} ${dragOver ? "scenepack-drag-over" : ""} ${appearDelayMs !== null ? "clip-appear" : ""}`}
       style={appearDelayMs !== null ? { ["--appear-delay" as any]: `${appearDelayMs}ms` } : undefined}
       title={scoutTooltip}
       onClick={handleClick}
@@ -423,16 +445,32 @@ export const LazyClip = memo(function LazyClip({
         video.resetOnLeave();
       }}
     >
-      {(controlsMounted || isSelected) && (
-        <Tooltip content={isSelected ? t("clip.deselect") : t("clip.select")}>
+      {(controlsMounted || isSelected || mergeActive) && (
+        <Tooltip
+          content={
+            mergeActive
+              ? mergeOrderPos > 0
+                ? `Merge position #${mergeOrderPos} (click to remove)`
+                : "Add to merge order"
+              : isSelected
+                ? t("clip.deselect")
+                : t("clip.select")
+          }
+        >
           <button
-            className={`clip-selected ${isSelected ? "active" : ""}`}
+            className={`clip-selected ${isSelected || mergeOrderPos > 0 ? "active" : ""} ${mergeOrderPos > 0 ? "merge-order-badge" : ""}`}
             onClick={(e) => onToggleSelection(clip.id, e)}
             aria-label={isSelected ? t("clip.deselect") : t("clip.select")}
           >
-            {isSelected ? <FaCheck /> : <FaPlus />}
+            {mergeActive ? (mergeOrderPos > 0 ? <span>{mergeOrderPos}</span> : <FaPlus />) : isSelected ? <FaCheck /> : <FaPlus />}
           </button>
         </Tooltip>
+      )}
+
+      {clipIsMerged && (
+        <div className="clip-merged-badge" title={`Merged scenes ${mergedSceneLabel(clip)}`}>
+          Merged ×{mergedCount}
+        </div>
       )}
 
       {videoClipPending ? (
@@ -582,6 +620,53 @@ export const LazyClip = memo(function LazyClip({
                   ? () => {
                       const source = flowSourceForClip(clip);
                       if (source) void useSceneScoutStore.getState().startFlowSearch(source, { pick: true });
+                    }
+                  : undefined
+              }
+              onMergeClips={
+                activePage === "home" && scenepackTargets.length >= 2
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = mergeClipsInList(
+                        state.clips,
+                        scenepackTargets.map((c) => c.id),
+                      );
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setSelectedClips(new Set([res.unified.id]));
+                      state.setFocusedClip(res.unified.src);
+                      state.setFocusedClipId(res.unified.id);
+                      useMergeModeStore.getState().setJustMergedId(res.unified.id);
+                      window.setTimeout(() => {
+                        if (useMergeModeStore.getState().justMergedId === res.unified.id) {
+                          useMergeModeStore.getState().setJustMergedId(null);
+                        }
+                      }, 450);
+                    }
+                  : undefined
+              }
+              onEnterMergeMode={
+                activePage === "home"
+                  ? () => {
+                      const ids = scenepackTargets.map((c) => c.id);
+                      useAppStateStore.getState().setSelectedClips(new Set());
+                      useMergeModeStore.getState().enter(ids);
+                    }
+                  : undefined
+              }
+              onUnmergeClip={
+                activePage === "home" && scenepackTargets.length === 1 && clipIsMerged
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = unmergeClipInList(state.clips, clip.id);
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setSelectedClips(new Set(res.restored.map((c) => c.id)));
+                      const first = res.restored[0];
+                      if (first) {
+                        state.setFocusedClip(first.src);
+                        state.setFocusedClipId(first.id);
+                      }
                     }
                   : undefined
               }

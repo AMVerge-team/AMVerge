@@ -14,6 +14,7 @@ import {
 } from "../features/export/postPasses";
 import { pickPassTargets, type PassClipPicks } from "../features/export/passTargets";
 import { clipExportSpecs, needsReencodeProfile, separateExportNumbers, singleClipBaseName } from "../features/export/clipSpecs";
+import { isMergedClip } from "../features/clips/mergeClips";
 import { deliverExportedFiles } from "../features/export/deliverExports";
 import { claimProcess } from "../features/processes/singleProcess";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../features/export/remuxPolicy";
@@ -277,6 +278,36 @@ export function useExport({ onRPCUpdate }: Params) {
         let savePath: string;
         if (mergeEnabled) {
           savePath = `${dir}${sep}${await mergeBaseName(selected, dir, format, mergeFileName)}.${format}`;
+          producedFiles = await runExportClips(clipArray, savePath, true, exportOptions);
+        } else if (selected.some(isMergedClip)) {
+          // each unified in-grid clip always exports as one merged file even when global merge is off
+          const normalClips = selected.filter((c) => !isMergedClip(c));
+          const mergedClips = selected.filter(isMergedClip);
+          const allProduced: string[] = [];
+          for (const mc of mergedClips) {
+            const mSpecs = clipExportSpecs(mc);
+            const mBase = await mergeBaseName([mc], dir, format);
+            const mSavePath = `${dir}${sep}${mBase}.${format}`;
+            const out = await runExportClips(mSpecs, mSavePath, true, exportOptions);
+            allProduced.push(...out);
+          }
+          if (normalClips.length > 0) {
+            const firstFile = (normalClips[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
+            const defaultBase = firstFile.replace(/\.[^/.]+$/, "").replace(/_\d{4}$/, "");
+            const numbers = separateExportNumbers(normalClips);
+            const nSpecs = normalClips.flatMap(clipExportSpecs).map((spec, i) => ({ ...spec, scene_index: numbers[i] }));
+            const tails = numbers.map((n) => `_${String(n).padStart(4, "0")}`);
+            const base = await invoke<string>("unique_export_base_name", {
+              dir,
+              base: sanitizeExportBaseName(defaultBase),
+              extension: format,
+              suffixes: tails.flatMap((tail) => [tail, ...Object.values(PASS_SUFFIX).map((pass) => `${tail}${pass}`)]),
+            });
+            const nSavePath = `${dir}${sep}${base}_####.${format}`;
+            const out = await runExportClips(nSpecs, nSavePath, false, exportOptions);
+            allProduced.push(...out);
+          }
+          producedFiles = allProduced;
         } else {
           const firstFile = (selected[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
           const defaultBase = firstFile.replace(/\.[^/.]+$/, "").replace(/_\d{4}$/, "");
@@ -291,9 +322,8 @@ export function useExport({ onRPCUpdate }: Params) {
             suffixes: tails.flatMap((tail) => [tail, ...Object.values(PASS_SUFFIX).map((pass) => `${tail}${pass}`)]),
           });
           savePath = `${dir}${sep}${base}_####.${format}`;
+          producedFiles = await runExportClips(clipArray, savePath, false, exportOptions);
         }
-
-        producedFiles = await runExportClips(clipArray, savePath, mergeEnabled, exportOptions);
         await deliverExportedFiles(producedFiles);
         rpcFinished();
       } catch (err) {

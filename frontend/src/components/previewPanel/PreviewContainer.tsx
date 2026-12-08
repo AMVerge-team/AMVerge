@@ -13,6 +13,7 @@ import { useAppPersistedStore } from "../../stores/appStore.ts";
 import { useUIStateStore } from "../../stores/UIStore.ts";
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 import { usePreviewTranscode } from "../../features/preview/usePreviewTranscode.ts";
+import { buildMergeSegments, isMergedClip } from "../../features/clips/mergeClips.ts";
 import LoadingSpinner from "../common/LoadingSpinner";
 import { imageThumbnail, mediaSrc, mediaSrcVersioned } from "../../utils/mediaSrc";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
@@ -138,10 +139,41 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const { needed: configuredTranscode, preset: transcodePreset } = usePreviewTranscode();
 
+  // unified in-grid merged clip: build/reuse a cached merged MP4 so the player plays every segment in order
+  const mergedSegments = isMergedClip(sourceClipObj) && sourceClipObj ? buildMergeSegments(sourceClipObj) : null;
+  const mergedPreviewKey = mergedSegments
+    ? `merged|${mergedSegments.map((s) => `${s.path}@${s.startSec ?? ""}..${s.endSec ?? ""}`).join("|")}|${previewAudioStreamIndex ?? "default"}|${transcodePreset.height}|${transcodePreset.crf}`
+    : null;
+  const [mergedPreviewCut, setMergedPreviewCut] = React.useState<{ key: string; path: string } | null>(null);
+  const mergedPreviewSrc = mergedPreviewCut && mergedPreviewCut.key === mergedPreviewKey ? mergedPreviewCut.path : null;
+  const [mergedPreviewErrorKey, setMergedPreviewErrorKey] = React.useState<string | null>(null);
+  const mergedPreviewFailed = mergedPreviewKey !== null && mergedPreviewErrorKey === mergedPreviewKey;
+
+  React.useEffect(() => {
+    if (!mergedSegments || !mergedPreviewKey) return;
+    let cancelled = false;
+    invoke<string>("ensure_merged_range_preview", {
+      segments: mergedSegments,
+      audioStreamIndex: previewAudioStreamIndex ?? undefined,
+      previewHeight: transcodePreset.height,
+      previewCrf: transcodePreset.crf,
+    })
+      .then((path) => {
+        if (!cancelled && path) setMergedPreviewCut({ key: mergedPreviewKey, path });
+      })
+      .catch((err) => {
+        console.warn("merged range preview failed", err);
+        if (!cancelled) setMergedPreviewErrorKey(mergedPreviewKey);
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mergedPreviewKey, previewAudioStreamIndex, transcodePreset]);
+
   // an uncut scene plays straight from its source episode, seeked to its range, which is instant
   // only a scout result or a source the webview can't decode (10-bit hevc, xvid) waits on the short
   // x264 range cut; doing that for every uncut clip ran an ffmpeg encode per click during imports
   const sceneRange =
+    !mergedSegments &&
     !sourceClipObj?.clipPath &&
     !webpPreviewMode &&
     (Boolean(sourceClipObj?.database) || configuredTranscode) &&
@@ -159,9 +191,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const inSceneRangeSeekFallback =
     sceneRange !== null && sceneRangeKey !== null && sceneRangeSeekFallbackKey === sceneRangeKey && !sceneRangeFailed;
 
-  const previewVideoSrc = sceneRange ? sceneRangeSrc : (sourceClipObj?.clipPath || props.sourceClip);
-  // range previews start at zero like materialized clips
-  const isCutClip = Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
+  const previewVideoSrc = mergedSegments
+    ? mergedPreviewSrc
+    : sceneRange
+      ? sceneRangeSrc
+      : (sourceClipObj?.clipPath || props.sourceClip);
+  // range previews and merged previews start at zero like materialized clips
+  const isCutClip = Boolean(mergedSegments) || Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
   const sceneStartTime = isCutClip ? undefined : sourceClipObj?.startSec;
   const sceneEndTime = isCutClip ? undefined : sourceClipObj?.endSec;
 
@@ -210,16 +246,16 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneRangeKey, webpPreviewMode, transcodePreset]);
 
-  const previewProxyKey = previewVideoSrc && !sceneRange
+  const previewProxyKey = previewVideoSrc && !sceneRange && !mergedSegments
     ? `${previewVideoSrc}|${selectedMappedAudioStreamIndex ?? "default"}|${needsPreviewTranscode}|${transcodePreset.height}|${transcodePreset.crf}`
     : null;
   const languageProxySrc = languageProxy?.key === previewProxyKey ? languageProxy?.path ?? null : null;
-  const previewFailed = sceneRangeFailed || (previewProxyKey !== null && proxyErrorKey === previewProxyKey);
+  const previewFailed = mergedPreviewFailed || sceneRangeFailed || (previewProxyKey !== null && proxyErrorKey === previewProxyKey);
 
   // build only the focused clip's proxy, keyed by source, audio and quality
   React.useEffect(() => {
     if (webpPreviewMode) return;
-    if (sceneRange) return;
+    if (sceneRange || mergedSegments) return;
     if (!previewVideoSrc || isRemoteVideo) return;
     if (selectedMappedAudioStreamIndex === null && !needsPreviewTranscode) return;
     let cancelled = false;
@@ -246,11 +282,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   ]);
 
   // the raw clip renders black while a transcode is pending, so the player waits for the proxy
-  const playableVideoSrc = sceneRange
-    ? (inSceneRangeSeekFallback ? sceneRange.videoPath : sceneRangeSrc)
-    : needsPreviewTranscode
-      ? languageProxySrc
-      : (languageProxySrc ?? previewVideoSrc);
+  const playableVideoSrc = mergedSegments
+    ? mergedPreviewSrc
+    : sceneRange
+      ? (inSceneRangeSeekFallback ? sceneRange.videoPath : sceneRangeSrc)
+      : needsPreviewTranscode
+        ? languageProxySrc
+        : (languageProxySrc ?? previewVideoSrc);
 
   // source-anchored time window for the focused scene (mirrors the grid's webp window)
   const sourcePath = sourceClipObj ? (sourceClipObj.originalPath || sourceClipObj.src) : null;
