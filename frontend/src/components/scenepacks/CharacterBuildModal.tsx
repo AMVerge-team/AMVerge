@@ -502,10 +502,8 @@ export default function CharacterBuildModal() {
       >
         <div className="char-modal-header">
           <div className="char-modal-title-group">
-            <span className="char-modal-icon">
-              <CharacterScanIcon />
-            </span>
-            <div className="char-modal-title-text">
+            <div className="char-modal-title-row">
+              <CharacterScanIcon className="char-modal-icon" />
               <h2 className="char-modal-title">
                 {step === 2
                   ? "Review Cast & Build Scenepacks"
@@ -513,20 +511,20 @@ export default function CharacterBuildModal() {
                     ? "Scanning Episodes for Characters"
                     : "Find Characters in Episodes"}
               </h2>
-              <p className="char-modal-subtitle">
-                {step === 2
-                  ? `${sortedCharacters.length} ${
-                      sortedCharacters.length === 1 ? "character" : "characters"
-                    } found across ${selectedEpisodes.length} ${
-                      selectedEpisodes.length === 1 ? "episode" : "episodes"
-                    }.`
-                  : scanning
-                    ? `Analyzing ${selectedEpisodes.length} ${
-                        selectedEpisodes.length === 1 ? "episode" : "episodes"
-                      } in ${mode} mode.`
-                    : "Select imported Library episodes to detect and group recurring anime characters."}
-              </p>
             </div>
+            <p className="char-modal-subtitle">
+              {step === 2
+                ? `${sortedCharacters.length} ${
+                    sortedCharacters.length === 1 ? "character" : "characters"
+                  } found across ${selectedEpisodes.length} ${
+                    selectedEpisodes.length === 1 ? "episode" : "episodes"
+                  }.`
+                : scanning
+                  ? `Analyzing ${selectedEpisodes.length} ${
+                      selectedEpisodes.length === 1 ? "episode" : "episodes"
+                    } in ${mode} mode.`
+                  : "Select imported Library episodes to detect and group recurring anime characters."}
+            </p>
           </div>
           <button
             type="button"
@@ -1112,7 +1110,7 @@ export default function CharacterBuildModal() {
                           ) : (
                             <button
                               type="button"
-                              className="episode-modal-btn primary char-card-build-btn"
+                              className="episode-modal-btn char-card-build-btn"
                               disabled={matchingScenes.length === 0}
                               onClick={() => void createPackForCharacter(char)}
                             >
