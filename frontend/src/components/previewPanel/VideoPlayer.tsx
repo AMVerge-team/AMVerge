@@ -322,6 +322,59 @@ export default function VideoPlayer({
     }
   }, []);
 
+  // NLE player shortcuts: Space/K (play/pause), J (-1s), L (speed/play), M (mute), F (fullscreen)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector(".modal-overlay, .command-palette-overlay")) return;
+
+      const key = e.key.toLowerCase();
+      if (e.code === "Space" || key === "k") {
+        // avoid double-toggling when a button itself has focus
+        if (e.code === "Space" && target?.tagName === "BUTTON") return;
+        e.preventDefault();
+        togglePlay();
+      } else if (key === "m" && !silent) {
+        e.preventDefault();
+        toggleMute();
+      } else if (key === "f") {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (key === "j") {
+        const v = videoRef.current;
+        if (!v) return;
+        e.preventDefault();
+        const floor = startTime ?? 0;
+        v.currentTime = Math.max(floor, v.currentTime - 1);
+        setCurrent(v.currentTime);
+        onTimeUpdate?.(v.currentTime);
+      } else if (key === "l") {
+        const v = videoRef.current;
+        if (!v) return;
+        e.preventDefault();
+        if (v.paused) {
+          v.play().catch(() => {});
+        } else {
+          const speeds = [1, 1.5, 2, 0.5] as const;
+          const idx = speeds.indexOf(playbackSpeed as (typeof speeds)[number]);
+          setPlaybackSpeed(speeds[(idx + 1) % speeds.length]);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [togglePlay, toggleMute, toggleFullscreen, silent, startTime, onTimeUpdate, playbackSpeed, setPlaybackSpeed]);
+
   const hasSceneRange =
     !scrubbing &&
     startTime !== undefined &&
