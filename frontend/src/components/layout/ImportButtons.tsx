@@ -2,13 +2,12 @@ import { AiSceneDetectionIcon, KeyframeDetectionIcon, NoDetectionIcon } from "..
 import { nextDetectionMethod } from "../../features/import/detectionCycle";
 import { useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { FaSyncAlt, MergeClipsIcon } from '../icons/animated';
+import { FaSyncAlt } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
 import InfoButton from "../common/InfoButton";
 import PreviewAllToggle from "../common/PreviewAllToggle";
 import { SelectionCount } from "../clipsGrid/SelectionCount";
 import { useAppStateStore } from "../../stores/appStore";
-import { useMergeModeStore } from "../../stores/mergeModeStore";
 import { useUIStateStore } from "../../stores/UIStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
@@ -71,22 +70,6 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
     openEpisodeById(openedEpisodeId);
   };
 
-  const mergeActive = useMergeModeStore((s) => s.active);
-  const enterMergeMode = useMergeModeStore((s) => s.enter);
-  const exitMergeMode = useMergeModeStore((s) => s.exit);
-  const clipCount = useAppStateStore((s) => s.clips.length);
-  const setSelectedClips = useAppStateStore((s) => s.setSelectedClips);
-
-  const handleToggleMergeMode = () => {
-    if (mergeActive) {
-      exitMergeMode();
-      return;
-    }
-    const preselected = [...useAppStateStore.getState().selectedClips];
-    setSelectedClips(new Set());
-    enterMergeMode(preselected);
-  };
-
   return (
       <main
         className="clips-import grid-toolbar"
@@ -144,26 +127,6 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
             <>
             {/* wrapper span: a disabled button fires no pointer events of its
                 own, so the tooltip listens on the element around it */}
-            <Tooltip
-              content={
-                mergeActive
-                  ? "Exit Merge mode (Esc)"
-                  : "Pick clips in playback order (1, 2, 3…) to combine into one clip"
-              }
-            >
-              <span className="tooltip-anchor">
-                <button
-                  type="button"
-                  className={`import-button panel-toggle-button${mergeActive ? " active" : ""}`}
-                  onClick={handleToggleMergeMode}
-                  disabled={!mergeActive && (importBusy || clipCount < 2)}
-                  aria-label={mergeActive ? "Cancel Merge mode" : "Merge clips in order"}
-                  aria-pressed={mergeActive}
-                >
-                  <MergeClipsIcon />
-                </button>
-              </span>
-            </Tooltip>
             <Tooltip content={t("importButtons.refreshEpisode")}>
               <span className="tooltip-anchor">
                 <button
