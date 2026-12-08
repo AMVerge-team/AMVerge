@@ -39,60 +39,42 @@ export function MergeClipsIcon({ size = '1em', className, ...rest }: MergeClipsI
       initial="rest"
       animate={playing}
     >
-      {/* Left clip half sliding inward on hover/tap */}
-      <motion.path
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M9.5 6H5.5A2.5 2.5 0 0 0 3 8.5v7A2.5 2.5 0 0 0 5.5 18h4"
+      {/* Two streams converging into one upward merge arrow */}
+      <motion.g
         variants={{
-          rest: { x: 0 },
+          rest: { y: 0 },
           hover: {
-            x: [0, 1.4, 0],
-            transition: { duration: 0.36, times: [0, 0.5, 1], ease: ['easeOut', 'easeInOut'] },
+            y: [0, -1.6, 0],
+            transition: { duration: 0.34, times: [0, 0.5, 1], ease: ['easeOut', 'easeInOut'] },
           },
           tap: {
-            x: [0, 2.2, 0],
-            transition: { duration: 0.42, ease: 'easeInOut' },
+            y: [0, -2.5, 0],
+            transition: { duration: 0.4, ease: 'easeInOut' },
           },
         }}
-      />
-      {/* Right clip half sliding inward on hover/tap */}
-      <motion.path
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M14.5 6h4A2.5 2.5 0 0 1 21 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-4"
-        variants={{
-          rest: { x: 0 },
-          hover: {
-            x: [0, -1.4, 0],
-            transition: { duration: 0.36, times: [0, 0.5, 1], ease: ['easeOut', 'easeInOut'] },
-          },
-          tap: {
-            x: [0, -2.2, 0],
-            transition: { duration: 0.42, ease: 'easeInOut' },
-          },
-        }}
-      />
-      {/* Center join seam / arrows */}
-      <path
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M12 4.5v15"
-        opacity="0.55"
-      />
-      <path
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M7.5 12h9"
-      />
+      >
+        <path
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M8 6.5L12 2.5L16 6.5"
+        />
+        <path
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M12 2.5v10a4 4 0 0 1-1.17 2.83L4.5 21.5"
+        />
+        <path
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M19.5 21.5l-4.8-4.8"
+        />
+      </motion.g>
     </motion.svg>
   );
 }
