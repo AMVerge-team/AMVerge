@@ -794,7 +794,7 @@ pub async fn ensure_merged_range_preview(
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
     let mut hasher = DefaultHasher::new();
-    "merged_range_v1".hash(&mut hasher);
+    "merged_range_v2".hash(&mut hasher);
     for seg in &segments {
         seg.path.hash(&mut hasher);
         seg.start_sec.map(|s| (s * 1000.0).round() as u64).hash(&mut hasher);
@@ -899,11 +899,11 @@ pub async fn ensure_merged_range_preview(
                         let fine = (start - coarse).max(0.0);
                         let dur = (end - start).max(0.05);
                         format!(
-                            "[{idx}:a:{a_idx}]atrim=start={fine:.6}:duration={dur:.6},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                            "[{idx}:a:{a_idx}]atrim=start={fine:.6}:duration={dur:.6},asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
                         )
                     } else {
                         format!(
-                            "[{idx}:a:{a_idx}]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                            "[{idx}:a:{a_idx}]asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
                         )
                     }
                 } else {
