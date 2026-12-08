@@ -11,7 +11,12 @@ import { useClipStagger } from "./useClipStagger.ts";
 import { useClipVideoSource } from "./useClipVideoSource.ts";
 import { useClipVideoElement } from "./useClipVideoElement.ts";
 import { useDownloadTone } from "./useDownloadTone.ts";
-import { formatClipDuration, formatClipTime, formatClipTimeframe, formatScoreWithConfidence } from "./clipFormat.ts";
+import {
+  formatClipDuration,
+  formatClipTime,
+  formatClipTimeframe,
+  formatScoreWithConfidence,
+} from "./clipFormat.ts";
 import { imageThumbnail, mediaSrcVersioned } from "../../utils/mediaSrc.ts";
 import { useAppStateStore } from "../../stores/appStore.ts";
 import { selectOverlayOpen, useUIStateStore } from "../../stores/UIStore.ts";
@@ -363,7 +368,12 @@ export const LazyClip = memo(function LazyClip({
     ? [
         clip.originalName,
         t("clip.tooltip.timeframe", { timeframe: formatClipTimeframe(clip.startSec, clip.endSec, true) }),
-        clip.score !== undefined ? formatScoreWithConfidence(clip.score) : null,
+        clip.score !== undefined
+          ? formatScoreWithConfidence(clip.score, clip.scoreKind, {
+              textScore: clip.textScore,
+              imageScore: clip.imageScore,
+            })
+          : null,
         clip.motion ? t("clip.tooltip.starts", { motion: describeMotion(clip.motion.start) }) : null,
         clip.motion ? t("clip.tooltip.ends", { motion: describeMotion(clip.motion.end) }) : null,
       ]

@@ -1,5 +1,14 @@
 // wire types mirroring `src-tauri/src/commands/scene_scout/types.rs` and the cli's json
 
+export type ScoreKind = "text" | "image" | "hybrid";
+
+/** a reference image attached to the search bar */
+export type QueryImage = {
+  path: string;
+  name: string;
+  isTemp?: boolean;
+};
+
 /** a search database on disk, and what it holds */
 export type ScoutDatabase = {
   name: string;
@@ -76,8 +85,11 @@ export type ScoutHit = {
   endMs: number;
   startSec: number;
   endSec: number;
-  /** cosine similarity, 0..1 */
+  /** cosine similarity (0..1), or fused sigmoid score (0..1) for hybrid searches */
   score: number;
+  scoreKind?: ScoreKind | null;
+  textScore?: number | null;
+  imageScore?: number | null;
   database: string;
   /** base64 jpeg, absent when thumbnails were turned off in search settings */
   thumbnailB64: string | null;

@@ -50,6 +50,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     state.mode === "flow" ? state.flowSearching : state.searching
   );
   const scoutLastQuery = useSceneScoutStore((state) => state.lastQuery);
+  const scoutLastQueryImage = useSceneScoutStore((state) => state.lastQueryImage);
   const scoutHasFlowClip = useSceneScoutStore((state) => state.flowFrom !== null);
   const importToken = useAppStateStore((state) => state.importToken);
   const setFocusedClip = useAppStateStore((state) => state.setFocusedClip);
@@ -704,7 +705,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               )
               : activePage === "sceneScout"
               ? (
-                scoutLastQuery ? (
+                scoutLastQuery || scoutLastQueryImage ? (
                   <>{t("emptyGrid.searchNoMatch.title")}<br/>{t("emptyGrid.searchNoMatch.hint")}</>
                 ) : (
                   <>{t("emptyGrid.searchIdle.title")}<br/>{t("emptyGrid.searchIdle.hint")}</>

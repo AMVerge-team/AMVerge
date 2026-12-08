@@ -72,11 +72,15 @@ export function scoutSearch(
   settings: ScoutSearchSettings,
   customPath: string | null,
   flowFrom: FlowSource | null = null,
-  computeDevice: string | null = null
+  computeDevice: string | null = null,
+  imagePath: string | null = null,
+  textWeight: number | null = null
 ): Promise<ScoutHit[]> {
   return invoke<ScoutHit[]>("scout_search", {
     args: {
       query,
+      image: imagePath,
+      textWeight,
       databases: settings.selectedDatabases,
       videos: settings.selectedVideos,
       excludeVideos: settings.excludeVideos ?? [],
@@ -161,6 +165,10 @@ export function scoutGenerateThumbnails(
     "scout_generate_thumbnails",
     { database, customPath, reportProgress, missingOnly }
   );
+}
+
+export function scoutSaveTempQueryImage(bytes: number[], extension: string): Promise<string> {
+  return invoke<string>("scout_save_temp_query_image", { bytes, extension });
 }
 
 export type ScoutRelinkResult = {
