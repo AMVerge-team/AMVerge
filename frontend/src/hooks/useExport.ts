@@ -266,6 +266,7 @@ export function useExport({ onRPCUpdate }: Params) {
 
       // fed to the passes once the export loader closes; empty on failure so no passes run
       let producedFiles: string[] = [];
+      let producedOwners: string[] | null = null;
 
       try {
         useAppStateStore.setState({ exportMerges: mergeEnabled });
@@ -284,12 +285,14 @@ export function useExport({ onRPCUpdate }: Params) {
           const normalClips = selected.filter((c) => !isMergedClip(c));
           const mergedClips = selected.filter(isMergedClip);
           const allProduced: string[] = [];
+          const allOwners: string[] = [];
           for (const mc of mergedClips) {
             const mSpecs = clipExportSpecs(mc);
             const mBase = await mergeBaseName([mc], dir, format);
             const mSavePath = `${dir}${sep}${mBase}.${format}`;
             const out = await runExportClips(mSpecs, mSavePath, true, exportOptions);
             allProduced.push(...out);
+            allOwners.push(...out.map(() => mc.id));
           }
           if (normalClips.length > 0) {
             const firstFile = (normalClips[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
@@ -306,8 +309,10 @@ export function useExport({ onRPCUpdate }: Params) {
             const nSavePath = `${dir}${sep}${base}_####.${format}`;
             const out = await runExportClips(nSpecs, nSavePath, false, exportOptions);
             allProduced.push(...out);
+            allOwners.push(...specOwners(normalClips));
           }
           producedFiles = allProduced;
+          producedOwners = allOwners;
         } else {
           const firstFile = (selected[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
           const defaultBase = firstFile.replace(/\.[^/.]+$/, "").replace(/_\d{4}$/, "");
@@ -335,7 +340,7 @@ export function useExport({ onRPCUpdate }: Params) {
 
       // the export loader is closed now, and the passes modal drives itself
       if (producedFiles.length > 0 && anyPassEnabled(passesSnapshot)) {
-        const owners = mergeEnabled ? [] : specOwners(selected);
+        const owners = mergeEnabled ? [] : (producedOwners ?? specOwners(selected));
         const targets: PassTarget[] = producedFiles.map((path, i) =>
           mergeEnabled
             ? { path, depth: picks.depth.size > 0, upscale: picks.upscale.size > 0 }
