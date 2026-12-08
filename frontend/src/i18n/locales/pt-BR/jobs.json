@@ -63,6 +63,8 @@
     "keyframeClipsReady": "",
     "scenesDetected": "",
     "loadingSiglip": "",
+    "downloadingSiglip": "",
+    "downloadingSiglipProgress": "",
     "detectingScenes": "",
     "sampling_one": "",
     "sampling_other": "",
