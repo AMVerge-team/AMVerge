@@ -36,7 +36,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.68);
+  background: rgba(0, 0, 0, 0.78);
   pointer-events: none;
   z-index: 2;
 }
@@ -73,13 +73,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(var(--accent-rgb, 239, 68, 68), 0.85);
+  background: rgba(12, 12, 16, 0.94);
+  border: 1.5px solid rgba(var(--accent-rgb, 239, 68, 68), 0.9);
   cursor: col-resize;
-  transition: background 120ms ease;
+  transition: background 120ms ease, border-color 120ms ease;
 }
 
 .clip-trim-handle:hover {
-  background: var(--accent);
+  background: rgba(20, 20, 26, 0.98);
+  border-color: var(--accent);
 }
 
 .clip-trim-handle.left {
@@ -94,9 +96,9 @@
 
 .clip-trim-grip {
   width: 2px;
-  height: 14px;
+  height: 16px;
   border-radius: 1px;
-  background: rgba(0, 0, 0, 0.72);
+  background: var(--accent);
 }
 
 .clip-filmstrip-playhead {

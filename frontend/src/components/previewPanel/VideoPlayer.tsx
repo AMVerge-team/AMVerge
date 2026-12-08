@@ -30,6 +30,8 @@ type VideoPlayerProps = {
   onDurationChange?: (duration: number) => void;
   /** imperative seek trigger from external scrubbers like ClipFilmstripBar */
   seekRequest?: { time: number; seq: number } | null;
+  /** true while dragging playhead or trim handles: pauses playback and skips endTime loop bounce */
+  scrubbing?: boolean;
   onError?: () => void;
   /** image shown over the player until the first frame at the scene start is on screen, instead of black */
   poster?: string;
@@ -46,6 +48,7 @@ export default function VideoPlayer({
   onTimeUpdate,
   onDurationChange,
   seekRequest,
+  scrubbing = false,
   onError,
   poster,
   silent = false,
@@ -74,12 +77,27 @@ export default function VideoPlayer({
   // the level mid-drag, held locally; null follows the prop
   const [dragVolume, setDragVolume] = useState<number | null>(null);
 
+  const wasPlayingBeforeScrubRef = useRef(false);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (scrubbing) {
+      wasPlayingBeforeScrubRef.current = !v.paused;
+      if (!v.paused) v.pause();
+    } else if (wasPlayingBeforeScrubRef.current) {
+      wasPlayingBeforeScrubRef.current = false;
+      v.play().catch(() => {});
+    }
+  }, [scrubbing]);
+
   useEffect(() => {
     if (!seekRequest) return;
     const v = videoRef.current;
     if (!v || !Number.isFinite(seekRequest.time)) return;
-    v.currentTime = Math.max(0, seekRequest.time);
+    const maxSeek = v.duration && Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.02) : seekRequest.time;
+    v.currentTime = Math.max(0, Math.min(maxSeek, seekRequest.time));
     setCurrent(v.currentTime);
+    setFrameShown(true);
     onTimeUpdate?.(v.currentTime);
   }, [seekRequest, onTimeUpdate]);
 
@@ -305,6 +323,7 @@ export default function VideoPlayer({
   }, []);
 
   const hasSceneRange =
+    !scrubbing &&
     startTime !== undefined &&
     endTime !== undefined &&
     isFinite(startTime) &&
@@ -319,13 +338,15 @@ export default function VideoPlayer({
   // jump to the scene start once per clip; canplay also fires after every user seek
   const initialSeekPendingRef = useRef(true);
   useEffect(() => {
+    if (scrubbing) return;
     initialSeekPendingRef.current = true;
-  }, [clipId, src, startTime]);
+  }, [clipId, src]);
 
   // a new clip in the same element (same src, new range) gets its poster back until it has a frame
   useEffect(() => {
+    if (scrubbing) return;
     setFrameShown(false);
-  }, [clipId, src, startTime]);
+  }, [clipId, src]);
 
   // reveals the video on the first composited frame that is not mid-seek, so it never flashes frame 0 or black
   const revealOnNextFrame = useCallback((v: HTMLVideoElement) => {

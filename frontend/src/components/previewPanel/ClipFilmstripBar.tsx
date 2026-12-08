@@ -29,6 +29,8 @@ type ClipFilmstripBarProps = {
   onSeek: (absTime: number) => void;
   /** called while dragging trim handles so VideoPlayer can loop inside [absIn, absOut] */
   onDraftRangeChange?: (range: { start: number; end: number } | null) => void;
+  /** true while pointer-dragging playhead or In/Out brackets so player holds the exact frame */
+  onScrubbingChange?: (scrubbing: boolean) => void;
   onSplitAt: (relSplitSec: number, clipDuration: number) => void;
   onTrimCommit: (relIn: number, relOut: number, clipDuration: number, keepCutParts: boolean) => void;
   onResetTrim: () => void;
@@ -43,6 +45,7 @@ export function ClipFilmstripBar({
   currentTime,
   onSeek,
   onDraftRangeChange,
+  onScrubbingChange,
   onSplitAt,
   onTrimCommit,
   onResetTrim,
@@ -101,6 +104,13 @@ export function ClipFilmstripBar({
     },
     [duration],
   );
+
+  useEffect(() => {
+    onScrubbingChange?.(dragging !== null);
+    return () => {
+      if (dragging !== null) onScrubbingChange?.(false);
+    };
+  }, [dragging, onScrubbingChange]);
 
   // pointer drag handling for playhead & left/right trim brackets
   useEffect(() => {

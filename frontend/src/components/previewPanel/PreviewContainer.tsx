@@ -212,6 +212,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const [playerDuration, setPlayerDuration] = React.useState(0);
   const [seekRequest, setSeekRequest] = React.useState<{ time: number; seq: number } | null>(null);
   const [draftTrimRange, setDraftTrimRange] = React.useState<{ start: number; end: number } | null>(null);
+  const [filmstripScrubbing, setFilmstripScrubbing] = React.useState(false);
 
   React.useEffect(() => {
     setPlayerTime(0);
@@ -569,6 +570,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                   onTimeUpdate={handlePlayerTimeUpdate}
                   onDurationChange={setPlayerDuration}
                   seekRequest={seekRequest}
+                  scrubbing={filmstripScrubbing}
                   poster={previewPoster}
                   onError={() => {
                     if (sceneRangeKey) {
@@ -608,6 +610,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                   currentTime={playerTime}
                   onSeek={handleFilmstripSeek}
                   onDraftRangeChange={setDraftTrimRange}
+                  onScrubbingChange={setFilmstripScrubbing}
                   onSplitAt={handleSplitAt}
                   onTrimCommit={handleTrimCommit}
                   onResetTrim={handleResetTrim}
