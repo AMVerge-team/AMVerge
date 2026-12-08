@@ -57,6 +57,16 @@ export function mergedSceneLabel(clip: ClipItem): string {
 
 export function buildMergeSegments(clip: ClipItem): MergePreviewSegment[] {
   const leaves = flattenLeafClips(clip);
+  // contiguous scenes from the same source episode: read one continuous range from the source
+  // instead of concatenating pre-cut mp4s (eliminates AAC priming/padding audio cuts at joins)
+  if (isContiguousSameSource(leaves)) {
+    const sourcePath = leaves[0].originalPath || leaves[0].src;
+    const startSec = leaves[0].startSec;
+    const endSec = leaves[leaves.length - 1].endSec;
+    if (sourcePath && typeof startSec === "number" && typeof endSec === "number" && endSec > startSec) {
+      return [{ path: sourcePath, startSec, endSec }];
+    }
+  }
   return leaves.map((c) => {
     if (c.clipPath) {
       return { path: c.clipPath };

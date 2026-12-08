@@ -658,7 +658,7 @@
 .clip-merged-badge {
   position: absolute;
   top: 7px;
-  left: 7px;
+  right: 7px;
   z-index: 6;
   padding: 2px 7px;
   border-radius: 999px;
