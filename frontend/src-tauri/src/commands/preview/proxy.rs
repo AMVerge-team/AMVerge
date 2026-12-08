@@ -739,3 +739,250 @@ pub async fn ensure_merged_preview(
     let final_path = preview_path.to_string_lossy().to_string();
     Ok(final_path)
 }
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergePreviewSegment {
+    pub path: String,
+    pub start_sec: Option<f64>,
+    pub end_sec: Option<f64>,
+}
+
+fn probe_audio_stream_count(ffprobe: &std::path::Path, path: &str) -> u32 {
+    let mut cmd = Command::new(ffprobe);
+    apply_no_window(&mut cmd);
+    cmd.args([
+        "-v", "error",
+        "-select_streams", "a",
+        "-show_entries", "stream=index",
+        "-of", "csv=p=0",
+        path,
+    ]);
+    match cmd.stdout(Stdio::piped()).stderr(Stdio::null()).output() {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .count() as u32,
+        _ => 0,
+    }
+}
+
+#[tauri::command]
+pub async fn ensure_merged_range_preview(
+    app: AppHandle,
+    proxy_locks: State<'_, PreviewProxyLocks>,
+    transcode_slots: State<'_, PreviewTranscodeSlots>,
+    ffmpeg_pids: State<'_, ActiveFfmpegPids>,
+    segments: Vec<MergePreviewSegment>,
+    audio_stream_index: Option<u32>,
+    preview_height: Option<u32>,
+    preview_crf: Option<u32>,
+) -> Result<String, String> {
+    if segments.is_empty() {
+        return Err("segments is empty".to_string());
+    }
+
+    for seg in &segments {
+        if !PathBuf::from(&seg.path).is_file() {
+            return Err(format!("Clip file not found: {}", file_name_only(&seg.path)));
+        }
+    }
+
+    let preview_height = preview_height.unwrap_or(480).clamp(144, 2160);
+    let preview_crf = preview_crf.unwrap_or(30).clamp(0, 51);
+
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    "merged_range_v1".hash(&mut hasher);
+    for seg in &segments {
+        seg.path.hash(&mut hasher);
+        seg.start_sec.map(|s| (s * 1000.0).round() as u64).hash(&mut hasher);
+        seg.end_sec.map(|s| (s * 1000.0).round() as u64).hash(&mut hasher);
+    }
+    audio_stream_index.hash(&mut hasher);
+    preview_height.hash(&mut hasher);
+    preview_crf.hash(&mut hasher);
+    let hash = hasher.finish();
+
+    let cache_dir = preview_cache_dir(&app)?;
+    let preview_path = cache_dir.join(format!("m_{hash:016x}.mp4"));
+    let preview_tmp_path = cache_dir.join(format!("m_{hash:016x}.tmp.mp4"));
+
+    let lock_key = preview_path.to_string_lossy().to_string();
+    let clip_lock = {
+        let mut map = proxy_locks.inner.lock().await;
+        map.retain(|_, v| Arc::strong_count(v) > 1);
+        map.entry(lock_key)
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    };
+    let _guard = clip_lock.lock().await;
+
+    if let Some(hit) = cached_preview(&preview_path, true) {
+        return Ok(hit);
+    }
+
+    let _slot = transcode_slots
+        .semaphore
+        .acquire()
+        .await
+        .map_err(|_| "Preview transcode queue closed".to_string())?;
+
+    if let Some(hit) = cached_preview(&preview_path, true) {
+        return Ok(hit);
+    }
+
+    let ffmpeg = resolve_bundled_tool(&app, "ffmpeg")?;
+    let ffprobe = resolve_bundled_tool(&app, "ffprobe")?;
+    let _ = std::fs::remove_file(&preview_tmp_path);
+
+    let output_clone = preview_tmp_path.clone();
+    let pids = ffmpeg_pids.pids.clone();
+    let segs_clone = segments.clone();
+
+    let ffmpeg_output = tokio::task::spawn_blocking(move || {
+        use std::collections::HashMap;
+        let mut audio_counts: HashMap<String, u32> = HashMap::new();
+        for seg in &segs_clone {
+            audio_counts
+                .entry(seg.path.clone())
+                .or_insert_with(|| probe_audio_stream_count(&ffprobe, &seg.path));
+        }
+        let any_has_audio = audio_counts.values().any(|&c| c > 0);
+        let requested_audio = audio_stream_index.unwrap_or(0);
+
+        let mut cmd = Command::new(&ffmpeg);
+        apply_no_window(&mut cmd);
+        #[cfg(not(windows))]
+        cmd.process_group(0);
+        cmd.args(["-y", "-hide_banner", "-loglevel", "error"]);
+
+        let mut filter_parts: Vec<String> = Vec::with_capacity(segs_clone.len() * 2 + 1);
+        let mut concat_inputs = String::new();
+
+        for (idx, seg) in segs_clone.iter().enumerate() {
+            let ranged = match (seg.start_sec, seg.end_sec) {
+                (Some(s), Some(e)) if e > s && s >= 0.0 => Some((s, e)),
+                _ => None,
+            };
+
+            if let Some((start, _)) = ranged {
+                let coarse = (start - 2.0).max(0.0);
+                if coarse > 0.0 {
+                    cmd.args(["-ss", &format!("{coarse:.3}")]);
+                }
+            }
+            cmd.args(["-i", &seg.path]);
+
+            let v_chain = if let Some((start, end)) = ranged {
+                let coarse = (start - 2.0).max(0.0);
+                let fine = (start - coarse).max(0.0);
+                let dur = (end - start).max(0.05);
+                format!(
+                    "[{idx}:v:0]trim=start={fine:.6}:duration={dur:.6},setpts=PTS-STARTPTS,scale=-2:'min({preview_height},ih)':flags=fast_bilinear,setsar=1,format=yuv420p[v{idx}]"
+                )
+            } else {
+                format!(
+                    "[{idx}:v:0]setpts=PTS-STARTPTS,scale=-2:'min({preview_height},ih)':flags=fast_bilinear,setsar=1,format=yuv420p[v{idx}]"
+                )
+            };
+            filter_parts.push(v_chain);
+            concat_inputs.push_str(&format!("[v{idx}]"));
+
+            if any_has_audio {
+                let count = *audio_counts.get(&seg.path).unwrap_or(&0);
+                let a_chain = if count > 0 {
+                    let a_idx = if requested_audio < count { requested_audio } else { 0 };
+                    if let Some((start, end)) = ranged {
+                        let coarse = (start - 2.0).max(0.0);
+                        let fine = (start - coarse).max(0.0);
+                        let dur = (end - start).max(0.05);
+                        format!(
+                            "[{idx}:a:{a_idx}]atrim=start={fine:.6}:duration={dur:.6},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                        )
+                    } else {
+                        format!(
+                            "[{idx}:a:{a_idx}]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                        )
+                    }
+                } else {
+                    let dur = ranged.map(|(s, e)| (e - s).max(0.05)).unwrap_or(0.1);
+                    format!("anullsrc=r=48000:cl=stereo:d={dur:.6}[a{idx}]")
+                };
+                filter_parts.push(a_chain);
+                concat_inputs.push_str(&format!("[a{idx}]"));
+            }
+        }
+
+        let n = segs_clone.len();
+        if any_has_audio {
+            filter_parts.push(format!("{concat_inputs}concat=n={n}:v=1:a=1[vout][aout]"));
+        } else {
+            filter_parts.push(format!("{concat_inputs}concat=n={n}:v=1:a=0[vout]"));
+        }
+
+        let filter_complex = filter_parts.join(";");
+        let out_str = output_clone.to_str().ok_or_else(|| "Invalid output path".to_string())?;
+        cmd.args(["-filter_complex", &filter_complex, "-map", "[vout]"]);
+        if any_has_audio {
+            cmd.args(["-map", "[aout]", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"]);
+        } else {
+            cmd.arg("-an");
+        }
+        cmd.args([
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-crf", &preview_crf.to_string(),
+            "-g", "12",
+            "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
+            out_str,
+        ]);
+
+        let child = cmd
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
+        let pid = child.id();
+        bind_to_app_lifetime(pid);
+        if let Ok(mut l) = pids.lock() { l.push(pid); }
+        let result = child.wait_with_output().map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
+        if let Ok(mut l) = pids.lock() { l.retain(|p| *p != pid); }
+        Ok::<std::process::Output, String>(result)
+    })
+    .await
+    .map_err(|e| format!("ffmpeg task panicked: {e}"))??;
+
+    if !ffmpeg_output.status.success() {
+        let _ = std::fs::remove_file(&preview_tmp_path);
+        let stderr = String::from_utf8_lossy(&ffmpeg_output.stderr).trim().to_string();
+        console_log(
+            "ERROR|merged_range_preview",
+            &if stderr.is_empty() { "FFmpeg merged range preview failed".to_string() } else { stderr.clone() },
+        );
+        return Err(if stderr.is_empty() {
+            "FFmpeg merged range preview failed".to_string()
+        } else {
+            format!("FFmpeg merged range preview failed: {stderr}")
+        });
+    }
+
+    let meta = std::fs::metadata(&preview_tmp_path).map_err(|e| e.to_string())?;
+    if meta.len() == 0 {
+        let _ = std::fs::remove_file(&preview_tmp_path);
+        return Err("Merged range preview produced empty file".to_string());
+    }
+
+    let _ = std::fs::remove_file(&preview_path);
+    if let Err(e) = std::fs::rename(&preview_tmp_path, &preview_path) {
+        std::fs::copy(&preview_tmp_path, &preview_path).map_err(|copy_err| {
+            format!("Failed to publish merged range preview (rename={e}, copy={copy_err})")
+        })?;
+        let _ = std::fs::remove_file(&preview_tmp_path);
+    }
+
+    prune_in_background(&app);
+    Ok(preview_path.to_string_lossy().to_string())
+}
