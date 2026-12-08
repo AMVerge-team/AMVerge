@@ -39,16 +39,16 @@ export function MergeClipsIcon({ size = '1em', className, ...rest }: MergeClipsI
       initial="rest"
       animate={playing}
     >
-      {/* Two streams converging into one upward merge arrow */}
+      {/* Left clip edge + inward chevron snapping right */}
       <motion.g
         variants={{
-          rest: { y: 0 },
+          rest: { x: 0 },
           hover: {
-            y: [0, -1.6, 0],
+            x: [0, 1.4, 0],
             transition: { duration: 0.34, times: [0, 0.5, 1], ease: ['easeOut', 'easeInOut'] },
           },
           tap: {
-            y: [0, -2.5, 0],
+            x: [0, 2.2, 0],
             transition: { duration: 0.4, ease: 'easeInOut' },
           },
         }}
@@ -58,21 +58,44 @@ export function MergeClipsIcon({ size = '1em', className, ...rest }: MergeClipsI
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          d="M8 6.5L12 2.5L16 6.5"
+          d="M7.5 6H4.5A2 2 0 0 0 2.5 8v8a2 2 0 0 0 2 2h3"
         />
         <path
           stroke="currentColor"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          d="M12 2.5v10a4 4 0 0 1-1.17 2.83L4.5 21.5"
+          d="M7.5 9.5L10 12l-2.5 2.5"
+        />
+      </motion.g>
+
+      {/* Right clip edge + inward chevron snapping left */}
+      <motion.g
+        variants={{
+          rest: { x: 0 },
+          hover: {
+            x: [0, -1.4, 0],
+            transition: { duration: 0.34, times: [0, 0.5, 1], ease: ['easeOut', 'easeInOut'] },
+          },
+          tap: {
+            x: [0, -2.2, 0],
+            transition: { duration: 0.4, ease: 'easeInOut' },
+          },
+        }}
+      >
+        <path
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M16.5 6h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"
         />
         <path
           stroke="currentColor"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          d="M19.5 21.5l-4.8-4.8"
+          d="M16.5 9.5L14 12l2.5 2.5"
         />
       </motion.g>
     </motion.svg>
