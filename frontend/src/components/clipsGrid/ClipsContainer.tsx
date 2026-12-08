@@ -750,7 +750,6 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         </div>
       ) : (
         <>
-          <SelectionActionBar />
           <div
             key={importToken}
             className={`clips-grid${introHold ? " clips-grid-intro-hold" : ""}`}
@@ -783,6 +782,8 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               />
             ))}
           </div>
+
+          <SelectionActionBar />
 
           {clipMenu && (
             <div

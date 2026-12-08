@@ -519,17 +519,21 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  margin: 0 15px calc(-1 * (var(--selection-bar-height)));
-  border-radius: 10px;
-  border: 1px solid rgb(var(--accent-rgb) / 0.35);
-  background: rgba(0, 0, 0, 0.72);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  padding: 8px 14px;
+  margin: 14px auto 0;
+  width: fit-content;
+  max-width: min(92vw, 760px);
+  border-radius: 14px;
+  border: 1px solid rgb(var(--accent-rgb) / 0.4);
+  background: rgba(14, 14, 18, 0.9);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   position: sticky;
-  top: 0px;
-  z-index: 25;
-  height: var(--selection-bar-height);
+  bottom: 14px;
+  z-index: 30;
+  min-height: var(--selection-bar-height);
+  animation: mergeDockSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1);
   box-sizing: border-box;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
 }
@@ -576,9 +580,32 @@
 /* ─── In-grid clip merge mode & unified tiles ───────────────────────────── */
 
 .merge-order-strip {
+  position: sticky;
+  bottom: 14px;
+  top: auto;
+  margin: 14px auto 0;
+  width: fit-content;
   flex-wrap: wrap;
   max-width: min(92vw, 760px);
   gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(14, 14, 18, 0.9);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 30;
+  animation: mergeDockSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mergeDockSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .merge-order-pills {
