@@ -15,7 +15,7 @@ Jersey 10 is SIL OFL 1.1, Copyright 2023 The Soft Type Project Authors. The noti
 38,213 code points (19,546 han) at 936 KB; the one bundled here is subset to 7,059.
 
 Subsetting keeps the glyph outlines byte-for-byte, so the pixel style is identical to
-upstream — only the unused glyphs are gone. The upstream copyright line declares no
+upstream - only the unused glyphs are gone. The upstream copyright line declares no
 Reserved Font Name, so the subset keeps the family name.
 
 ### Why GB/T 2312 and not just the UI strings

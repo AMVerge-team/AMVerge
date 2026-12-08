@@ -19,6 +19,16 @@ type ScenepackPickerMenuProps = {
   onCreateNew: () => void;
   /** set when scene scout can continue this clip */
   onFindFlow?: () => void;
+  /** merge selected clips immediately in grid */
+  onMergeClips?: () => void;
+  /** enter ordered merge mode starting from this clip / selection */
+  onEnterMergeMode?: () => void;
+  /** restore constituent clips from a unified clip */
+  onUnmergeClip?: () => void;
+  /** restore original pre-trim bounds on a trimmed clip */
+  onResetTrim?: () => void;
+  /** collapse split siblings back into the original clip */
+  onRestoreSplit?: () => void;
 };
 
 /** picks the scenepack clips go into, right on the tile, without leaving the grid */
@@ -30,6 +40,11 @@ export function ScenepackPickerMenu({
   onClose,
   onCreateNew,
   onFindFlow,
+  onMergeClips,
+  onEnterMergeMode,
+  onUnmergeClip,
+  onResetTrim,
+  onRestoreSplit,
 }: ScenepackPickerMenuProps) {
   const { t } = useTranslation("library");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
@@ -175,6 +190,72 @@ export function ScenepackPickerMenu({
           >
             {t("picker.findMatching")}
           </button>
+          <div className="episode-context-menu-separator" />
+        </>
+      )}
+
+      {(onMergeClips || onEnterMergeMode || onUnmergeClip || onResetTrim || onRestoreSplit) && (
+        <>
+          {onMergeClips && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onMergeClips();
+              }}
+            >
+              Merge {clips.length} clips
+            </button>
+          )}
+          {onEnterMergeMode && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onEnterMergeMode();
+              }}
+            >
+              Merge clips in order…
+            </button>
+          )}
+          {onUnmergeClip && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onUnmergeClip();
+              }}
+            >
+              Unmerge clip
+            </button>
+          )}
+          {onResetTrim && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onResetTrim();
+              }}
+            >
+              Reset Trim
+            </button>
+          )}
+          {onRestoreSplit && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onRestoreSplit();
+              }}
+            >
+              Restore Original Clip
+            </button>
+          )}
           <div className="episode-context-menu-separator" />
         </>
       )}

@@ -1,0 +1,187 @@
+/* ─── Inline Filmstrip Split & Trim Bar (Preview Panel) ─────────────────── */
+
+.clip-filmstrip-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  border-radius: 10px;
+  background: rgba(12, 12, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.clip-filmstrip-track {
+  position: relative;
+  height: 44px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #09090c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.clip-filmstrip-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  opacity: 0.88;
+}
+
+.clip-filmstrip-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.78);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.clip-filmstrip-mask.left {
+  left: 0;
+}
+
+.clip-filmstrip-mask.right {
+  right: 0;
+}
+
+.clip-filmstrip-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 3;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+}
+
+.clip-filmstrip-window.is-trimming {
+  border-top-color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.clip-trim-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 12, 16, 0.94);
+  border: 1.5px solid rgba(var(--accent-rgb, 239, 68, 68), 0.9);
+  cursor: col-resize;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.clip-trim-handle:hover {
+  background: rgba(20, 20, 26, 0.98);
+  border-color: var(--accent);
+}
+
+.clip-trim-handle.left {
+  transform: translateX(0);
+  border-radius: 5px 0 0 5px;
+}
+
+.clip-trim-handle.right {
+  transform: translateX(-100%);
+  border-radius: 0 5px 5px 0;
+}
+
+.clip-trim-grip {
+  width: 2px;
+  height: 16px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.clip-filmstrip-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+  transform: translateX(-1px);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.clip-filmstrip-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 8px;
+  height: 6px;
+  background: #ffffff;
+  border-radius: 0 0 3px 3px;
+}
+
+.clip-filmstrip-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clip-filmstrip-time {
+  font-size: 11.5px;
+  font-family: var(--font-mono, monospace);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.clip-filmstrip-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clip-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.clip-edit-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.clip-edit-btn.primary {
+  background: rgba(var(--accent-rgb, 239, 68, 68), 0.18);
+  border-color: var(--accent);
+}
+
+.clip-edit-btn.primary:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb, 239, 68, 68), 0.3);
+}
+
+.clip-edit-btn.icon-only {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+.clip-edit-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

@@ -13,6 +13,16 @@ import { useAppPersistedStore } from "../../stores/appStore.ts";
 import { useUIStateStore } from "../../stores/UIStore.ts";
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 import { usePreviewTranscode } from "../../features/preview/usePreviewTranscode.ts";
+import { buildMergeSegments, isMergedClip, syncEpisodeClips } from "../../features/clips/mergeClips.ts";
+import {
+  clipPlayWindow,
+  refreshClipThumbnailAsync,
+  resetTrimInList,
+  restoreSplitGroupInList,
+  splitClipInList,
+  trimClipInList,
+} from "../../features/clips/splitTrimClips.ts";
+import { ClipFilmstripBar } from "./ClipFilmstripBar.tsx";
 import LoadingSpinner from "../common/LoadingSpinner";
 import { imageThumbnail, mediaSrc, mediaSrcVersioned } from "../../utils/mediaSrc";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
@@ -136,12 +146,44 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const posterPath = imageThumbnail(sourceClipObj?.thumbnail);
   const previewPoster = posterPath ? mediaSrcVersioned(posterPath, importToken) : undefined;
 
+  const activePage = useUIStateStore((s) => s.activePage);
   const { needed: configuredTranscode, preset: transcodePreset } = usePreviewTranscode();
+
+  // unified in-grid merged clip: build/reuse a cached merged MP4 so the player plays every segment in order
+  const mergedSegments = isMergedClip(sourceClipObj) && sourceClipObj ? buildMergeSegments(sourceClipObj) : null;
+  const mergedPreviewKey = mergedSegments
+    ? `merged|${mergedSegments.map((s) => `${s.path}@${s.startSec ?? ""}..${s.endSec ?? ""}`).join("|")}|${previewAudioStreamIndex ?? "default"}|${transcodePreset.height}|${transcodePreset.crf}`
+    : null;
+  const [mergedPreviewCut, setMergedPreviewCut] = React.useState<{ key: string; path: string } | null>(null);
+  const mergedPreviewSrc = mergedPreviewCut && mergedPreviewCut.key === mergedPreviewKey ? mergedPreviewCut.path : null;
+  const [mergedPreviewErrorKey, setMergedPreviewErrorKey] = React.useState<string | null>(null);
+  const mergedPreviewFailed = mergedPreviewKey !== null && mergedPreviewErrorKey === mergedPreviewKey;
+
+  React.useEffect(() => {
+    if (!mergedSegments || !mergedPreviewKey) return;
+    let cancelled = false;
+    invoke<string>("ensure_merged_range_preview", {
+      segments: mergedSegments,
+      audioStreamIndex: previewAudioStreamIndex ?? undefined,
+      previewHeight: transcodePreset.height,
+      previewCrf: transcodePreset.crf,
+    })
+      .then((path) => {
+        if (!cancelled && path) setMergedPreviewCut({ key: mergedPreviewKey, path });
+      })
+      .catch((err) => {
+        console.warn("merged range preview failed", err);
+        if (!cancelled) setMergedPreviewErrorKey(mergedPreviewKey);
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mergedPreviewKey, previewAudioStreamIndex, transcodePreset]);
 
   // an uncut scene plays straight from its source episode, seeked to its range, which is instant
   // only a scout result or a source the webview can't decode (10-bit hevc, xvid) waits on the short
   // x264 range cut; doing that for every uncut clip ran an ffmpeg encode per click during imports
   const sceneRange =
+    !mergedSegments &&
     !sourceClipObj?.clipPath &&
     !webpPreviewMode &&
     (Boolean(sourceClipObj?.database) || configuredTranscode) &&
@@ -159,11 +201,122 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const inSceneRangeSeekFallback =
     sceneRange !== null && sceneRangeKey !== null && sceneRangeSeekFallbackKey === sceneRangeKey && !sceneRangeFailed;
 
-  const previewVideoSrc = sceneRange ? sceneRangeSrc : (sourceClipObj?.clipPath || props.sourceClip);
-  // range previews start at zero like materialized clips
-  const isCutClip = Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
-  const sceneStartTime = isCutClip ? undefined : sourceClipObj?.startSec;
-  const sceneEndTime = isCutClip ? undefined : sourceClipObj?.endSec;
+  const previewVideoSrc = mergedSegments
+    ? mergedPreviewSrc
+    : sceneRange
+      ? sceneRangeSrc
+      : (sourceClipObj?.clipPath || props.sourceClip);
+  // range previews and merged previews start at zero like materialized clips
+  const isCutClip = Boolean(mergedSegments) || Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
+  const [playerTime, setPlayerTime] = React.useState(0);
+  const [playerDuration, setPlayerDuration] = React.useState(0);
+  const [seekRequest, setSeekRequest] = React.useState<{ time: number; seq: number } | null>(null);
+  const [draftTrimRange, setDraftTrimRange] = React.useState<{ start: number; end: number } | null>(null);
+  const [filmstripScrubbing, setFilmstripScrubbing] = React.useState(false);
+
+  React.useEffect(() => {
+    setPlayerTime(0);
+    setPlayerDuration(0);
+    setDraftTrimRange(null);
+  }, [sourceClipObj?.id]);
+
+  const activeWindow = React.useMemo(() => {
+    if (!sourceClipObj) return { start: 0, end: 0 };
+    if (Boolean(sceneRange) && !inSceneRangeSeekFallback) {
+      return { start: 0, end: playerDuration > 0 ? playerDuration : Math.max(0, (sourceClipObj.endSec ?? 0) - (sourceClipObj.startSec ?? 0)) };
+    }
+    return clipPlayWindow(sourceClipObj, playerDuration);
+  }, [sourceClipObj, sceneRange, inSceneRangeSeekFallback, playerDuration]);
+
+  const hasMaterializedTrim =
+    Boolean(sourceClipObj?.clipPath) &&
+    (typeof sourceClipObj?.trimStartSec === "number" || typeof sourceClipObj?.trimEndSec === "number");
+  const baseStartTime = hasMaterializedTrim
+    ? sourceClipObj?.trimStartSec
+    : isCutClip
+      ? undefined
+      : sourceClipObj?.startSec;
+  const baseEndTime = hasMaterializedTrim
+    ? sourceClipObj?.trimEndSec
+    : isCutClip
+      ? undefined
+      : sourceClipObj?.endSec;
+  const sceneStartTime = draftTrimRange ? draftTrimRange.start : baseStartTime;
+  const sceneEndTime = draftTrimRange ? draftTrimRange.end : baseEndTime;
+
+  const handleFilmstripSeek = React.useCallback((absTime: number) => {
+    setSeekRequest((prev) => ({ time: absTime, seq: (prev?.seq ?? 0) + 1 }));
+    setPlayerTime(absTime);
+  }, []);
+
+  const handlePlayerTimeUpdate = React.useCallback(
+    (time: number) => {
+      setPlayerTime(time);
+      props.onTimeUpdate?.(time);
+    },
+    [props.onTimeUpdate],
+  );
+
+  const handleSplitAt = React.useCallback(
+    (relSplitSec: number, clipDuration: number) => {
+      if (!sourceClipObj) return;
+      const state = useAppStateStore.getState();
+      const res = splitClipInList(state.clips, sourceClipObj.id, relSplitSec, clipDuration);
+      if (!res) return;
+      const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+      syncEpisodeClips(epId, res.nextClips);
+      state.setSelectedClips(new Set([res.left.id, res.right.id]));
+      state.setFocusedClip(res.left.src);
+      state.setFocusedClipId(res.left.id);
+      refreshClipThumbnailAsync(epId, res.right);
+    },
+    [sourceClipObj],
+  );
+
+  const handleTrimCommit = React.useCallback(
+    (relIn: number, relOut: number, clipDuration: number, keepCutParts: boolean) => {
+      if (!sourceClipObj) return;
+      const state = useAppStateStore.getState();
+      const res = trimClipInList(state.clips, sourceClipObj.id, relIn, relOut, clipDuration, keepCutParts);
+      if (!res) return;
+      const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+      syncEpisodeClips(epId, res.nextClips);
+      setDraftTrimRange(null);
+      state.setSelectedClips(new Set([res.kept.id]));
+      state.setFocusedClip(res.kept.src);
+      state.setFocusedClipId(res.kept.id);
+      refreshClipThumbnailAsync(epId, res.kept);
+      for (const extra of res.created) {
+        refreshClipThumbnailAsync(epId, extra);
+      }
+    },
+    [sourceClipObj],
+  );
+
+  const handleResetTrim = React.useCallback(() => {
+    if (!sourceClipObj) return;
+    const state = useAppStateStore.getState();
+    const res = resetTrimInList(state.clips, sourceClipObj.id);
+    if (!res) return;
+    const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+    syncEpisodeClips(epId, res.nextClips);
+    setDraftTrimRange(null);
+    state.setFocusedClip(res.restored.src);
+    state.setFocusedClipId(res.restored.id);
+  }, [sourceClipObj]);
+
+  const handleRestoreSplit = React.useCallback(() => {
+    if (!sourceClipObj) return;
+    const state = useAppStateStore.getState();
+    const res = restoreSplitGroupInList(state.clips, sourceClipObj.id);
+    if (!res) return;
+    const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+    syncEpisodeClips(epId, res.nextClips);
+    setDraftTrimRange(null);
+    state.setSelectedClips(new Set([res.restored.id]));
+    state.setFocusedClip(res.restored.src);
+    state.setFocusedClipId(res.restored.id);
+  }, [sourceClipObj]);
 
   // a non-default preview language needs its audio track remuxed in
   const selectedMappedAudioStreamIndex =
@@ -210,16 +363,16 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneRangeKey, webpPreviewMode, transcodePreset]);
 
-  const previewProxyKey = previewVideoSrc && !sceneRange
+  const previewProxyKey = previewVideoSrc && !sceneRange && !mergedSegments
     ? `${previewVideoSrc}|${selectedMappedAudioStreamIndex ?? "default"}|${needsPreviewTranscode}|${transcodePreset.height}|${transcodePreset.crf}`
     : null;
   const languageProxySrc = languageProxy?.key === previewProxyKey ? languageProxy?.path ?? null : null;
-  const previewFailed = sceneRangeFailed || (previewProxyKey !== null && proxyErrorKey === previewProxyKey);
+  const previewFailed = mergedPreviewFailed || sceneRangeFailed || (previewProxyKey !== null && proxyErrorKey === previewProxyKey);
 
   // build only the focused clip's proxy, keyed by source, audio and quality
   React.useEffect(() => {
     if (webpPreviewMode) return;
-    if (sceneRange) return;
+    if (sceneRange || mergedSegments) return;
     if (!previewVideoSrc || isRemoteVideo) return;
     if (selectedMappedAudioStreamIndex === null && !needsPreviewTranscode) return;
     let cancelled = false;
@@ -246,11 +399,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   ]);
 
   // the raw clip renders black while a transcode is pending, so the player waits for the proxy
-  const playableVideoSrc = sceneRange
-    ? (inSceneRangeSeekFallback ? sceneRange.videoPath : sceneRangeSrc)
-    : needsPreviewTranscode
-      ? languageProxySrc
-      : (languageProxySrc ?? previewVideoSrc);
+  const playableVideoSrc = mergedSegments
+    ? mergedPreviewSrc
+    : sceneRange
+      ? (inSceneRangeSeekFallback ? sceneRange.videoPath : sceneRangeSrc)
+      : needsPreviewTranscode
+        ? languageProxySrc
+        : (languageProxySrc ?? previewVideoSrc);
 
   // source-anchored time window for the focused scene (mirrors the grid's webp window)
   const sourcePath = sourceClipObj ? (sourceClipObj.originalPath || sourceClipObj.src) : null;
@@ -412,7 +567,10 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                   clipId={sourceClipObj?.id}
                   startTime={sceneStartTime}
                   endTime={sceneEndTime}
-                  onTimeUpdate={props.onTimeUpdate}
+                  onTimeUpdate={handlePlayerTimeUpdate}
+                  onDurationChange={setPlayerDuration}
+                  seekRequest={seekRequest}
+                  scrubbing={filmstripScrubbing}
                   poster={previewPoster}
                   onError={() => {
                     if (sceneRangeKey) {
@@ -438,6 +596,27 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                 </div>
               )}
             </div>
+            {!webpPreviewMode &&
+              activePage === "home" &&
+              sourceClipObj &&
+              playableVideoSrc &&
+              !previewFailed &&
+              !isMergedClip(sourceClipObj) && (
+                <ClipFilmstripBar
+                  clip={sourceClipObj}
+                  videoPath={playableVideoSrc}
+                  windowStart={activeWindow.start}
+                  windowEnd={activeWindow.end}
+                  currentTime={playerTime}
+                  onSeek={handleFilmstripSeek}
+                  onDraftRangeChange={setDraftTrimRange}
+                  onScrubbingChange={setFilmstripScrubbing}
+                  onSplitAt={handleSplitAt}
+                  onTrimCommit={handleTrimCommit}
+                  onResetTrim={handleResetTrim}
+                  onRestoreSplit={handleRestoreSplit}
+                />
+              )}
           </div>
         )}
 

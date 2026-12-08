@@ -27,6 +27,7 @@ type BackgroundJobCardProps = {
   onExpand?: () => void;
   onClose?: () => void;
   closeLabel?: string;
+  headerActions?: ReactNode;
   /** the progress rows between the title and the log */
   children: ReactNode;
   footer?: ReactNode;
@@ -42,6 +43,7 @@ export default function BackgroundJobCard({
   onExpand,
   onClose,
   closeLabel,
+  headerActions,
   children,
   footer,
 }: BackgroundJobCardProps) {
@@ -125,10 +127,30 @@ export default function BackgroundJobCard({
         <span className="lm-spinner">{done ? "✓" : SPINNER[spinnerFrame]}</span>
         <span className="lm-title">{title}</span>
         <div className="lm-actions">
+          {headerActions}
           {onExpand ? (
             <Tooltip content={t("jobCard.expand")}>
               <button type="button" className="lm-btn" onClick={onExpand} aria-label={t("jobCard.expand")}>
-                ▢
+                <svg width={15} height={15} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 8.5V5.5A1.5 1.5 0 0 1 9.5 4h9A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5h-3"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <rect
+                    x="4"
+                    y="10"
+                    width="10"
+                    height="10"
+                    rx="1.5"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeDasharray="2 2.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
             </Tooltip>
           ) : null}

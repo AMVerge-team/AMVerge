@@ -6,6 +6,7 @@ export type ScenePreviewStore = {
   setAnimated: (clipId: string, path: string) => void;
   /** merges many entries in one commit, so a cache prime renders once */
   setAnimatedMany: (entries: Array<[string, string]>) => void;
+  clearClip: (clipId: string) => void;
   reset: () => void;
 };
 
@@ -30,6 +31,13 @@ export const useScenePreviewStore = create<ScenePreviewStore>((set) => ({
         next[clipId] = path;
       }
       return changed ? { animatedByClipId: next } : s;
+    }),
+  clearClip: (clipId) =>
+    set((s) => {
+      if (!(clipId in s.animatedByClipId)) return s;
+      const next = { ...s.animatedByClipId };
+      delete next[clipId];
+      return { animatedByClipId: next };
     }),
   reset: () => set({ animatedByClipId: {} }),
 }));

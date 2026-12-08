@@ -14,11 +14,22 @@ import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { getRevealInFileManagerLabel } from "../../utils/platformUtils";
 import type { ScoutDatabase, ScoutVideo } from "../../features/sceneScout/types";
-import { useAddEpisodes } from "./useAddEpisodes";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 import { EpisodeVisibilityPopover } from "./EpisodeVisibilityPopover";
 
 const SONICFREAK_URL = "https://www.youtube.com/@sonicfreak1111";
+
+/**
+ * Clicks on any of these keep the collection outline. A collection with its episodes, every kind of
+ * control (add videos, help, the search bar, match, menus), and dialogs; anything else is "outside".
+ */
+const KEEPS_COLLECTION_HIGHLIGHT = [
+  ".episode-panel-folder",
+  "button, input, textarea, select, a, [role='button'], [role='checkbox']",
+  ".episode-context-menu",
+  ".scout-visibility-pop",
+  ".app-modal",
+].join(",");
 
 type PanelMenu =
   | { kind: "db"; paths: string[]; x: number; y: number }
@@ -51,13 +62,14 @@ export function SceneScoutPanel() {
   const refresh = useSceneScoutStore((s) => s.refresh);
   const displayNames = useSceneScoutStore((s) => s.displayNames);
 
+  const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
   const { startCreate, modal: createModal, error: createError } = useCreateScoutDatabase((path) => {
     addToSearch([path]);
     setActiveDatabase(path);
+    setHighlightPaths([path]);
   });
-  const { startAddEpisodes, modal: addModal, error: addError } = useAddEpisodes();
   const [panelError, setError] = useState("");
-  const error = panelError || createError || addError;
+  const error = panelError || createError;
   const [searchQuery, setSearchQuery] = useState("");
   const [isOpening, setIsOpening] = useState(false);
   const [openingName, setOpeningName] = useState<string | null>(null);
@@ -67,8 +79,10 @@ export function SceneScoutPanel() {
   const [videosToDelete, setVideosToDelete] = useState<{ videos: ScoutVideo[]; database: ScoutDatabase } | null>(null);
   const [isDeletingVideo, setIsDeletingVideo] = useState(false);
   const [videosDeleted, setVideosDeleted] = useState(0);
-  // explorer-style highlight for click, ctrl and shift; separate from which databases are searched
-  const [highlightPaths, setHighlightPaths] = useState<string[]>([]);
+  // explorer-style highlight for click, ctrl and shift; separate from which databases are searched.
+  // lives in the store so the hero's Add Videos button can follow it
+  const highlightPaths = useSceneScoutStore((s) => s.highlightedDatabases);
+  const setHighlightPaths = useSceneScoutStore((s) => s.setHighlightedDatabases);
   const [menu, setMenu] = useState<PanelMenu | null>(null);
   // highlighted episodes, for removing several at once; never changes what is searched
   const [picked, setPicked] = useState<{ database: string; paths: string[] }>({ database: "", paths: [] });
@@ -85,6 +99,19 @@ export function SceneScoutPanel() {
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
   }, [picked.paths.length]);
+
+  // the same for the collection outline: a click anywhere else in the app clears it. Clicks on a
+  // collection (or its episodes) and on any control keep it, so add videos, help, the search bar,
+  // match, menus and dialogs never drop a selection that was just made.
+  useEffect(() => {
+    if (highlightPaths.length === 0) return;
+    const onDown = (e: MouseEvent) => {
+      if ((e.target as Element).closest?.(KEEPS_COLLECTION_HIGHLIGHT)) return;
+      setHighlightPaths([]);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [highlightPaths.length]);
 
   const pickVideo = (database: string, path: string, e: React.MouseEvent, order: string[]) => {
     setPicked((prev) => {
@@ -156,24 +183,33 @@ export function SceneScoutPanel() {
   }, [databases, searchQuery, displayNames]);
 
   const onRowClick = (path: string, order: string[]) => (e: React.MouseEvent) => {
+    // the browser only reports a dblclick for the second click of a pair. Keep clicking without moving
+    // and the running count goes 3, 4, 5... with no dblclick at all, which is why a second double-click
+    // on the same spot did nothing until the pointer left the row. The click event carries that count,
+    // so every even click is the double-click here and the row needs no onDoubleClick.
+    if (e.detail >= 2) {
+      if (e.detail % 2 === 0) toggleSearch(targetsFor(path), !inSearch(path));
+      return;
+    }
     // the last clicked collection is where add videos indexes into
     setActiveDatabase(path);
-    setHighlightPaths((prev) => {
-      if (e.ctrlKey || e.metaKey) {
-        const has = prev.some((p) => samePath(p, path));
-        return has ? prev.filter((p) => !samePath(p, path)) : [...prev, path];
+    const prev = highlightPaths;
+    if (e.ctrlKey || e.metaKey) {
+      const has = prev.some((p) => samePath(p, path));
+      setHighlightPaths(has ? prev.filter((p) => !samePath(p, path)) : [...prev, path]);
+      return;
+    }
+    if (e.shiftKey && prev.length) {
+      const anchor = prev[prev.length - 1];
+      const a = order.findIndex((p) => samePath(p, anchor));
+      const b = order.findIndex((p) => samePath(p, path));
+      if (a >= 0 && b >= 0) {
+        const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+        setHighlightPaths([...range.filter((p) => !samePath(p, anchor)), anchor]);
+        return;
       }
-      if (e.shiftKey && prev.length) {
-        const anchor = prev[prev.length - 1];
-        const a = order.findIndex((p) => samePath(p, anchor));
-        const b = order.findIndex((p) => samePath(p, path));
-        if (a >= 0 && b >= 0) {
-          const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
-          return [...range.filter((p) => !samePath(p, anchor)), anchor];
-        }
-      }
-      return [path];
-    });
+    }
+    setHighlightPaths([path]);
   };
 
   const openMenu = (path: string) => (e: React.MouseEvent) => {
@@ -232,6 +268,7 @@ export function SceneScoutPanel() {
       } else if (result.database?.path) {
         addToSearch([result.database.path]);
         setActiveDatabase(result.database.path);
+        setHighlightPaths([result.database.path]);
       }
     } finally {
       setIsOpening(false);
@@ -331,7 +368,6 @@ export function SceneScoutPanel() {
         <div
           className={rowClass}
           onClick={onRowClick(path, order)}
-          onDoubleClick={() => toggleSearch(targetsFor(path), !searched)}
           onContextMenu={openMenu(path)}
         >
           <button
@@ -653,10 +689,10 @@ export function SceneScoutPanel() {
                 onClick={() => {
                   setActiveDatabase(single.path);
                   close();
-                  void startAddEpisodes();
+                  void openQueueModal(single.path);
                 }}
               >
-                Add Videos
+                Open Collection Queue
               </button>
             )}
             <button
@@ -729,7 +765,6 @@ export function SceneScoutPanel() {
       })()}
 
       {createModal}
-      {addModal}
 
       {databaseToRename && (
         <ModalShell

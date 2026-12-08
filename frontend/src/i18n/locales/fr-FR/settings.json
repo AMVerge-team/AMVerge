@@ -250,7 +250,7 @@
       "off": "Rich Presence est désactivé.",
       "connectedAs": "Connecté à Discord en tant que {{user}}.",
       "connected": "Connecté à Discord.",
-      "waiting": "En attente de Discord — ouvrez l'application, la connexion se fait toute seule."
+      "waiting": "En attente de Discord - ouvrez l'application, la connexion se fait toute seule."
     },
     "enable": {
       "label": "Activer Rich Presence",

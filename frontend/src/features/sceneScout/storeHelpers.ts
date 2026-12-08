@@ -71,21 +71,29 @@ export async function discardUnfinishedVideos(database: string): Promise<void> {
   }
 }
 
-// run a search and show the loading card only when rust emits loading_model
+// run a search and show the loading card only when rust emits downloading_model or loading_model
 export async function withModelLoadingCard<T>(search: () => Promise<T>): Promise<T> {
   const appState = useAppStateStore.getState();
   let cardOpened = false;
   const stopListening = await listen<ScoutIndexProgress>("scout_progress", (e) => {
-    if (e.payload.stage !== "loading_model") return;
+    const { stage, done, total } = e.payload;
+    if (stage !== "loading_model" && stage !== "downloading_model") return;
     // avoid hijacking another running job's progress modal
     if (!cardOpened && useAppStateStore.getState().activeOperation) return;
-    const { done, total } = e.payload;
     const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
     cardOpened = true;
     appState.setActiveOperation("scout_search");
     appState.setLoading(true);
     appState.setProgress(pct);
-    appState.setProgressMsg("Loading AI model…");
+    appState.setProgressMsg(
+      stage === "downloading_model"
+        ? pct > 0
+          ? `Downloading AI model (~3.5 GB)… (${pct}%)`
+          : "Downloading AI model (~3.5 GB)…"
+        : pct > 0
+          ? `Loading AI model… (${pct}%)`
+          : "Loading AI model…"
+    );
   });
 
   try {
