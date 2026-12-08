@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FaLayerGroup, FaSpinner, FaTimes } from '../icons/animated';
+import { FaLayerGroup, FaSpinner, FaTimes, MergeClipsIcon } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { useAppStateStore } from "../../stores/appStore";
@@ -101,7 +101,8 @@ export function SelectionActionBar() {
             disabled={mergeOrder.length < 2}
             onClick={() => commitMerge(mergeOrder)}
           >
-            Merge {mergeOrder.length >= 2 ? `${mergeOrder.length} clips` : "clips"}
+            <MergeClipsIcon />
+            <span>Merge {mergeOrder.length >= 2 ? `${mergeOrder.length} clips` : "clips"}</span>
           </button>
           {mergeOrder.length > 0 && (
             <button
@@ -109,7 +110,8 @@ export function SelectionActionBar() {
               className="selection-action-bar-btn"
               onClick={clearMergeOrder}
             >
-              {t("selection.clear")}
+              <FaTimes />
+              <span>Clear selection</span>
             </button>
           )}
           <button
@@ -117,7 +119,8 @@ export function SelectionActionBar() {
             className="selection-action-bar-btn"
             onClick={exitMergeMode}
           >
-            Cancel
+            <FaTimes />
+            <span>Cancel</span>
           </button>
         </div>
       </div>
@@ -146,6 +149,7 @@ export function SelectionActionBar() {
               className="selection-action-bar-btn merge-confirm-btn"
               onClick={() => commitMerge([...selectedClips])}
             >
+              <MergeClipsIcon />
               <span>Merge {selectedClips.size} clips</span>
             </button>
           </Tooltip>
@@ -177,7 +181,8 @@ export function SelectionActionBar() {
             className="selection-action-bar-btn"
             onClick={() => setSelectedClips(new Set())}
           >
-            {t("selection.clear")}
+            <FaTimes />
+            <span>{t("selection.clear")}</span>
           </button>
         </Tooltip>
       </div>
