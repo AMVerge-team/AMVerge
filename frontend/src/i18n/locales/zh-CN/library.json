@@ -142,7 +142,7 @@
     "count_other": "已选择 {{count}} 个",
     "addSelectedTooltip": "将所选片段添加到片段集",
     "deselectAll": "取消全选",
-    "clear": "清除",
+    "clear": "",
     "clearSelection": "清除选择",
     "addingProgress_one": "正在添加 {{count}} 个片段…",
     "addingProgress_other": "正在添加 {{count}} 个片段…",
