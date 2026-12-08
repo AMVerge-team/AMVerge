@@ -628,8 +628,14 @@
   justify-content: flex-end;
 }
 
+.char-suggest-bar .episode-modal-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .char-suggest-input {
-  max-width: 240px;
+  min-width: 140px;
+  max-width: 220px;
   margin: 0 !important;
   padding: 6px 10px !important;
   font-size: 12.5px !important;
