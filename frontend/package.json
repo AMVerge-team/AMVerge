@@ -18,14 +18,14 @@
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-sc": "^5.3.1",
-    "@tauri-apps/api": "~2.12.5",
-    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/api": "~2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-shell": "^2.6.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "i18next": "^26.7.2",
     "motion": "^14.14.0",
     "react": "^19.3.1",
-    "react-colorful": "^5.8.2",
+    "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",
     "react-i18next": "^17.1.13",
     "react-icons": "^5.7.0",
@@ -34,7 +34,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.12.6",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.6.0",
