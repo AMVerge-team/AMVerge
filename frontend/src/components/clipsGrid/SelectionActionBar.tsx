@@ -27,7 +27,6 @@ export function SelectionActionBar() {
   const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
   const mergeActive = useMergeModeStore((s) => s.active);
   const mergeOrder = useMergeModeStore((s) => s.order);
-  const enterMergeMode = useMergeModeStore((s) => s.enter);
   const exitMergeMode = useMergeModeStore((s) => s.exit);
   const removeMergeClip = useMergeModeStore((s) => s.removeClip);
   const clearMergeOrder = useMergeModeStore((s) => s.clear);
@@ -148,20 +147,6 @@ export function SelectionActionBar() {
               onClick={() => commitMerge([...selectedClips])}
             >
               <span>Merge {selectedClips.size} clips</span>
-            </button>
-          </Tooltip>
-        )}
-        {canMergeInGrid && (
-          <Tooltip content="Pick clips in exact playback order (1, 2, 3...) to merge">
-            <button
-              className="selection-action-bar-btn"
-              onClick={() => {
-                const initial = [...selectedClips];
-                setSelectedClips(new Set());
-                enterMergeMode(initial);
-              }}
-            >
-              <span>Merge Order</span>
             </button>
           </Tooltip>
         )}
