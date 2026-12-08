@@ -173,6 +173,7 @@ fn main() {
             commands::characters::abort_character_scan,
             commands::characters::list_episode_characters,
             commands::characters::merge_characters,
+            commands::characters::delete_characters,
             commands::characters::rename_character,
             commands::characters::suggest_character_names,
             commands::settings::save_background_image,

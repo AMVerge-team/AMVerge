@@ -362,6 +362,30 @@ export default function CharacterBuildModal() {
     void handleMerge(targetId, sourceIds);
   };
 
+  const handleDeleteCharacters = async (characterIds: string[]) => {
+    if (!result || characterIds.length === 0) return;
+    setBusyAction(`delete:${characterIds[0]}`);
+    setLocalError(null);
+    try {
+      const updated = await invoke<CharacterScanResult>("delete_characters", {
+        dbPath: result.dbPath,
+        characterIds,
+      });
+      applyUpdatedResult(updated);
+      const removed = new Set(characterIds);
+      setSelectedCharIds((prev) => prev.filter((id) => !removed.has(id)));
+      setSuggestionsByCharId((prev) => {
+        const next = { ...prev };
+        for (const id of characterIds) delete next[id];
+        return next;
+      });
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const startInlineRename = (char: CharacterCluster) => {
     setEditingId(char.id);
     setEditingName(char.name);
@@ -930,6 +954,15 @@ export default function CharacterBuildModal() {
                   </button>
                   <button
                     type="button"
+                    className="episode-modal-btn char-btn-danger"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleDeleteCharacters(selectedCharIds)}
+                    title="Remove selected irrelevant characters"
+                  >
+                    <FaTimes aria-hidden="true" /> Remove
+                  </button>
+                  <button
+                    type="button"
                     className="char-link-btn"
                     onClick={() => setSelectedCharIds([])}
                   >
@@ -1017,6 +1050,19 @@ export default function CharacterBuildModal() {
                         >
                           {isSelected && <FaCheck />}
                         </span>
+                        <button
+                          type="button"
+                          className="char-card-remove"
+                          title="Remove irrelevant character"
+                          aria-label={`Remove ${char.name}`}
+                          disabled={busyAction !== null}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteCharacters([char.id]);
+                          }}
+                        >
+                          <FaTimes />
+                        </button>
                         {isDragOver && (
                           <div className="char-card-drop-hint">Drop to merge</div>
                         )}

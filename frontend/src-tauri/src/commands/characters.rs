@@ -555,6 +555,19 @@ pub async fn merge_characters(
 }
 
 #[tauri::command]
+pub async fn delete_characters(
+    app: AppHandle,
+    db_path: String,
+    character_ids: Vec<String>,
+) -> Result<CharacterScanResult, String> {
+    if character_ids.is_empty() {
+        return Err("No character IDs provided.".to_string());
+    }
+    let ids_csv = character_ids.join(",");
+    run_characters_json(&app, &["delete", "--db", &db_path, "--ids", &ids_csv]).await
+}
+
+#[tauri::command]
 pub async fn rename_character(
     app: AppHandle,
     db_path: String,
