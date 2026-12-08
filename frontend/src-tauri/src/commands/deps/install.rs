@@ -458,6 +458,14 @@ pub(crate) fn install_ai_pack_inner(
         }
     }
 
+    // verify amverge.cli and rich.console actually import (catches partial/corrupted site-packages)
+    super::status::verify_amverge_import(&python).map_err(|e| {
+        format!(
+            "Install finished but the AI environment failed verification ({e}). \
+             Remove and reinstall the AI environment in Settings > Storage."
+        )
+    })?;
+
     // 4. drop the wheel cache, a second copy of every download (torch alone is gigabytes)
     emit_progress(app, pack.id, "cleanup", 95, false, "Cleaning up...");
     if let Ok(cache) = uv_cache_dir(app) {
