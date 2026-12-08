@@ -26,6 +26,9 @@ const ToolsModal = lazy(() => import("./components/tools/ToolsModal"));
 const FlowDatabasePrompt = lazy(() =>
   import("./components/sceneScout/FlowDatabasePrompt").then((m) => ({ default: m.FlowDatabasePrompt }))
 );
+const CollectionQueueModal = lazy(() =>
+  import("./components/sceneScout/CollectionQueueModal").then((m) => ({ default: m.CollectionQueueModal }))
+);
 const EventsPage = lazy(() => import("./pages/EventsPage"));
 const HostEventModal = lazy(() => import("./components/events/HostEventModal"));
 const BanNoticeModal = lazy(() => import("./components/events/BanNoticeModal"));
@@ -63,6 +66,7 @@ import { useUIStateStore } from "./stores/UIStore";
 import { applyThemeSettings, useGeneralSettingsStore, useThemeSettingsStore } from "./stores/settingsStore";
 import { useEpisodePanelRuntimeStore } from "./stores/episodeStore";
 import { useScenePreviewStore } from "./stores/scenePreviewStore";
+import { useSceneScoutStore } from "./stores/sceneScoutStore";
 
 /** dragging the sidebar divider past this folds the sidebar away, well under its 220px minimum */
 const SIDEBAR_COLLAPSE_BELOW_PX = 140;
@@ -254,6 +258,10 @@ function App() {
 
   async function handleAbort() {
     importAbortRef.current = true;
+    if (useAppStateStore.getState().activeOperation === "scout_add") {
+      await useSceneScoutStore.getState().stopQueue();
+      return;
+    }
     // emptied first, so the resume stopped below does not start the next episode
     clearReencodeQueue();
 
@@ -598,6 +606,7 @@ function App() {
         <MenuModal />
         <ToolsModal />
         <FlowDatabasePrompt />
+        <CollectionQueueModal />
         <HostEventModal />
         <BanNoticeModal />
         <DenialNoticeModal />

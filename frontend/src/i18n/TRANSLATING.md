@@ -30,7 +30,7 @@ Rules:
 
 1. Never translate at module load. Module-level arrays of options/labels (`const OPTIONS = [{label: "Off"}]`) must become functions called during render (e.g. `getOptions()` / `useOptions()`), or keep a `labelKey` and translate at render. Otherwise switching language will not update them.
 2. Translate only display text: labels, descriptions, tooltips, placeholders, `aria-label`, `title`, button text, notice/confirm text, empty states. NEVER change values, IDs, enum values, preset IDs, storage keys, IPC/invoke args, event names, file names, CSS classes, or console/log messages (leave `console.*` in English).
-3. Dynamic sentences use full templates with params: `"Selected {{count}} clips"`. Never concatenate translated fragments. Plurals: English uses `key_one` / `key_other` with `{ count }`; Chinese only needs `key_other` (provide it, and a `key_one` too is harmless — keep key sets identical by providing both `_one` and `_other` in BOTH languages).
+3. Dynamic sentences use full templates with params: `"Selected {{count}} clips"`. Never concatenate translated fragments. Plurals: English uses `key_one` / `key_other` with `{ count }`; Chinese only needs `key_other` (provide it, and a `key_one` too is harmless - keep key sets identical by providing both `_one` and `_other` in BOTH languages).
 4. Interpolated values are plain text (escapeValue is off because React escapes). For text with inline JSX (bold, links) use `<Trans>` from react-i18next or split into separate keys rendered around the JSX element.
 5. Brand/model/codec names stay as-is: AMVerge, Discord, DaVinci Resolve, TransNetV2, SigLIP 2, H.264, HEVC, ProRes, WebP, GPU, NVIDIA, FFmpeg.
 6. File names, paths, user episode/folder/preset names are never translated.

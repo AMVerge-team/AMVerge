@@ -14,7 +14,6 @@ import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { getRevealInFileManagerLabel } from "../../utils/platformUtils";
 import type { ScoutDatabase, ScoutVideo } from "../../features/sceneScout/types";
-import { useAddEpisodes } from "./useAddEpisodes";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 import { EpisodeVisibilityPopover } from "./EpisodeVisibilityPopover";
 
@@ -63,14 +62,14 @@ export function SceneScoutPanel() {
   const refresh = useSceneScoutStore((s) => s.refresh);
   const displayNames = useSceneScoutStore((s) => s.displayNames);
 
+  const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
   const { startCreate, modal: createModal, error: createError } = useCreateScoutDatabase((path) => {
     addToSearch([path]);
     setActiveDatabase(path);
     setHighlightPaths([path]);
   });
-  const { startAddEpisodes, modal: addModal, error: addError } = useAddEpisodes();
   const [panelError, setError] = useState("");
-  const error = panelError || createError || addError;
+  const error = panelError || createError;
   const [searchQuery, setSearchQuery] = useState("");
   const [isOpening, setIsOpening] = useState(false);
   const [openingName, setOpeningName] = useState<string | null>(null);
@@ -690,10 +689,10 @@ export function SceneScoutPanel() {
                 onClick={() => {
                   setActiveDatabase(single.path);
                   close();
-                  void startAddEpisodes();
+                  void openQueueModal(single.path);
                 }}
               >
-                Add Videos
+                Open Collection Queue
               </button>
             )}
             <button
@@ -766,7 +765,6 @@ export function SceneScoutPanel() {
       })()}
 
       {createModal}
-      {addModal}
 
       {databaseToRename && (
         <ModalShell

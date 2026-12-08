@@ -4,8 +4,11 @@ import type { SceneRange } from "./precutEpisodes";
 import {
   EPISODE_EDGE_MS,
   type FlowSource,
+  type QueueDetector,
   type ScoutDatabase,
+  type ScoutEnqueueResult,
   type ScoutHit,
+  type ScoutQueueItem,
   type ScoutSearchSettings,
   type ScoutStatus,
   type ScoutVideo,
@@ -106,6 +109,8 @@ export function scoutAddVideo(
     mergeShort?: boolean;
     indexingQuality?: string;
     computeDevice?: string | null;
+    queueItemId?: number | null;
+    sourceFolder?: string | null;
   }
 ): Promise<number> {
   return invoke<number>("scout_add_video", {
@@ -121,6 +126,8 @@ export function scoutAddVideo(
     mergeShort: options?.mergeShort ?? false,
     indexingQuality: options?.indexingQuality ?? null,
     computeDevice: options?.computeDevice ?? null,
+    queueItemId: options?.queueItemId ?? null,
+    sourceFolder: options?.sourceFolder ?? null,
   });
 }
 
@@ -194,5 +201,112 @@ export function scoutUpgradeDatabase(
     backup,
     customPath,
   });
+}
+
+export function scoutQueueList(
+  database: string,
+  customPath: string | null
+): Promise<ScoutQueueItem[]> {
+  return invoke<ScoutQueueItem[]>("scout_queue_list", { database, customPath });
+}
+
+export function scoutQueueEnqueue(
+  database: string,
+  paths: string[],
+  customPath: string | null,
+  options?: {
+    recursive?: boolean;
+    detector?: QueueDetector | string | null;
+    forceReprocess?: boolean;
+  }
+): Promise<ScoutEnqueueResult> {
+  return invoke<ScoutEnqueueResult>("scout_queue_enqueue", {
+    database,
+    paths,
+    recursive: options?.recursive ?? true,
+    detector: options?.detector ?? null,
+    forceReprocess: options?.forceReprocess ?? false,
+    customPath,
+  });
+}
+
+export function scoutQueueRemove(
+  database: string,
+  itemIds: number[],
+  customPath: string | null
+): Promise<number> {
+  return invoke<number>("scout_queue_remove", { database, itemIds, customPath });
+}
+
+export function scoutQueueClear(
+  database: string,
+  customPath: string | null,
+  failedOnly = false
+): Promise<number> {
+  return invoke<number>("scout_queue_clear", { database, failedOnly, customPath });
+}
+
+export function scoutQueueUpdateDetector(
+  database: string,
+  itemIds: number[],
+  detector: QueueDetector | string | null,
+  customPath: string | null
+): Promise<number> {
+  return invoke<number>("scout_queue_update_detector", {
+    database,
+    itemIds,
+    detector,
+    customPath,
+  });
+}
+
+export function scoutQueueReorder(
+  database: string,
+  orderedIds: number[],
+  customPath: string | null
+): Promise<boolean> {
+  return invoke<boolean>("scout_queue_reorder", { database, orderedIds, customPath });
+}
+
+export function scoutQueueRetryFailed(
+  database: string,
+  customPath: string | null,
+  itemIds?: number[]
+): Promise<number> {
+  return invoke<number>("scout_queue_retry_failed", {
+    database,
+    itemIds: itemIds ?? null,
+    customPath,
+  });
+}
+
+export function scoutQueueClaimNext(
+  database: string,
+  customPath: string | null
+): Promise<ScoutQueueItem | null> {
+  return invoke<ScoutQueueItem | null>("scout_queue_claim_next", { database, customPath });
+}
+
+export function scoutQueueMarkItem(
+  database: string,
+  itemId: number,
+  status: "pending" | "failed" | "completed",
+  customPath: string | null,
+  error?: string | null
+): Promise<boolean> {
+  return invoke<boolean>("scout_queue_mark_item", {
+    database,
+    itemId,
+    status,
+    error: error ?? null,
+    customPath,
+  });
+}
+
+export function scoutQueueResetStale(
+  databases: string[],
+  customPath: string | null
+): Promise<number> {
+  return invoke<number>("scout_queue_reset_stale", { databases, customPath });
 }
 

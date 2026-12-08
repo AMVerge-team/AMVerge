@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 
 import { t as translate } from "../../i18n";
 import Tooltip from "../common/Tooltip";
+import { FaPause, FaPlay, QueueAddIcon } from "../icons/animated";
+import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import BackgroundJobCard, { type JobLine, type JobLineKind } from "./BackgroundJobCard";
 
 interface ImportTerminalProps {
@@ -66,6 +68,15 @@ function formatElapsed(ms: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+function formatEtaShort(ms: number | null): string {
+  if (ms === null || ms < 0 || !Number.isFinite(ms)) return "";
+  const sec = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}` : `${m}:${s.toString().padStart(2, "0")}`;
+}
+
 export default function ImportTerminal({
   progress,
   progressMsg,
@@ -83,6 +94,12 @@ export default function ImportTerminal({
   onClose,
 }: ImportTerminalProps) {
   const { t } = useTranslation("jobs");
+  const queueRunState = useSceneScoutStore((s) => s.queueRunState);
+  const queueActiveDatabase = useSceneScoutStore((s) => s.queueActiveDatabase);
+  const queueSession = useSceneScoutStore((s) => s.queueSession);
+  const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
+  const pauseQueue = useSceneScoutStore((s) => s.pauseQueue);
+  const cancelPause = useSceneScoutStore((s) => s.cancelPause);
   const [lines, setLines] = useState<JobLine[]>([]);
   const [spinnerFrame, setSpinnerFrame] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -179,11 +196,23 @@ export default function ImportTerminal({
           "scout_progress",
           (e) => {
             const { stage, done, total } = e.payload;
-            if (stage === "loading_model") {
+            if (stage === "downloading_model") {
+              if (!(stage in lastStep)) {
+                lastStep[stage] = 0;
+                pushLine("event", translate("jobs:terminal.downloadingSiglip"));
+              }
+              if (total > 0 && done > 0) {
+                const step = Math.floor((done * 5) / total);
+                if (step > lastStep[stage]) {
+                  lastStep[stage] = step;
+                  const pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+                  pushLine("event", `${translate("jobs:terminal.downloadingSiglipProgress")} ${pct}%`);
+                }
+              }
+            } else if (stage === "loading_model") {
               if (!(stage in lastStep)) {
                 lastStep[stage] = 0;
                 pushLine("event", translate("jobs:terminal.loadingSiglip"));
-                pushLine("event", "First search downloads the ~3.5 GB AI model in the background; this may take a few minutes.");
               }
             } else if (stage === "detecting") {
               // repeats as detection streams its percent; the live bar shows that
@@ -263,6 +292,41 @@ export default function ImportTerminal({
     ? Math.round(((batchDone + clamped / 100) / batchTotal) * 100)
     : clamped;
 
+  const scoutEtaMs =
+    operation === "scout_add" && queueSession.recentDurationsMs.length > 0 && batchTotal > batchDone
+      ? (queueSession.recentDurationsMs.reduce((a, b) => a + b, 0) / queueSession.recentDurationsMs.length) *
+        Math.max(1, batchTotal - batchDone)
+      : null;
+  const scoutEtaText = formatEtaShort(scoutEtaMs);
+
+  const scoutHeaderActions =
+    operation === "scout_add" ? (
+      <>
+        <Tooltip content="Open Collection Queue">
+          <button
+            type="button"
+            className="lm-btn"
+            onClick={() => void openQueueModal(queueActiveDatabase)}
+            aria-label="Open Collection Queue"
+          >
+            <QueueAddIcon size={16} aria-hidden="true" />
+          </button>
+        </Tooltip>
+        {queueRunState === "running" || queueRunState === "pausing" ? (
+          <Tooltip content={queueRunState === "pausing" ? "Resume queue" : "Pause after current video"}>
+            <button
+              type="button"
+              className="lm-btn"
+              onClick={() => (queueRunState === "pausing" ? cancelPause() : pauseQueue())}
+              aria-label={queueRunState === "pausing" ? "Resume queue" : "Pause queue"}
+            >
+              {queueRunState === "pausing" ? <FaPlay size={12} aria-hidden="true" /> : <FaPause size={12} aria-hidden="true" />}
+            </button>
+          </Tooltip>
+        ) : null}
+      </>
+    ) : null;
+
   if (minimized) {
     return (
       <BackgroundJobCard
@@ -270,10 +334,13 @@ export default function ImportTerminal({
         ariaLabel={t("terminal.minimizedAria")}
         done={done}
         lines={lines}
+        headerActions={scoutHeaderActions}
         title={
-          isBatch
-            ? (operation === "scout_add" ? t("terminal.embeddingVideos") : t("terminal.importingVideos"))
-            : progressMsg || (operation === "scout_add" ? t("terminal.minTitle.scoutAdd") : operation === "scout_open" ? t("terminal.minTitle.scoutOpen") : operation === "scout_search" ? t("terminal.minTitle.scoutSearch") : operation === "scout_thumbnails" ? t("terminal.minTitle.scoutThumbnails") : operation === "previews" ? t("terminal.minTitle.previews") : t("terminal.minTitle.import"))
+          operation === "scout_add" && queueRunState === "pausing"
+            ? "Pausing queue after current video…"
+            : isBatch
+              ? (operation === "scout_add" ? t("terminal.embeddingVideos") : t("terminal.importingVideos"))
+              : progressMsg || (operation === "scout_add" ? t("terminal.minTitle.scoutAdd") : operation === "scout_open" ? t("terminal.minTitle.scoutOpen") : operation === "scout_search" ? t("terminal.minTitle.scoutSearch") : operation === "scout_thumbnails" ? t("terminal.minTitle.scoutThumbnails") : operation === "previews" ? t("terminal.minTitle.previews") : t("terminal.minTitle.import"))
         }
         onExpand={onToggleMinimize}
         onClose={onClose}
@@ -283,6 +350,7 @@ export default function ImportTerminal({
             <div className="lm-batch-row">
               <span className="lm-batch-count">
                 {t("terminal.videoCount", { current: currentVideoNum, total: batchTotal })}
+                {scoutEtaText ? ` · ETA ${scoutEtaText}` : ""}
               </span>
               {batchCurrentFile ? (
                 <span className="lm-batch-file">{batchCurrentFile}</span>
@@ -316,7 +384,14 @@ export default function ImportTerminal({
   }
 
   return (
-    <div className="loading-overlay">
+    <div
+      className="loading-overlay"
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (onToggleMinimize) onToggleMinimize();
+        else if (onClose) onClose();
+      }}
+    >
       <div className="import-terminal" role="log" aria-label={t("terminal.outputAria")}>
         <div className="it-header">
           <span className="it-title">

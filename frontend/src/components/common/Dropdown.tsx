@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { FaChevronDown } from '../icons/animated';
 import HoverMarqueeText from "./HoverMarqueeText";
 
@@ -19,6 +20,8 @@ interface DropdownProps<T> {
   disabled?: boolean;
   preferredDirection?: "auto" | "up" | "down";
   showTriggerDescription?: boolean;
+  /** render menu in document.body so scrolled containers never clip it */
+  portal?: boolean;
 }
 
 export default function Dropdown<T extends string | number>({
@@ -29,9 +32,11 @@ export default function Dropdown<T extends string | number>({
   disabled = false,
   preferredDirection = "auto",
   showTriggerDescription = true,
+  portal = false,
 }: DropdownProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
+  const [portalStyle, setPortalStyle] = useState<CSSProperties | undefined>(undefined);
   const [triggerHovered, setTriggerHovered] = useState(false);
   const [hoveredItemValue, setHoveredItemValue] = useState<T | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -40,14 +45,19 @@ export default function Dropdown<T extends string | number>({
   const selectedOption = options.find((opt) => opt.value === value);
 
   useEffect(() => {
-    if (!isOpen) setHoveredItemValue(null);
+    if (!isOpen) {
+      setHoveredItemValue(null);
+      setPortalStyle(undefined);
+    }
   }, [isOpen]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
       if (
         containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
       ) {
         setIsOpen(false);
       }
@@ -71,6 +81,7 @@ export default function Dropdown<T extends string | number>({
       if (!container || !menu) return;
 
       const viewportHeight = window.innerHeight;
+      const viewportWidth = window.innerWidth;
       const rect = container.getBoundingClientRect();
       const gap = 6;
       const viewportPadding = 12;
@@ -83,6 +94,24 @@ export default function Dropdown<T extends string | number>({
       if (preferredDirection === "down") shouldOpenUp = false;
 
       setOpenUp(shouldOpenUp);
+
+      if (portal) {
+        // match the trigger's exact width so menu edges sit flush with the button
+        const menuWidth = Math.max(rect.width, 96);
+        const left = Math.max(
+          viewportPadding,
+          Math.min(rect.right - menuWidth, viewportWidth - menuWidth - viewportPadding)
+        );
+        setPortalStyle({
+          position: "fixed",
+          left,
+          right: "auto",
+          width: menuWidth,
+          top: shouldOpenUp ? "auto" : rect.bottom + gap,
+          bottom: shouldOpenUp ? viewportHeight - rect.top + gap : "auto",
+          zIndex: 10050,
+        });
+      }
     };
 
     recalculateDirection();
@@ -92,7 +121,7 @@ export default function Dropdown<T extends string | number>({
       window.removeEventListener("resize", recalculateDirection);
       window.removeEventListener("scroll", recalculateDirection, true);
     };
-  }, [isOpen, options.length, preferredDirection]);
+  }, [isOpen, options.length, preferredDirection, portal]);
 
   const toggleDropdown = () => {
     if (!disabled) setIsOpen(!isOpen);
@@ -140,21 +169,29 @@ export default function Dropdown<T extends string | number>({
         <FaChevronDown className={`dropdown-icon${isOpen ? " is-open" : ""}`} open={isOpen} />
       </div>
 
-      {isOpen && (
-        <div ref={menuRef} className="dropdown-menu">
-          {options.map((option) => (
+      {isOpen &&
+        (() => {
+          const menuNode = (
             <div
-              key={option.value}
-              className={`dropdown-item${option.value === value ? " active" : ""}${option.muted ? " is-muted" : ""}`}
-              onClick={() => handleSelect(option.value)}
-              onMouseEnter={() => setHoveredItemValue(option.value)}
-              onMouseLeave={() => setHoveredItemValue((cur) => (cur === option.value ? null : cur))}
+              ref={menuRef}
+              className={`dropdown-menu${portal ? ` is-portal${className ? ` ${className}-menu` : ""}` : ""}${openUp ? " open-up" : ""}`}
+              style={portal ? (portalStyle ?? { position: "fixed", left: -9999, top: 0, right: "auto", width: "max-content", visibility: "hidden" }) : undefined}
             >
-              {renderOptionContent(option, false, hoveredItemValue === option.value)}
+              {options.map((option) => (
+                <div
+                  key={option.value}
+                  className={`dropdown-item${option.value === value ? " active" : ""}${option.muted ? " is-muted" : ""}`}
+                  onClick={() => handleSelect(option.value)}
+                  onMouseEnter={() => setHoveredItemValue(option.value)}
+                  onMouseLeave={() => setHoveredItemValue((cur) => (cur === option.value ? null : cur))}
+                >
+                  {renderOptionContent(option, false, hoveredItemValue === option.value)}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          );
+          return portal ? createPortal(menuNode, document.body) : menuNode;
+        })()}
     </div>
   );
 }
