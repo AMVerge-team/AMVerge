@@ -20,6 +20,11 @@ import { deliverExportedFiles } from "../../features/export/deliverExports.ts";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../../features/export/remuxPolicy.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { useContextMenuStore } from "../../stores/contextMenuStore.ts";
+import {
+  clipSkipKind,
+  ensureEpisodeSkipRanges,
+  useSkipFilterStore,
+} from "../../features/clips/skipRanges.ts";
 import { useMergeModeStore } from "../../stores/mergeModeStore.ts";
 import {
   isMergedClip,
@@ -50,7 +55,8 @@ const loadingReplacesGrid = (s: { loading: boolean; activeOperation: string | nu
 
 export default function ClipsContainer({ cols, active = true }: { cols?: number; active?: boolean }) {
   const { t } = useTranslation("library");
-  const clips = useAppStateStore((state) => state.clips);
+  const rawClips = useAppStateStore((state) => state.clips);
+  const hideSkipRanges = useSkipFilterStore((state) => state.hideSkipRanges);
   const gridBusy = useAppStateStore(loadingReplacesGrid);
   const scoutFlowMode = useSceneScoutStore((state) => state.mode === "flow");
   const isScoutSearching = useSceneScoutStore((state) =>
@@ -79,6 +85,21 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   // one field, not the whole settings store, so a settings change doesn't re-render the grid
   const episodesPath = useGeneralSettingsStore((state) => state.episodesPath);
   const openedEpisodeId = useEpisodePanelRuntimeStore((state) => state.openedEpisodeId);
+  const openedEpisode = useEpisodePanelRuntimeStore((state) =>
+    state.openedEpisodeId ? state.episodes.find((ep) => ep.id === state.openedEpisodeId) ?? null : null
+  );
+  const skipRanges = activePage === "home" ? openedEpisode?.skipRanges : undefined;
+
+  useEffect(() => {
+    if (activePage !== "home" || !openedEpisode) return;
+    if (openedEpisode.skipRanges !== undefined) return;
+    void ensureEpisodeSkipRanges(openedEpisode.id, openedEpisode.videoPath);
+  }, [activePage, openedEpisode]);
+
+  const clips = useMemo(() => {
+    if (!hideSkipRanges || !skipRanges || skipRanges.length === 0) return rawClips;
+    return rawClips.filter((c) => clipSkipKind(c, skipRanges) === null);
+  }, [rawClips, hideSkipRanges, skipRanges]);
   // just the opened episode's import method
   const openedImportMethod = useEpisodePanelRuntimeStore(
     (state) => state.episodes.find((e) => e.id === state.openedEpisodeId)?.importMethod

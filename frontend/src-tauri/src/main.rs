@@ -155,6 +155,7 @@ fn main() {
             commands::preview::hover_preview_error,
             commands::preview::ensure_preview_proxy,
             commands::preview::ensure_merged_preview,
+            commands::preview::detect_skip_ranges,
             commands::preview::ensure_merged_range_preview,
             commands::preview::generate_clip_filmstrip,
             commands::preview::extract_clip_thumbnail,
