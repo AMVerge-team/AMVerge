@@ -12,6 +12,8 @@ export type ClipItem = {
   endSec?: number;
   thumbnailReady?: boolean;
   mergedSrcs?: string[];
+  /** ordered constituent leaf clips for an in-grid unified clip (supports range playback & unmerge) */
+  mergedClips?: ClipItem[];
   clipPath?: string;
   clipMode?: string;
   episodeId?: string;
