@@ -2,7 +2,7 @@ import { AiSceneDetectionIcon, KeyframeDetectionIcon, NoDetectionIcon } from "..
 import { nextDetectionMethod } from "../../features/import/detectionCycle";
 import { useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { FaSyncAlt } from '../icons/animated';
+import { FaSyncAlt, MergeClipsIcon } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
 import InfoButton from "../common/InfoButton";
 import PreviewAllToggle from "../common/PreviewAllToggle";
@@ -154,12 +154,13 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
               <span className="tooltip-anchor">
                 <button
                   type="button"
-                  className={`import-button icon-action-button import-text-button${mergeActive ? " active" : ""}`}
+                  className={`import-button panel-toggle-button${mergeActive ? " active" : ""}`}
                   onClick={handleToggleMergeMode}
                   disabled={!mergeActive && (importBusy || clipCount < 2)}
+                  aria-label={mergeActive ? "Cancel Merge mode" : "Merge clips in order"}
                   aria-pressed={mergeActive}
                 >
-                  {mergeActive ? "Cancel Merge" : "Merge"}
+                  <MergeClipsIcon />
                 </button>
               </span>
             </Tooltip>
