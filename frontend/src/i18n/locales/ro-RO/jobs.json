@@ -43,7 +43,7 @@
     "confirm": "Bucura-te!"
   },
   "jobCard": {
-    "dismiss": "Renunta",
+    "dismiss": "",
     "expand": "Extinde"
   },
   "bgProgress": {
@@ -63,6 +63,8 @@
     "keyframeClipsReady": "keyframe-urile clipului sunt gata",
     "scenesDetected": "scene detectate · se pregatesc previzualizarile",
     "loadingSiglip": "",
+    "downloadingSiglip": "",
+    "downloadingSiglipProgress": "",
     "detectingScenes": "se detecteaza scenele...",
     "sampling_one": "",
     "sampling_other": "",
