@@ -816,7 +816,7 @@ pub async fn ensure_merged_range_preview(
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
     let mut hasher = DefaultHasher::new();
-    "merged_range_v3".hash(&mut hasher);
+    "merged_range_v4".hash(&mut hasher);
     for seg in &segments {
         seg.path.hash(&mut hasher);
         seg.start_sec.map(|s| (s * 1000.0).round() as u64).hash(&mut hasher);
@@ -966,6 +966,8 @@ pub async fn ensure_merged_range_preview(
             cmd.arg("-an");
         }
         cmd.args([
+            "-dn", "-sn",
+            "-map_chapters", "-1",
             "-c:v", "libx264",
             "-preset", "ultrafast",
             "-crf", &preview_crf.to_string(),
