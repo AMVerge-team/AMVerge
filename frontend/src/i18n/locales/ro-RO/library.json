@@ -177,7 +177,8 @@
     "fair": "Nivel echilibrat de incredere",
     "low": "Nivel prost de incredere",
     "match": "Potrivire: {{pct}}%",
-    "matchWithLabel": "Potrivire: {{pct}}% ({{label}})"
+    "matchWithLabel": "Potrivire: {{pct}}% ({{label}})",
+    "hybridBreakdown": ""
   },
   "emptyGrid": {
     "noScenepack": {
