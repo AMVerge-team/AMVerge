@@ -748,6 +748,28 @@ pub struct MergePreviewSegment {
     pub end_sec: Option<f64>,
 }
 
+fn probe_video_duration(ffprobe: &std::path::Path, path: &str) -> Option<f64> {
+    let mut cmd = Command::new(ffprobe);
+    apply_no_window(&mut cmd);
+    cmd.args([
+        "-v", "error",
+        "-select_streams", "v:0",
+        "-show_entries", "stream=duration",
+        "-of", "csv=p=0",
+        path,
+    ]);
+    if let Ok(out) = cmd.stdout(Stdio::piped()).stderr(Stdio::null()).output() {
+        if out.status.success() {
+            if let Ok(d) = String::from_utf8_lossy(&out.stdout).trim().parse::<f64>() {
+                if d.is_finite() && d > 0.0 {
+                    return Some(d);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn probe_audio_stream_count(ffprobe: &std::path::Path, path: &str) -> u32 {
     let mut cmd = Command::new(ffprobe);
     apply_no_window(&mut cmd);
@@ -794,7 +816,7 @@ pub async fn ensure_merged_range_preview(
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
     let mut hasher = DefaultHasher::new();
-    "merged_range_v2".hash(&mut hasher);
+    "merged_range_v3".hash(&mut hasher);
     for seg in &segments {
         seg.path.hash(&mut hasher);
         seg.start_sec.map(|s| (s * 1000.0).round() as u64).hash(&mut hasher);
@@ -844,10 +866,16 @@ pub async fn ensure_merged_range_preview(
     let ffmpeg_output = tokio::task::spawn_blocking(move || {
         use std::collections::HashMap;
         let mut audio_counts: HashMap<String, u32> = HashMap::new();
+        let mut video_durations: HashMap<String, Option<f64>> = HashMap::new();
         for seg in &segs_clone {
             audio_counts
                 .entry(seg.path.clone())
                 .or_insert_with(|| probe_audio_stream_count(&ffprobe, &seg.path));
+            if seg.start_sec.is_none() || seg.end_sec.is_none() {
+                video_durations
+                    .entry(seg.path.clone())
+                    .or_insert_with(|| probe_video_duration(&ffprobe, &seg.path));
+            }
         }
         let any_has_audio = audio_counts.values().any(|&c| c > 0);
         let requested_audio = audio_stream_index.unwrap_or(0);
@@ -899,16 +927,23 @@ pub async fn ensure_merged_range_preview(
                         let fine = (start - coarse).max(0.0);
                         let dur = (end - start).max(0.05);
                         format!(
-                            "[{idx}:a:{a_idx}]atrim=start={fine:.6}:duration={dur:.6},asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                            "[{idx}:a:{a_idx}]atrim=start={fine:.6}:duration={dur:.6},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                        )
+                    } else if let Some(v_dur) = video_durations.get(&seg.path).and_then(|d| *d) {
+                        format!(
+                            "[{idx}:a:{a_idx}]apad,atrim=duration={v_dur:.6},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
                         )
                     } else {
                         format!(
-                            "[{idx}:a:{a_idx}]asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                            "[{idx}:a:{a_idx}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
                         )
                     }
                 } else {
-                    let dur = ranged.map(|(s, e)| (e - s).max(0.05)).unwrap_or(0.1);
-                    format!("anullsrc=r=48000:cl=stereo:d={dur:.6}[a{idx}]")
+                    let dur = ranged
+                        .map(|(s, e)| (e - s).max(0.05))
+                        .or_else(|| video_durations.get(&seg.path).and_then(|d| *d))
+                        .unwrap_or(0.1);
+                    format!("anullsrc=r=48000:cl=stereo,atrim=duration={dur:.6},asetpts=PTS-STARTPTS[a{idx}]")
                 };
                 filter_parts.push(a_chain);
                 concat_inputs.push_str(&format!("[a{idx}]"));
