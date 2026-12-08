@@ -143,7 +143,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
               <Tooltip
                 content={
                   hideSkipRanges
-                    ? `Show ${skipClipCount} detected OP/ED clips from MKV chapters`
+                    ? `Show ${skipClipCount} detected OP/ED clips`
                     : `Hide ${skipClipCount} detected OP/ED clips`
                 }
               >
