@@ -5,10 +5,13 @@ import { isScoutDatabaseReady, useSceneScoutStore } from "../../stores/sceneScou
 
 /** scene scout's add videos / live queue button, styled like home's import button */
 export function AddEpisodeButton({
+  label,
   hint,
   onClick,
   disabled,
 }: {
+  /** overrides the default "Add Videos", e.g. "Create Collection" when there is nothing to add to */
+  label?: string;
   hint: string;
   onClick: () => void;
   disabled: boolean;
@@ -31,7 +34,7 @@ export function AddEpisodeButton({
       ? t("addEpisode.pausing")
       : isRunning
         ? t("addEpisode.queueProgress", { done: doneCount, total: Math.max(1, totalSession) })
-        : t("addEpisode.label");
+        : (label ?? t("addEpisode.label"));
 
   const tooltipText = isRunning
     ? t("addEpisode.openMonitor")

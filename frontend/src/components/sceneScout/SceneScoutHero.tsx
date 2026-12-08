@@ -23,12 +23,13 @@ export function SceneScoutHero() {
   const databases = useSceneScoutStore((s) => s.databases);
   const loading = useSceneScoutStore((s) => s.loading);
   const selectedDatabases = useSceneScoutStore((s) => s.selectedDatabases);
-  const opened = useSceneScoutStore((s) => s.openedDatabase);
   const displayNames = useSceneScoutStore((s) => s.displayNames);
   const searching = useSceneScoutStore((s) => s.searching);
   const storeError = useSceneScoutStore((s) => s.error);
   const addToSearch = useSceneScoutStore((s) => s.addToSearch);
   const setActiveDatabase = useSceneScoutStore((s) => s.setActiveDatabase);
+  const highlighted = useSceneScoutStore((s) => s.highlightedDatabases);
+  const setHighlighted = useSceneScoutStore((s) => s.setHighlightedDatabases);
   const dismissHero = useSceneScoutStore((s) => s.dismissHero);
   const runSearch = useSceneScoutStore((s) => s.runSearch);
   const loadDatabases = useSceneScoutStore((s) => s.loadDatabases);
@@ -48,22 +49,17 @@ export function SceneScoutHero() {
   const { startCreate, modal: createModal, error: createError } = useCreateScoutDatabase((path) => {
     addToSearch([path]);
     setActiveDatabase(path);
+    setHighlighted([path]);
   });
 
   const inSearch = (path: string) => selectedDatabases.some((p) => samePath(p, path));
   const labelFor = (path: string, fallback: string) => displayNames[path] ?? fallback;
 
-  // add videos targets the active ready v4 collection, falling back to the only ready collection
+  // add videos goes to the collection outlined in the sidebar. Nothing outlined means they have not
+  // picked one, and the button sends them to create one instead of guessing a target
   const readyDatabases = databases.filter(isScoutDatabaseReady);
-  const openedReady = opened && readyDatabases.some((d) => samePath(d.path, opened));
-  const addTarget =
-    openedReady && inSearch(opened!)
-      ? opened
-      : selectedDatabases.length > 0
-        ? selectedDatabases[0]
-        : readyDatabases.length === 1
-          ? readyDatabases[0].path
-          : null;
+  const highlightedReady = highlighted.length > 0 && readyDatabases.some((d) => samePath(d.path, highlighted[0]));
+  const addTarget = highlightedReady ? highlighted[0] : null;
   const addTargetName = addTarget
     ? labelFor(addTarget, databases.find((d) => samePath(d.path, addTarget))?.name ?? t("hero.databaseFallback"))
     : null;
@@ -86,7 +82,10 @@ export function SceneScoutHero() {
   };
 
   const onAddEpisodes = () => {
-    if (!addTarget) return;
+    if (!addTarget) {
+      void startCreate();
+      return;
+    }
     setActiveDatabase(addTarget);
     void openQueueModal(addTarget);
   };
@@ -170,10 +169,12 @@ export function SceneScoutHero() {
                 style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 14px" }}
               >
                 <strong style={{ fontSize: 14, color: "rgba(255,255,255,0.92)" }}>
-                  2. Add videos to {addTargetName ?? t("hero.databaseFallback")}
+                  {addTargetName ? `2. Add videos to ${addTargetName}` : "2. Create a collection, then add videos to it"}
                 </strong>
                 <span style={{ maxWidth: 440, textAlign: "center", lineHeight: 1.45 }}>
-                  Add full anime episodes or pre-cut clip files to start searching.
+                  {addTarget
+                    ? "Add full anime episodes or pre-cut clip files to start searching."
+                    : "Pick a collection in the sidebar, or make a new one, to add videos to it."}
                 </span>
                 <button
                   type="button"
@@ -181,10 +182,14 @@ export function SceneScoutHero() {
                   className="event-host-btn"
                   style={{ fontSize: 12, padding: "8px 16px", marginTop: 2 }}
                   onClick={onAddEpisodes}
-                  disabled={!addTarget || (searching && queueRunState === "idle")}
+                  disabled={searching && queueRunState === "idle"}
                 >
-                  <QueueAddIcon aria-hidden="true" style={{ marginRight: 6 }} />
-                  Add Videos
+                  {addTarget ? (
+                    <QueueAddIcon aria-hidden="true" style={{ marginRight: 6 }} />
+                  ) : (
+                    <FaPlus aria-hidden="true" style={{ marginRight: 6 }} />
+                  )}
+                  {addTarget ? "Add Videos" : "Create Collection"}
                 </button>
               </div>
             </div>
@@ -193,9 +198,10 @@ export function SceneScoutHero() {
           <>
             <div className="scene-scout-hero-actions">
               <AddEpisodeButton
-                hint={addTargetName ? t("hero.addTo", { name: addTargetName }) : t("hero.addNoTarget")}
+                label={addTarget ? undefined : t("addEpisode.createLabel")}
+                hint={addTargetName ? t("hero.addTo", { name: addTargetName }) : t("hero.addCreate")}
                 onClick={onAddEpisodes}
-                disabled={!addTarget || searching}
+                disabled={searching}
               />
               <ScoutModeTabs />
               <ScoutInfoButton />
