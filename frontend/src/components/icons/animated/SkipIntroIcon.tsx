@@ -22,7 +22,7 @@ export function SkipIntroIcon({ size = '1em', className, ...rest }: SkipIntroIco
   useEffect(() => {
     if (!tapped) return;
     setPlaying('tap');
-    const done = setTimeout(() => setPlaying('rest'), 560);
+    const done = setTimeout(() => setPlaying('rest'), 520);
     return () => clearTimeout(done);
   }, [tapped]);
 
@@ -35,51 +35,51 @@ export function SkipIntroIcon({ size = '1em', className, ...rest }: SkipIntroIco
       height={size}
       className={className}
       {...(rest as object)}
-      fill="none"
+      fill="currentColor"
+      stroke="none"
+      strokeWidth={0}
       initial="rest"
       animate={playing}
     >
-      {/* Curved chapter jump-over arc */}
-      <motion.g
+      {/* Solid curved jump-over arrow (chapter skip) */}
+      <motion.path
+        d="M3.2 13.8a1.3 1.3 0 0 1-.2-1.82C4.95 9.45 7.95 7.8 11.45 7.8c2.85 0 5.45 1.12 7.3 3.05V7.9a1.25 1.25 0 0 1 2.5 0v5.85a1.25 1.25 0 0 1-1.25 1.25h-5.85a1.25 1.25 0 0 1 0-2.5h2.7c-1.38-1.35-3.28-2.15-5.4-2.15-2.66 0-4.96 1.26-6.43 3.23a1.3 1.3 0 0 1-1.82.22Z"
         variants={{
           rest: { x: 0, y: 0 },
           hover: {
-            x: [0, 1.4, 0],
-            y: [0, -1, 0],
-            transition: { duration: 0.36, times: [0, 0.5, 1], ease: ['easeOut', 'easeInOut'] },
+            x: [0, 1.3, 0],
+            y: [0, -0.8, 0],
+            transition: { duration: 0.28, times: [0, 0.45, 1], ease: ['easeOut', 'easeInOut'] },
           },
           tap: {
-            x: [0, 2.2, 0],
-            y: [0, -1.5, 0],
-            transition: { duration: 0.42, ease: 'easeInOut' },
+            x: [0, 2.4, 0],
+            y: [0, -1.4, 0],
+            transition: { duration: 0.42, times: [0, 0.4, 1], ease: ['easeOut', 'easeInOut'] },
           },
         }}
-      >
-        <path
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M4 13a8 8 0 0 1 14.2-4.8L20 10.5"
-        />
-        <path
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M20 6v4.5h-4.5"
-        />
-      </motion.g>
-      {/* Skipped intro/outro timeline block */}
-      <rect
-        x="4"
-        y="16.5"
-        width="16"
-        height="3"
-        rx="1.5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        opacity="0.55"
+        style={{ transformBox: 'view-box', originX: '12px', originY: '11px' }}
+      />
+      {/* Solid skipped intro/outro timeline bar */}
+      <motion.rect
+        x="3.5"
+        y="17.2"
+        width="17"
+        height="3.4"
+        rx="1.7"
+        variants={{
+          rest: { scaleX: 1, opacity: 0.65 },
+          hover: {
+            scaleX: [1, 0.94, 1],
+            opacity: [0.65, 0.9, 0.65],
+            transition: { duration: 0.28, times: [0, 0.45, 1], ease: ['easeOut', 'easeInOut'] },
+          },
+          tap: {
+            scaleX: [1, 0.88, 1],
+            opacity: [0.65, 1, 0.65],
+            transition: { duration: 0.42, times: [0, 0.4, 1], ease: ['easeOut', 'easeInOut'] },
+          },
+        }}
+        style={{ transformBox: 'view-box', originX: '12px', originY: '18.9px' }}
       />
     </motion.svg>
   );
