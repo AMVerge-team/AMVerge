@@ -49,7 +49,7 @@ export function FlowDatabasePrompt() {
               const ready = isScoutDatabaseReady(database);
               const detail = !ready
                 ? database.schemaStatus === "needs_upgrade"
-                  ? `v${database.schemaVersion ?? 3} — upgrade in sidebar`
+                  ? `v${database.schemaVersion ?? 3} - upgrade in sidebar`
                   : `Unsupported v${database.schemaVersion ?? "?"}`
                 : t("dbPrompt.episodeCount", { count: database.videoCount });
               return (

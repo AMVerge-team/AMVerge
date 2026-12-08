@@ -2,6 +2,7 @@
 
 mod cli;
 mod db_read;
+mod queue;
 mod types;
 mod worker;
 
@@ -23,6 +24,7 @@ use db_read::{
 };
 use worker::{emit_loading_model, ensure_worker, normalize_compute_device};
 
+pub use queue::*;
 pub use types::*;
 pub use worker::SceneScoutWorkerState;
 
@@ -477,6 +479,8 @@ pub async fn scout_add_video(
     merge_short: Option<bool>,
     indexing_quality: Option<String>,
     compute_device: Option<String>,
+    queue_item_id: Option<i64>,
+    source_folder: Option<String>,
     active_index: State<'_, ActiveScoutIndex>,
     worker_state: State<'_, SceneScoutWorkerState>,
 ) -> Result<u64, String> {
@@ -547,6 +551,8 @@ pub async fn scout_add_video(
                 "scene_cache_dir": scene_cache_dir,
                 "indexing_quality": quality,
                 "device": requested_device,
+                "queue_item_id": queue_item_id,
+                "source_folder": source_folder,
             });
             let res = session.send_request_streaming(req, emit_progress).await;
             active_index.finish(child_pid);
@@ -601,6 +607,13 @@ pub async fn scout_add_video(
     }
     if let Some(dev) = &requested_device {
         args.extend(["--device", dev.as_str()]);
+    }
+    let queue_id_str = queue_item_id.map(|id| id.to_string());
+    if let Some(qid) = &queue_id_str {
+        args.extend(["--queue-item-id", qid.as_str()]);
+    }
+    if let Some(sf) = &source_folder {
+        args.extend(["--source-folder", sf.as_str()]);
     }
     let (mut child, child_pid) = spawn_scout(&app, "add", &args)?;
     console_log("SCOUT|pid", &format!("pid={child_pid}"));

@@ -11,7 +11,6 @@ import { heroFlipPending } from "../../features/sceneScout/heroTransition";
 import { ScoutInfoButton } from "./ScoutInfoButton";
 import { ScoutModeTabs } from "./ScoutModeTabs";
 import { ScoutSettingsButton } from "./ScoutSettingsButton";
-import { useAddEpisodes } from "./useAddEpisodes";
 import { usePreviewPaneClearance } from "./PanelToggles";
 
 /** the search tab's toolbar (add episode, tabs, search settings), in place of home's import row */
@@ -28,6 +27,7 @@ export function SceneScoutToolbar() {
   const refresh = useSceneScoutStore((s) => s.refresh);
   const showHero = useSceneScoutStore((s) => s.showHero);
   const loading = useSceneScoutStore((s) => s.loading);
+  const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
   const storeError = useSceneScoutStore((s) => s.error);
 
   // padded so the row ends at the grid's edge instead of running under the preview pane
@@ -46,9 +46,6 @@ export function SceneScoutToolbar() {
   const rerunSearch = () => {
     if (query.trim() || queryImage) void runSearch();
   };
-
-  const { startAddEpisodes, modal: addModal, error: addError } = useAddEpisodes();
-  const error = addError;
 
   // coming from the first-visit layout, fade in its hidden controls
   const [revealed] = useState(heroFlipPending);
@@ -70,7 +67,7 @@ export function SceneScoutToolbar() {
 
           <AddEpisodeButton
             hint={addTargetName ? t("hero.addTo", { name: addTargetName }) : gateHint}
-            onClick={() => void startAddEpisodes()}
+            onClick={() => void openQueueModal(addTarget)}
             disabled={searching || noDatabaseOpen}
           />
 
@@ -95,14 +92,12 @@ export function SceneScoutToolbar() {
           <SelectionCount />
 
           {/* inline, so the row keeps home's height and the preview pane never shifts */}
-          {(error || storeError) && (
-            <Tooltip content={error || storeError}>
-              <p className="events-error scene-scout-toolbar-error">{error || storeError}</p>
+          {storeError && (
+            <Tooltip content={storeError}>
+              <p className="events-error scene-scout-toolbar-error">{storeError}</p>
             </Tooltip>
           )}
         </div>
-
-        {addModal}
       </div>
     </main>
   );

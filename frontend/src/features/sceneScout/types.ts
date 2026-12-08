@@ -27,6 +27,8 @@ export type ScoutDatabase = {
   updatedByVersion?: string | null;
   updatedAt?: string | null;
   mediaRoots?: string[];
+  queuePendingCount?: number;
+  queueFailedCount?: number;
 };
 
 /** a video indexed into a database */
@@ -135,6 +137,67 @@ export type ScoutSearchSettings = {
   hideSimilarScenes?: boolean;
   /** full episodes are cut into the library (a folder per database) and indexed on those scenes */
   cutToLibrary?: boolean;
+  /** scan subfolders recursively when queueing folders */
+  queueRecursive?: boolean;
+};
+
+export type QueueDetector = "transnetv2" | "keyframe" | "single_scene";
+export type UiIndexDetector = "transnetv2_gpu" | "keyframe_detection" | "single_scene";
+
+export function toCanonicalDetector(det?: string | null): QueueDetector | null {
+  if (!det) return null;
+  const low = det.trim().toLowerCase();
+  if (low === "transnetv2" || low === "transnetv2_gpu" || low === "accurate" || low === "ai") return "transnetv2";
+  if (low === "keyframe" || low === "keyframe_detection" || low === "fast") return "keyframe";
+  if (low === "single_scene" || low === "skip" || low === "skip_detection") return "single_scene";
+  return null;
+}
+
+export function toUiDetector(det?: string | null, fallback: UiIndexDetector = "transnetv2_gpu"): UiIndexDetector {
+  const canon = toCanonicalDetector(det);
+  if (canon === "transnetv2") return "transnetv2_gpu";
+  if (canon === "keyframe") return "keyframe_detection";
+  if (canon === "single_scene") return "single_scene";
+  return fallback;
+}
+
+export type ScoutQueueItem = {
+  id: number;
+  path: string;
+  name: string;
+  status: "pending" | "processing" | "failed" | string;
+  detector: QueueDetector | null;
+  position: number;
+  sourceFolder: string | null;
+  error: string | null;
+  forceReprocess: boolean;
+  addedAt: string | null;
+};
+
+export type ScoutEnqueueResult = {
+  added: number;
+  skippedAlreadyIndexed: number;
+  skippedDuplicates: number;
+  skippedUnsupported: number;
+  items: ScoutQueueItem[];
+};
+
+export type QueueRunState = "idle" | "running" | "pausing" | "paused";
+export type QueueRunScope = "single" | "all";
+
+export type QueueSessionCompletedItem = {
+  path: string;
+  name: string;
+  database: string;
+  durationMs: number;
+};
+
+export type QueueSessionStats = {
+  startedAt: number | null;
+  completedCount: number;
+  failedCount: number;
+  recentDurationsMs: number[];
+  recentCompleted: QueueSessionCompletedItem[];
 };
 
 export const EPISODE_EDGE_MS = 150_000;

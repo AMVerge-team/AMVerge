@@ -1,14 +1,13 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
-import { FaPlus } from '../icons/animated';
+import { FaPlus, QueueAddIcon } from '../icons/animated';
 
 import { isScoutDatabaseReady, samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useUIStateStore } from "../../stores/UIStore";
 import { setHeroFlip } from "../../features/sceneScout/heroTransition";
 import { ScoutSearchField } from "./ScoutSearchField";
 import { ScoutInfoButton } from "./ScoutInfoButton";
-import { useAddEpisodes } from "./useAddEpisodes";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 import { SceneScoutLogo } from "./SceneScoutLogo";
 import { ScoutModeTabs } from "./ScoutModeTabs";
@@ -24,12 +23,13 @@ export function SceneScoutHero() {
   const databases = useSceneScoutStore((s) => s.databases);
   const loading = useSceneScoutStore((s) => s.loading);
   const selectedDatabases = useSceneScoutStore((s) => s.selectedDatabases);
-  const opened = useSceneScoutStore((s) => s.openedDatabase);
   const displayNames = useSceneScoutStore((s) => s.displayNames);
   const searching = useSceneScoutStore((s) => s.searching);
   const storeError = useSceneScoutStore((s) => s.error);
   const addToSearch = useSceneScoutStore((s) => s.addToSearch);
   const setActiveDatabase = useSceneScoutStore((s) => s.setActiveDatabase);
+  const highlighted = useSceneScoutStore((s) => s.highlightedDatabases);
+  const setHighlighted = useSceneScoutStore((s) => s.setHighlightedDatabases);
   const dismissHero = useSceneScoutStore((s) => s.dismissHero);
   const runSearch = useSceneScoutStore((s) => s.runSearch);
   const loadDatabases = useSceneScoutStore((s) => s.loadDatabases);
@@ -43,27 +43,23 @@ export function SceneScoutHero() {
   }, [loadDatabases]);
 
   const fieldRef = useRef<HTMLDivElement>(null);
-  const { startAddEpisodes, modal: addModal, error: addError } = useAddEpisodes();
+  const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
+  const queueRunState = useSceneScoutStore((s) => s.queueRunState);
   // a database made here is the one they want to fill and search next
   const { startCreate, modal: createModal, error: createError } = useCreateScoutDatabase((path) => {
     addToSearch([path]);
     setActiveDatabase(path);
+    setHighlighted([path]);
   });
 
   const inSearch = (path: string) => selectedDatabases.some((p) => samePath(p, path));
   const labelFor = (path: string, fallback: string) => displayNames[path] ?? fallback;
 
-  // add videos targets the active ready v4 collection, falling back to the only ready collection
+  // add videos goes to the collection outlined in the sidebar. Nothing outlined means they have not
+  // picked one, and the button sends them to create one instead of guessing a target
   const readyDatabases = databases.filter(isScoutDatabaseReady);
-  const openedReady = opened && readyDatabases.some((d) => samePath(d.path, opened));
-  const addTarget =
-    openedReady && inSearch(opened!)
-      ? opened
-      : selectedDatabases.length > 0
-        ? selectedDatabases[0]
-        : readyDatabases.length === 1
-          ? readyDatabases[0].path
-          : null;
+  const highlightedReady = highlighted.length > 0 && readyDatabases.some((d) => samePath(d.path, highlighted[0]));
+  const addTarget = highlightedReady ? highlighted[0] : null;
   const addTargetName = addTarget
     ? labelFor(addTarget, databases.find((d) => samePath(d.path, addTarget))?.name ?? t("hero.databaseFallback"))
     : null;
@@ -86,9 +82,12 @@ export function SceneScoutHero() {
   };
 
   const onAddEpisodes = () => {
-    if (!addTarget) return;
+    if (!addTarget) {
+      void startCreate();
+      return;
+    }
     setActiveDatabase(addTarget);
-    void startAddEpisodes();
+    void openQueueModal(addTarget);
   };
 
   const anyHaveScenes = databases.some((d) => d.sceneCount > 0);
@@ -96,7 +95,7 @@ export function SceneScoutHero() {
   const needsFirstVideos =
     !needsFirstCollection && !selectedHaveScenes && (!anyHaveScenes || selectedDatabases.length > 0);
 
-  const error = addError || createError || storeError;
+  const error = createError || storeError;
 
   return (
     <div className="scene-scout-hero">
@@ -170,10 +169,12 @@ export function SceneScoutHero() {
                 style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 14px" }}
               >
                 <strong style={{ fontSize: 14, color: "rgba(255,255,255,0.92)" }}>
-                  2. Add videos to {addTargetName ?? t("hero.databaseFallback")}
+                  {addTargetName ? `2. Add videos to ${addTargetName}` : "2. Create a collection, then add videos to it"}
                 </strong>
                 <span style={{ maxWidth: 440, textAlign: "center", lineHeight: 1.45 }}>
-                  Add full anime episodes or pre-cut clip files to start searching.
+                  {addTarget
+                    ? "Add full anime episodes or pre-cut clip files to start searching."
+                    : "Pick a collection in the sidebar, or make a new one, to add videos to it."}
                 </span>
                 <button
                   type="button"
@@ -181,10 +182,14 @@ export function SceneScoutHero() {
                   className="event-host-btn"
                   style={{ fontSize: 12, padding: "8px 16px", marginTop: 2 }}
                   onClick={onAddEpisodes}
-                  disabled={!addTarget || searching}
+                  disabled={searching && queueRunState === "idle"}
                 >
-                  <FaPlus aria-hidden="true" style={{ marginRight: 6 }} />
-                  Add Videos
+                  {addTarget ? (
+                    <QueueAddIcon aria-hidden="true" style={{ marginRight: 6 }} />
+                  ) : (
+                    <FaPlus aria-hidden="true" style={{ marginRight: 6 }} />
+                  )}
+                  {addTarget ? "Add Videos" : "Create Collection"}
                 </button>
               </div>
             </div>
@@ -193,9 +198,10 @@ export function SceneScoutHero() {
           <>
             <div className="scene-scout-hero-actions">
               <AddEpisodeButton
-                hint={addTargetName ? t("hero.addTo", { name: addTargetName }) : t("hero.addNoTarget")}
+                label={addTarget ? undefined : t("addEpisode.createLabel")}
+                hint={addTargetName ? t("hero.addTo", { name: addTargetName }) : t("hero.addCreate")}
                 onClick={onAddEpisodes}
-                disabled={!addTarget || searching}
+                disabled={searching}
               />
               <ScoutModeTabs />
               <ScoutInfoButton />
@@ -237,8 +243,8 @@ export function SceneScoutHero() {
                     <b style={{ color: "rgba(255,255,255,0.92)" }}>Create or open a collection</b> from the left sidebar.
                   </li>
                   <li>
-                    <b style={{ color: "rgba(255,255,255,0.92)" }}>Add videos</b> (full episodes with AI/Keyframe
-                    detection, or pre-cut clips with Skip detection).
+                    <b style={{ color: "rgba(255,255,255,0.92)" }}>Queue &amp; add videos</b> (files, recursive folders,
+                    or pre-cut Library episodes - persisted across pauses and restarts).
                   </li>
                   <li>
                     <b style={{ color: "rgba(255,255,255,0.92)" }}>Search by description</b> (e.g.{" "}
@@ -280,7 +286,6 @@ export function SceneScoutHero() {
         )}
       </div>
 
-      {addModal}
       {createModal}
     </div>
   );

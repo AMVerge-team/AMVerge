@@ -1,4 +1,4 @@
-import rawLogo from "../../../public/Scene_Scout_logo_full.svg?raw";
+import rawLogo from "../../assets/Scene_Scout_logo_full.svg?raw";
 
 // map both teal and orange families to accent-filled classes
 const COLOR_TO_ACCENT: Record<string, string> = {
