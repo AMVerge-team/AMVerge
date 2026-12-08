@@ -19,6 +19,12 @@ type ScenepackPickerMenuProps = {
   onCreateNew: () => void;
   /** set when scene scout can continue this clip */
   onFindFlow?: () => void;
+  /** merge selected clips immediately in grid */
+  onMergeClips?: () => void;
+  /** enter ordered merge mode starting from this clip / selection */
+  onEnterMergeMode?: () => void;
+  /** restore constituent clips from a unified clip */
+  onUnmergeClip?: () => void;
 };
 
 /** picks the scenepack clips go into, right on the tile, without leaving the grid */
@@ -30,6 +36,9 @@ export function ScenepackPickerMenu({
   onClose,
   onCreateNew,
   onFindFlow,
+  onMergeClips,
+  onEnterMergeMode,
+  onUnmergeClip,
 }: ScenepackPickerMenuProps) {
   const { t } = useTranslation("library");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
@@ -175,6 +184,48 @@ export function ScenepackPickerMenu({
           >
             {t("picker.findMatching")}
           </button>
+          <div className="episode-context-menu-separator" />
+        </>
+      )}
+
+      {(onMergeClips || onEnterMergeMode || onUnmergeClip) && (
+        <>
+          {onMergeClips && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onMergeClips();
+              }}
+            >
+              Merge {clips.length} clips
+            </button>
+          )}
+          {onEnterMergeMode && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onEnterMergeMode();
+              }}
+            >
+              Merge clips in order…
+            </button>
+          )}
+          {onUnmergeClip && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onUnmergeClip();
+              }}
+            >
+              Unmerge clip
+            </button>
+          )}
           <div className="episode-context-menu-separator" />
         </>
       )}

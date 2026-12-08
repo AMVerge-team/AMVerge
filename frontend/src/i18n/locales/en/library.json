@@ -142,7 +142,7 @@
     "count_other": "{{count}} selected",
     "addSelectedTooltip": "Add selected clips to Scenepack",
     "deselectAll": "Deselect all",
-    "clear": "Clear",
+    "clear": "Clear selection",
     "clearSelection": "Clear selection",
     "addingProgress_one": "Adding {{count}} clip...",
     "addingProgress_other": "Adding {{count}} clips...",

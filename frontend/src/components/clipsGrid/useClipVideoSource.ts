@@ -4,6 +4,7 @@ import { ClipItem } from "../../types/domain";
 import { LazyClipProps } from "./types.ts";
 import { usePreviewTranscode } from "../../features/preview/usePreviewTranscode.ts";
 import { queueGridVideoPreview } from "./gridVideoPreviewQueue.ts";
+import { buildMergeSegments, isMergedClip } from "../../features/clips/mergeClips.ts";
 
 type Params = {
   clip: ClipItem;
@@ -90,12 +91,21 @@ export function useClipVideoSource({
       : null;
   const videoProxySrc = videoProxy && videoProxy.key === videoProxyKey ? videoProxy.path : null;
 
+  const clipIsMerged = isMergedClip(clip);
+  const mergedSegments = clipIsMerged ? buildMergeSegments(clip) : null;
+  const mergedRangeKey = mergedSegments
+    ? `merged:${mergedSegments.map((s) => `${s.path}@${s.startSec ?? ""}..${s.endSec ?? ""}`).join("|")}::audio:${previewAudioStreamIndex ?? "default"}::${transcodePreset.height}p${transcodePreset.crf}`
+    : null;
+  const [mergedRangeProxy, setMergedRangeProxy] = useState<{ key: string; path: string } | null>(null);
+  const mergedRangeProxySrc =
+    mergedRangeProxy && mergedRangeProxy.key === mergedRangeKey ? mergedRangeProxy.path : null;
+
   // a short x264 cut of just the scene, so a tile never decodes the whole source episode
   const rangeKey =
-    isVideoMode && !clip.clipPath && clip.src && rangeStart !== undefined && rangeEnd !== undefined && rangeEnd > rangeStart
+    !clipIsMerged && isVideoMode && !clip.clipPath && clip.src && rangeStart !== undefined && rangeEnd !== undefined && rangeEnd > rangeStart
       ? `${clip.src}::${rangeStart}::${rangeEnd}::${transcodePreset.height}p${transcodePreset.crf}`
       : null;
-  const rangeProxySrc = rangeProxy && rangeProxy.key === rangeKey ? rangeProxy.path : null;
+  const rangeProxySrc = mergedRangeProxySrc ?? (rangeProxy && rangeProxy.key === rangeKey ? rangeProxy.path : null);
   const rangeFailed = rangeKey !== null && rangeFailedKey === rangeKey;
   const sourceMissing = rangeKey !== null && sourceMissingKey === rangeKey;
 
@@ -282,8 +292,46 @@ export function useClipVideoSource({
     ensurePreviewProxyPath,
   ]);
 
-  // stream-copy concat preview for merged clips (hevc is covered by the proxy above)
+  // unified in-grid merged clip preview (range-aware, cached in 1 GB LRU preview cache)
   useEffect(() => {
+    if (!mergedRangeKey || !mergedSegments || mergedRangeProxySrc) return;
+    if (!wantsPlayback) return;
+
+    return queueGridVideoPreview(
+      mergedRangeKey,
+      () =>
+        invoke<string>("ensure_merged_range_preview", {
+          segments: mergedSegments,
+          audioStreamIndex: previewAudioStreamIndex ?? undefined,
+          previewHeight: transcodePreset.height,
+          previewCrf: transcodePreset.crf,
+        }),
+      {
+        order: index,
+        hovered: isHovered,
+        onReady: (path) => {
+          if (path) {
+            setMergedRangeProxy({ key: mergedRangeKey, path });
+            setEffectiveSrc(path);
+          }
+        },
+        onError: (err) => console.warn("ensure_merged_range_preview failed", err),
+      },
+    );
+  }, [
+    mergedRangeKey,
+    mergedRangeProxySrc,
+    wantsPlayback,
+    index,
+    isHovered,
+    previewAudioStreamIndex,
+    transcodePreset,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ]);
+
+  // stream-copy concat preview for legacy merged clips (hevc is covered by the proxy above)
+  useEffect(() => {
+    if (clipIsMerged) return;
     if (!mergedSrcsKey || !clip.mergedSrcs) return;
     if (needsDecodeProxy || !isVisible) return;
     if (mergedFetchedKeyRef.current === mergedSrcsKey || mergedInFlightRef.current) return;

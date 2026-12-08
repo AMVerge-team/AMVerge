@@ -56,12 +56,14 @@ function rebasePath(path: string, root: string, episodeFolder?: string): string 
 function rebaseClip<T extends ClipItem>(clip: T, root: string, episodeFolder: string): T {
   const own = (p: string) => rebasePath(p, root, episodeFolder);
   const source = (p: string) => rebasePath(p, root);
+  const rebasedChildren = clip.mergedClips?.map((child) => rebaseClip(child, root, episodeFolder));
   const next: T = {
     ...clip,
     src: own(clip.src),
     thumbnail: own(clip.thumbnail),
     srcList: clip.srcList?.map(own),
     mergedSrcs: clip.mergedSrcs?.map(own),
+    mergedClips: rebasedChildren,
     clipPath: clip.clipPath ? own(clip.clipPath) : clip.clipPath,
     originalPath: clip.originalPath ? source(clip.originalPath) : clip.originalPath,
   };
@@ -71,7 +73,8 @@ function rebaseClip<T extends ClipItem>(clip: T, root: string, episodeFolder: st
     next.clipPath !== clip.clipPath ||
     next.originalPath !== clip.originalPath ||
     next.srcList?.some((p, i) => p !== clip.srcList?.[i]) ||
-    next.mergedSrcs?.some((p, i) => p !== clip.mergedSrcs?.[i]);
+    next.mergedSrcs?.some((p, i) => p !== clip.mergedSrcs?.[i]) ||
+    rebasedChildren?.some((c, i) => c !== clip.mergedClips?.[i]);
   return changed ? next : clip;
 }
 

@@ -85,14 +85,17 @@ export function remapPathRoot(path: string, oldRoot: string, newRoot: string): s
 }
 
 /** re-roots every stored path on a clip after the episodes folder moves; a missed one is a black tile */
-export function remapClipPaths<T extends {
+type ClipPathFields = {
   src: string;
   thumbnail: string;
   srcList?: string[];
   originalPath?: string;
   mergedSrcs?: string[];
+  mergedClips?: ClipPathFields[];
   clipPath?: string;
-}>(clip: T, oldRoot: string, newRoot: string): T {
+};
+
+export function remapClipPaths<T extends ClipPathFields>(clip: T, oldRoot: string, newRoot: string): T {
   const remap = (p: string) => remapPathRoot(p, oldRoot, newRoot);
 
   return {
@@ -102,6 +105,7 @@ export function remapClipPaths<T extends {
     srcList: clip.srcList?.map(remap),
     originalPath: clip.originalPath ? remap(clip.originalPath) : clip.originalPath,
     mergedSrcs: clip.mergedSrcs?.map(remap),
+    mergedClips: clip.mergedClips?.map((child) => remapClipPaths(child, oldRoot, newRoot)),
     clipPath: clip.clipPath ? remap(clip.clipPath) : clip.clipPath,
   };
 }

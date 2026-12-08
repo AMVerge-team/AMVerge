@@ -20,6 +20,13 @@ import { deliverExportedFiles } from "../../features/export/deliverExports.ts";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../../features/export/remuxPolicy.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { useContextMenuStore } from "../../stores/contextMenuStore.ts";
+import { useMergeModeStore } from "../../stores/mergeModeStore.ts";
+import {
+  isMergedClip,
+  mergeClipsInList,
+  syncEpisodeClips,
+  unmergeClipInList,
+} from "../../features/clips/mergeClips.ts";
 import { useScenePreviewStore } from "../../stores/scenePreviewStore.ts";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore.ts";
 import { removeClipsFromScenepack } from "../../utils/scenepackStorage.ts";
@@ -90,14 +97,28 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const handleClipContextMenu = useCallback(
     (event: React.MouseEvent, clip: ClipItem) => {
       if (activePage !== "scenepacks") {
+        const selected = useAppStateStore.getState().selectedClips;
+        const inSelection = selected.has(clip.id);
+        const targets =
+          activePage === "home" && inSelection
+            ? useAppStateStore.getState().clips.filter((c) => selected.has(c.id))
+            : [clip];
         const hasShowInEpisode =
           activePage === "sceneScout" && libraryClipFor(clip.src, clip.startSec ?? 0) !== null;
-        // the menu has find clips that flow, show in episode (scene scout), and open in tools
-        if (!canFindFlowFrom(clip, activePage, sceneScoutEnabled) && !flowSourceForClip(clip) && !hasShowInEpisode) return;
+        const hasHomeMergeActions = activePage === "home";
+        // the menu has find clips that flow, show in episode (scene scout), merge/unmerge (home), and open in tools
+        if (
+          !hasHomeMergeActions &&
+          !canFindFlowFrom(clip, activePage, sceneScoutEnabled) &&
+          !flowSourceForClip(clip) &&
+          !hasShowInEpisode
+        ) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         useContextMenuStore.getState().openContextMenu("clip-flow");
-        setClipMenu({ x: event.clientX, y: event.clientY, targets: [clip], kind: "flow" });
+        setClipMenu({ x: event.clientX, y: event.clientY, targets, kind: "flow" });
         return;
       }
       event.preventDefault();
@@ -266,8 +287,18 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     }
   }, [setLoading]);
 
+  // exit merge order mode whenever the user switches episode or page
+  useEffect(() => {
+    useMergeModeStore.getState().exit();
+  }, [openedEpisodeId, activePage]);
+
   const handleClipClick = useCallback(
     (clipId: string, clipSrc: string, index: number, e: React.MouseEvent<HTMLDivElement>) => {
+      if (activePage === "home" && useMergeModeStore.getState().active) {
+        useMergeModeStore.getState().toggleClip(clipId);
+        return;
+      }
+
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
       const isShift = e.shiftKey;
 
@@ -304,12 +335,16 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       setFocusedClip(clipSrc);
       setFocusedClipId(clipId);
     },
-    [setFocusedClip, setFocusedClipId, setSelectedClips]
+    [activePage, setFocusedClip, setFocusedClipId, setSelectedClips]
   );
 
   const handleToggleSelection = useCallback(
     (clipId: string, e: React.MouseEvent) => {
       e.stopPropagation(); // Don't trigger focus click
+      if (activePage === "home" && useMergeModeStore.getState().active) {
+        useMergeModeStore.getState().toggleClip(clipId);
+        return;
+      }
       startTransition(() => {
         setSelectedClips((prev) => {
           const next = new Set(prev);
@@ -318,7 +353,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         });
       });
     },
-    [setSelectedClips]
+    [activePage, setSelectedClips]
   );
 
   // handles double-click on a clip tile (toggle export selection, checkmark only)
@@ -716,7 +751,6 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         </div>
       ) : (
         <>
-          <SelectionActionBar />
           <div
             key={importToken}
             className={`clips-grid${introHold ? " clips-grid-intro-hold" : ""}`}
@@ -749,6 +783,8 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               />
             ))}
           </div>
+
+          <SelectionActionBar />
 
           {clipMenu && (
             <div
@@ -787,6 +823,64 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                   </button>
                 )}
                 {openInToolsItem(clipMenu.targets)}
+                {activePage === "home" && clipMenu.targets.length >= 2 && (
+                  <button
+                    className="episode-context-menu-item"
+                    onClick={() => {
+                      const ids = clipMenu.targets.map((c) => c.id);
+                      setClipMenu(null);
+                      const res = mergeClipsInList(useAppStateStore.getState().clips, ids);
+                      if (!res) return;
+                      syncEpisodeClips(openedEpisodeId, res.nextClips);
+                      setSelectedClips(new Set([res.unified.id]));
+                      setFocusedClip(res.unified.src);
+                      setFocusedClipId(res.unified.id);
+                      useMergeModeStore.getState().setJustMergedId(res.unified.id);
+                      window.setTimeout(() => {
+                        if (useMergeModeStore.getState().justMergedId === res.unified.id) {
+                          useMergeModeStore.getState().setJustMergedId(null);
+                        }
+                      }, 450);
+                    }}
+                  >
+                    Merge {clipMenu.targets.length} clips
+                  </button>
+                )}
+                {activePage === "home" && (
+                  <button
+                    className="episode-context-menu-item"
+                    onClick={() => {
+                      const initial = clipMenu.targets.map((c) => c.id);
+                      setClipMenu(null);
+                      setSelectedClips(new Set());
+                      useMergeModeStore.getState().enter(initial);
+                    }}
+                  >
+                    Merge clips in order…
+                  </button>
+                )}
+                {activePage === "home" &&
+                  clipMenu.targets.length === 1 &&
+                  isMergedClip(clipMenu.targets[0]) && (
+                    <button
+                      className="episode-context-menu-item"
+                      onClick={() => {
+                        const targetId = clipMenu.targets[0].id;
+                        setClipMenu(null);
+                        const res = unmergeClipInList(useAppStateStore.getState().clips, targetId);
+                        if (!res) return;
+                        syncEpisodeClips(openedEpisodeId, res.nextClips);
+                        setSelectedClips(new Set(res.restored.map((c) => c.id)));
+                        const first = res.restored[0];
+                        if (first) {
+                          setFocusedClip(first.src);
+                          setFocusedClipId(first.id);
+                        }
+                      }}
+                    >
+                      Unmerge clip
+                    </button>
+                  )}
                 </>
               ) : (
               <>
