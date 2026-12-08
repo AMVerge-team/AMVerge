@@ -19,6 +19,7 @@
 @import "./common/v1ImportNotice.css";
 @import "./common/tooltip.css";
 @import "./home/clipsGrid.css";
+@import "./home/clipFilmstrip.css";
 @import "./home/importButtons.css";
 @import "./home/layout.css";
 @import "./home/preview/panel.css";

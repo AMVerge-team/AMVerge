@@ -25,6 +25,10 @@ type ScenepackPickerMenuProps = {
   onEnterMergeMode?: () => void;
   /** restore constituent clips from a unified clip */
   onUnmergeClip?: () => void;
+  /** restore original pre-trim bounds on a trimmed clip */
+  onResetTrim?: () => void;
+  /** collapse split siblings back into the original clip */
+  onRestoreSplit?: () => void;
 };
 
 /** picks the scenepack clips go into, right on the tile, without leaving the grid */
@@ -39,6 +43,8 @@ export function ScenepackPickerMenu({
   onMergeClips,
   onEnterMergeMode,
   onUnmergeClip,
+  onResetTrim,
+  onRestoreSplit,
 }: ScenepackPickerMenuProps) {
   const { t } = useTranslation("library");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
@@ -188,7 +194,7 @@ export function ScenepackPickerMenu({
         </>
       )}
 
-      {(onMergeClips || onEnterMergeMode || onUnmergeClip) && (
+      {(onMergeClips || onEnterMergeMode || onUnmergeClip || onResetTrim || onRestoreSplit) && (
         <>
           {onMergeClips && (
             <button
@@ -224,6 +230,30 @@ export function ScenepackPickerMenu({
               }}
             >
               Unmerge clip
+            </button>
+          )}
+          {onResetTrim && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onResetTrim();
+              }}
+            >
+              Reset Trim
+            </button>
+          )}
+          {onRestoreSplit && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onRestoreSplit();
+              }}
+            >
+              Restore Original Clip
             </button>
           )}
           <div className="episode-context-menu-separator" />

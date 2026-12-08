@@ -13,7 +13,16 @@ import { useAppPersistedStore } from "../../stores/appStore.ts";
 import { useUIStateStore } from "../../stores/UIStore.ts";
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 import { usePreviewTranscode } from "../../features/preview/usePreviewTranscode.ts";
-import { buildMergeSegments, isMergedClip } from "../../features/clips/mergeClips.ts";
+import { buildMergeSegments, isMergedClip, syncEpisodeClips } from "../../features/clips/mergeClips.ts";
+import {
+  clipPlayWindow,
+  refreshClipThumbnailAsync,
+  resetTrimInList,
+  restoreSplitGroupInList,
+  splitClipInList,
+  trimClipInList,
+} from "../../features/clips/splitTrimClips.ts";
+import { ClipFilmstripBar } from "./ClipFilmstripBar.tsx";
 import LoadingSpinner from "../common/LoadingSpinner";
 import { imageThumbnail, mediaSrc, mediaSrcVersioned } from "../../utils/mediaSrc";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
@@ -137,6 +146,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const posterPath = imageThumbnail(sourceClipObj?.thumbnail);
   const previewPoster = posterPath ? mediaSrcVersioned(posterPath, importToken) : undefined;
 
+  const activePage = useUIStateStore((s) => s.activePage);
   const { needed: configuredTranscode, preset: transcodePreset } = usePreviewTranscode();
 
   // unified in-grid merged clip: build/reuse a cached merged MP4 so the player plays every segment in order
@@ -198,8 +208,114 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       : (sourceClipObj?.clipPath || props.sourceClip);
   // range previews and merged previews start at zero like materialized clips
   const isCutClip = Boolean(mergedSegments) || Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
-  const sceneStartTime = isCutClip ? undefined : sourceClipObj?.startSec;
-  const sceneEndTime = isCutClip ? undefined : sourceClipObj?.endSec;
+  const [playerTime, setPlayerTime] = React.useState(0);
+  const [playerDuration, setPlayerDuration] = React.useState(0);
+  const [seekRequest, setSeekRequest] = React.useState<{ time: number; seq: number } | null>(null);
+  const [draftTrimRange, setDraftTrimRange] = React.useState<{ start: number; end: number } | null>(null);
+
+  React.useEffect(() => {
+    setPlayerTime(0);
+    setPlayerDuration(0);
+    setDraftTrimRange(null);
+  }, [sourceClipObj?.id]);
+
+  const activeWindow = React.useMemo(() => {
+    if (!sourceClipObj) return { start: 0, end: 0 };
+    if (Boolean(sceneRange) && !inSceneRangeSeekFallback) {
+      return { start: 0, end: playerDuration > 0 ? playerDuration : Math.max(0, (sourceClipObj.endSec ?? 0) - (sourceClipObj.startSec ?? 0)) };
+    }
+    return clipPlayWindow(sourceClipObj, playerDuration);
+  }, [sourceClipObj, sceneRange, inSceneRangeSeekFallback, playerDuration]);
+
+  const hasMaterializedTrim =
+    Boolean(sourceClipObj?.clipPath) &&
+    (typeof sourceClipObj?.trimStartSec === "number" || typeof sourceClipObj?.trimEndSec === "number");
+  const baseStartTime = hasMaterializedTrim
+    ? sourceClipObj?.trimStartSec
+    : isCutClip
+      ? undefined
+      : sourceClipObj?.startSec;
+  const baseEndTime = hasMaterializedTrim
+    ? sourceClipObj?.trimEndSec
+    : isCutClip
+      ? undefined
+      : sourceClipObj?.endSec;
+  const sceneStartTime = draftTrimRange ? draftTrimRange.start : baseStartTime;
+  const sceneEndTime = draftTrimRange ? draftTrimRange.end : baseEndTime;
+
+  const handleFilmstripSeek = React.useCallback((absTime: number) => {
+    setSeekRequest((prev) => ({ time: absTime, seq: (prev?.seq ?? 0) + 1 }));
+    setPlayerTime(absTime);
+  }, []);
+
+  const handlePlayerTimeUpdate = React.useCallback(
+    (time: number) => {
+      setPlayerTime(time);
+      props.onTimeUpdate?.(time);
+    },
+    [props.onTimeUpdate],
+  );
+
+  const handleSplitAt = React.useCallback(
+    (relSplitSec: number, clipDuration: number) => {
+      if (!sourceClipObj) return;
+      const state = useAppStateStore.getState();
+      const res = splitClipInList(state.clips, sourceClipObj.id, relSplitSec, clipDuration);
+      if (!res) return;
+      const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+      syncEpisodeClips(epId, res.nextClips);
+      state.setSelectedClips(new Set([res.left.id, res.right.id]));
+      state.setFocusedClip(res.left.src);
+      state.setFocusedClipId(res.left.id);
+      refreshClipThumbnailAsync(epId, res.right);
+    },
+    [sourceClipObj],
+  );
+
+  const handleTrimCommit = React.useCallback(
+    (relIn: number, relOut: number, clipDuration: number, keepCutParts: boolean) => {
+      if (!sourceClipObj) return;
+      const state = useAppStateStore.getState();
+      const res = trimClipInList(state.clips, sourceClipObj.id, relIn, relOut, clipDuration, keepCutParts);
+      if (!res) return;
+      const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+      syncEpisodeClips(epId, res.nextClips);
+      setDraftTrimRange(null);
+      state.setSelectedClips(new Set([res.kept.id]));
+      state.setFocusedClip(res.kept.src);
+      state.setFocusedClipId(res.kept.id);
+      refreshClipThumbnailAsync(epId, res.kept);
+      for (const extra of res.created) {
+        refreshClipThumbnailAsync(epId, extra);
+      }
+    },
+    [sourceClipObj],
+  );
+
+  const handleResetTrim = React.useCallback(() => {
+    if (!sourceClipObj) return;
+    const state = useAppStateStore.getState();
+    const res = resetTrimInList(state.clips, sourceClipObj.id);
+    if (!res) return;
+    const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+    syncEpisodeClips(epId, res.nextClips);
+    setDraftTrimRange(null);
+    state.setFocusedClip(res.restored.src);
+    state.setFocusedClipId(res.restored.id);
+  }, [sourceClipObj]);
+
+  const handleRestoreSplit = React.useCallback(() => {
+    if (!sourceClipObj) return;
+    const state = useAppStateStore.getState();
+    const res = restoreSplitGroupInList(state.clips, sourceClipObj.id);
+    if (!res) return;
+    const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+    syncEpisodeClips(epId, res.nextClips);
+    setDraftTrimRange(null);
+    state.setSelectedClips(new Set([res.restored.id]));
+    state.setFocusedClip(res.restored.src);
+    state.setFocusedClipId(res.restored.id);
+  }, [sourceClipObj]);
 
   // a non-default preview language needs its audio track remuxed in
   const selectedMappedAudioStreamIndex =
@@ -450,7 +566,9 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                   clipId={sourceClipObj?.id}
                   startTime={sceneStartTime}
                   endTime={sceneEndTime}
-                  onTimeUpdate={props.onTimeUpdate}
+                  onTimeUpdate={handlePlayerTimeUpdate}
+                  onDurationChange={setPlayerDuration}
+                  seekRequest={seekRequest}
                   poster={previewPoster}
                   onError={() => {
                     if (sceneRangeKey) {
@@ -476,6 +594,26 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                 </div>
               )}
             </div>
+            {!webpPreviewMode &&
+              activePage === "home" &&
+              sourceClipObj &&
+              playableVideoSrc &&
+              !previewFailed &&
+              !isMergedClip(sourceClipObj) && (
+                <ClipFilmstripBar
+                  clip={sourceClipObj}
+                  videoPath={playableVideoSrc}
+                  windowStart={activeWindow.start}
+                  windowEnd={activeWindow.end}
+                  currentTime={playerTime}
+                  onSeek={handleFilmstripSeek}
+                  onDraftRangeChange={setDraftTrimRange}
+                  onSplitAt={handleSplitAt}
+                  onTrimCommit={handleTrimCommit}
+                  onResetTrim={handleResetTrim}
+                  onRestoreSplit={handleRestoreSplit}
+                />
+              )}
           </div>
         )}
 

@@ -27,6 +27,9 @@ type VideoPlayerProps = {
   startTime?: number;
   endTime?: number;
   onTimeUpdate?: (time: number) => void;
+  onDurationChange?: (duration: number) => void;
+  /** imperative seek trigger from external scrubbers like ClipFilmstripBar */
+  seekRequest?: { time: number; seq: number } | null;
   onError?: () => void;
   /** image shown over the player until the first frame at the scene start is on screen, instead of black */
   poster?: string;
@@ -41,6 +44,8 @@ export default function VideoPlayer({
   startTime,
   endTime,
   onTimeUpdate,
+  onDurationChange,
+  seekRequest,
   onError,
   poster,
   silent = false,
@@ -68,6 +73,21 @@ export default function VideoPlayer({
   const speedRef = useRef<HTMLDivElement | null>(null);
   // the level mid-drag, held locally; null follows the prop
   const [dragVolume, setDragVolume] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!seekRequest) return;
+    const v = videoRef.current;
+    if (!v || !Number.isFinite(seekRequest.time)) return;
+    v.currentTime = Math.max(0, seekRequest.time);
+    setCurrent(v.currentTime);
+    onTimeUpdate?.(v.currentTime);
+  }, [seekRequest, onTimeUpdate]);
+
+  useEffect(() => {
+    if (duration > 0 && Number.isFinite(duration)) {
+      onDurationChange?.(duration);
+    }
+  }, [duration, onDurationChange]);
 
   const hideTimerRef = useRef<number | null>(null);
   const commitTimerRef = useRef<number | null>(null);

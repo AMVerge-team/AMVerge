@@ -72,6 +72,7 @@ export { FaSearchIcon } from './FaSearchIcon';
 export { FaSearchPlusIcon } from './FaSearchPlusIcon';
 export { MergeClipsIcon } from './MergeClipsIcon';
 export { SceneScoutIcon } from './SceneScoutIcon';
+export { SplitClipIcon } from './SplitClipIcon';
 export { SiDavinciresolveIcon } from './SiDavinciresolveIcon';
 export { FaSignOutAltIcon } from './FaSignOutAltIcon';
 export { FaSlidersHIcon } from './FaSlidersHIcon';
