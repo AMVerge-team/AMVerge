@@ -8,6 +8,7 @@ import InfoButton from "../common/InfoButton";
 import PreviewAllToggle from "../common/PreviewAllToggle";
 import { SelectionCount } from "../clipsGrid/SelectionCount";
 import { useAppStateStore } from "../../stores/appStore";
+import { clipSkipKind, useSkipFilterStore } from "../../features/clips/skipRanges";
 import { useUIStateStore } from "../../stores/UIStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
@@ -70,6 +71,17 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
     openEpisodeById(openedEpisodeId);
   };
 
+  const hideSkipRanges = useSkipFilterStore((s) => s.hideSkipRanges);
+  const toggleHideSkipRanges = useSkipFilterStore((s) => s.toggleHideSkipRanges);
+  const allClips = useAppStateStore((s) => s.clips);
+  const openedSkipRanges = useEpisodePanelRuntimeStore((s) =>
+    s.openedEpisodeId ? s.episodes.find((ep) => ep.id === s.openedEpisodeId)?.skipRanges : undefined
+  );
+  const skipClipCount =
+    showImportControls && openedSkipRanges && openedSkipRanges.length > 0
+      ? allClips.filter((c) => clipSkipKind(c, openedSkipRanges) !== null).length
+      : 0;
+
   return (
       <main
         className="clips-import grid-toolbar"
@@ -127,6 +139,26 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
             <>
             {/* wrapper span: a disabled button fires no pointer events of its
                 own, so the tooltip listens on the element around it */}
+            {skipClipCount > 0 && (
+              <Tooltip
+                content={
+                  hideSkipRanges
+                    ? `Show ${skipClipCount} detected OP/ED clips from MKV chapters`
+                    : `Hide ${skipClipCount} detected OP/ED clips`
+                }
+              >
+                <span className="tooltip-anchor">
+                  <button
+                    type="button"
+                    className={`import-button icon-action-button import-text-button${hideSkipRanges ? " active" : ""}`}
+                    onClick={toggleHideSkipRanges}
+                    aria-pressed={hideSkipRanges}
+                  >
+                    {hideSkipRanges ? `OP/ED hidden (${skipClipCount})` : `Hide OP/ED (${skipClipCount})`}
+                  </button>
+                </span>
+              </Tooltip>
+            )}
             <Tooltip content={t("importButtons.refreshEpisode")}>
               <span className="tooltip-anchor">
                 <button

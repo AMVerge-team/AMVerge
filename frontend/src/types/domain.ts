@@ -32,6 +32,16 @@ export type EpisodeFolder = {
   isExpanded: boolean;
 };
 
+export type SkipRangeKind = "op" | "ed" | "preview";
+
+export type SkipRange = {
+  kind: SkipRangeKind;
+  startSec: number;
+  endSec: number;
+  title: string;
+  source: "chapter" | "manual";
+};
+
 export type EpisodeEntry = {
   id: string;
   displayName: string;
@@ -42,6 +52,8 @@ export type EpisodeEntry = {
   importMethod?: "video_files" | "webp_files";
   /** cut into the library by a scene scout import: its re-encodes trickle in the background */
   cutsInBackground?: boolean;
+  /** detected OP/ED/preview ranges (undefined = not probed yet, [] = probed, none found) */
+  skipRanges?: SkipRange[];
 };
 
 export type ScenepackClip = {
