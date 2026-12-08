@@ -147,9 +147,16 @@ export default function CharacterBuildModal() {
     void useAiDepsStore.getState().refresh();
   }, [open]);
 
-  // Initialize modal state on open
+  const wasOpenRef = useRef(false);
+
+  // Initialize modal state ONLY when transitioning closed -> open
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
     const validIds = new Set(episodes.map((e) => e.id));
 
     // If a scan is actively running in the background, resume viewing it
