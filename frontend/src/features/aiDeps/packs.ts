@@ -128,7 +128,7 @@ export const AI_PACKS: Record<AiPackId, AiPack> = {
     id: "characters",
     label: "Character Recognition",
     dependencyName: "Anime Character Recognition",
-    description: "Detect and cluster anime characters across episodes to build character scenepacks.",
+    description: "Detect and cluster anime characters across episodes to build Scenepacks.",
     extraSizeMb: 85,
   },
 };

@@ -553,7 +553,7 @@ export default function CharacterBuildModal() {
                 : scanning
                   ? `Analyzing ${selectedEpisodes.length} ${
                       selectedEpisodes.length === 1 ? "episode" : "episodes"
-                    } in ${mode} mode.`
+                    } in ${mode === "fast" ? "Fast" : "Full"} mode.`
                   : "Select imported Library episodes to detect and group recurring anime characters."}
             </p>
           </div>
@@ -759,7 +759,7 @@ export default function CharacterBuildModal() {
                 )}
 
                 <div className="char-mode-row">
-                  <span className="char-section-label">Scan depth</span>
+                  <span className="char-section-label">Scan mode</span>
                   <div className="char-mode-pills" role="radiogroup" aria-label="Scan mode">
                     <button
                       type="button"
@@ -769,7 +769,7 @@ export default function CharacterBuildModal() {
                       onClick={() => setMode("fast")}
                     >
                       <span className="char-mode-pill-title">Fast</span>
-                      <span className="char-mode-pill-desc">3-5 frames/scene</span>
+                      <span className="char-mode-pill-desc">2-3 frames/scene</span>
                     </button>
                     <button
                       type="button"
@@ -909,7 +909,7 @@ export default function CharacterBuildModal() {
                   className="episode-modal-input char-suggest-input"
                   value={animeTitle}
                   onChange={(e) => setAnimeTitle(e.target.value)}
-                  placeholder="Anime title for AniList cast names..."
+                  placeholder="Anime title (e.g. Hunter x Hunter)"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") void handleSuggestNames();
                   }}
@@ -1158,7 +1158,7 @@ export default function CharacterBuildModal() {
                               className="episode-modal-btn char-card-build-btn is-created"
                               onClick={() => handleOpenCreatedPack(createdPackId)}
                             >
-                              <FaCheck aria-hidden="true" /> Open Pack
+                              <FaCheck aria-hidden="true" /> Open Scenepack
                             </button>
                           ) : (
                             <button

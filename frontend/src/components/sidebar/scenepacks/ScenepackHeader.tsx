@@ -58,9 +58,9 @@ export function ScenepackHeader({ pack }: { pack: ScenepackEntry }) {
           type="button"
           className="sp-open-back-btn"
           onClick={() => setOpenedScenepackId(null)}
-          title="Back to all packs"
+          title="Back to all Scenepacks"
         >
-          <FaArrowLeft aria-hidden="true" /> All Packs
+          <FaArrowLeft aria-hidden="true" /> All Scenepacks
         </button>
 
         {editing ? (
@@ -107,7 +107,7 @@ export function ScenepackHeader({ pack }: { pack: ScenepackEntry }) {
           title={
             isPinned
               ? "Unpin quick-add target"
-              : "Pin this pack so you can add selected clips to it in 1 click from Library or Scene Scout"
+              : "Pin this Scenepack so you can add selected clips to it in 1 click from Library or Scene Scout"
           }
         >
           <FaThumbtack aria-hidden="true" /> {isPinned ? "Pinned Target" : "Pin Quick Target"}
@@ -138,7 +138,7 @@ export function ScenepackEmptyDropZone({ pack }: { pack: ScenepackEntry }) {
           <FaFolderOpen aria-hidden="true" />
         </div>
         <h3 className="sp-empty-drop-title">
-          {dragging ? `Drop videos to add to "${pack.name}"` : "No clips in this pack yet"}
+          {dragging ? `Drop videos to add to "${pack.name}"` : "No clips in this Scenepack yet"}
         </h3>
         <p className="sp-empty-drop-sub">
           Drop video files straight into this window, pick split clips from your <b>Library</b>, or right-click any

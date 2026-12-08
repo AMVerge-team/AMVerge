@@ -208,7 +208,7 @@ export default function FeaturesSection() {
             return (
               <SettingRow
                 label="Character Recognition"
-                description="Detect and cluster anime characters across episodes to build character scenepacks."
+                description="Detect and cluster anime characters across episodes to build Scenepacks."
                 control={
                   <div className="aid-pack-row">
                     <span className={`aid-state${installed ? " installed" : ""}`}>

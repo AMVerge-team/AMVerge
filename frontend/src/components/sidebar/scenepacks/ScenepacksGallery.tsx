@@ -84,8 +84,8 @@ export function ScenepacksGallery() {
           <h2 className="sp-gallery-title">Scenepacks</h2>
           <span className="sp-gallery-subtitle">
             {scenepacks.length === 0
-              ? "Save your favorite clips from any episode into reusable packs."
-              : `${scenepacks.length} ${scenepacks.length === 1 ? "pack" : "packs"}`}
+              ? "Save your favorite clips from any episode into reusable Scenepacks."
+              : `${scenepacks.length} ${scenepacks.length === 1 ? "Scenepack" : "Scenepacks"}`}
           </span>
         </div>
 
@@ -97,8 +97,8 @@ export function ScenepacksGallery() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter packs..."
-                aria-label="Filter packs"
+                placeholder="Filter Scenepacks..."
+                aria-label="Filter Scenepacks"
               />
             </div>
           )}
@@ -118,7 +118,7 @@ export function ScenepacksGallery() {
               </>
             ) : (
               <>
-                <CharacterScanIcon /> Auto-Build from Characters
+                <CharacterScanIcon /> Build from Characters
               </>
             )}
           </button>
@@ -128,7 +128,7 @@ export function ScenepacksGallery() {
             data-scenepacks-tour="hero-create-btn"
             onClick={triggerCreateModal}
           >
-            <FaPlus aria-hidden="true" /> New Pack
+            <FaPlus aria-hidden="true" /> New Scenepack
           </button>
         </div>
       </div>
@@ -182,14 +182,14 @@ export function ScenepacksGallery() {
             <span className="sp-create-tile-plus">
               <FaPlus aria-hidden="true" />
             </span>
-            <span className="sp-create-tile-label">Create your first pack</span>
+            <span className="sp-create-tile-label">Create your first Scenepack</span>
             <span className="sp-create-tile-hint">
               Collect scenes across episodes, reorder them, and export together.
             </span>
           </button>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="sp-gallery-no-match">No packs match "{query}".</div>
+        <div className="sp-gallery-no-match">No Scenepacks match "{query}".</div>
       ) : (
         <div className="sp-gallery-grid">
           {filtered.map((pack) => {
