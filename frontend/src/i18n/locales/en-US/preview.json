@@ -21,7 +21,7 @@
     "browseFolder": "Browse for output folder",
     "mergeLabelLine1": "MERGE",
     "mergeLabelLine2": "CLIPS",
-    "mergeClips": "Single file",
+    "mergeClips": "Merge clips",
     "davinciOn": "Exported clips go to the DaVinci Resolve timeline",
     "davinciOff": "Send exported clips to the DaVinci Resolve timeline (Studio only)",
     "davinciAria": "Send exported clips to DaVinci Resolve",
