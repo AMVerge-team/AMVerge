@@ -1,11 +1,25 @@
-import { useMemo, useState } from "react";
-import { FaFolder, FaLayerGroup, FaPlus, FaSearch, FaThumbtack } from "react-icons/fa";
+import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  FaEdit,
+  FaFolder,
+  FaFolderOpen,
+  FaImage,
+  FaLayerGroup,
+  FaPlus,
+  FaSearch,
+  FaThumbtack,
+  FaTrash,
+} from "react-icons/fa";
 
 import { useScenepacksStore } from "../../../stores/scenepackStore";
+import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import { useCharacterStore } from "../../../stores/characterStore";
 import { CharacterScanIcon } from "../../scenepacks/CharacterBuildModal";
 import { imageThumbnail, mediaSrc } from "../../../utils/mediaSrc";
 import { formatPackDuration } from "./ScenepacksHero";
+import { DeleteItemModal, RenameItemModal } from "./ScenepackModals";
+import ScenepackThumbnailModal from "./ScenepackThumbnailModal";
 import type { ScenepackEntry } from "../../../types/domain";
 
 function PackCoverCollage({ pack }: { pack: ScenepackEntry }) {
@@ -55,6 +69,10 @@ export function ScenepacksGallery() {
   const activeTargetId = useScenepacksStore((s) => s.activeTargetScenepackId);
   const setOpenedScenepackId = useScenepacksStore((s) => s.setOpenedScenepackId);
   const setSelectedScenepackId = useScenepacksStore((s) => s.setSelectedScenepackId);
+  const setActiveTargetScenepackId = useScenepacksStore((s) => s.setActiveTargetScenepackId);
+  const renameScenepack = useScenepacksStore((s) => s.renameScenepack);
+  const setScenepackThumbnail = useScenepacksStore((s) => s.setScenepackThumbnail);
+  const removeScenepack = useScenepacksStore((s) => s.removeScenepack);
 
   const charScanning = useCharacterStore((s) => s.scanning);
   const charScanProgress = useCharacterStore((s) => s.scanProgress);
@@ -64,6 +82,33 @@ export function ScenepacksGallery() {
 
   const [query, setQuery] = useState("");
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; packId: string } | null>(
+    null
+  );
+  const [renameTargetId, setRenameTargetId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [thumbnailTargetId, setThumbnailTargetId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name: string;
+    kind: "scenepack";
+  } | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("contextmenu", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("contextmenu", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [contextMenu]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -209,6 +254,13 @@ export function ScenepacksGallery() {
                 type="button"
                 className={`sp-card${isPinned ? " is-pinned" : ""}`}
                 onClick={() => openPack(pack.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const x = Math.min(e.clientX, window.innerWidth - 210);
+                  const y = Math.min(e.clientY, window.innerHeight - 210);
+                  setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), packId: pack.id });
+                }}
               >
                 <div className="sp-card-cover">
                   <PackCoverCollage pack={pack} />
@@ -230,6 +282,114 @@ export function ScenepacksGallery() {
             );
           })}
         </div>
+      )}
+
+      {contextMenu && (() => {
+        const target = scenepacks.find((sp) => sp.id === contextMenu.packId);
+        if (!target) return null;
+        const isPinned = activeTargetId === target.id;
+        return (
+          <div
+            className="episode-context-menu"
+            style={{ position: "fixed", left: contextMenu.x, top: contextMenu.y, zIndex: 1000 }}
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <button
+              type="button"
+              className="episode-context-item"
+              onClick={() => {
+                setContextMenu(null);
+                openPack(target.id);
+              }}
+            >
+              <FaFolderOpen aria-hidden="true" /> Open Scenepack
+            </button>
+            <button
+              type="button"
+              className="episode-context-item"
+              onClick={() => {
+                setContextMenu(null);
+                setActiveTargetScenepackId(isPinned ? null : target.id);
+              }}
+            >
+              <FaThumbtack aria-hidden="true" />{" "}
+              {isPinned ? "Unpin Quick Target" : "Pin as Quick Target"}
+            </button>
+            <button
+              type="button"
+              className="episode-context-item"
+              onClick={() => {
+                setContextMenu(null);
+                setRenameTargetId(target.id);
+                setRenameValue(target.name);
+              }}
+            >
+              <FaEdit aria-hidden="true" /> Rename
+            </button>
+            <button
+              type="button"
+              className="episode-context-item"
+              onClick={() => {
+                setContextMenu(null);
+                setThumbnailTargetId(target.id);
+              }}
+            >
+              <FaImage aria-hidden="true" /> Change Thumbnail
+            </button>
+            <button
+              type="button"
+              className="episode-context-item danger"
+              onClick={() => {
+                setContextMenu(null);
+                setDeleteTarget({ id: target.id, name: target.name, kind: "scenepack" });
+              }}
+            >
+              <FaTrash aria-hidden="true" /> Delete Scenepack
+            </button>
+          </div>
+        );
+      })()}
+
+      {renameTargetId && (
+        <RenameItemModal
+          name={renameValue}
+          onNameChange={setRenameValue}
+          onRename={() => {
+            const trimmed = renameValue.trim();
+            if (trimmed) renameScenepack(renameTargetId, trimmed);
+            setRenameTargetId(null);
+          }}
+          onClose={() => setRenameTargetId(null)}
+        />
+      )}
+
+      {thumbnailTargetId && (
+        <ScenepackThumbnailModal
+          scenepackId={thumbnailTargetId}
+          currentThumbnail={
+            scenepacks.find((sp) => sp.id === thumbnailTargetId)?.thumbnail ?? null
+          }
+          onClose={() => setThumbnailTargetId(null)}
+          onSaved={(thumbnail) => setScenepackThumbnail(thumbnailTargetId, thumbnail)}
+        />
+      )}
+
+      {deleteTarget && (
+        <DeleteItemModal
+          target={deleteTarget}
+          onConfirm={() => {
+            const id = deleteTarget.id;
+            removeScenepack(id);
+            const customPath = useGeneralSettingsStore.getState().episodesPath;
+            void invoke("delete_scenepack_storage", {
+              scenepackId: id,
+              customPath,
+            }).catch(() => {});
+            setDeleteTarget(null);
+          }}
+          onClose={() => setDeleteTarget(null)}
+        />
       )}
     </div>
   );
