@@ -37,18 +37,23 @@ export async function exportAudioDialog(
   if (!savePath) return null;
 
   const format = savePath.toLowerCase().endsWith(".wav") ? "wav" : "mp3";
-  const setProgressMsg = useAppStateStore.getState().setProgressMsg;
-  const setProgress = useAppStateStore.getState().setProgress;
+  const appState = useAppStateStore.getState();
+  const prevLoading = appState.loading;
+  const setLoading = appState.setLoading;
+  const setProgressMsg = appState.setProgressMsg;
+  const setProgress = appState.setProgress;
 
   let unlisten: (() => void) | null = null;
+  setLoading(true);
   if (isolateVocals) {
-    setProgress(0);
+    setProgress(5);
     setProgressMsg("Isolating voicelines (AI)...");
     unlisten = await listen<ProgressPayload>("vocals_progress", (event) => {
-      setProgress(event.payload.percent);
+      setProgress(Math.max(5, event.payload.percent));
       setProgressMsg(event.payload.message || "Isolating voicelines (AI)...");
     });
   } else {
+    setProgress(25);
     setProgressMsg(`Exporting ${format.toUpperCase()} audio...`);
   }
 
@@ -62,12 +67,15 @@ export async function exportAudioDialog(
       format,
     });
 
+    setProgress(100);
     setProgressMsg(
       isolateVocals ? "Voicelines exported!" : `${format.toUpperCase()} audio exported!`
     );
     window.setTimeout(() => {
-      useAppStateStore.getState().setProgressMsg("");
-    }, 4000);
+      if (!useAppStateStore.getState().loading) {
+        useAppStateStore.getState().setProgressMsg("");
+      }
+    }, 3000);
 
     try {
       await invoke("reveal_in_file_manager", { path: outputPath });
@@ -85,6 +93,9 @@ export async function exportAudioDialog(
     );
     return null;
   } finally {
+    if (!prevLoading) {
+      setLoading(false);
+    }
     if (unlisten) {
       unlisten();
     }
