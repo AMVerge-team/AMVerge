@@ -27,14 +27,15 @@
 
 .shortcuts-modal-heading {
     display: flex;
-    align-items: baseline;
-    gap: 12px;
+    align-items: center;
+    gap: 10px;
     min-width: 0;
 }
 
 .shortcuts-modal-title {
     margin: 0;
     font-size: 1rem;
+    line-height: 1.2;
     font-weight: 600;
     letter-spacing: 0.2px;
     color: rgba(255, 255, 255, 0.94);
@@ -57,8 +58,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    padding: 10px 20px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 12px 20px 10px;
 }
 
 .shortcuts-modal-search-icon {
@@ -133,23 +133,26 @@
 }
 
 .shortcuts-modal-tabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 20px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 0 20px 12px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .shortcuts-tab-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 11px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
-  color: rgba(255, 255, 255, 0.68);
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.66);
   font-family: var(--app-font);
   font-size: 12.5px;
   cursor: pointer;
@@ -204,23 +207,26 @@
 }
 
 .shortcuts-modal-tabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 20px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 0 20px 12px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .shortcuts-tab-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 11px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
-  color: rgba(255, 255, 255, 0.68);
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.66);
   font-family: var(--app-font);
   font-size: 12.5px;
   cursor: pointer;
