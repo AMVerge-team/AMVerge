@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FaKeyboard } from "react-icons/fa";
 import { FaSearch, FaTimes } from "../icons/animated";
 import { useEscapeToClose } from "./useEscapeToClose";
 
@@ -91,6 +92,7 @@ interface ShortcutsModalProps {
 
 export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<string>("global");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEscapeToClose(onClose, open);
@@ -143,10 +145,8 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       >
         <div className="shortcuts-modal-header">
           <div className="shortcuts-modal-heading">
+            <FaKeyboard className="shortcuts-modal-header-icon" aria-hidden="true" />
             <h2 className="shortcuts-modal-title">Keyboard Shortcuts</h2>
-            <span className="shortcuts-modal-subtitle">
-              Press <kbd className="shortcuts-kbd">?</kbd> anytime to open
-            </span>
           </div>
           <button
             type="button"
@@ -181,16 +181,37 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
           )}
         </div>
 
+        {!query.trim() && (
+          <div className="shortcuts-modal-tabs" role="tablist" aria-label="Shortcut categories">
+            {groups.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === g.id}
+                className={`shortcuts-tab-btn${activeTab === g.id ? " is-active" : ""}`}
+                onClick={() => setActiveTab(g.id)}
+              >
+                {g.title}
+                <span className="shortcuts-tab-count">{g.items.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="shortcuts-modal-body">
           {filteredGroups.length === 0 ? (
             <div className="shortcuts-modal-empty">
               No shortcuts match &ldquo;{query.trim()}&rdquo;
             </div>
           ) : (
-            <div className="shortcuts-modal-grid">
-              {filteredGroups.map((group) => (
+            <div className="shortcuts-modal-pages">
+              {(query.trim()
+                ? filteredGroups
+                : filteredGroups.filter((g) => g.id === activeTab)
+              ).map((group) => (
                 <section key={group.id} className="shortcuts-group">
-                  <h3 className="shortcuts-group-title">{group.title}</h3>
+                  {query.trim() && <h3 className="shortcuts-group-title">{group.title}</h3>}
                   <ul className="shortcuts-list">
                     {group.items.map((item) => (
                       <li key={item.id} className="shortcuts-row">

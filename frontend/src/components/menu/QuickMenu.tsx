@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
+import { FaKeyboard } from "react-icons/fa";
 import { FaBars, FaCog, FaTimes, FaDiscord, FaGithub, FaSearch, FaWrench } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
 import { openShortcutsModal } from "../common/ShortcutsModal";
@@ -165,8 +166,8 @@ export default function QuickMenu() {
               openShortcutsModal();
             }}
           >
+            <FaKeyboard style={{ marginRight: 6, fontSize: "0.95rem" }} />
             Shortcuts
-            <kbd className="shortcuts-kbd">?</kbd>
           </button>
           <button
             type="button"
