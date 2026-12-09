@@ -22,6 +22,32 @@ const VOLUME_COMMIT_DELAY_MS = 150;
 const UNMUTE_VOLUME = 0.01;
 const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4] as const;
 
+function applyVideoRateAndAudio(
+  el: HTMLVideoElement,
+  speed: number,
+  silent: boolean,
+  muted: boolean,
+  volume: number
+) {
+  // Above 2x, macOS WKWebView (AVPlayer) and Linux WebKitGTK (GStreamer) stall when
+  // pitch-preserving audio time-stretching is active; disabling preservesPitch and
+  // muting above 2x keeps 3x/4x video playback smooth across all platforms.
+  const highSpeed = speed > 2;
+  const v = el as HTMLVideoElement & { webkitPreservesPitch?: boolean };
+  v.preservesPitch = !highSpeed;
+  if ("webkitPreservesPitch" in v) {
+    v.webkitPreservesPitch = !highSpeed;
+  }
+  el.defaultPlaybackRate = speed;
+  el.playbackRate = speed;
+  if (silent || highSpeed) {
+    el.muted = true;
+    return;
+  }
+  el.volume = volume;
+  el.muted = muted || volume === 0;
+}
+
 function formatTime(seconds: number): string {
   if (!isFinite(seconds) || seconds < 0) seconds = 0;
   const m = Math.floor(seconds / 60);
@@ -135,14 +161,7 @@ export default function VideoPlayer({
     (el: HTMLVideoElement | null) => {
       videoRef.current = el;
       if (!el) return;
-      el.defaultPlaybackRate = playbackSpeed;
-      el.playbackRate = playbackSpeed;
-      if (silent) {
-        el.muted = true;
-        return;
-      }
-      el.volume = dragVolume ?? volume;
-      el.muted = muted || (dragVolume ?? volume) === 0;
+      applyVideoRateAndAudio(el, playbackSpeed, silent, muted, dragVolume ?? volume);
     },
     [silent, volume, muted, dragVolume, playbackSpeed]
   );
@@ -150,16 +169,12 @@ export default function VideoPlayer({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    v.defaultPlaybackRate = playbackSpeed;
-    v.playbackRate = playbackSpeed;
-    if (silent) {
-      v.muted = true;
+    // a drag owns the element until it commits; the store's pre-drag level would jump it
+    if (dragVolume !== null) {
+      applyVideoRateAndAudio(v, playbackSpeed, silent, muted, dragVolume);
       return;
     }
-    // a drag owns the element until it commits; the store's pre-drag level would jump it
-    if (dragVolume !== null) return;
-    v.volume = volume;
-    v.muted = muted || volume === 0;
+    applyVideoRateAndAudio(v, playbackSpeed, silent, muted, volume);
   }, [volume, muted, src, dragVolume, silent, playbackSpeed]);
 
   useEffect(() => {
@@ -554,10 +569,7 @@ export default function VideoPlayer({
           onClick={togglePlay}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
-            v.defaultPlaybackRate = playbackSpeed;
-            v.playbackRate = playbackSpeed;
-            v.volume = silent ? 0 : (dragVolume ?? volume);
-            v.muted = silent || muted || (dragVolume ?? volume) === 0;
+            applyVideoRateAndAudio(v, playbackSpeed, silent, muted, dragVolume ?? volume);
             setDuration(v.duration);
             if (startTime !== undefined && isFinite(startTime) && startTime > 0) {
               try {
@@ -583,16 +595,13 @@ export default function VideoPlayer({
           onDurationChange={(e) => setDuration(e.currentTarget.duration)}
           onPlay={(e) => {
             const v = e.currentTarget;
-            v.defaultPlaybackRate = playbackSpeed;
-    v.playbackRate = playbackSpeed;
-            v.volume = silent ? 0 : (dragVolume ?? volume);
-            v.muted = silent || muted || (dragVolume ?? volume) === 0;
+            applyVideoRateAndAudio(v, playbackSpeed, silent, muted, dragVolume ?? volume);
             setPlaying(true);
           }}
           onPause={() => setPlaying(false)}
           onVolumeChange={(e) => {
-            // a silent player's own mute is not the user's setting
-            if (!silent) syncMuted(e.currentTarget.muted);
+            // a silent or >2x auto-muted player's own mute is not the user's setting
+            if (!silent && playbackSpeed <= 2) syncMuted(e.currentTarget.muted);
           }}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
