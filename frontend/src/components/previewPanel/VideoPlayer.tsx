@@ -135,6 +135,7 @@ export default function VideoPlayer({
     (el: HTMLVideoElement | null) => {
       videoRef.current = el;
       if (!el) return;
+      el.defaultPlaybackRate = playbackSpeed;
       el.playbackRate = playbackSpeed;
       if (silent) {
         el.muted = true;
@@ -149,6 +150,7 @@ export default function VideoPlayer({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    v.defaultPlaybackRate = playbackSpeed;
     v.playbackRate = playbackSpeed;
     if (silent) {
       v.muted = true;
@@ -552,6 +554,8 @@ export default function VideoPlayer({
           onClick={togglePlay}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
+            v.defaultPlaybackRate = playbackSpeed;
+            v.playbackRate = playbackSpeed;
             v.volume = silent ? 0 : (dragVolume ?? volume);
             v.muted = silent || muted || (dragVolume ?? volume) === 0;
             setDuration(v.duration);
@@ -579,7 +583,8 @@ export default function VideoPlayer({
           onDurationChange={(e) => setDuration(e.currentTarget.duration)}
           onPlay={(e) => {
             const v = e.currentTarget;
-            v.playbackRate = playbackSpeed;
+            v.defaultPlaybackRate = playbackSpeed;
+    v.playbackRate = playbackSpeed;
             v.volume = silent ? 0 : (dragVolume ?? volume);
             v.muted = silent || muted || (dragVolume ?? volume) === 0;
             setPlaying(true);
