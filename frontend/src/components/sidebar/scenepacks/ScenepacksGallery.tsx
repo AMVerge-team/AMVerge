@@ -4,20 +4,28 @@ import { FaFolder, FaLayerGroup, FaPlus, FaSearch, FaThumbtack } from "react-ico
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { useCharacterStore } from "../../../stores/characterStore";
 import { CharacterScanIcon } from "../../scenepacks/CharacterBuildModal";
-import { imageThumbnail } from "../../../utils/mediaSrc";
+import { imageThumbnail, mediaSrc } from "../../../utils/mediaSrc";
 import { formatPackDuration } from "./ScenepacksHero";
 import type { ScenepackEntry } from "../../../types/domain";
 
 function PackCoverCollage({ pack }: { pack: ScenepackEntry }) {
   const customCover = imageThumbnail(pack.thumbnail);
   if (customCover) {
-    return <img className="sp-card-cover-single" src={customCover} alt="" loading="lazy" />;
+    return (
+      <img
+        className="sp-card-cover-single"
+        src={mediaSrc(customCover)}
+        alt=""
+        loading="lazy"
+      />
+    );
   }
 
   const thumbs = pack.clips
     .map((c) => imageThumbnail(c.thumbnail))
     .filter((src): src is string => Boolean(src))
-    .slice(0, 4);
+    .slice(0, 4)
+    .map((src) => mediaSrc(src));
 
   if (thumbs.length === 0) {
     return (
