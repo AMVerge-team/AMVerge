@@ -19,6 +19,7 @@ import { clearReencodeQueue, resumeBackgroundCuts } from "./features/import/reen
 import { importAbortRef } from "./features/import/importPipeline";
 
 import { OPEN_SHORTCUTS_EVENT } from "./components/common/ShortcutsModal";
+import { isEditableTarget, matchesShortcut } from "./features/shortcuts/matcher";
 
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
 const QuickMenu = lazy(() => import("./components/menu/QuickMenu"));
@@ -121,17 +122,8 @@ function App() {
   useEffect(() => {
     const onOpenShortcuts = () => setShortcutsOpen(true);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (!matchesShortcut(e, "global.shortcuts")) return;
+      if (isEditableTarget(e.target)) return;
       const ui = useUIStateStore.getState();
       if (
         ui.settingsOpen ||

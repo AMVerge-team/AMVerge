@@ -287,11 +287,191 @@
 
 .shortcuts-row {
     display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+.shortcuts-row-main {
+    display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 6px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+.shortcuts-remap-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 4px;
+    margin: -2px -4px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.shortcuts-remap-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgb(var(--accent-rgb) / 0.45);
+}
+
+.shortcuts-remap-btn.is-overridden .shortcuts-kbd {
+    border-color: rgb(var(--accent-rgb) / 0.6);
+    background: rgb(var(--accent-rgb) / 0.14);
+    color: #fff;
+}
+
+.shortcuts-static-combo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+@keyframes shortcuts-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / 0.45);
+    }
+    50% {
+        box-shadow: 0 0 0 4px rgb(var(--accent-rgb) / 0.12);
+    }
+}
+
+.shortcuts-recording-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: rgb(var(--accent-rgb) / 0.18);
+    color: #fff;
+    font-family: var(--app-font);
+    font-size: 0.72rem;
+    font-weight: 500;
+    cursor: pointer;
+    animation: shortcuts-pulse 1.3s ease-in-out infinite;
+}
+
+.shortcuts-reset-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: 4px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 0.68rem;
+    cursor: pointer;
+    transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.shortcuts-reset-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.shortcuts-inline-error {
+    font-size: 0.74rem;
+    color: #ff7b7b;
+    padding-left: 2px;
+}
+
+.shortcuts-conflict-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 180, 70, 0.35);
+    background: rgba(255, 180, 70, 0.09);
+    font-size: 0.75rem;
+    color: rgba(255, 232, 195, 0.92);
+}
+
+.shortcuts-conflict-text strong {
+    color: #fff;
+    font-weight: 600;
+}
+
+.shortcuts-conflict-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.shortcuts-conflict-btn {
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.86);
+    font-family: var(--app-font);
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.shortcuts-conflict-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+}
+
+.shortcuts-conflict-btn.is-overwrite {
+    border-color: rgb(var(--accent-rgb) / 0.6);
+    background: rgb(var(--accent-rgb) / 0.22);
+    color: #fff;
+}
+
+.shortcuts-conflict-btn.is-overwrite:hover {
+    background: rgb(var(--accent-rgb) / 0.34);
+}
+
+.shortcuts-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.shortcuts-modal-hint {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.48);
+}
+
+.shortcuts-reset-all-btn {
+    padding: 5px 11px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.86);
+    font-family: var(--app-font);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.shortcuts-reset-all-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #fff;
+}
+
+.shortcuts-reset-all-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
 }
 
 .shortcuts-row:last-child {

@@ -18,6 +18,7 @@ import useImportExport from "../../hooks/useImportExport";
 import { CATEGORY_CHIPS, CategoryFilter, PREFIX_FILTERS } from "./types";
 import { buildCommands } from "./buildCommands";
 import { openShortcutsModal } from "../common/ShortcutsModal";
+import { matchesShortcut } from "../../features/shortcuts/matcher";
 
 const FOCUS_DELAY_MS = 40;
 
@@ -78,7 +79,7 @@ export default function CommandPalette() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) return;
+      if (!matchesShortcut(e, "global.commandPalette")) return;
       e.preventDefault();
       const state = useUIStateStore.getState();
       if (selectOverlayOpen(state) || document.querySelector(BLOCKING_OVERLAYS)) return;

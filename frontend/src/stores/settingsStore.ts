@@ -80,6 +80,7 @@ export type GeneralSettings = {
     scoutBackupBeforeUpgrade: boolean;
     scoutIndexingQuality: ScoutIndexingQuality;
     scoutComputeDevice: ScoutComputeDevice;
+    shortcutOverrides: Partial<Record<string, string>>;
 };
 
 export type GeneralSettingsStore = GeneralSettings & {
@@ -121,6 +122,9 @@ export type GeneralSettingsStore = GeneralSettings & {
         pass: K,
         changes: Partial<PostExportPasses[K]>,
     ) => void;
+    setShortcutOverride: (id: string, combo: string) => void;
+    resetShortcutOverride: (id: string) => void;
+    resetAllShortcuts: () => void;
 };
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
@@ -165,6 +169,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     scoutBackupBeforeUpgrade: true,
     scoutIndexingQuality: "balanced",
     scoutComputeDevice: "auto",
+    shortcutOverrides: {},
 };
 
 const LEGACY_FAST_REMUX_PROFILE_ID = "remux-fast-mov";
@@ -331,6 +336,21 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                         [pass]: { ...state.postExportPasses[pass], ...changes },
                     },
                 })),
+            setShortcutOverride: (id, combo) =>
+                set((state) => ({
+                    shortcutOverrides: {
+                        ...state.shortcutOverrides,
+                        [id]: combo,
+                    },
+                })),
+            resetShortcutOverride: (id) =>
+                set((state) => {
+                    if (!(id in state.shortcutOverrides)) return {};
+                    const next = { ...state.shortcutOverrides };
+                    delete next[id];
+                    return { shortcutOverrides: next };
+                }),
+            resetAllShortcuts: () => set({ shortcutOverrides: {} }),
         }),
         {
             name: "amverge.generalSettings.v2",
@@ -425,6 +445,16 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                         typeof persisted.scoutComputeDevice === "string" && persisted.scoutComputeDevice.trim()
                             ? persisted.scoutComputeDevice.trim().toLowerCase()
                             : currentState.scoutComputeDevice,
+                    shortcutOverrides:
+                        persisted.shortcutOverrides &&
+                        typeof persisted.shortcutOverrides === "object" &&
+                        !Array.isArray(persisted.shortcutOverrides)
+                            ? Object.fromEntries(
+                                  Object.entries(persisted.shortcutOverrides).filter(
+                                      ([, v]) => typeof v === "string" && v.trim().length > 0
+                                  )
+                              )
+                            : currentState.shortcutOverrides,
                 };
             },
         }
