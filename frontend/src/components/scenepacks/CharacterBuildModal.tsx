@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   FaCheck,
+  FaChevronDown,
   FaCog,
   FaDownload,
   FaExternalLinkAlt,
@@ -141,6 +142,7 @@ export default function CharacterBuildModal() {
 
   // Cast name suggestions (AniList + 1-click Auto-Name)
   const [animeTitle, setAnimeTitle] = useState("");
+  const [anilistOpen, setAnilistOpen] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [autoNaming, setAutoNaming] = useState(false);
   const [suggestionsByCharId, setSuggestionsByCharId] = useState<
@@ -1084,35 +1086,75 @@ export default function CharacterBuildModal() {
               </div>
 
               <div className="char-suggest-bar">
-                <input
-                  type="text"
-                  className="episode-modal-input char-suggest-input"
-                  value={animeTitle}
-                  onChange={(e) => setAnimeTitle(e.target.value)}
-                  placeholder="Anime title (e.g. Hunter x Hunter)"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void handleSuggestNames();
-                  }}
-                />
-                <button
-                  type="button"
-                  className="episode-modal-btn"
-                  disabled={!animeTitle.trim() || suggesting || autoNaming}
-                  onClick={() => void handleSuggestNames()}
-                >
-                  <FaMagic aria-hidden="true" />{" "}
-                  {suggesting ? "Matching..." : "Suggest Names"}
-                </button>
-                <button
-                  type="button"
-                  className="episode-modal-btn"
-                  disabled={autoNaming || suggesting}
-                  onClick={() => void handleAutoName()}
-                  title="Automatically identify character names without entering an anime title"
-                >
-                  <FaTags aria-hidden="true" />{" "}
-                  {autoNaming ? "Auto-Naming..." : "Auto-Name"}
-                </button>
+                <div className="char-autoname-group">
+                  <button
+                    type="button"
+                    className="episode-modal-btn char-autoname-main"
+                    disabled={autoNaming || suggesting}
+                    onClick={() => void handleAutoName()}
+                    title="Automatically identify character names"
+                  >
+                    <FaTags aria-hidden="true" />{" "}
+                    {autoNaming
+                      ? "Auto-Naming..."
+                      : suggesting
+                        ? "Matching..."
+                        : "Auto-Name"}
+                  </button>
+                  <button
+                    type="button"
+                    className={`episode-modal-btn char-autoname-caret${anilistOpen ? " is-open" : ""}`}
+                    disabled={autoNaming || suggesting}
+                    aria-expanded={anilistOpen}
+                    aria-label="Match via AniList"
+                    title="Match by anime title (AniList)"
+                    onClick={() => setAnilistOpen((v) => !v)}
+                  >
+                    <FaChevronDown aria-hidden="true" />
+                  </button>
+
+                  {anilistOpen && (
+                    <div
+                      className="char-anilist-popover"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="char-anilist-popover-label">
+                        Match via AniList (for newer anime)
+                      </span>
+                      <div className="char-anilist-popover-row">
+                        <input
+                          type="text"
+                          className="episode-modal-input char-suggest-input"
+                          value={animeTitle}
+                          onChange={(e) => setAnimeTitle(e.target.value)}
+                          placeholder="Anime title (e.g. Hunter x Hunter)"
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && animeTitle.trim()) {
+                              setAnilistOpen(false);
+                              void handleSuggestNames();
+                            } else if (e.key === "Escape") {
+                              e.stopPropagation();
+                              setAnilistOpen(false);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="episode-modal-btn primary"
+                          disabled={!animeTitle.trim() || suggesting || autoNaming}
+                          onClick={() => {
+                            setAnilistOpen(false);
+                            void handleSuggestNames();
+                          }}
+                        >
+                          <FaMagic aria-hidden="true" /> Match
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {suggestionCount > 0 && (
                   <button
                     type="button"
