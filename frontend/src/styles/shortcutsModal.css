@@ -123,9 +123,9 @@
 }
 
 .quick-menu-footer-btn.shortcuts:hover {
-  border-color: var(--accent);
-  background: rgb(var(--accent-rgb) / 0.16);
-  color: #fff;
+  border-color: var(--accent) !important;
+  background: rgb(var(--accent-rgb) / 0.14) !important;
+  color: #fff !important;
 }
 
 .quick-menu-footer-btn.shortcuts:hover svg {
@@ -198,9 +198,9 @@
 }
 
 .quick-menu-footer-btn.shortcuts:hover {
-  border-color: var(--accent);
-  background: rgb(var(--accent-rgb) / 0.16);
-  color: #fff;
+  border-color: var(--accent) !important;
+  background: rgb(var(--accent-rgb) / 0.14) !important;
+  color: #fff !important;
 }
 
 .quick-menu-footer-btn.shortcuts:hover svg {
