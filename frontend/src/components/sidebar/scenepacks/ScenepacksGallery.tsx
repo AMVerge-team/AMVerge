@@ -74,6 +74,7 @@ export function ScenepacksGallery() {
   const setScenepackThumbnail = useScenepacksStore((s) => s.setScenepackThumbnail);
   const removeScenepack = useScenepacksStore((s) => s.removeScenepack);
 
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const charScanning = useCharacterStore((s) => s.scanning);
   const charScanProgress = useCharacterStore((s) => s.scanProgress);
   const charScanPreviews = useCharacterStore((s) => s.scanPreviews);
@@ -155,26 +156,28 @@ export function ScenepacksGallery() {
               />
             </div>
           )}
-          <button
-            type="button"
-            className="episode-modal-btn sp-gallery-char-btn"
-            onClick={() => useCharacterStore.getState().openModal()}
-          >
-            {charScanning && !charModalOpen ? (
-              <>
-                <span className="char-live-pill-dot" aria-hidden="true" />
-                Scanning Characters ({charScanProgress?.percent ?? 0}%)
-              </>
-            ) : charReadyScope && !charModalOpen ? (
-              <>
-                <CharacterScanIcon /> Review Detected Cast
-              </>
-            ) : (
-              <>
-                <CharacterScanIcon /> Build from Characters
-              </>
-            )}
-          </button>
+          {characterRecognitionEnabled && (
+            <button
+              type="button"
+              className="episode-modal-btn sp-gallery-char-btn"
+              onClick={() => useCharacterStore.getState().openModal()}
+            >
+              {charScanning && !charModalOpen ? (
+                <>
+                  <span className="char-live-pill-dot" aria-hidden="true" />
+                  Scanning Characters ({charScanProgress?.percent ?? 0}%)
+                </>
+              ) : charReadyScope && !charModalOpen ? (
+                <>
+                  <CharacterScanIcon /> Review Detected Cast
+                </>
+              ) : (
+                <>
+                  <CharacterScanIcon /> Build from Characters
+                </>
+              )}
+            </button>
+          )}
           <button
             type="button"
             className="episode-modal-btn primary sp-gallery-new-btn"
@@ -186,7 +189,7 @@ export function ScenepacksGallery() {
         </div>
       </div>
 
-      {charScanning && !charModalOpen && (
+      {characterRecognitionEnabled && charScanning && !charModalOpen && (
         <button
           type="button"
           className="char-bg-scan-banner"

@@ -11,6 +11,7 @@ import {
   type CharacterScanResult,
 } from "../types/characters";
 import type { EpisodeEntry } from "../types/domain";
+import { isFeatureEnabled } from "../features/featureToggles";
 
 const MAX_LIVE_PREVIEWS = 24;
 
@@ -85,11 +86,13 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   scanError: null,
   lastCompletedScanScopeKey: null,
 
-  openModal: (episodeIds = []) =>
+  openModal: (episodeIds = []) => {
+    if (!isFeatureEnabled("characterRecognition")) return;
     set({
       modalOpen: true,
       modalInitialEpisodeIds: episodeIds,
-    }),
+    });
+  },
 
   closeModal: () =>
     set({

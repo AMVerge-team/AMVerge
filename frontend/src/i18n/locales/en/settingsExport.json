@@ -201,6 +201,10 @@
       "upscalePass": {
         "label": "Upscaling",
         "description": "Creates a higher resolution copy of each exported file with AI."
+      },
+      "characterRecognition": {
+        "label": "Character Recognition",
+        "description": "Detect and cluster anime characters across episodes to build Scenepacks."
       }
     },
     "hideDisabled": {

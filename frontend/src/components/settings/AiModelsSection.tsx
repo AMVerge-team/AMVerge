@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import SettingRow from "../common/SettingRow";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import {
   formatBytes,
   isPackInstalled,
@@ -57,7 +58,8 @@ export default function AiModelsSection() {
 
   const depthInstalled = isPackInstalled(aiStatus, "depth");
   const upscaleInstalled = isPackInstalled(aiStatus, "upscale");
-  const charactersInstalled = isPackInstalled(aiStatus, "characters");
+  const charactersEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
+  const charactersInstalled = charactersEnabled && isPackInstalled(aiStatus, "characters");
 
   const load = useCallback(async () => {
     try {

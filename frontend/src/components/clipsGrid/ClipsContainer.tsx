@@ -81,6 +81,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   );
 
   // cached character recognition clusters for the currently opened Library episode
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const openedScopeKey = openedEpisodeId ? scopeKeyForEpisodeIds([openedEpisodeId]) : "";
   const episodeCharacterResult = useCharacterStore((s) =>
     openedScopeKey ? s.resultsByScope[openedScopeKey] ?? null : null
@@ -94,19 +95,19 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const setEpisodeCharacterFilter = useCharacterStore((s) => s.setEpisodeCharacterFilter);
 
   useEffect(() => {
-    if (activePage !== "home" || !openedEpisodeId || episodeCharactersChecked) return;
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || episodeCharactersChecked) return;
     void useCharacterStore.getState().loadCharactersForEpisodes([openedEpisodeId]);
-  }, [activePage, openedEpisodeId, episodeCharactersChecked]);
+  }, [characterRecognitionEnabled, activePage, openedEpisodeId, episodeCharactersChecked]);
 
   const episodeCharacters = useMemo(() => {
-    if (activePage !== "home" || !openedEpisodeId || !episodeCharacterResult) return [];
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || !episodeCharacterResult) return [];
     return [...episodeCharacterResult.characters].sort(
       (a, b) => b.sceneCount - a.sceneCount || b.totalDurationSec - a.totalDurationSec
     );
-  }, [activePage, openedEpisodeId, episodeCharacterResult]);
+  }, [characterRecognitionEnabled, activePage, openedEpisodeId, episodeCharacterResult]);
 
   const displayedClips = useMemo(() => {
-    if (activePage !== "home" || !openedEpisodeId || !activeCharacterFilterId) return clips;
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || !activeCharacterFilterId) return clips;
     const activeChar = episodeCharacters.find((c) => c.id === activeCharacterFilterId);
     if (!activeChar) return clips;
     const clipIds = new Set(activeChar.scenes.map((sc) => sc.clipId));

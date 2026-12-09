@@ -111,6 +111,7 @@ function App() {
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
 
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
 
   const [splashVisible, setSplashVisible] = useState(true);
@@ -606,7 +607,7 @@ function App() {
         <CommandPalette />
         <MenuModal />
         <ToolsModal />
-        <CharacterBuildModal />
+        {characterRecognitionEnabled && <CharacterBuildModal />}
         <FlowDatabasePrompt />
         <CollectionQueueModal />
         <HostEventModal />
