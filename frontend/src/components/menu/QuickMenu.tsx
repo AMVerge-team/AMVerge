@@ -157,17 +157,18 @@ export default function QuickMenu() {
           })}
         </div>
 
-        <div className="quick-menu-footer">
+        <div className="quick-menu-footer" style={{ flexWrap: "wrap" }}>
           <button
             type="button"
             className="quick-menu-footer-btn shortcuts"
+            style={{ flex: "1 0 100%" }}
             onClick={() => {
               setQuickMenuOpen(false);
               openShortcutsModal();
             }}
           >
             <FaKeyboard style={{ marginRight: 6, fontSize: "0.95rem" }} />
-            Shortcuts
+            Keyboard Shortcuts
           </button>
           <button
             type="button"
