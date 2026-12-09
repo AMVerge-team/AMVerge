@@ -565,7 +565,7 @@ export default function VideoPlayer({
           autoPlay
           playsInline
           onError={onError}
-          muted={silent || muted || volume === 0}
+          muted={silent || muted || volume === 0 || playbackSpeed > 2}
           onClick={togglePlay}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
