@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { FaImage, FaLayerGroup, FaPlus } from "react-icons/fa";
 import { useScenepacksStore } from "../../stores/scenepackStore";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
+import { imageThumbnail, mediaSrc } from "../../utils/mediaSrc";
 import type { ClipItem, ScenepackEntry } from "../../types/domain";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 
@@ -274,6 +276,7 @@ export function ScenepackPickerMenu({
               onClose();
             }}
           >
+            <FaImage aria-hidden="true" />
             {t("picker.setThumbnail")}
           </button>
           <div className="episode-context-menu-separator" />
@@ -289,6 +292,9 @@ export function ScenepackPickerMenu({
 
           {group.packs.map((pack) => {
             const isIn = alreadyIn.has(pack.id);
+            const rawThumb =
+              imageThumbnail(pack.thumbnail) ??
+              pack.clips.map((c) => imageThumbnail(c.thumbnail)).find(Boolean);
             return (
               <button
                 key={pack.id}
@@ -297,6 +303,13 @@ export function ScenepackPickerMenu({
                 onClick={() => handlePick(pack)}
                 disabled={isIn}
               >
+                <span className="scenepack-picker-thumb" aria-hidden="true">
+                  {rawThumb ? (
+                    <img src={mediaSrc(rawThumb)} alt="" loading="lazy" />
+                  ) : (
+                    <FaLayerGroup />
+                  )}
+                </span>
                 <span className="scenepack-picker-name">{pack.name}</span>
                 <span className="scenepack-picker-count">
                   {isIn ? t("picker.added") : pack.clips.length}
@@ -319,6 +332,7 @@ export function ScenepackPickerMenu({
           onCreateNew();
         }}
       >
+        <FaPlus aria-hidden="true" />
         {t("picker.newScenepack")}
       </button>
 
