@@ -335,16 +335,19 @@
 }
 
 .shortcuts-binding-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    z-index: 2;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 15px;
     height: 15px;
-    margin-left: 2px;
     padding: 0;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: #191b22;
     color: rgba(255, 255, 255, 0.45);
     font-size: 0.6rem;
     cursor: pointer;
