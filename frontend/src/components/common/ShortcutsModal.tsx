@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { FaKeyboard, FaUndo } from "react-icons/fa";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FaKeyboard, FaPlus, FaUndo } from "react-icons/fa";
 import { FaSearch, FaTimes } from "../icons/animated";
 import { useEscapeToClose } from "./useEscapeToClose";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
@@ -16,7 +16,7 @@ import {
   formatComboTokens,
   isMacPlatform,
   isReservedCombo,
-  resolveShortcutCombo,
+  resolveShortcutCombos,
 } from "../../features/shortcuts/matcher";
 
 export const OPEN_SHORTCUTS_EVENT = "amverge:open-shortcuts";
@@ -25,10 +25,36 @@ export function openShortcutsModal(): void {
   window.dispatchEvent(new CustomEvent(OPEN_SHORTCUTS_EVENT));
 }
 
+interface RecordingTarget {
+  id: ShortcutId;
+  mode: number | "add";
+}
+
 interface PendingConflict {
   targetId: ShortcutId;
+  mode: number | "add";
   combo: string;
   conflict: ShortcutDefinition;
+}
+
+function getDefaultCombos(def: ShortcutDefinition): string[] {
+  return [def.defaultCombo, ...(def.altCombos ?? [])];
+}
+
+function combosEqual(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+function dedupeCombos(combos: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of combos) {
+    if (!seen.has(c)) {
+      seen.add(c);
+      out.push(c);
+    }
+  }
+  return out;
 }
 
 interface ShortcutsModalProps {
@@ -57,7 +83,7 @@ function renderComboDisplay(combo: string, isMac: boolean) {
 export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<ShortcutGroupId>("global");
-  const [recordingId, setRecordingId] = useState<ShortcutId | null>(null);
+  const [recording, setRecording] = useState<RecordingTarget | null>(null);
   const [inlineError, setInlineError] = useState<{ id: ShortcutId; message: string } | null>(null);
   const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null);
 
@@ -68,11 +94,24 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   const resetShortcutOverride = useGeneralSettingsStore((s) => s.resetShortcutOverride);
   const resetAllShortcuts = useGeneralSettingsStore((s) => s.resetAllShortcuts);
 
-  useEscapeToClose(onClose, open && recordingId === null);
+  const applyCombos = useCallback(
+    (id: ShortcutId, rawCombos: string[]) => {
+      const nextCombos = dedupeCombos(rawCombos);
+      const def = SHORTCUT_REGISTRY.find((item) => item.id === id);
+      if (def && combosEqual(nextCombos, getDefaultCombos(def))) {
+        resetShortcutOverride(id);
+      } else {
+        setShortcutOverride(id, nextCombos);
+      }
+    },
+    [resetShortcutOverride, setShortcutOverride]
+  );
+
+  useEscapeToClose(onClose, open && recording === null);
 
   useEffect(() => {
     if (!open) {
-      setRecordingId(null);
+      setRecording(null);
       setInlineError(null);
       setPendingConflict(null);
       return;
@@ -89,14 +128,14 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   }, [inlineError]);
 
   useEffect(() => {
-    if (!recordingId) return;
+    if (!recording) return;
 
     const onCaptureKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
 
       if (e.key === "Escape") {
-        setRecordingId(null);
+        setRecording(null);
         setInlineError(null);
         setPendingConflict(null);
         return;
@@ -106,33 +145,50 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       if (!combo) return;
 
       if (isReservedCombo(combo)) {
-        setInlineError({ id: recordingId, message: "That key is reserved by the system." });
+        setInlineError({ id: recording.id, message: "That key is reserved by the system." });
         return;
       }
 
       const currentOverrides = useGeneralSettingsStore.getState().shortcutOverrides;
-      const conflict = findShortcutConflict(recordingId, combo, currentOverrides);
+      const currentCombos = resolveShortcutCombos(recording.id, currentOverrides);
+
+      if (
+        (recording.mode === "add" && currentCombos.includes(combo)) ||
+        (typeof recording.mode === "number" && currentCombos[recording.mode] === combo)
+      ) {
+        setRecording(null);
+        setInlineError(null);
+        setPendingConflict(null);
+        return;
+      }
+
+      const conflict = findShortcutConflict(recording.id, combo, currentOverrides);
       if (conflict) {
-        setPendingConflict({ targetId: recordingId, combo, conflict });
-        setRecordingId(null);
+        setPendingConflict({
+          targetId: recording.id,
+          mode: recording.mode,
+          combo,
+          conflict,
+        });
+        setRecording(null);
         setInlineError(null);
         return;
       }
 
-      const def = SHORTCUT_REGISTRY.find((item) => item.id === recordingId);
-      if (def && combo === def.defaultCombo) {
-        resetShortcutOverride(recordingId);
-      } else {
-        setShortcutOverride(recordingId, combo);
-      }
-      setRecordingId(null);
+      const nextCombos =
+        recording.mode === "add"
+          ? [...currentCombos, combo]
+          : currentCombos.map((c, i) => (i === recording.mode ? combo : c));
+
+      applyCombos(recording.id, nextCombos);
+      setRecording(null);
       setInlineError(null);
       setPendingConflict(null);
     };
 
     window.addEventListener("keydown", onCaptureKeyDown, true);
     return () => window.removeEventListener("keydown", onCaptureKeyDown, true);
-  }, [recordingId, setShortcutOverride, resetShortcutOverride]);
+  }, [recording, applyCombos]);
 
   const isMac = useMemo(() => isMacPlatform(), []);
 
@@ -152,16 +208,14 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
         const items = groupMatch
           ? group.items
           : group.items.filter((item) => {
-              const resolved = resolveShortcutCombo(item.id, shortcutOverrides);
-              const tokens = formatComboTokens(resolved, isMac).join(" ").toLowerCase();
-              const alts = (item.altCombos ?? [])
+              const resolved = resolveShortcutCombos(item.id, shortcutOverrides);
+              const tokens = resolved
                 .map((c) => formatComboTokens(c, isMac).join(" "))
                 .join(" ")
                 .toLowerCase();
               return (
                 item.label.toLowerCase().includes(q) ||
                 tokens.includes(q) ||
-                alts.includes(q) ||
                 (item.keywords?.toLowerCase().includes(q) ?? false)
               );
             });
@@ -172,24 +226,36 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
 
   const overrideCount = Object.keys(shortcutOverrides).length;
 
+  const startRecording = (id: ShortcutId, mode: number | "add") => {
+    setRecording({ id, mode });
+    setInlineError(null);
+    setPendingConflict(null);
+  };
+
+  const handleRemoveBinding = (id: ShortcutId, index: number) => {
+    const currentCombos = resolveShortcutCombos(id, shortcutOverrides);
+    const nextCombos = currentCombos.filter((_, i) => i !== index);
+    applyCombos(id, nextCombos);
+    if (recording?.id === id) setRecording(null);
+    if (pendingConflict?.targetId === id) setPendingConflict(null);
+  };
+
   const handleConfirmOverwrite = () => {
     if (!pendingConflict) return;
-    const { targetId, combo, conflict } = pendingConflict;
-    const targetDef = SHORTCUT_REGISTRY.find((item) => item.id === targetId);
-    const previousTargetCombo = resolveShortcutCombo(targetId, shortcutOverrides);
+    const { targetId, mode, combo, conflict } = pendingConflict;
 
-    // Swap the conflicting shortcut to the target's previous combo
-    if (previousTargetCombo === conflict.defaultCombo) {
-      resetShortcutOverride(conflict.id);
-    } else {
-      setShortcutOverride(conflict.id, previousTargetCombo);
-    }
+    // Remove the conflicting combo from the other shortcut's bindings
+    const conflictCombos = resolveShortcutCombos(conflict.id, shortcutOverrides);
+    const conflictNext = conflictCombos.filter((c) => c !== combo);
+    applyCombos(conflict.id, conflictNext);
 
-    if (targetDef && combo === targetDef.defaultCombo) {
-      resetShortcutOverride(targetId);
-    } else {
-      setShortcutOverride(targetId, combo);
-    }
+    // Apply the new combo to the target shortcut
+    const targetCombos = resolveShortcutCombos(targetId, shortcutOverrides);
+    const targetNext =
+      mode === "add"
+        ? [...targetCombos, combo]
+        : targetCombos.map((c, i) => (i === mode ? combo : c));
+    applyCombos(targetId, targetNext);
 
     setPendingConflict(null);
   };
@@ -258,7 +324,7 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                 className={`shortcuts-tab-btn${activeTab === g.id ? " is-active" : ""}`}
                 onClick={() => {
                   setActiveTab(g.id);
-                  setRecordingId(null);
+                  setRecording(null);
                   setPendingConflict(null);
                 }}
               >
@@ -285,9 +351,9 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                   <ul className="shortcuts-list">
                     {group.items.map((item) => {
                       const customizable = item.customizable !== false;
-                      const isRecording = recordingId === item.id;
-                      const isOverridden = Boolean(shortcutOverrides[item.id]);
-                      const resolvedCombo = resolveShortcutCombo(item.id, shortcutOverrides);
+                      const isRowRecording = recording?.id === item.id;
+                      const isOverridden = shortcutOverrides[item.id] !== undefined;
+                      const resolvedCombos = resolveShortcutCombos(item.id, shortcutOverrides);
                       const rowError = inlineError?.id === item.id ? inlineError.message : null;
                       const rowConflict =
                         pendingConflict?.targetId === item.id ? pendingConflict : null;
@@ -295,58 +361,95 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                       return (
                         <li
                           key={item.id}
-                          className={`shortcuts-row${isRecording ? " is-recording" : ""}`}
+                          className={`shortcuts-row${isRowRecording ? " is-recording" : ""}`}
                         >
                           <div className="shortcuts-row-main">
                             <span className="shortcuts-row-label">{item.label}</span>
                             <span className="shortcuts-row-keys">
-                              {isRecording ? (
-                                <button
-                                  type="button"
-                                  className="shortcuts-recording-pill"
-                                  onClick={() => setRecordingId(null)}
-                                  title="Press Esc or click to cancel"
-                                >
-                                  Press keys...
-                                </button>
-                              ) : customizable ? (
-                                <button
-                                  type="button"
-                                  className={`shortcuts-remap-btn${isOverridden ? " is-overridden" : ""}`}
-                                  title="Click to remap"
-                                  onClick={() => {
-                                    setRecordingId(item.id);
-                                    setInlineError(null);
-                                    setPendingConflict(null);
-                                  }}
-                                >
-                                  {renderComboDisplay(resolvedCombo, isMac)}
-                                </button>
+                              {customizable ? (
+                                <>
+                                  {resolvedCombos.length === 0 &&
+                                    !(isRowRecording && recording.mode === "add") && (
+                                      <span className="shortcuts-unassigned">Unassigned</span>
+                                    )}
+
+                                  {resolvedCombos.map((combo, idx) =>
+                                    isRowRecording && recording.mode === idx ? (
+                                      <button
+                                        key={`rec-${idx}`}
+                                        type="button"
+                                        className="shortcuts-recording-pill"
+                                        onClick={() => setRecording(null)}
+                                        title="Press Esc or click to cancel"
+                                      >
+                                        Press keys...
+                                      </button>
+                                    ) : (
+                                      <span
+                                        key={`${combo}-${idx}`}
+                                        className={`shortcuts-binding-pill${isOverridden ? " is-overridden" : ""}`}
+                                      >
+                                        <button
+                                          type="button"
+                                          className="shortcuts-remap-btn"
+                                          title="Click to remap"
+                                          onClick={() => startRecording(item.id, idx)}
+                                        >
+                                          {renderComboDisplay(combo, isMac)}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="shortcuts-binding-remove"
+                                          title="Remove binding"
+                                          aria-label={`Remove ${combo} from ${item.label}`}
+                                          onClick={() => handleRemoveBinding(item.id, idx)}
+                                        >
+                                          <FaTimes aria-hidden="true" />
+                                        </button>
+                                      </span>
+                                    )
+                                  )}
+
+                                  {isRowRecording && recording.mode === "add" ? (
+                                    <button
+                                      type="button"
+                                      className="shortcuts-recording-pill"
+                                      onClick={() => setRecording(null)}
+                                      title="Press Esc or click to cancel"
+                                    >
+                                      Press keys...
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className={`shortcuts-add-btn${resolvedCombos.length === 0 ? " is-always-visible" : ""}`}
+                                      title="Add binding"
+                                      aria-label={`Add binding for ${item.label}`}
+                                      onClick={() => startRecording(item.id, "add")}
+                                    >
+                                      <FaPlus aria-hidden="true" />
+                                    </button>
+                                  )}
+
+                                  {isOverridden && !isRowRecording && (
+                                    <button
+                                      type="button"
+                                      className="shortcuts-reset-btn"
+                                      title="Reset to default"
+                                      aria-label={`Reset ${item.label} to default`}
+                                      onClick={() => resetShortcutOverride(item.id)}
+                                    >
+                                      <FaUndo aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </>
                               ) : (
-                                <span className="shortcuts-static-combo">
-                                  {renderComboDisplay(resolvedCombo, isMac)}
-                                </span>
-                              )}
-
-                              {!isOverridden &&
-                                !isRecording &&
-                                item.altCombos?.map((alt, aIdx) => (
-                                  <span key={aIdx} className="shortcuts-combo">
-                                    <span className="shortcuts-combo-sep">/</span>
-                                    {renderComboDisplay(alt, isMac)}
+                                resolvedCombos.map((combo, idx) => (
+                                  <span key={`${combo}-${idx}`} className="shortcuts-static-combo">
+                                    {idx > 0 && <span className="shortcuts-combo-sep">/</span>}
+                                    {renderComboDisplay(combo, isMac)}
                                   </span>
-                                ))}
-
-                              {isOverridden && !isRecording && (
-                                <button
-                                  type="button"
-                                  className="shortcuts-reset-btn"
-                                  title="Reset to default"
-                                  aria-label={`Reset ${item.label} to default`}
-                                  onClick={() => resetShortcutOverride(item.id)}
-                                >
-                                  <FaUndo aria-hidden="true" />
-                                </button>
+                                ))
                               )}
                             </span>
                           </div>
@@ -391,14 +494,14 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
         </div>
 
         <div className="shortcuts-modal-footer">
-          <span className="shortcuts-modal-hint">Click any shortcut to remap</span>
+          <span className="shortcuts-modal-hint">Click any binding to remap, or + to add another</span>
           <button
             type="button"
             className="shortcuts-reset-all-btn"
             disabled={overrideCount === 0}
             onClick={() => {
               resetAllShortcuts();
-              setRecordingId(null);
+              setRecording(null);
               setInlineError(null);
               setPendingConflict(null);
             }}

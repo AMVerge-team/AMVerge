@@ -80,7 +80,7 @@ export type GeneralSettings = {
     scoutBackupBeforeUpgrade: boolean;
     scoutIndexingQuality: ScoutIndexingQuality;
     scoutComputeDevice: ScoutComputeDevice;
-    shortcutOverrides: Partial<Record<string, string>>;
+    shortcutOverrides: Partial<Record<string, string[]>>;
 };
 
 export type GeneralSettingsStore = GeneralSettings & {
@@ -122,7 +122,7 @@ export type GeneralSettingsStore = GeneralSettings & {
         pass: K,
         changes: Partial<PostExportPasses[K]>,
     ) => void;
-    setShortcutOverride: (id: string, combo: string) => void;
+    setShortcutOverride: (id: string, combos: string[]) => void;
     resetShortcutOverride: (id: string) => void;
     resetAllShortcuts: () => void;
 };
@@ -336,11 +336,11 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                         [pass]: { ...state.postExportPasses[pass], ...changes },
                     },
                 })),
-            setShortcutOverride: (id, combo) =>
+            setShortcutOverride: (id, combos) =>
                 set((state) => ({
                     shortcutOverrides: {
                         ...state.shortcutOverrides,
-                        [id]: combo,
+                        [id]: combos,
                     },
                 })),
             resetShortcutOverride: (id) =>
@@ -450,9 +450,21 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                         typeof persisted.shortcutOverrides === "object" &&
                         !Array.isArray(persisted.shortcutOverrides)
                             ? Object.fromEntries(
-                                  Object.entries(persisted.shortcutOverrides).filter(
-                                      ([, v]) => typeof v === "string" && v.trim().length > 0
-                                  )
+                                  Object.entries(persisted.shortcutOverrides as Record<string, unknown>)
+                                      .map(([k, v]): [string, string[]] | null => {
+                                          if (Array.isArray(v)) {
+                                              const cleaned = v.filter(
+                                                  (item): item is string =>
+                                                      typeof item === "string" && item.trim().length > 0
+                                              );
+                                              return [k, cleaned];
+                                          }
+                                          if (typeof v === "string" && v.trim().length > 0) {
+                                              return [k, [v.trim()]];
+                                          }
+                                          return null;
+                                      })
+                                      .filter((entry): entry is [string, string[]] => entry !== null)
                               )
                             : currentState.shortcutOverrides,
                 };

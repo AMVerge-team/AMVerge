@@ -124,40 +124,34 @@ export function isReservedCombo(combo: string): boolean {
   return RESERVED_COMBOS.has(combo);
 }
 
-export function resolveShortcutCombo(
+export function resolveShortcutCombos(
   id: ShortcutId,
-  overrides?: Partial<Record<string, string>>
-): string {
-  const def = SHORTCUT_BY_ID[id];
+  overrides?: Partial<Record<string, string[]>>
+): string[] {
   const override = overrides?.[id];
-  return override && override.trim() ? override : def.defaultCombo;
+  if (override !== undefined) {
+    return override;
+  }
+  const def = SHORTCUT_BY_ID[id];
+  return [def.defaultCombo, ...(def.altCombos ?? [])];
 }
 
 export function matchesShortcut(
   e: KeyboardEventLike,
   id: ShortcutId,
-  overrides?: Partial<Record<string, string>>
+  overrides?: Partial<Record<string, string[]>>
 ): boolean {
   const combo = eventToCombo(e);
   if (!combo) return false;
 
   const resolvedOverrides = overrides ?? useGeneralSettingsStore.getState().shortcutOverrides;
-  const primary = resolveShortcutCombo(id, resolvedOverrides);
-  if (combo === primary) return true;
-
-  // Match secondary aliases only when the user has not remapped the primary shortcut
-  if (!resolvedOverrides?.[id]) {
-    const altCombos = SHORTCUT_BY_ID[id].altCombos;
-    if (altCombos?.includes(combo)) return true;
-  }
-
-  return false;
+  return resolveShortcutCombos(id, resolvedOverrides).includes(combo);
 }
 
 export function findShortcutConflict(
   id: ShortcutId,
   combo: string,
-  overrides?: Partial<Record<string, string>>
+  overrides?: Partial<Record<string, string[]>>
 ): ShortcutDefinition | null {
   const target = SHORTCUT_BY_ID[id];
   if (!target) return null;
@@ -173,7 +167,7 @@ export function findShortcutConflict(
 
     if (!scopesOverlap) continue;
 
-    if (resolveShortcutCombo(entry.id, overrides) === combo) {
+    if (resolveShortcutCombos(entry.id, overrides).includes(combo)) {
       return entry;
     }
   }
