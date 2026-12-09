@@ -373,26 +373,26 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                                       <span className="shortcuts-unassigned">Unassigned</span>
                                     )}
 
-                                  {resolvedCombos.map((combo, idx) =>
-                                    isRowRecording && recording.mode === idx ? (
-                                      <button
-                                        key={`rec-${idx}`}
-                                        type="button"
-                                        className="shortcuts-recording-pill"
-                                        onClick={() => setRecording(null)}
-                                        title="Press Esc or click to cancel"
-                                      >
-                                        Press keys...
-                                      </button>
-                                    ) : (
-                                      <span
-                                        key={`${combo}-${idx}`}
-                                        className={`shortcuts-binding-pill${isOverridden ? " is-overridden" : ""}`}
-                                      >
+                                  {resolvedCombos.map((combo, idx) => (
+                                    <span key={`${combo}-${idx}`} className="shortcuts-combo">
+                                      {idx > 0 && <span className="shortcuts-combo-sep">/</span>}
+                                      {isRowRecording && recording.mode === idx ? (
                                         <button
                                           type="button"
-                                          className="shortcuts-remap-btn"
-                                          title="Click to remap"
+                                          className="shortcuts-recording-pill"
+                                          onClick={() => setRecording(null)}
+                                          title="Press Esc or click to cancel"
+                                        >
+                                          Press keys...
+                                        </button>
+                                      ) : (
+                                        <span
+                                          className={`shortcuts-binding-pill${isOverridden ? " is-overridden" : ""}`}
+                                        >
+                                          <button
+                                            type="button"
+                                            className="shortcuts-remap-btn"
+                                            title="Click to remap"
                                           onClick={() => startRecording(item.id, idx)}
                                         >
                                           {renderComboDisplay(combo, isMac)}
@@ -407,8 +407,9 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                                           <FaTimes aria-hidden="true" />
                                         </button>
                                       </span>
-                                    )
-                                  )}
+                                      )}
+                                    </span>
+                                  ))}
 
                                   {isRowRecording && recording.mode === "add" ? (
                                     <button
