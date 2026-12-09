@@ -1,16 +1,15 @@
 // sidebar navigation buttons. handles switching between top-level pages like home and scenepacks
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Page } from "./types";
 import Tooltip from "../common/Tooltip";
-import { useEscapeToClose } from "../common/useEscapeToClose";
+import ContextMenu from "../common/ContextMenu";
 import { useUIStateStore } from "../../stores/UIStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { isPackInstalled } from "../../features/aiDeps/packs";
 import { ConfirmModal } from "../settings/general/ConfirmModal";
 import { selectNewEventIds, useEventsStore } from "../../stores/eventsStore";
-import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { featureDef, useFeature, type FeatureId } from "../../features/featureToggles";
 import { APP_PAGES } from "../../features/navigation/registry";
 
@@ -23,8 +22,6 @@ export default function SidebarNav() {
   const newEventCount = useEventsStore(s => selectNewEventIds(s).length);
   const notificationsMuted = useEventsStore(s => s.notificationsMuted);
   const setNotificationsMuted = useEventsStore(s => s.setNotificationsMuted);
-  const claimMenu = useContextMenuStore(s => s.openContextMenu);
-  const activeContextMenu = useContextMenuStore(s => s.activeMenu);
   const aiStatus = useAiDepsStore(s => s.status);
   const [eventsMenu, setEventsMenu] = useState<{ x: number; y: number } | null>(null);
   const [enablePrompt, setEnablePrompt] = useState<{ id: FeatureId; name: string; page: Page } | null>(null);
@@ -34,29 +31,9 @@ export default function SidebarNav() {
     sceneScout: useFeature("sceneScout"),
   };
 
-  // another menu took the slot, so this one is stale
-  useEffect(() => {
-    if (activeContextMenu !== "sidebar-events") setEventsMenu(null);
-  }, [activeContextMenu]);
-
-  // contextmenu as well as click: a right-click fires no click event
-  useEffect(() => {
-    if (!eventsMenu) return;
-    const close = () => setEventsMenu(null);
-    window.addEventListener("click", close);
-    window.addEventListener("contextmenu", close);
-    return () => {
-      window.removeEventListener("click", close);
-      window.removeEventListener("contextmenu", close);
-    };
-  }, [eventsMenu]);
-
-  useEscapeToClose(() => setEventsMenu(null), eventsMenu !== null);
-
   const openEventsMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    claimMenu("sidebar-events");
     setEventsMenu({ x: e.clientX, y: e.clientY });
   };
 
@@ -134,10 +111,11 @@ export default function SidebarNav() {
       })}
 
       {eventsMenu && (
-        <div
-          className="episode-context-menu"
-          style={{ left: eventsMenu.x, top: eventsMenu.y }}
-          onClick={(e) => e.stopPropagation()}
+        <ContextMenu
+          id="sidebar-events"
+          x={eventsMenu.x}
+          y={eventsMenu.y}
+          onClose={() => setEventsMenu(null)}
         >
           <button
             type="button"
@@ -149,7 +127,7 @@ export default function SidebarNav() {
           >
             {notificationsMuted ? t("sidebar.unmuteEvents") : t("sidebar.muteEvents")}
           </button>
-        </div>
+        </ContextMenu>
       )}
       {enablePrompt && (
         <ConfirmModal

@@ -5,6 +5,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { LazyClip } from "./LazyClip.tsx"
 import { SelectionActionBar } from "./SelectionActionBar.tsx";
+import ContextMenu from "../common/ContextMenu";
 import { useStaggeredMountQueue } from "./staggeredMountQueue.ts";
 import useViewportAwareProxyQueue from "./proxyQueue.ts";
 import useViewportAwareWebpQueue from "./webpQueue.ts";
@@ -808,10 +809,11 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
           <SelectionActionBar />
 
           {clipMenu && (
-            <div
-              className="episode-context-menu"
-              style={{ left: clipMenu.x, top: clipMenu.y }}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id={clipMenu.kind === "flow" ? "clip-flow" : "scenepack-clip"}
+              x={clipMenu.x}
+              y={clipMenu.y}
+              onClose={() => setClipMenu(null)}
             >
               {clipMenu.kind === "flow" ? (
                 <>
@@ -930,7 +932,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               </button>
               </>
               )}
-            </div>
+            </ContextMenu>
           )}
         </>
       )}

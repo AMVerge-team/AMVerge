@@ -2,6 +2,7 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 // episode panel context menu renderer
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import ContextMenu from "../../common/ContextMenu";
 import type {
   EpisodeContextMenuState,
   FolderContextMenuState,
@@ -53,10 +54,11 @@ export default function EpisodePanelContextMenus({
   return (
     <>
       {panelContextMenu && (
-        <div
-          className="episode-context-menu"
-          style={{ left: panelContextMenu.x, top: panelContextMenu.y }}
-          onClick={(e) => e.stopPropagation()}
+        <ContextMenu
+          id="episode-panel-empty"
+          x={panelContextMenu.x}
+          y={panelContextMenu.y}
+          onClose={() => setPanelContextMenu(null)}
         >
           <button
             type="button"
@@ -68,14 +70,15 @@ export default function EpisodePanelContextMenus({
           >
             {t("episodePanel.menu.addFolder")}
           </button>
-        </div>
+        </ContextMenu>
       )}
 
       {contextMenu && (
-        <div
-          className="episode-context-menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onClick={(e) => e.stopPropagation()}
+        <ContextMenu
+          id="episode-panel-item"
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
         >
           {multiSelectedIds.size > 1 && multiSelectedIds.has(contextMenu.episodeId) ? (
             <>
@@ -152,14 +155,15 @@ export default function EpisodePanelContextMenus({
               </button>
             </>
           )}
-        </div>
+        </ContextMenu>
       )}
 
       {folderContextMenu && (
-        <div
-          className="episode-context-menu"
-          style={{ left: folderContextMenu.x, top: folderContextMenu.y }}
-          onClick={(e) => e.stopPropagation()}
+        <ContextMenu
+          id="episode-panel-item"
+          x={folderContextMenu.x}
+          y={folderContextMenu.y}
+          onClose={() => setFolderContextMenu(null)}
         >
           <button
             type="button"
@@ -193,7 +197,7 @@ export default function EpisodePanelContextMenus({
           >
             {t("common:delete")}
           </button>
-        </div>
+        </ContextMenu>
       )}
     </>
   );

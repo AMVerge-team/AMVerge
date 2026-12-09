@@ -159,6 +159,7 @@ fn main() {
             commands::preview::ensure_merged_range_preview,
             commands::preview::generate_clip_filmstrip,
             commands::preview::extract_clip_thumbnail,
+            commands::preview::export_video_frame,
             commands::preview::ensure_scene_range_preview,
             commands::preview::generate_scene_webp,
             commands::preview::generate_scene_webp_batch,

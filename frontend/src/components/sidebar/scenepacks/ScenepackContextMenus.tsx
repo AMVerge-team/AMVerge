@@ -1,5 +1,6 @@
 import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import { useTranslation } from "react-i18next";
+import ContextMenu from "../../common/ContextMenu";
 import type { ScenepackEntry, ScenepackFolder } from "../../../types/domain";
 import { revealScenepackStorage } from "../../../utils/scenepackStorage";
 import type { ConfirmDelete, NewItemModal, RenameModal } from "./ScenepackModals";
@@ -19,10 +20,6 @@ type Actions = {
   close: () => void;
 };
 
-function menuStyle(x: number, y: number) {
-  return { left: x, top: y };
-}
-
 export function PanelContextMenu({
   menu,
   actions,
@@ -39,10 +36,11 @@ export function PanelContextMenu({
   };
 
   return (
-    <div
-      className="episode-context-menu"
-      style={menuStyle(menu.x, menu.y)}
-      onClick={(e) => e.stopPropagation()}
+    <ContextMenu
+      id="scenepack-panel-empty"
+      x={menu.x}
+      y={menu.y}
+      onClose={actions.close}
     >
       <button type="button" className="episode-context-menu-item" onClick={add("scenepack")}>
         {t("scenepacks.menu.addScenepack")}
@@ -50,7 +48,7 @@ export function PanelContextMenu({
       <button type="button" className="episode-context-menu-item" onClick={add("folder")}>
         {t("episodePanel.menu.addFolder")}
       </button>
-    </div>
+    </ContextMenu>
   );
 }
 
@@ -69,10 +67,11 @@ export function ScenepackContextMenu({
   const pack = scenepacks.find((sp) => sp.id === menu.id);
 
   return (
-    <div
-      className="episode-context-menu"
-      style={menuStyle(menu.x, menu.y)}
-      onClick={(e) => e.stopPropagation()}
+    <ContextMenu
+      id="scenepack-panel-item"
+      x={menu.x}
+      y={menu.y}
+      onClose={actions.close}
     >
       <button
         type="button"
@@ -164,7 +163,7 @@ export function ScenepackContextMenu({
           ))}
         </>
       )}
-    </div>
+    </ContextMenu>
   );
 }
 
@@ -186,10 +185,11 @@ export function FolderContextMenu({
   };
 
   return (
-    <div
-      className="episode-context-menu"
-      style={menuStyle(menu.x, menu.y)}
-      onClick={(e) => e.stopPropagation()}
+    <ContextMenu
+      id="scenepack-panel-item"
+      x={menu.x}
+      y={menu.y}
+      onClose={actions.close}
     >
       <button type="button" className="episode-context-menu-item" onClick={addInside("folder")}>
         {t("episodePanel.menu.addSubfolder")}
@@ -222,6 +222,6 @@ export function FolderContextMenu({
       >
         {t("common:delete")}
       </button>
-    </div>
+    </ContextMenu>
   );
 }

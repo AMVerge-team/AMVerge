@@ -1,9 +1,12 @@
 /** custom-skinned preview player, rendering the markup the preview css targets */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { FaPlay, FaPause, FaVolumeUp, FaVolumeDown, FaVolumeMute, FaExpand } from "react-icons/fa";
 
 import Tooltip from "../common/Tooltip";
+import ContextMenu from "../common/ContextMenu";
+import { exportVideoFrameDialog } from "../../utils/exportVideoFrame";
 
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 
@@ -37,6 +40,10 @@ type VideoPlayerProps = {
   poster?: string;
   /** always muted, with no volume control (scene scout flow's input clip) */
   silent?: boolean;
+  /** full-resolution source file path on disk, used for frame export and reveal */
+  sourcePath?: string;
+  /** offset in seconds added to video.currentTime when mapping back to sourcePath */
+  sourceTimeOffset?: number;
 };
 
 export default function VideoPlayer({
@@ -52,6 +59,8 @@ export default function VideoPlayer({
   onError,
   poster,
   silent = false,
+  sourcePath,
+  sourceTimeOffset = 0,
 }: VideoPlayerProps) {
   const { t } = useTranslation("preview");
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -73,6 +82,7 @@ export default function VideoPlayer({
   const [duration, setDuration] = useState(0);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const speedRef = useRef<HTMLDivElement | null>(null);
   // the level mid-drag, held locally; null follows the prop
   const [dragVolume, setDragVolume] = useState<number | null>(null);
@@ -513,6 +523,11 @@ export default function VideoPlayer({
           onError={onError}
           muted={silent || muted || volume === 0}
           onClick={togglePlay}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setContextMenu({ x: e.clientX, y: e.clientY });
+          }}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             v.volume = silent ? 0 : (dragVolume ?? volume);
@@ -683,6 +698,60 @@ export default function VideoPlayer({
           </Tooltip>
         </div>
       </div>
+
+      {contextMenu && (
+        <ContextMenu
+          id="video-player"
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+        >
+          <button
+            className="episode-context-menu-item"
+            onClick={() => {
+              setContextMenu(null);
+              togglePlay();
+            }}
+          >
+            {playing ? t("player.pause") : t("player.play")}
+          </button>
+          {!silent && (
+            <button
+              className="episode-context-menu-item"
+              onClick={() => {
+                setContextMenu(null);
+                toggleMute();
+              }}
+            >
+              {muted || displayVolume === 0 ? t("player.unmute") : t("player.mute")}
+            </button>
+          )}
+          {sourcePath && (
+            <>
+              <div className="episode-context-menu-divider" />
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  const frameTime = (sourceTimeOffset ?? 0) + (videoRef.current?.currentTime ?? current);
+                  setContextMenu(null);
+                  void exportVideoFrameDialog(sourcePath, frameTime);
+                }}
+              >
+                Export Frame (Full Res PNG)
+              </button>
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  setContextMenu(null);
+                  void invoke("reveal_in_file_manager", { path: sourcePath }).catch(() => {});
+                }}
+              >
+                Reveal Source File
+              </button>
+            </>
+          )}
+        </ContextMenu>
+      )}
     </div>
   );
 }

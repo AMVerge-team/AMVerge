@@ -8,6 +8,7 @@ import { DatabaseImportIcon } from "../icons/ToolbarIcons";
 
 import ModalShell from "../common/ModalShell";
 import Tooltip from "../common/Tooltip";
+import ContextMenu from "../common/ContextMenu";
 import HoverMarqueeText from "../common/HoverMarqueeText";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
@@ -576,17 +577,15 @@ export function SceneScoutPanel() {
 
       {menu && (() => {
         const close = () => setMenu(null);
-        const menuStyle = {
-          left: Math.min(menu.x, window.innerWidth - 220),
-          top: Math.min(menu.y, window.innerHeight - 240),
-        };
 
         if (menu.kind === "panel") {
           return (
-            <div
-              className="episode-context-menu scene-scout-db-menu"
-              style={menuStyle}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id="scene-scout-database"
+              x={menu.x}
+              y={menu.y}
+              onClose={close}
+              className="scene-scout-db-menu"
             >
               <button
                 type="button"
@@ -619,7 +618,7 @@ export function SceneScoutPanel() {
               >
                 Refresh Collections
               </button>
-            </div>
+            </ContextMenu>
           );
         }
 
@@ -628,10 +627,12 @@ export function SceneScoutPanel() {
           const allHidden = paths.every((p) => hiddenVideos.some((h) => samePath(h, p)));
           const singleVideo = menu.videos.length === 1 ? menu.videos[0] : null;
           return (
-            <div
-              className="episode-context-menu scene-scout-db-menu"
-              style={menuStyle}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id="scene-scout-database"
+              x={menu.x}
+              y={menu.y}
+              onClose={close}
+              className="scene-scout-db-menu"
             >
               <button
                 type="button"
@@ -658,7 +659,7 @@ export function SceneScoutPanel() {
               <div className="episode-context-menu-separator" />
               <button
                 type="button"
-                className="episode-context-menu-item scene-scout-menu-danger"
+                className="episode-context-menu-item danger"
                 onClick={() => {
                   setVideosToDelete({ videos: menu.videos, database: menu.database });
                   close();
@@ -668,7 +669,7 @@ export function SceneScoutPanel() {
                   ? `Remove ${menu.videos.length} videos from collection`
                   : "Remove from collection"}
               </button>
-            </div>
+            </ContextMenu>
           );
         }
 
@@ -677,10 +678,12 @@ export function SceneScoutPanel() {
         const toAdd = menu.paths.filter((p) => !inSearch(p));
         const allActive = toAdd.length === 0;
         return (
-          <div
-            className="episode-context-menu scene-scout-db-menu"
-            style={menuStyle}
-            onClick={(e) => e.stopPropagation()}
+          <ContextMenu
+            id="scene-scout-database"
+            x={menu.x}
+            y={menu.y}
+            onClose={close}
+            className="scene-scout-db-menu"
           >
             {single && (
               <button
@@ -751,7 +754,7 @@ export function SceneScoutPanel() {
             {single && (
               <button
                 type="button"
-                className="episode-context-menu-item scene-scout-menu-danger"
+                className="episode-context-menu-item danger"
                 onClick={() => {
                   setDatabaseToDelete(single);
                   close();
@@ -760,7 +763,7 @@ export function SceneScoutPanel() {
                 Delete from disk
               </button>
             )}
-          </div>
+          </ContextMenu>
         );
       })()}
 
