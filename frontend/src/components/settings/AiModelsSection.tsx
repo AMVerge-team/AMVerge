@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import SettingRow from "../common/SettingRow";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import {
   formatBytes,
   isPackInstalled,
@@ -27,6 +28,7 @@ type ModelInfo = {
 type ModelsList = {
   depth: ModelInfo[];
   upscale: ModelInfo[];
+  vocals: ModelInfo[];
 };
 
 type ActionResult = {
@@ -36,11 +38,12 @@ type ActionResult = {
   message: string;
 };
 
-type Category = "depth" | "upscale";
+type Category = "depth" | "upscale" | "vocals";
 
 const CATEGORY_PACK: Record<Category, AiPackId> = {
   depth: "depth",
   upscale: "upscale",
+  vocals: "vocals",
 };
 
 const OFFERED_UPSCALE_MODELS = new Set<string>(UPSCALE_MODEL_OPTIONS.map((option) => option.value));
@@ -49,12 +52,14 @@ const OFFERED_UPSCALE_MODELS = new Set<string>(UPSCALE_MODEL_OPTIONS.map((option
 export default function AiModelsSection() {
   const { t } = useTranslation("settingsExport");
   const aiStatus = useAiDepsStore((s) => s.status);
+  const vocalIsolationEnabled = useGeneralSettingsStore((s) => s.vocalIsolationEnabled);
   const [models, setModels] = useState<ModelsList | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const depthInstalled = isPackInstalled(aiStatus, "depth");
   const upscaleInstalled = isPackInstalled(aiStatus, "upscale");
+  const vocalsInstalled = vocalIsolationEnabled && isPackInstalled(aiStatus, "vocals");
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +73,7 @@ export default function AiModelsSection() {
 
   useEffect(() => {
     void load();
-  }, [load, depthInstalled, upscaleInstalled]);
+  }, [load, depthInstalled, upscaleInstalled, vocalsInstalled]);
 
   const act = async (key: string, kind: "download" | "delete") => {
     setBusyKey(`${kind}:${key}`);
@@ -88,7 +93,12 @@ export default function AiModelsSection() {
   };
 
   const renderGroup = (category: Category) => {
-    const installed = category === "depth" ? depthInstalled : upscaleInstalled;
+    const installed =
+      category === "depth"
+        ? depthInstalled
+        : category === "upscale"
+          ? upscaleInstalled
+          : vocalsInstalled;
     const list = (models?.[category] ?? []).filter(
       (model) => category !== "upscale" || OFFERED_UPSCALE_MODELS.has(model.key),
     );
@@ -231,6 +241,7 @@ export default function AiModelsSection() {
     <>
       {renderGroup("depth")}
       {renderGroup("upscale")}
+      {renderGroup("vocals")}
 
       {error ? <p className="pxm-errors" style={{ marginTop: 8 }}>{error}</p> : null}
     </>

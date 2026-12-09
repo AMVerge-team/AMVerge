@@ -3,7 +3,7 @@
 
 import { t } from "../../i18n";
 
-export type AiPackId = "ml" | "depth" | "upscale" | "scout";
+export type AiPackId = "ml" | "depth" | "upscale" | "scout" | "vocals";
 export type AiInstallTarget = AiPackId | "all";
 
 export type TorchVariant = "cuda" | "rocm" | "xpu" | "mps" | "cpu";
@@ -124,10 +124,21 @@ export const AI_PACKS: Record<AiPackId, AiPack> = {
     },
     extraSizeMb: 120,
   },
+  vocals: {
+    id: "vocals",
+    get label() {
+      return t("jobs:packs.vocals.label");
+    },
+    dependencyName: "UVR MDX-Net / ONNX Runtime",
+    get description() {
+      return t("jobs:packs.vocals.description");
+    },
+    extraSizeMb: 80,
+  },
 };
 
 /// packs shown in the UI
-export const VISIBLE_PACK_IDS: AiPackId[] = ["ml", "depth", "upscale", "scout"];
+export const VISIBLE_PACK_IDS: AiPackId[] = ["ml", "depth", "upscale", "scout", "vocals"];
 
 const TORCH_SIZE_MB: Record<TorchVariant, number> = {
   cuda: 2700,

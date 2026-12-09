@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { FaMicrophone, FaMusic } from "react-icons/fa";
 import { useScenepacksStore } from "../../stores/scenepackStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
 import type { ClipItem, ScenepackEntry } from "../../types/domain";
 import { useEscapeToClose } from "../common/useEscapeToClose";
@@ -59,6 +60,7 @@ export function ScenepackPickerMenu({
   // only set while viewing a pack, the only place "use as cover" applies
   const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
   const setScenepackThumbnail = useScenepacksStore((s) => s.setScenepackThumbnail);
+  const vocalIsolationEnabled = useGeneralSettingsStore((s) => s.vocalIsolationEnabled);
 
   const leaveTimerRef = useRef<number | null>(null);
 
@@ -267,7 +269,7 @@ export function ScenepackPickerMenu({
         </>
       )}
 
-      {(onExportAudio || onExportVocals) && (
+      {(onExportAudio || (vocalIsolationEnabled && onExportVocals)) && (
         <>
           {onExportAudio && (
             <button
@@ -282,7 +284,7 @@ export function ScenepackPickerMenu({
               Export Audio (MP3)
             </button>
           )}
-          {onExportVocals && (
+          {vocalIsolationEnabled && onExportVocals && (
             <button
               type="button"
               className="episode-context-menu-item"
