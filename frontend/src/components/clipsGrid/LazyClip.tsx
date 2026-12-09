@@ -25,6 +25,8 @@ import { useScenePreviewStore } from "../../stores/scenePreviewStore.ts";
 import { useContextMenuStore } from "../../stores/contextMenuStore.ts";
 import { AddToScenepackModal } from "./AddToScenepackModal.tsx";
 import { ScenepackPickerMenu } from "./ScenepackPickerMenu.tsx";
+import { clipExportSpecs, singleClipBaseName } from "../../features/export/clipSpecs";
+import { exportAudioDialog } from "../../utils/exportAudio";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { removeClipsFromScenepack } from "../../utils/scenepackStorage.ts";
@@ -648,6 +650,28 @@ export const LazyClip = memo(function LazyClip({
                     }
                   : undefined
               }
+              onExportAudio={() => {
+                const spec = clipExportSpecs(clip)[0];
+                if (!spec) return;
+                void exportAudioDialog(
+                  spec.input,
+                  spec.start_sec,
+                  spec.end_sec,
+                  false,
+                  singleClipBaseName(clip)
+                );
+              }}
+              onExportVocals={() => {
+                const spec = clipExportSpecs(clip)[0];
+                if (!spec) return;
+                void exportAudioDialog(
+                  spec.input,
+                  spec.start_sec,
+                  spec.end_sec,
+                  true,
+                  singleClipBaseName(clip)
+                );
+              }}
               onMergeClips={
                 activePage === "home" && scenepackTargets.length >= 2
                   ? () => {

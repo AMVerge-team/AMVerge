@@ -120,6 +120,8 @@ fn main() {
             commands::plain_import::import_plain_videos,
             commands::plain_import::abort_plain_import,
             commands::export::export_clips,
+            commands::export::export_audio_clip,
+            commands::export::export_vocals_clip,
             commands::export::run_export_pass,
             commands::export::abort_export,
             commands::export::delete_export_intermediates,

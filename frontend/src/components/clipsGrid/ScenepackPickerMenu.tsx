@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { FaMicrophone, FaMusic } from "react-icons/fa";
 import { useScenepacksStore } from "../../stores/scenepackStore";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
 import type { ClipItem, ScenepackEntry } from "../../types/domain";
@@ -29,6 +30,10 @@ type ScenepackPickerMenuProps = {
   onResetTrim?: () => void;
   /** collapse split siblings back into the original clip */
   onRestoreSplit?: () => void;
+  /** export clip audio as MP3 / WAV */
+  onExportAudio?: () => void;
+  /** isolate clip voicelines with AI */
+  onExportVocals?: () => void;
 };
 
 /** picks the scenepack clips go into, right on the tile, without leaving the grid */
@@ -45,6 +50,8 @@ export function ScenepackPickerMenu({
   onUnmergeClip,
   onResetTrim,
   onRestoreSplit,
+  onExportAudio,
+  onExportVocals,
 }: ScenepackPickerMenuProps) {
   const { t } = useTranslation("library");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
@@ -254,6 +261,38 @@ export function ScenepackPickerMenu({
               }}
             >
               Restore Original Clip
+            </button>
+          )}
+          <div className="episode-context-menu-separator" />
+        </>
+      )}
+
+      {(onExportAudio || onExportVocals) && (
+        <>
+          {onExportAudio && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportAudio();
+              }}
+            >
+              <FaMusic style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Audio (MP3)
+            </button>
+          )}
+          {onExportVocals && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportVocals();
+              }}
+            >
+              <FaMicrophone style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Voicelines (AI)
             </button>
           )}
           <div className="episode-context-menu-separator" />

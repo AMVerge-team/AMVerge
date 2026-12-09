@@ -1,6 +1,7 @@
 export type ExportWorkflow =
   | "video_encode"
-  | "video_remux";
+  | "video_remux"
+  | "audio_only";
 
 export type ExportCodecFamily =
   | "h264"
@@ -39,7 +40,7 @@ export type ExportAudioMode =
   | "opus"
   | "mp3"
   | "none";
-export type ExportContainer = "avi" | "mp4" | "mov" | "mxf";
+export type ExportContainer = "avi" | "mp4" | "mov" | "mxf" | "mp3" | "wav";
 export type ExportHardwareMode = "auto" | "gpu" | "cpu";
 export type ExportEditorTarget =
   | "none";

@@ -1,0 +1,92 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { save } from "@tauri-apps/plugin-dialog";
+import { errorText, showNotice } from "../features/notice/notice";
+import { useAppStateStore } from "../stores/appStore";
+
+type ProgressPayload = {
+  percent: number;
+  message: string;
+};
+
+/**
+ * Opens a Save dialog for MP3/WAV and runs either direct FFmpeg audio extraction
+ * or AI voiceline isolation (`amverge vocals extract`), revealing the saved file on success.
+ */
+export async function exportAudioDialog(
+  sourcePath: string,
+  startSec?: number,
+  endSec?: number,
+  isolateVocals = false,
+  defaultBaseName?: string
+): Promise<string | null> {
+  const baseName =
+    defaultBaseName ||
+    (sourcePath.split(/[\\/]/).pop() || "audio").replace(/\.[^./\\]+$/, "");
+  const suffix = isolateVocals ? "_vocals" : "";
+  const defaultPath = `${baseName}${suffix}.mp3`;
+
+  const savePath = await save({
+    defaultPath,
+    filters: [
+      { name: "MP3 Audio (320 kbps)", extensions: ["mp3"] },
+      { name: "WAV Audio (Lossless)", extensions: ["wav"] },
+    ],
+  });
+
+  if (!savePath) return null;
+
+  const format = savePath.toLowerCase().endsWith(".wav") ? "wav" : "mp3";
+  const setProgressMsg = useAppStateStore.getState().setProgressMsg;
+  const setProgress = useAppStateStore.getState().setProgress;
+
+  let unlisten: (() => void) | null = null;
+  if (isolateVocals) {
+    setProgress(0);
+    setProgressMsg("Isolating voicelines (AI)...");
+    unlisten = await listen<ProgressPayload>("vocals_progress", (event) => {
+      setProgress(event.payload.percent);
+      setProgressMsg(event.payload.message || "Isolating voicelines (AI)...");
+    });
+  } else {
+    setProgressMsg(`Exporting ${format.toUpperCase()} audio...`);
+  }
+
+  try {
+    const command = isolateVocals ? "export_vocals_clip" : "export_audio_clip";
+    const outputPath = await invoke<string>(command, {
+      sourcePath,
+      startSec: startSec ?? null,
+      endSec: endSec ?? null,
+      outputPath: savePath,
+      format,
+    });
+
+    setProgressMsg(
+      isolateVocals ? "Voicelines exported!" : `${format.toUpperCase()} audio exported!`
+    );
+    window.setTimeout(() => {
+      useAppStateStore.getState().setProgressMsg("");
+    }, 4000);
+
+    try {
+      await invoke("reveal_in_file_manager", { path: outputPath });
+    } catch {
+      // ignore if file manager reveal is unavailable
+    }
+
+    return outputPath;
+  } catch (err) {
+    const msg = errorText(err);
+    setProgressMsg("");
+    void showNotice(
+      isolateVocals ? "Voiceline Isolation Failed" : "Audio Export Failed",
+      msg
+    );
+    return null;
+  } finally {
+    if (unlisten) {
+      unlisten();
+    }
+  }
+}
