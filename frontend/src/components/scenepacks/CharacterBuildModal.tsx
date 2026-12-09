@@ -5,6 +5,7 @@ import {
   FaCog,
   FaDownload,
   FaExternalLinkAlt,
+  FaImage,
   FaLayerGroup,
   FaMagic,
   FaObjectGroup,
@@ -140,6 +141,10 @@ export default function CharacterBuildModal() {
 
   // Created scenepack feedback (characterId -> packId)
   const [createdPackByCharId, setCreatedPackByCharId] = useState<Record<string, string>>({});
+
+  // Custom chosen Scenepack cover per character: undefined = default portrait, null = auto 2x2 collage, string = chosen image path
+  const [selectedCoverByCharId, setSelectedCoverByCharId] = useState<Record<string, string | null>>({});
+  const [coverPickerCharId, setCoverPickerCharId] = useState<string | null>(null);
 
   // Refresh AI deps status when modal opens
   useEffect(() => {
@@ -461,6 +466,31 @@ export default function CharacterBuildModal() {
     }
   };
 
+  const applyChosenCover = (characterId: string, coverPath: string | null) => {
+    setSelectedCoverByCharId((prev) => ({ ...prev, [characterId]: coverPath }));
+    setCoverPickerCharId(null);
+    const existingPackId = createdPackByCharId[characterId];
+    if (!existingPackId) return;
+    const spStore = useScenepacksStore.getState();
+    if (!coverPath) {
+      spStore.setScenepackThumbnail(existingPackId, null);
+      return;
+    }
+    spStore.setScenepackThumbnail(existingPackId, coverPath);
+    const customPath = useGeneralSettingsStore.getState().episodesPath;
+    void invoke<string>("save_scenepack_thumbnail", {
+      scenepackId: existingPackId,
+      sourcePath: coverPath,
+      customPath,
+    })
+      .then((savedPath) => {
+        useScenepacksStore.getState().setScenepackThumbnail(existingPackId, savedPath);
+      })
+      .catch(() => {
+        // Keep direct path fallback if copy fails
+      });
+  };
+
   const createPackForCharacter = async (char: CharacterCluster) => {
     const filteredScenes = filterCharacterScenes(char.scenes, filters);
     if (filteredScenes.length === 0) return;
@@ -468,12 +498,15 @@ export default function CharacterBuildModal() {
     const spStore = useScenepacksStore.getState();
     const packId = spStore.addScenepack(char.name, null);
 
-    if (char.thumbnailPath) {
-      spStore.setScenepackThumbnail(packId, char.thumbnailPath);
+    const hasOverride = Object.prototype.hasOwnProperty.call(selectedCoverByCharId, char.id);
+    const chosenCover = hasOverride ? selectedCoverByCharId[char.id] : (char.thumbnailPath ?? null);
+
+    if (chosenCover) {
+      spStore.setScenepackThumbnail(packId, chosenCover);
       const customPath = useGeneralSettingsStore.getState().episodesPath;
       void invoke<string>("save_scenepack_thumbnail", {
         scenepackId: packId,
-        sourcePath: char.thumbnailPath,
+        sourcePath: chosenCover,
         customPath,
       })
         .then((savedPath) => {
@@ -1039,24 +1072,48 @@ export default function CharacterBuildModal() {
                         className="char-card-thumb-wrap"
                         onClick={() => toggleCharSelect(char.id)}
                       >
-                        {char.thumbnailPath ? (
-                          <img
-                            className="char-card-thumb"
-                            src={mediaSrc(char.thumbnailPath)}
-                            alt={char.name}
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="char-card-thumb-empty">
-                            <CharacterScanIcon />
-                          </div>
-                        )}
+                        {(() => {
+                          const hasOverride = Object.prototype.hasOwnProperty.call(
+                            selectedCoverByCharId,
+                            char.id
+                          );
+                          const previewPath = hasOverride
+                            ? selectedCoverByCharId[char.id]
+                            : char.thumbnailPath;
+                          if (previewPath) {
+                            return (
+                              <img
+                                className="char-card-thumb"
+                                src={mediaSrc(previewPath)}
+                                alt={char.name}
+                                loading="lazy"
+                              />
+                            );
+                          }
+                          return (
+                            <div className="char-card-thumb-empty">
+                              <CharacterScanIcon />
+                            </div>
+                          );
+                        })()}
                         <span
                           className={`char-card-check${isSelected ? " is-checked" : ""}`}
                           aria-hidden="true"
                         >
                           {isSelected && <FaCheck />}
                         </span>
+                        <button
+                          type="button"
+                          className="char-card-cover-btn"
+                          title="Choose Scenepack thumbnail"
+                          aria-label={`Choose thumbnail for ${char.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCoverPickerCharId(char.id);
+                          }}
+                        >
+                          <FaImage aria-hidden="true" /> Cover
+                        </button>
                         <button
                           type="button"
                           className="char-card-remove"
@@ -1201,6 +1258,85 @@ export default function CharacterBuildModal() {
             </div>
           </div>
         )}
+
+        {coverPickerCharId && result && (() => {
+          const targetChar = result.characters.find((c) => c.id === coverPickerCharId);
+          if (!targetChar) return null;
+          const seen = new Set<string>();
+          const candidates: { label: string; path: string | null }[] = [
+            { label: "Auto 2x2 Collage", path: null },
+          ];
+          if (targetChar.thumbnailPath) {
+            seen.add(targetChar.thumbnailPath);
+            candidates.push({ label: "Detected Portrait", path: targetChar.thumbnailPath });
+          }
+          for (const sc of targetChar.scenes) {
+            if (candidates.length >= 14) break;
+            const ep = episodesById.get(sc.episodeId);
+            const clipThumb = ep?.clips?.find((c) => c.id === sc.clipId)?.thumbnail;
+            const thumb = sc.thumbPath || clipThumb;
+            if (thumb && !seen.has(thumb)) {
+              seen.add(thumb);
+              candidates.push({ label: `Scene (${formatCharacterDuration(sc.durationSec)})`, path: thumb });
+            }
+          }
+          const hasOverride = Object.prototype.hasOwnProperty.call(
+            selectedCoverByCharId,
+            targetChar.id
+          );
+          const currentCover = hasOverride
+            ? selectedCoverByCharId[targetChar.id]
+            : (targetChar.thumbnailPath ?? null);
+
+          return (
+            <div
+              className="char-cover-picker-backdrop"
+              onClick={() => setCoverPickerCharId(null)}
+            >
+              <div
+                className="char-cover-picker"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="char-cover-picker-header">
+                  <span>Choose Thumbnail for {targetChar.name}</span>
+                  <button
+                    type="button"
+                    className="char-modal-close"
+                    onClick={() => setCoverPickerCharId(null)}
+                    aria-label="Close thumbnail picker"
+                  >
+                    <FaTimes />
+                  </button>
+                </div>
+                <div className="char-cover-picker-grid">
+                  {candidates.map((opt, idx) => {
+                    const active = currentCover === opt.path;
+                    return (
+                      <button
+                        key={opt.path ?? `collage-${idx}`}
+                        type="button"
+                        className={`char-cover-option${active ? " is-active" : ""}`}
+                        onClick={() => applyChosenCover(targetChar.id, opt.path)}
+                      >
+                        <div className="char-cover-option-thumb">
+                          {opt.path ? (
+                            <img src={mediaSrc(opt.path)} alt={opt.label} loading="lazy" />
+                          ) : (
+                            <div className="char-cover-option-collage">
+                              <FaLayerGroup aria-hidden="true" />
+                              <span>2x2</span>
+                            </div>
+                          )}
+                        </div>
+                        <span className="char-cover-option-label">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

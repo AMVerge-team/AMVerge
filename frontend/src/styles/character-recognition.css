@@ -780,6 +780,138 @@
   color: #fca5a5 !important;
 }
 
+.char-card-cover-btn {
+  position: absolute;
+  bottom: 7px;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.68);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.char-card:hover .char-card-cover-btn,
+.char-card-cover-btn:focus-visible {
+  opacity: 1;
+}
+
+.char-card-cover-btn:hover {
+  border-color: var(--accent);
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.char-cover-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  padding: 20px;
+}
+
+.char-cover-picker {
+  width: min(640px, 92vw);
+  max-height: 75vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: var(--bg-panel, #111318);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.char-cover-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: var(--font-weight-label);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.char-cover-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-auto-rows: max-content;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.char-cover-option {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.char-cover-option:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.char-cover-option.is-active {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.12);
+  color: #fff;
+}
+
+.char-cover-option-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.char-cover-option-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.char-cover-option-collage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.char-cover-option-label {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .char-card-drop-hint {
   position: absolute;
   inset: 0;
