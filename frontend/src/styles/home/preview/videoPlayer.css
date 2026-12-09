@@ -223,58 +223,68 @@
 
 .controls .speed-popup {
     position: absolute;
-    bottom: calc(100% + 0.35rem);
-    left: 50%;
-    z-index: 5;
+    bottom: calc(100% + 0.45rem);
+    right: 0;
+    left: auto;
+    z-index: 10;
     display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    padding: 0.25rem;
-    border-radius: 10px;
-    background: rgb(20 20 20 / 0.85);
-    backdrop-filter: blur(6px);
-    border: 1px solid rgb(var(--accent-rgb) / 0.35);
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 9px;
+    background: rgba(16, 18, 24, 0.94);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateX(-50%) translateY(0.35rem) scale(0.96);
-    transform-origin: bottom center;
+    transform: translateY(6px) scale(0.96);
+    transform-origin: bottom right;
     transition:
-        opacity 0.18s ease,
-        transform 0.18s ease,
-        visibility 0s linear 0.18s;
+        opacity 0.16s ease,
+        transform 0.16s ease,
+        visibility 0s linear 0.16s;
 }
 
 .controls .speed-control.open .speed-popup {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateY(0) scale(1);
     transition:
-        opacity 0.18s ease,
-        transform 0.18s ease,
+        opacity 0.16s ease,
+        transform 0.16s ease,
         visibility 0s;
 }
 
 .controls .speed-option {
-    font-size: 0.72rem;
-    font-weight: 500;
-    padding: 0.2rem 0.45rem;
+    width: auto;
+    height: 26px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0 8px;
     border-radius: 6px;
+    color: rgba(255, 255, 255, 0.82);
     text-align: center;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
-.controls .speed-option:hover {
+.controls .speed-option:hover:not(:disabled) {
     transform: none;
     filter: none;
-    background: rgb(var(--accent-rgb) / 0.22);
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
 }
 
 .controls .speed-option.is-selected {
-    color: var(--accent);
+    color: #fff;
     font-weight: 700;
-    background: rgb(var(--accent-rgb) / 0.16);
+    background: rgb(var(--accent-rgb) / 0.35);
+    box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
