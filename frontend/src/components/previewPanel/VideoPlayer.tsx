@@ -1,7 +1,16 @@
 /** custom-skinned preview player, rendering the markup the preview css targets */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FaPlay, FaPause, FaVolumeUp, FaVolumeDown, FaVolumeMute, FaExpand } from "react-icons/fa";
+import {
+  FaPlay,
+  FaPause,
+  FaStepBackward,
+  FaStepForward,
+  FaVolumeUp,
+  FaVolumeDown,
+  FaVolumeMute,
+  FaExpand,
+} from "react-icons/fa";
 
 import Tooltip from "../common/Tooltip";
 
@@ -11,7 +20,7 @@ const VOLUME_HIDE_DELAY_MS = 700;
 const VOLUME_COMMIT_DELAY_MS = 150;
 /** unmuting always comes back this quiet, never at a level that blasts; drag up from there */
 const UNMUTE_VOLUME = 0.01;
-const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3] as const;
+const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4] as const;
 
 function formatTime(seconds: number): string {
   if (!isFinite(seconds) || seconds < 0) seconds = 0;
@@ -37,6 +46,11 @@ type VideoPlayerProps = {
   poster?: string;
   /** always muted, with no volume control (scene scout flow's input clip) */
   silent?: boolean;
+  /** navigate to previous / next clip in the current grid */
+  onPrevClip?: () => void;
+  onNextClip?: () => void;
+  hasPrevClip?: boolean;
+  hasNextClip?: boolean;
 };
 
 export default function VideoPlayer({
@@ -52,6 +66,10 @@ export default function VideoPlayer({
   onError,
   poster,
   silent = false,
+  onPrevClip,
+  onNextClip,
+  hasPrevClip = false,
+  hasNextClip = false,
 }: VideoPlayerProps) {
   const { t } = useTranslation("preview");
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -365,15 +383,34 @@ export default function VideoPlayer({
         if (v.paused) {
           v.play().catch(() => {});
         } else {
-          const speeds = [1, 1.5, 2, 0.5] as const;
+          const speeds = [1, 1.5, 2, 3, 4] as const;
           const idx = speeds.indexOf(playbackSpeed as (typeof speeds)[number]);
           setPlaybackSpeed(speeds[(idx + 1) % speeds.length]);
         }
+      } else if (key === "n" && onNextClip && hasNextClip) {
+        e.preventDefault();
+        onNextClip();
+      } else if (key === "p" && onPrevClip && hasPrevClip) {
+        e.preventDefault();
+        onPrevClip();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [togglePlay, toggleMute, toggleFullscreen, silent, startTime, onTimeUpdate, playbackSpeed, setPlaybackSpeed]);
+  }, [
+    togglePlay,
+    toggleMute,
+    toggleFullscreen,
+    silent,
+    startTime,
+    onTimeUpdate,
+    playbackSpeed,
+    setPlaybackSpeed,
+    onPrevClip,
+    onNextClip,
+    hasPrevClip,
+    hasNextClip,
+  ]);
 
   const hasSceneRange =
     !scrubbing &&
@@ -585,11 +622,35 @@ export default function VideoPlayer({
           />
         )}
         <div className="controls">
+          {onPrevClip && (
+            <Tooltip content="Previous clip (P)">
+              <button
+                onClick={onPrevClip}
+                disabled={!hasPrevClip}
+                aria-label="Previous clip"
+                style={{ opacity: hasPrevClip ? 1 : 0.35 }}
+              >
+                <FaStepBackward />
+              </button>
+            </Tooltip>
+          )}
           <Tooltip content={playing ? t("player.pause") : t("player.play")}>
             <button onClick={togglePlay} aria-label={playing ? t("player.pause") : t("player.play")}>
               {playing ? <FaPause /> : <FaPlay />}
             </button>
           </Tooltip>
+          {onNextClip && (
+            <Tooltip content="Next clip (N)">
+              <button
+                onClick={onNextClip}
+                disabled={!hasNextClip}
+                aria-label="Next clip"
+                style={{ opacity: hasNextClip ? 1 : 0.35 }}
+              >
+                <FaStepForward />
+              </button>
+            </Tooltip>
+          )}
 
           <span className="time-display">
             {formatTime(relativeCurrent)} / {formatTime(sceneDuration)}
