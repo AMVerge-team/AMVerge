@@ -115,6 +115,7 @@ export default function CharacterBuildModal() {
   const [selectedEpIds, setSelectedEpIds] = useState<string[]>([]);
   const [mode, setMode] = useState<CharacterScanMode>("fast");
   const [embedder, setEmbedder] = useState<CharacterEmbedder>("ccip");
+  const [skipOpEd, setSkipOpEd] = useState<boolean>(true);
 
   // Cached scan check for currently selected episodes
   const [cachedResult, setCachedResult] = useState<CharacterScanResult | null>(null);
@@ -320,7 +321,7 @@ export default function CharacterBuildModal() {
       if (!ok) return;
     }
 
-    const scanResult = await startScan(selectedEpisodes, mode, embedder);
+    const scanResult = await startScan(selectedEpisodes, mode, embedder, skipOpEd);
     if (scanResult && useCharacterStore.getState().modalOpen) {
       setCachedResult(scanResult);
       setResult(scanResult);
@@ -943,6 +944,24 @@ export default function CharacterBuildModal() {
                       <span className="char-mode-pill-desc">AAR-AnimeReID</span>
                     </button>
                   </div>
+                </div>
+
+                <div className="char-mode-row">
+                  <span className="char-section-label">Chapters</span>
+                  <button
+                    type="button"
+                    aria-pressed={skipOpEd}
+                    className={`char-filter-chip${skipOpEd ? " is-active" : ""}`}
+                    onClick={() => setSkipOpEd((v) => !v)}
+                  >
+                    <span
+                      className={`char-chip-check${skipOpEd ? " is-checked" : ""}`}
+                      aria-hidden="true"
+                    >
+                      {skipOpEd && <FaCheck />}
+                    </span>
+                    Skip OP / ED / Preview
+                  </button>
                 </div>
 
                 {cachedResult && (

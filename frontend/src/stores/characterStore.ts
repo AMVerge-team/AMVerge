@@ -60,7 +60,8 @@ export type CharacterStore = {
   startScan: (
     episodes: EpisodeEntry[],
     mode: CharacterScanMode,
-    embedder?: CharacterEmbedder
+    embedder?: CharacterEmbedder,
+    skipOpEd?: boolean
   ) => Promise<CharacterScanResult | null>;
   cancelScan: () => Promise<void>;
   clearScanError: () => void;
@@ -136,7 +137,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       },
     })),
 
-  startScan: async (episodes, mode, embedder = "ccip") => {
+  startScan: async (episodes, mode, embedder = "ccip", skipOpEd = true) => {
     if (episodes.length === 0 || get().scanning) return null;
 
     const episodeIds = episodes.map((ep) => ep.id);
@@ -193,6 +194,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
         episodes: inputs,
         mode,
         embedder,
+        skipOpEd,
       });
       set((s) => ({
         resultsByScope: { ...s.resultsByScope, [scopeKey]: scanResult },

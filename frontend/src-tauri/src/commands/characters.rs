@@ -302,6 +302,82 @@ async fn run_characters_json<T: for<'de> Deserialize<'de>>(
         .map_err(|e| format!("Could not parse character CLI output: {e}"))
 }
 
+fn is_skip_chapter_title(title: &str) -> bool {
+    let t = title.trim().to_ascii_lowercase();
+    if t.is_empty() {
+        return false;
+    }
+    matches!(
+        t.as_str(),
+        "op" | "opening" | "ed" | "ending" | "preview" | "next" | "teaser" | "recap" | "eyecatch" | "sponsor"
+    ) || t.starts_with("op ")
+        || t.starts_with("ed ")
+        || t.contains("opening")
+        || t.contains("ending")
+        || t.contains("preview")
+        || t.contains("next episode")
+        || t.contains("credits")
+        || t.contains("sponsor")
+}
+
+fn probe_skip_chapter_ranges(app: &AppHandle, source_path: &str) -> Vec<(f64, f64)> {
+    if source_path.is_empty() || !std::path::Path::new(source_path).is_file() {
+        return Vec::new();
+    }
+    let Ok(ffprobe) = crate::utils::ffmpeg::resolve_bundled_tool(app, "ffprobe") else {
+        return Vec::new();
+    };
+    let mut cmd = std::process::Command::new(ffprobe);
+    crate::utils::process::apply_no_window(&mut cmd);
+    let Ok(out) = cmd
+        .args([
+            "-v",
+            "quiet",
+            "-print_format",
+            "json",
+            "-show_chapters",
+            source_path,
+        ])
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
+        return Vec::new();
+    };
+    let Some(chapters) = json.get("chapters").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    let mut ranges = Vec::new();
+    for ch in chapters {
+        let title = ch
+            .get("tags")
+            .and_then(|t| t.get("title").or_else(|| t.get("TITLE")))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if !is_skip_chapter_title(title) {
+            continue;
+        }
+        let start = ch
+            .get("start_time")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<f64>().ok());
+        let end = ch
+            .get("end_time")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<f64>().ok());
+        if let (Some(s), Some(e)) = (start, end) {
+            if e > s {
+                ranges.push((s, e));
+            }
+        }
+    }
+    ranges
+}
+
 #[tauri::command]
 pub async fn scan_episode_characters(
     app: AppHandle,
@@ -309,6 +385,7 @@ pub async fn scan_episode_characters(
     episodes: Vec<CharacterScanEpisodeInput>,
     mode: String,
     embedder: Option<String>,
+    skip_op_ed: Option<bool>,
 ) -> Result<CharacterScanResult, String> {
     if episodes.is_empty() {
         return Err("Select at least one episode to scan.".to_string());
@@ -325,13 +402,50 @@ pub async fn scan_episode_characters(
     std::fs::create_dir_all(&thumbs_dir)
         .map_err(|e| format!("Failed to create character thumbnails directory: {e}"))?;
 
+    let should_skip_op_ed = skip_op_ed.unwrap_or(false);
+    let filtered_episodes: Vec<CharacterScanEpisodeInput> = if should_skip_op_ed {
+        episodes
+            .into_iter()
+            .map(|mut ep| {
+                let ranges = probe_skip_chapter_ranges(&app, &ep.source_path);
+                if !ranges.is_empty() {
+                    let before = ep.scenes.len();
+                    let kept: Vec<CharacterScanSceneInput> = ep
+                        .scenes
+                        .iter()
+                        .filter(|sc| {
+                            let mid = 0.5 * (sc.start_sec + sc.end_sec);
+                            !ranges.iter().any(|(s, e)| mid >= *s && mid <= *e)
+                        })
+                        .cloned()
+                        .collect();
+                    if !kept.is_empty() {
+                        console_log(
+                            "CHARACTERS|skip_op_ed",
+                            &format!(
+                                "episode={} skipped={} kept={}",
+                                ep.episode_name,
+                                before.saturating_sub(kept.len()),
+                                kept.len()
+                            ),
+                        );
+                        ep.scenes = kept;
+                    }
+                }
+                ep
+            })
+            .collect()
+    } else {
+        episodes
+    };
+
     let tmp_input = std::env::temp_dir().join(format!(
         "amverge_chars_scan_{}_{}.json",
         std::process::id(),
         uuid::Uuid::new_v4()
     ));
     let doc = CharacterScanInputDoc {
-        episodes: &episodes,
+        episodes: &filtered_episodes,
     };
     let body = serde_json::to_vec(&doc).map_err(|e| format!("Failed to serialize scan input: {e}"))?;
     std::fs::write(&tmp_input, body)
@@ -376,7 +490,7 @@ pub async fn scan_episode_characters(
         "CHARACTERS|scan_start",
         &format!(
             "scope={scope_key} episodes={} mode={scan_mode} embedder={scan_embedder}",
-            episodes.len()
+            filtered_episodes.len()
         ),
     );
 
