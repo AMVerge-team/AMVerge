@@ -690,6 +690,10 @@
   border-color: rgb(var(--accent-rgb) / 0.65);
 }
 
+.char-card.is-drag-source {
+  opacity: 0.55;
+}
+
 .char-card.is-drag-over {
   border-color: var(--accent);
   outline: 1.5px dashed var(--accent);
@@ -704,6 +708,9 @@
   background: rgba(0, 0, 0, 0.35);
   cursor: pointer;
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
 .char-card-thumb {
@@ -711,6 +718,8 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  -webkit-user-drag: none;
+  pointer-events: none;
 }
 
 .char-card-thumb-empty {

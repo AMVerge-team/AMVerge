@@ -308,6 +308,7 @@ pub async fn scan_episode_characters(
     state: State<'_, ActiveCharacterScan>,
     episodes: Vec<CharacterScanEpisodeInput>,
     mode: String,
+    embedder: Option<String>,
 ) -> Result<CharacterScanResult, String> {
     if episodes.is_empty() {
         return Err("Select at least one episode to scan.".to_string());
@@ -337,6 +338,10 @@ pub async fn scan_episode_characters(
         .map_err(|e| format!("Failed to write temporary scan input: {e}"))?;
 
     let scan_mode = if mode == "full" { "full" } else { "fast" };
+    let scan_embedder = match embedder.as_deref() {
+        Some("dinov2") => "dinov2",
+        _ => "ccip",
+    };
     let db_str = db_path.to_string_lossy().to_string();
     let thumbs_str = thumbs_dir.to_string_lossy().to_string();
     let tmp_str = tmp_input.to_string_lossy().to_string();
@@ -361,13 +366,18 @@ pub async fn scan_episode_characters(
         .arg(&thumbs_str)
         .arg("--mode")
         .arg(scan_mode)
+        .arg("--embedder")
+        .arg(scan_embedder)
         .arg("--ipc")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
     console_log(
         "CHARACTERS|scan_start",
-        &format!("scope={scope_key} episodes={} mode={scan_mode}", episodes.len()),
+        &format!(
+            "scope={scope_key} episodes={} mode={scan_mode} embedder={scan_embedder}",
+            episodes.len()
+        ),
     );
 
     let mut child = tokio::process::Command::from(std_cmd)
@@ -608,6 +618,16 @@ pub async fn suggest_character_names(
         &["suggest-names", "--db", &db_path, "--anime", trimmed],
     )
     .await?;
+    Ok(res.suggestions)
+}
+
+#[tauri::command]
+pub async fn auto_name_characters(
+    app: AppHandle,
+    db_path: String,
+) -> Result<Vec<CharacterNameSuggestion>, String> {
+    let res: SuggestNamesResponse =
+        run_characters_json(&app, &["auto-name", "--db", &db_path]).await?;
     Ok(res.suggestions)
 }
 

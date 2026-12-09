@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import {
   scopeKeyForEpisodeIds,
+  type CharacterEmbedder,
   type CharacterPreviewPayload,
   type CharacterProgressPayload,
   type CharacterScanEpisodeInput,
@@ -44,6 +45,7 @@ export type CharacterStore = {
   scanScopeKey: string | null;
   scanEpisodeIds: string[];
   scanMode: CharacterScanMode;
+  scanEmbedder: CharacterEmbedder;
   scanProgress: CharacterProgressPayload | null;
   scanPreviews: CharacterPreviewPayload[];
   scanError: string | null;
@@ -57,7 +59,8 @@ export type CharacterStore = {
   setEpisodeCharacterFilter: (episodeId: string, characterId: string | null) => void;
   startScan: (
     episodes: EpisodeEntry[],
-    mode: CharacterScanMode
+    mode: CharacterScanMode,
+    embedder?: CharacterEmbedder
   ) => Promise<CharacterScanResult | null>;
   cancelScan: () => Promise<void>;
   clearScanError: () => void;
@@ -75,6 +78,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   scanScopeKey: null,
   scanEpisodeIds: [],
   scanMode: "fast",
+  scanEmbedder: "ccip",
   scanProgress: null,
   scanPreviews: [],
   scanError: null,
@@ -132,7 +136,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       },
     })),
 
-  startScan: async (episodes, mode) => {
+  startScan: async (episodes, mode, embedder = "ccip") => {
     if (episodes.length === 0 || get().scanning) return null;
 
     const episodeIds = episodes.map((ep) => ep.id);
@@ -143,6 +147,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       scanScopeKey: scopeKey,
       scanEpisodeIds: episodeIds,
       scanMode: mode,
+      scanEmbedder: embedder,
       scanError: null,
       scanPreviews: [],
       lastCompletedScanScopeKey: null,
@@ -187,6 +192,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       const scanResult = await invoke<CharacterScanResult>("scan_episode_characters", {
         episodes: inputs,
         mode,
+        embedder,
       });
       set((s) => ({
         resultsByScope: { ...s.resultsByScope, [scopeKey]: scanResult },

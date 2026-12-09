@@ -1,4 +1,5 @@
 export type CharacterScanMode = "fast" | "full";
+export type CharacterEmbedder = "ccip" | "dinov2";
 
 export type CharacterScanSceneInput = {
   clipId: string;

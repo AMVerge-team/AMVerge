@@ -12,6 +12,7 @@ import {
   FaPen,
   FaPlay,
   FaRedo,
+  FaTags,
   FaTimes,
 } from "react-icons/fa";
 
@@ -31,6 +32,7 @@ import {
   scopeKeyForEpisodeIds,
   type CharacterClipFilters,
   type CharacterCluster,
+  type CharacterEmbedder,
   type CharacterNameSuggestion,
   type CharacterScanMode,
   type CharacterScanResult,
@@ -94,6 +96,7 @@ export default function CharacterBuildModal() {
   const scanning = useCharacterStore((s) => s.scanning);
   const scanEpisodeIds = useCharacterStore((s) => s.scanEpisodeIds);
   const scanMode = useCharacterStore((s) => s.scanMode);
+  const scanEmbedder = useCharacterStore((s) => s.scanEmbedder);
   const scanProgress = useCharacterStore((s) => s.scanProgress);
   const scanPreviews = useCharacterStore((s) => s.scanPreviews);
   const scanError = useCharacterStore((s) => s.scanError);
@@ -111,6 +114,7 @@ export default function CharacterBuildModal() {
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedEpIds, setSelectedEpIds] = useState<string[]>([]);
   const [mode, setMode] = useState<CharacterScanMode>("fast");
+  const [embedder, setEmbedder] = useState<CharacterEmbedder>("ccip");
 
   // Cached scan check for currently selected episodes
   const [cachedResult, setCachedResult] = useState<CharacterScanResult | null>(null);
@@ -123,8 +127,10 @@ export default function CharacterBuildModal() {
   const [result, setResult] = useState<CharacterScanResult | null>(null);
   const [selectedCharIds, setSelectedCharIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<CharacterClipFilters>(DEFAULT_CHARACTER_CLIP_FILTERS);
+  // Pointer-based drag-to-merge state (avoids WKWebView HTML5 drag interception)
   const [dragSourceId, setDragSourceId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const suppressCardClickRef = useRef(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // Inline rename state
@@ -132,9 +138,10 @@ export default function CharacterBuildModal() {
   const [editingName, setEditingName] = useState("");
   const renameInputRef = useRef<HTMLInputElement | null>(null);
 
-  // AniList cast name suggestions
+  // Cast name suggestions (AniList + 1-click Auto-Name)
   const [animeTitle, setAnimeTitle] = useState("");
   const [suggesting, setSuggesting] = useState(false);
+  const [autoNaming, setAutoNaming] = useState(false);
   const [suggestionsByCharId, setSuggestionsByCharId] = useState<
     Record<string, CharacterNameSuggestion>
   >({});
@@ -169,6 +176,7 @@ export default function CharacterBuildModal() {
       setStep(1);
       setSelectedEpIds(scanEpisodeIds.filter((id) => validIds.has(id)));
       setMode(scanMode);
+      setEmbedder(scanEmbedder);
       setLocalError(null);
       return;
     }
@@ -215,6 +223,7 @@ export default function CharacterBuildModal() {
     scanning,
     scanEpisodeIds,
     scanMode,
+    scanEmbedder,
     lastCompletedScanScopeKey,
     resultsByScope,
     clearLastCompletedScan,
@@ -311,7 +320,7 @@ export default function CharacterBuildModal() {
       if (!ok) return;
     }
 
-    const scanResult = await startScan(selectedEpisodes, mode);
+    const scanResult = await startScan(selectedEpisodes, mode, embedder);
     if (scanResult && useCharacterStore.getState().modalOpen) {
       setCachedResult(scanResult);
       setResult(scanResult);
@@ -432,7 +441,7 @@ export default function CharacterBuildModal() {
   };
 
   const handleSuggestNames = async () => {
-    if (!result || !animeTitle.trim() || suggesting) return;
+    if (!result || !animeTitle.trim() || suggesting || autoNaming) return;
     setSuggesting(true);
     setLocalError(null);
     try {
@@ -456,6 +465,99 @@ export default function CharacterBuildModal() {
     } finally {
       setSuggesting(false);
     }
+  };
+
+  const handleAutoName = async () => {
+    if (!result || autoNaming || suggesting) return;
+    setAutoNaming(true);
+    setLocalError(null);
+    try {
+      const suggestions = await invoke<CharacterNameSuggestion[]>(
+        "auto_name_characters",
+        {
+          dbPath: result.dbPath,
+        }
+      );
+      const map: Record<string, CharacterNameSuggestion> = {};
+      for (const s of suggestions) {
+        map[s.characterId] = s;
+      }
+      setSuggestionsByCharId(map);
+      if (suggestions.length === 0) {
+        setLocalError("No confident character name matches were found automatically.");
+      }
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAutoNaming(false);
+    }
+  };
+
+  const handleCardPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    sourceId: string
+  ) => {
+    if (e.button !== 0 || editingId !== null || busyAction !== null) return;
+    if ((e.target as HTMLElement | null)?.closest("button")) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let active = false;
+    let currentTargetId: string | null = null;
+
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      if (!active) {
+        const dist = Math.hypot(moveEvt.clientX - startX, moveEvt.clientY - startY);
+        if (dist < 8) return;
+        active = true;
+        setDragSourceId(sourceId);
+      }
+      const els = document.elementsFromPoint(moveEvt.clientX, moveEvt.clientY);
+      let foundId: string | null = null;
+      for (const el of els) {
+        const card = (el as HTMLElement).closest?.("[data-char-card-id]") as HTMLElement | null;
+        if (card) {
+          const cid = card.getAttribute("data-char-card-id");
+          if (cid) {
+            foundId = cid;
+            break;
+          }
+        }
+      }
+      const nextTarget = foundId && foundId !== sourceId ? foundId : null;
+      if (nextTarget !== currentTargetId) {
+        currentTargetId = nextTarget;
+        setDragOverId(nextTarget);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+    };
+
+    const finish = (shouldMerge: boolean) => {
+      cleanup();
+      if (!active) return;
+      suppressCardClickRef.current = true;
+      requestAnimationFrame(() => {
+        suppressCardClickRef.current = false;
+      });
+      const targetId = currentTargetId;
+      setDragSourceId(null);
+      setDragOverId(null);
+      if (shouldMerge && targetId && targetId !== sourceId) {
+        void handleMerge(targetId, [sourceId]);
+      }
+    };
+
+    const onPointerUp = () => finish(true);
+    const onPointerCancel = () => finish(false);
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
   };
 
   const handleApplyAllSuggestions = async () => {
@@ -817,6 +919,32 @@ export default function CharacterBuildModal() {
                   </div>
                 </div>
 
+                <div className="char-mode-row">
+                  <span className="char-section-label">Model</span>
+                  <div className="char-mode-pills" role="radiogroup" aria-label="Embedding model">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={embedder === "ccip"}
+                      className={`char-mode-pill${embedder === "ccip" ? " is-active" : ""}`}
+                      onClick={() => setEmbedder("ccip")}
+                    >
+                      <span className="char-mode-pill-title">Standard (CCIP)</span>
+                      <span className="char-mode-pill-desc">Fast, ONNX</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={embedder === "dinov2"}
+                      className={`char-mode-pill${embedder === "dinov2" ? " is-active" : ""}`}
+                      onClick={() => setEmbedder("dinov2")}
+                    >
+                      <span className="char-mode-pill-title">Best (DINOv2)</span>
+                      <span className="char-mode-pill-desc">AAR-AnimeReID</span>
+                    </button>
+                  </div>
+                </div>
+
                 {cachedResult && (
                   <div className="char-cache-banner">
                     <span>
@@ -950,11 +1078,21 @@ export default function CharacterBuildModal() {
                 <button
                   type="button"
                   className="episode-modal-btn"
-                  disabled={!animeTitle.trim() || suggesting}
+                  disabled={!animeTitle.trim() || suggesting || autoNaming}
                   onClick={() => void handleSuggestNames()}
                 >
                   <FaMagic aria-hidden="true" />{" "}
                   {suggesting ? "Matching..." : "Suggest Names"}
+                </button>
+                <button
+                  type="button"
+                  className="episode-modal-btn"
+                  disabled={autoNaming || suggesting}
+                  onClick={() => void handleAutoName()}
+                  title="Automatically identify character names without entering an anime title"
+                >
+                  <FaTags aria-hidden="true" />{" "}
+                  {autoNaming ? "Auto-Naming..." : "Auto-Name"}
                 </button>
                 {suggestionCount > 0 && (
                   <button
@@ -1020,6 +1158,7 @@ export default function CharacterBuildModal() {
               <div className="char-grid">
                 {sortedCharacters.map((char) => {
                   const isSelected = selectedCharIds.includes(char.id);
+                  const isDragSource = dragSourceId === char.id;
                   const isDragOver = dragOverId === char.id && dragSourceId !== char.id;
                   const matchingScenes = filterCharacterScenes(char.scenes, filters);
                   const matchingDuration = matchingScenes.reduce(
@@ -1037,40 +1176,18 @@ export default function CharacterBuildModal() {
                   return (
                     <div
                       key={char.id}
+                      data-char-card-id={char.id}
                       className={`char-card${isSelected ? " is-selected" : ""}${
-                        isDragOver ? " is-drag-over" : ""
-                      }`}
-                      draggable={!isEditing}
-                      onDragStart={(e) => {
-                        setDragSourceId(char.id);
-                        e.dataTransfer.effectAllowed = "move";
-                      }}
-                      onDragEnd={() => {
-                        setDragSourceId(null);
-                        setDragOverId(null);
-                      }}
-                      onDragOver={(e) => {
-                        if (dragSourceId && dragSourceId !== char.id) {
-                          e.preventDefault();
-                          setDragOverId(char.id);
-                        }
-                      }}
-                      onDragLeave={() => {
-                        if (dragOverId === char.id) setDragOverId(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const src = dragSourceId;
-                        setDragSourceId(null);
-                        setDragOverId(null);
-                        if (src && src !== char.id) {
-                          void handleMerge(char.id, [src]);
-                        }
-                      }}
+                        isDragSource ? " is-drag-source" : ""
+                      }${isDragOver ? " is-drag-over" : ""}`}
                     >
                       <div
                         className="char-card-thumb-wrap"
-                        onClick={() => toggleCharSelect(char.id)}
+                        onPointerDown={(e) => handleCardPointerDown(e, char.id)}
+                        onClick={() => {
+                          if (suppressCardClickRef.current) return;
+                          toggleCharSelect(char.id);
+                        }}
                       >
                         {(() => {
                           const hasOverride = Object.prototype.hasOwnProperty.call(
@@ -1087,6 +1204,7 @@ export default function CharacterBuildModal() {
                                 src={mediaSrc(previewPath)}
                                 alt={char.name}
                                 loading="lazy"
+                                draggable={false}
                               />
                             );
                           }

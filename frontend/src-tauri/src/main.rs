@@ -176,6 +176,7 @@ fn main() {
             commands::characters::delete_characters,
             commands::characters::rename_character,
             commands::characters::suggest_character_names,
+            commands::characters::auto_name_characters,
             commands::settings::save_background_image,
             commands::settings::crop_and_save_image,
             commands::settings::crop_and_save_profile_icon,
