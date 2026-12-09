@@ -371,23 +371,28 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
+    width: 0;
     height: 20px;
     padding: 0;
-    border: 1px dashed rgba(255, 255, 255, 0.18);
+    margin-left: -4px;
+    border: 0 dashed rgba(255, 255, 255, 0.18);
     border-radius: 5px;
     background: transparent;
     color: rgba(255, 255, 255, 0.45);
     font-size: 0.62rem;
     cursor: pointer;
     opacity: 0;
+    overflow: hidden;
     pointer-events: none;
-    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+    transition: width 0.14s ease, margin-left 0.14s ease, opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .shortcuts-row:hover .shortcuts-add-btn,
 .shortcuts-row:focus-within .shortcuts-add-btn,
 .shortcuts-add-btn.is-always-visible {
+    width: 20px;
+    margin-left: 0;
+    border-width: 1px;
     opacity: 1;
     pointer-events: auto;
 }
