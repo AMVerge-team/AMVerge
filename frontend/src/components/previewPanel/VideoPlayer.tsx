@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FaPlay, FaPause, FaVolumeUp, FaVolumeDown, FaVolumeMute, FaExpand } from "react-icons/fa";
 
 import Tooltip from "../common/Tooltip";
+import { FaCamera, FaFolderOpen } from "react-icons/fa";
 import ContextMenu from "../common/ContextMenu";
 import { exportVideoFrameDialog } from "../../utils/exportVideoFrame";
 
@@ -713,6 +714,7 @@ export default function VideoPlayer({
               togglePlay();
             }}
           >
+            {playing ? <FaPause aria-hidden="true" /> : <FaPlay aria-hidden="true" />}
             {playing ? t("player.pause") : t("player.play")}
           </button>
           {!silent && (
@@ -723,12 +725,17 @@ export default function VideoPlayer({
                 toggleMute();
               }}
             >
+              {muted || displayVolume === 0 ? (
+                <FaVolumeUp aria-hidden="true" />
+              ) : (
+                <FaVolumeMute aria-hidden="true" />
+              )}
               {muted || displayVolume === 0 ? t("player.unmute") : t("player.mute")}
             </button>
           )}
           {sourcePath && (
             <>
-              <div className="episode-context-menu-divider" />
+              <div className="episode-context-menu-separator" />
               <button
                 className="episode-context-menu-item"
                 onClick={() => {
@@ -737,6 +744,7 @@ export default function VideoPlayer({
                   void exportVideoFrameDialog(sourcePath, frameTime);
                 }}
               >
+                <FaCamera aria-hidden="true" />
                 Export Frame (Full Res PNG)
               </button>
               <button
@@ -746,6 +754,7 @@ export default function VideoPlayer({
                   void invoke("reveal_in_file_manager", { path: sourcePath }).catch(() => {});
                 }}
               >
+                <FaFolderOpen aria-hidden="true" />
                 Reveal Source File
               </button>
             </>
