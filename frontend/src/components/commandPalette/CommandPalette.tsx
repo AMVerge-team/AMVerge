@@ -17,6 +17,7 @@ import { openEpisodeById } from "../../hooks/useEpisodePanelState";
 import useImportExport from "../../hooks/useImportExport";
 import { CATEGORY_CHIPS, CategoryFilter, PREFIX_FILTERS } from "./types";
 import { buildCommands } from "./buildCommands";
+import { openShortcutsModal } from "../common/ShortcutsModal";
 
 const FOCUS_DELAY_MS = 40;
 
@@ -142,6 +143,7 @@ export default function CommandPalette() {
               if (kind) useToolsStore.getState().setKind(kind);
               openTools();
             },
+            openShortcuts: openShortcutsModal,
             openEvent: (id) => {
               setActivePage("events");
               openEventDetail(id);

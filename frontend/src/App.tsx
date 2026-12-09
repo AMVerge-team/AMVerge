@@ -18,9 +18,12 @@ import { processLabel, registerProcessAbort, runningProcess } from "./features/p
 import { clearReencodeQueue, resumeBackgroundCuts } from "./features/import/reencodeQueue";
 import { importAbortRef } from "./features/import/importPipeline";
 
+import { OPEN_SHORTCUTS_EVENT } from "./components/common/ShortcutsModal";
+
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
 const QuickMenu = lazy(() => import("./components/menu/QuickMenu"));
 const CommandPalette = lazy(() => import("./components/commandPalette/CommandPalette"));
+const ShortcutsModal = lazy(() => import("./components/common/ShortcutsModal"));
 const MenuModal = lazy(() => import("./components/menu/MenuModal"));
 const ToolsModal = lazy(() => import("./components/tools/ToolsModal"));
 const FlowDatabasePrompt = lazy(() =>
@@ -113,6 +116,45 @@ function App() {
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
 
   const [splashVisible, setSplashVisible] = useState(true);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpenShortcuts = () => setShortcutsOpen(true);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const ui = useUIStateStore.getState();
+      if (
+        ui.settingsOpen ||
+        ui.menuOpen ||
+        ui.toolsOpen ||
+        ui.commandPaletteOpen ||
+        ui.quickMenuOpen ||
+        document.querySelector(
+          ".modal-overlay, .app-modal-overlay, .command-palette-overlay, .episode-modal-overlay, .crop-modal-overlay, .pxm-overlay"
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setShortcutsOpen((prev) => !prev);
+    };
+    window.addEventListener(OPEN_SHORTCUTS_EVENT, onOpenShortcuts);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener(OPEN_SHORTCUTS_EVENT, onOpenShortcuts);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 
   // background layers stay hidden under the splash and fade in with the app
   useLayoutEffect(() => {
@@ -603,6 +645,9 @@ function App() {
       <Suspense fallback={null}>
         <QuickMenu />
         <CommandPalette />
+        {shortcutsOpen && (
+          <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        )}
         <MenuModal />
         <ToolsModal />
         <FlowDatabasePrompt />

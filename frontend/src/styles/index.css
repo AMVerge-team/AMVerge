@@ -14,6 +14,7 @@
 @import "./common/overlays/spotlight.css";
 @import "./common/overlays/spotlightTour.css";
 @import "./common/overlays/appModal.css";
+@import "./shortcutsModal.css";
 @import "./common/overlays/splash.css";
 @import "./common/startupNotification.css";
 @import "./common/v1ImportNotice.css";

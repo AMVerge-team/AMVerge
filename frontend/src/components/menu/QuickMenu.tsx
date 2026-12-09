@@ -3,11 +3,12 @@ import { useTranslation } from "react-i18next";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import { FaBars, FaCog, FaTimes, FaDiscord, FaGithub, FaSearch, FaWrench } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
+import { openShortcutsModal } from "../common/ShortcutsModal";
 import { useUIStateStore } from "../../stores/UIStore";
 
 /** dialogs that own escape themselves - the quick menu stays out of their way */
 const BLOCKING_OVERLAYS =
-  ".episode-modal-overlay, .crop-modal-overlay, .pxm-overlay, .startup-notification-overlay";
+  ".episode-modal-overlay, .crop-modal-overlay, .pxm-overlay, .startup-notification-overlay, .shortcuts-modal-overlay";
 
 export default function QuickMenu() {
   const { t } = useTranslation("shell");
@@ -156,6 +157,17 @@ export default function QuickMenu() {
         </div>
 
         <div className="quick-menu-footer">
+          <button
+            type="button"
+            className="quick-menu-footer-btn shortcuts"
+            onClick={() => {
+              setQuickMenuOpen(false);
+              openShortcutsModal();
+            }}
+          >
+            Shortcuts
+            <kbd className="shortcuts-kbd">?</kbd>
+          </button>
           <button
             type="button"
             className="quick-menu-footer-btn discord"
