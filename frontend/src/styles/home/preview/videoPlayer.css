@@ -223,7 +223,7 @@
 
 .controls .speed-popup {
     position: absolute;
-    bottom: calc(100% + 0.45rem);
+    bottom: calc(100% + 9px);
     right: 0;
     left: auto;
     z-index: 10;
@@ -247,6 +247,20 @@
         opacity 0.16s ease,
         transform 0.16s ease,
         visibility 0s linear 0.16s;
+}
+
+.controls .speed-popup::after {
+    content: "";
+    position: absolute;
+    bottom: -5px;
+    right: 16px;
+    width: 8px;
+    height: 8px;
+    background: rgba(16, 18, 24, 0.94);
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    transform: rotate(45deg);
+    pointer-events: none;
 }
 
 .controls .speed-control.open .speed-popup {
