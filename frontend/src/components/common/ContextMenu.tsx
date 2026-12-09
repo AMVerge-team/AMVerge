@@ -41,7 +41,7 @@ export default function ContextMenu({
   }, [id]);
 
   useEffect(() => {
-    if (claimedRef.current && activeMenu !== id) {
+    if (claimedRef.current && useContextMenuStore.getState().activeMenu !== id) {
       onCloseRef.current();
     }
   }, [activeMenu, id]);
