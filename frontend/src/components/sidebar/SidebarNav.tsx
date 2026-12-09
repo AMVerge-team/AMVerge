@@ -1,6 +1,7 @@
 // sidebar navigation buttons. handles switching between top-level pages like home and scenepacks
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FaBell, FaBellSlash } from "react-icons/fa";
 import type { Page } from "./types";
 import Tooltip from "../common/Tooltip";
 import ContextMenu from "../common/ContextMenu";
@@ -125,6 +126,7 @@ export default function SidebarNav() {
               setEventsMenu(null);
             }}
           >
+            {notificationsMuted ? <FaBell aria-hidden="true" /> : <FaBellSlash aria-hidden="true" />}
             {notificationsMuted ? t("sidebar.unmuteEvents") : t("sidebar.muteEvents")}
           </button>
         </ContextMenu>

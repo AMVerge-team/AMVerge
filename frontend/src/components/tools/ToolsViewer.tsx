@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FaExpand, FaPause, FaPlay } from "react-icons/fa";
+import { FaCamera, FaExpand, FaFolderOpen, FaPause, FaPlay } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 
 import Tooltip from "../common/Tooltip";
@@ -400,6 +400,7 @@ export default function ToolsViewer() {
                 togglePlay();
               }}
             >
+              {playing ? <FaPause aria-hidden="true" /> : <FaPlay aria-hidden="true" />}
               {playing ? t("tools.viewer.pause") : t("tools.viewer.play")}
             </button>
           )}
@@ -416,6 +417,7 @@ export default function ToolsViewer() {
                   void exportVideoFrameDialog(ctxSourcePath, frameTime);
                 }}
               >
+                <FaCamera aria-hidden="true" />
                 Export Frame (Full Res PNG)
               </button>
               <button
@@ -425,6 +427,7 @@ export default function ToolsViewer() {
                   void invoke("reveal_in_file_manager", { path: ctxSourcePath }).catch(() => {});
                 }}
               >
+                <FaFolderOpen aria-hidden="true" />
                 Reveal Source File
               </button>
             </>

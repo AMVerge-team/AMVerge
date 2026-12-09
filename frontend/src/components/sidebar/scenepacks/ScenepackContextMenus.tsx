@@ -1,5 +1,16 @@
 import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import { useTranslation } from "react-i18next";
+import {
+  FaEdit,
+  FaFolder,
+  FaFolderOpen,
+  FaFolderPlus,
+  FaImage,
+  FaLayerGroup,
+  FaPlus,
+  FaTimes,
+  FaTrash,
+} from "react-icons/fa";
 import ContextMenu from "../../common/ContextMenu";
 import type { ScenepackEntry, ScenepackFolder } from "../../../types/domain";
 import { revealScenepackStorage } from "../../../utils/scenepackStorage";
@@ -43,9 +54,11 @@ export function PanelContextMenu({
       onClose={actions.close}
     >
       <button type="button" className="episode-context-menu-item" onClick={add("scenepack")}>
+        <FaPlus aria-hidden="true" />
         {t("scenepacks.menu.addScenepack")}
       </button>
       <button type="button" className="episode-context-menu-item" onClick={add("folder")}>
+        <FaFolderPlus aria-hidden="true" />
         {t("episodePanel.menu.addFolder")}
       </button>
     </ContextMenu>
@@ -81,6 +94,7 @@ export function ScenepackContextMenu({
           actions.close();
         }}
       >
+        <FaLayerGroup aria-hidden="true" />
         {t("scenepacks.menu.open")}
       </button>
 
@@ -92,6 +106,7 @@ export function ScenepackContextMenu({
           actions.close();
         }}
       >
+        <FaFolderOpen aria-hidden="true" />
         {getRevealInFileManagerLabel()}
       </button>
 
@@ -105,6 +120,7 @@ export function ScenepackContextMenu({
           actions.close();
         }}
       >
+        <FaEdit aria-hidden="true" />
         {t("common:rename")}
       </button>
 
@@ -116,6 +132,7 @@ export function ScenepackContextMenu({
           actions.close();
         }}
       >
+        <FaImage aria-hidden="true" />
         {t("scenepacks.menu.changeThumbnail")}
       </button>
 
@@ -127,6 +144,7 @@ export function ScenepackContextMenu({
           actions.close();
         }}
       >
+        <FaTrash aria-hidden="true" />
         {t("common:delete")}
       </button>
 
@@ -144,6 +162,7 @@ export function ScenepackContextMenu({
                 actions.close();
               }}
             >
+              <FaTimes aria-hidden="true" />
               {t("scenepacks.menu.noFolder")}
             </button>
           )}
@@ -158,6 +177,7 @@ export function ScenepackContextMenu({
                 actions.close();
               }}
             >
+              <FaFolder aria-hidden="true" />
               {folder.name}
             </button>
           ))}
@@ -192,9 +212,11 @@ export function FolderContextMenu({
       onClose={actions.close}
     >
       <button type="button" className="episode-context-menu-item" onClick={addInside("folder")}>
+        <FaFolderPlus aria-hidden="true" />
         {t("episodePanel.menu.addSubfolder")}
       </button>
       <button type="button" className="episode-context-menu-item" onClick={addInside("scenepack")}>
+        <FaPlus aria-hidden="true" />
         {t("scenepacks.menu.addScenepack")}
       </button>
 
@@ -208,6 +230,7 @@ export function FolderContextMenu({
           actions.close();
         }}
       >
+        <FaEdit aria-hidden="true" />
         {t("common:rename")}
       </button>
 
@@ -220,6 +243,7 @@ export function FolderContextMenu({
           actions.close();
         }}
       >
+        <FaTrash aria-hidden="true" />
         {t("common:delete")}
       </button>
     </ContextMenu>

@@ -1,7 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { FaImage, FaLayerGroup, FaPlus } from "react-icons/fa";
+import {
+  FaImage,
+  FaLayerGroup,
+  FaListOl,
+  FaObjectGroup,
+  FaObjectUngroup,
+  FaPlus,
+  FaSearch,
+  FaUndo,
+} from "react-icons/fa";
 import { useScenepacksStore } from "../../stores/scenepackStore";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
 import { imageThumbnail, mediaSrc } from "../../utils/mediaSrc";
@@ -190,6 +199,7 @@ export function ScenepackPickerMenu({
               onFindFlow();
             }}
           >
+            <FaSearch aria-hidden="true" />
             {t("picker.findMatching")}
           </button>
           <div className="episode-context-menu-separator" />
@@ -207,6 +217,7 @@ export function ScenepackPickerMenu({
                 onMergeClips();
               }}
             >
+              <FaObjectGroup aria-hidden="true" />
               Merge {clips.length} clips
             </button>
           )}
@@ -219,6 +230,7 @@ export function ScenepackPickerMenu({
                 onEnterMergeMode();
               }}
             >
+              <FaListOl aria-hidden="true" />
               Merge clips in order…
             </button>
           )}
@@ -231,6 +243,7 @@ export function ScenepackPickerMenu({
                 onUnmergeClip();
               }}
             >
+              <FaObjectUngroup aria-hidden="true" />
               Unmerge clip
             </button>
           )}
@@ -243,6 +256,7 @@ export function ScenepackPickerMenu({
                 onResetTrim();
               }}
             >
+              <FaUndo aria-hidden="true" />
               Reset Trim
             </button>
           )}
@@ -255,6 +269,7 @@ export function ScenepackPickerMenu({
                 onRestoreSplit();
               }}
             >
+              <FaUndo aria-hidden="true" />
               Restore Original Clip
             </button>
           )}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FaFolder, FaLayerGroup, FaPlus, FaSearch, FaThumbtack } from "react-icons/fa";
+import { FaEdit, FaFolder, FaImage, FaLayerGroup, FaPlus, FaSearch, FaThumbtack, FaTrash } from "react-icons/fa";
 
 import ContextMenu from "../../common/ContextMenu";
 import { useScenepacksStore } from "../../../stores/scenepackStore";
@@ -213,6 +213,7 @@ export function ScenepacksGallery() {
                 openPack(pack.id);
               }}
             >
+              <FaLayerGroup aria-hidden="true" />
               Open Scenepack
             </button>
             <button
@@ -223,6 +224,7 @@ export function ScenepacksGallery() {
                 setCardMenu(null);
               }}
             >
+              <FaThumbtack aria-hidden="true" />
               {isPinned ? "Unpin as Quick Target" : "Pin as Quick Target"}
             </button>
             <div className="episode-context-menu-separator" />
@@ -231,6 +233,7 @@ export function ScenepacksGallery() {
               className="episode-context-menu-item"
               onClick={() => dispatchAction("rename")}
             >
+              <FaEdit aria-hidden="true" />
               Rename
             </button>
             <button
@@ -238,6 +241,7 @@ export function ScenepacksGallery() {
               className="episode-context-menu-item"
               onClick={() => dispatchAction("thumbnail")}
             >
+              <FaImage aria-hidden="true" />
               Change Thumbnail
             </button>
             <div className="episode-context-menu-separator" />
@@ -246,6 +250,7 @@ export function ScenepacksGallery() {
               className="episode-context-menu-item danger"
               onClick={() => dispatchAction("delete")}
             >
+              <FaTrash aria-hidden="true" />
               Delete Scenepack
             </button>
           </ContextMenu>

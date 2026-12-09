@@ -2,6 +2,7 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 // episode panel context menu renderer
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import { FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaTrash } from "react-icons/fa";
 import ContextMenu from "../../common/ContextMenu";
 import type {
   EpisodeContextMenuState,
@@ -68,6 +69,7 @@ export default function EpisodePanelContextMenus({
               setPanelContextMenu(null);
             }}
           >
+            <FaFolderPlus aria-hidden="true" />
             {t("episodePanel.menu.addFolder")}
           </button>
         </ContextMenu>
@@ -91,6 +93,7 @@ export default function EpisodePanelContextMenus({
                   setContextMenu(null);
                 }}
               >
+                <FaTrash aria-hidden="true" />
                 {t("episodePanel.menu.deleteEpisodes", { count: multiSelectedIds.size })}
               </button>
 
@@ -115,6 +118,7 @@ export default function EpisodePanelContextMenus({
                     setContextMenu(null);
                   }}
                 >
+                  <FaFolder aria-hidden="true" />
                   {folder.name}
                 </button>
               ))}
@@ -129,6 +133,7 @@ export default function EpisodePanelContextMenus({
                   setContextMenu(null);
                 }}
               >
+                <FaFolderOpen aria-hidden="true" />
                 {getRevealInFileManagerLabel()}
               </button>
 
@@ -140,6 +145,7 @@ export default function EpisodePanelContextMenus({
                   setContextMenu(null);
                 }}
               >
+                <FaEdit aria-hidden="true" />
                 {t("common:rename")}
               </button>
 
@@ -151,6 +157,7 @@ export default function EpisodePanelContextMenus({
                   setContextMenu(null);
                 }}
               >
+                <FaTrash aria-hidden="true" />
                 {t("common:delete")}
               </button>
             </>
@@ -173,6 +180,7 @@ export default function EpisodePanelContextMenus({
               setFolderContextMenu(null);
             }}
           >
+            <FaFolderPlus aria-hidden="true" />
             {t("episodePanel.menu.addSubfolder")}
           </button>
 
@@ -184,6 +192,7 @@ export default function EpisodePanelContextMenus({
               setFolderContextMenu(null);
             }}
           >
+            <FaEdit aria-hidden="true" />
             {t("common:rename")}
           </button>
 
@@ -195,6 +204,7 @@ export default function EpisodePanelContextMenus({
               setFolderContextMenu(null);
             }}
           >
+            <FaTrash aria-hidden="true" />
             {t("common:delete")}
           </button>
         </ContextMenu>

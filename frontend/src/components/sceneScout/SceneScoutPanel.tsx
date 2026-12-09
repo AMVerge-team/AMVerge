@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import { FaCheck, FaChevronRight, FaDatabase, FaEye, FaEyeSlash, FaPlus, FaSearch, FaSpinner, FaTimes, FaTrashAlt, FaVideo } from '../icons/animated';
 import { FiDatabase } from '../icons/animated';
+import { FaEdit, FaFolderOpen, FaRedo } from "react-icons/fa";
 import { DatabaseImportIcon } from "../icons/ToolbarIcons";
 
 import ModalShell from "../common/ModalShell";
@@ -595,6 +596,7 @@ export function SceneScoutPanel() {
                   void startCreate();
                 }}
               >
+                <FaPlus aria-hidden="true" />
                 New Collection
               </button>
               <button
@@ -605,6 +607,7 @@ export function SceneScoutPanel() {
                   void startOpen();
                 }}
               >
+                <FaFolderOpen aria-hidden="true" />
                 Import Collection (.scoutdb)
               </button>
               <div className="episode-context-menu-separator" />
@@ -616,6 +619,7 @@ export function SceneScoutPanel() {
                   void refresh();
                 }}
               >
+                <FaRedo aria-hidden="true" />
                 Refresh Collections
               </button>
             </ContextMenu>
@@ -642,6 +646,7 @@ export function SceneScoutPanel() {
                   close();
                 }}
               >
+                {allHidden ? <FaEye aria-hidden="true" /> : <FaEyeSlash aria-hidden="true" />}
                 {allHidden ? "Show in searches" : "Hide from searches"}
               </button>
               {singleVideo && (
@@ -653,6 +658,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
+                  <FaFolderOpen aria-hidden="true" />
                   {getRevealInFileManagerLabel()}
                 </button>
               )}
@@ -665,6 +671,7 @@ export function SceneScoutPanel() {
                   close();
                 }}
               >
+                <FaTrashAlt aria-hidden="true" />
                 {menu.videos.length > 1
                   ? `Remove ${menu.videos.length} videos from collection`
                   : "Remove from collection"}
@@ -695,6 +702,7 @@ export function SceneScoutPanel() {
                   void openQueueModal(single.path);
                 }}
               >
+                <FaDatabase aria-hidden="true" />
                 Open Collection Queue
               </button>
             )}
@@ -706,6 +714,7 @@ export function SceneScoutPanel() {
                 close();
               }}
             >
+              {allActive ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
               {allActive
                 ? n > 1
                   ? `Exclude ${n} collections from search`
@@ -725,6 +734,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
+                  <FaEdit aria-hidden="true" />
                   Rename
                 </button>
                 <button
@@ -735,6 +745,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
+                  <FaFolderOpen aria-hidden="true" />
                   {getRevealInFileManagerLabel()}
                 </button>
               </>
@@ -749,6 +760,7 @@ export function SceneScoutPanel() {
                 close();
               }}
             >
+              <FaTimes aria-hidden="true" />
               {n > 1 ? `Remove ${n} collections from list` : "Remove from list"}
             </button>
             {single && (
@@ -760,6 +772,7 @@ export function SceneScoutPanel() {
                   close();
                 }}
               >
+                <FaTrashAlt aria-hidden="true" />
                 Delete from disk
               </button>
             )}
