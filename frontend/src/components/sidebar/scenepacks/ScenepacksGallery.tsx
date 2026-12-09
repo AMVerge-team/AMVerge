@@ -297,7 +297,7 @@ export function ScenepacksGallery() {
           >
             <button
               type="button"
-              className="episode-context-item"
+              className="episode-context-menu-item"
               onClick={() => {
                 setContextMenu(null);
                 openPack(target.id);
@@ -307,7 +307,7 @@ export function ScenepacksGallery() {
             </button>
             <button
               type="button"
-              className="episode-context-item"
+              className="episode-context-menu-item"
               onClick={() => {
                 setContextMenu(null);
                 setActiveTargetScenepackId(isPinned ? null : target.id);
@@ -318,7 +318,7 @@ export function ScenepacksGallery() {
             </button>
             <button
               type="button"
-              className="episode-context-item"
+              className="episode-context-menu-item"
               onClick={() => {
                 setContextMenu(null);
                 setRenameTargetId(target.id);
@@ -329,7 +329,7 @@ export function ScenepacksGallery() {
             </button>
             <button
               type="button"
-              className="episode-context-item"
+              className="episode-context-menu-item"
               onClick={() => {
                 setContextMenu(null);
                 setThumbnailTargetId(target.id);
@@ -339,7 +339,7 @@ export function ScenepacksGallery() {
             </button>
             <button
               type="button"
-              className="episode-context-item danger"
+              className="episode-context-menu-item danger"
               onClick={() => {
                 setContextMenu(null);
                 setDeleteTarget({ id: target.id, name: target.name, kind: "scenepack" });
