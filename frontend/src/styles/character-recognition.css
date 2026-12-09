@@ -621,10 +621,10 @@
 
 .char-suggest-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 auto;
   justify-content: flex-end;
 }
 
