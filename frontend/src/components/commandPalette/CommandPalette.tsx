@@ -286,18 +286,17 @@ export default function CommandPalette() {
         const parentIdx = filteredCommands.findIndex((c) => c.id === activeCommand.parentId);
         if (parentIdx >= 0) setSelectedIndex(parentIdx);
       }
+    } else if (matchesShortcut(e, "global.revealFile") && activeCommand?.filePath) {
+      e.preventDefault();
+      revealPath(activeCommand.filePath);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (e.altKey && activeCommand?.filePath) {
-        revealPath(activeCommand.filePath);
-        return;
-      }
       activeCommand?.action();
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       setCommandPaletteOpen(false);
-    } else if (e.key === "Tab") {
+    } else if (matchesShortcut(e, "global.cycleFilter")) {
       e.preventDefault();
       const idx = visibleChips.findIndex((c) => c.id === effectiveFilter);
       const step = e.shiftKey ? -1 : 1;

@@ -6,9 +6,10 @@ export type ShortcutId =
   | "global.commandPalette"
   | "global.quickMenu"
   | "global.shortcuts"
-  | "global.switchTabs"
-  | "global.paletteFilter"
-  | "global.paletteReveal"
+  | "global.prevTab"
+  | "global.nextTab"
+  | "global.cycleFilter"
+  | "global.revealFile"
   | "player.togglePlay"
   | "player.rewind"
   | "player.cycleSpeed"
@@ -16,19 +17,22 @@ export type ShortcutId =
   | "player.fullscreen"
   | "player.prevClip"
   | "player.nextClip"
-  | "splitTrim.step1"
-  | "splitTrim.step10"
-  | "splitTrim.jumpHandles"
+  | "trim.stepBack"
+  | "trim.stepForward"
+  | "trim.step10Back"
+  | "trim.step10Forward"
+  | "trim.jumpIn"
+  | "trim.jumpOut"
   | "splitTrim.setIn"
   | "splitTrim.setOut"
   | "splitTrim.split"
   | "splitTrim.commit"
   | "splitTrim.commitKeep"
-  | "splitTrim.reset"
+  | "trim.reset"
   | "library.rename"
   | "library.delete"
-  | "events.navigateList"
-  | "events.navigateGrid";
+  | "events.prev"
+  | "events.next";
 
 export interface ShortcutDefinition {
   id: ShortcutId;
@@ -64,7 +68,6 @@ export const SHORTCUT_REGISTRY: ReadonlyArray<ShortcutDefinition> = [
     scope: "global",
     label: "Open Quick Menu / close modal",
     defaultCombo: "Escape",
-    customizable: false,
     keywords: "escape menu",
   },
   {
@@ -76,27 +79,32 @@ export const SHORTCUT_REGISTRY: ReadonlyArray<ShortcutDefinition> = [
     keywords: "help keys cheat sheet",
   },
   {
-    id: "global.switchTabs",
+    id: "global.prevTab",
     groupId: "global",
     scope: "global",
-    label: "Switch Settings or Menu tabs",
-    defaultCombo: "ArrowLeft / ArrowRight",
-    altCombos: ["1-9"],
-    customizable: false,
-    keywords: "navigate",
+    label: "Previous Settings or Menu tab",
+    defaultCombo: "ArrowLeft",
+    keywords: "navigate tab",
   },
   {
-    id: "global.paletteFilter",
+    id: "global.nextTab",
+    groupId: "global",
+    scope: "global",
+    label: "Next Settings or Menu tab",
+    defaultCombo: "ArrowRight",
+    keywords: "navigate tab",
+  },
+  {
+    id: "global.cycleFilter",
     groupId: "global",
     scope: "global",
     label: "Cycle Command Palette filter",
     defaultCombo: "Tab",
     altCombos: ["Shift+Tab"],
-    customizable: false,
     keywords: "category",
   },
   {
-    id: "global.paletteReveal",
+    id: "global.revealFile",
     groupId: "global",
     scope: "global",
     label: "Reveal file in file manager",
@@ -165,34 +173,56 @@ export const SHORTCUT_REGISTRY: ReadonlyArray<ShortcutDefinition> = [
 
   // Clip Split & Trim
   {
-    id: "splitTrim.step1",
+    id: "trim.stepBack",
     groupId: "trim",
     scope: "splitTrim",
-    label: "Step 1 frame back / forward",
-    defaultCombo: "ArrowLeft / ArrowRight",
-    altCombos: [", / .", "PageUp / PageDown"],
-    customizable: false,
-    keywords: "frame scrub",
+    label: "Step 1 frame back",
+    defaultCombo: "ArrowLeft",
+    altCombos: [",", "PageUp"],
+    keywords: "frame scrub back",
   },
   {
-    id: "splitTrim.step10",
+    id: "trim.stepForward",
     groupId: "trim",
     scope: "splitTrim",
-    label: "Step 10 frames back / forward",
-    defaultCombo: "Shift+ArrowLeft / Shift+ArrowRight",
-    altCombos: ["Shift+PageUp / Shift+PageDown"],
-    customizable: false,
-    keywords: "jump frames",
+    label: "Step 1 frame forward",
+    defaultCombo: "ArrowRight",
+    altCombos: [".", "PageDown"],
+    keywords: "frame scrub forward",
   },
   {
-    id: "splitTrim.jumpHandles",
+    id: "trim.step10Back",
     groupId: "trim",
     scope: "splitTrim",
-    label: "Jump to In / Out point",
+    label: "Step 10 frames back",
+    defaultCombo: "Shift+ArrowLeft",
+    altCombos: ["Shift+PageUp"],
+    keywords: "jump frames back",
+  },
+  {
+    id: "trim.step10Forward",
+    groupId: "trim",
+    scope: "splitTrim",
+    label: "Step 10 frames forward",
+    defaultCombo: "Shift+ArrowRight",
+    altCombos: ["Shift+PageDown"],
+    keywords: "jump frames forward",
+  },
+  {
+    id: "trim.jumpIn",
+    groupId: "trim",
+    scope: "splitTrim",
+    label: "Jump to In point",
     defaultCombo: "Home",
-    altCombos: ["End"],
-    customizable: false,
-    keywords: "start end",
+    keywords: "start handle",
+  },
+  {
+    id: "trim.jumpOut",
+    groupId: "trim",
+    scope: "splitTrim",
+    label: "Jump to Out point",
+    defaultCombo: "End",
+    keywords: "end handle",
   },
   {
     id: "splitTrim.setIn",
@@ -238,12 +268,11 @@ export const SHORTCUT_REGISTRY: ReadonlyArray<ShortcutDefinition> = [
     keywords: "split keep",
   },
   {
-    id: "splitTrim.reset",
+    id: "trim.reset",
     groupId: "trim",
     scope: "splitTrim",
     label: "Reset pending trim handles",
     defaultCombo: "Escape",
-    customizable: false,
     keywords: "cancel",
   },
 
@@ -265,22 +294,22 @@ export const SHORTCUT_REGISTRY: ReadonlyArray<ShortcutDefinition> = [
     keywords: "remove sidebar",
   },
   {
-    id: "events.navigateList",
+    id: "events.prev",
     groupId: "library",
     scope: "events",
-    label: "Navigate events (list view)",
-    defaultCombo: "ArrowUp / ArrowDown",
-    customizable: false,
-    keywords: "browse",
+    label: "Previous event",
+    defaultCombo: "ArrowUp",
+    altCombos: ["ArrowLeft"],
+    keywords: "browse previous",
   },
   {
-    id: "events.navigateGrid",
+    id: "events.next",
     groupId: "library",
     scope: "events",
-    label: "Navigate events (grid view)",
-    defaultCombo: "ArrowLeft / ArrowRight",
-    customizable: false,
-    keywords: "browse",
+    label: "Next event",
+    defaultCombo: "ArrowDown",
+    altCombos: ["ArrowRight"],
+    keywords: "browse next",
   },
 ];
 

@@ -6,6 +6,7 @@ import { FaBars, FaCog, FaTimes, FaDiscord, FaGithub, FaSearch, FaWrench } from 
 import Tooltip from "../common/Tooltip";
 import { openShortcutsModal } from "../common/ShortcutsModal";
 import { useUIStateStore } from "../../stores/UIStore";
+import { isEditableTarget, matchesShortcut } from "../../features/shortcuts/matcher";
 
 /** dialogs that own escape themselves - the quick menu stays out of their way */
 const BLOCKING_OVERLAYS =
@@ -59,16 +60,20 @@ export default function QuickMenu() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      const isQuickMenuKey = e.key === "Escape" || matchesShortcut(e, "global.quickMenu");
+      if (!isQuickMenuKey) return;
+      if (e.key !== "Escape" && isEditableTarget(e.target)) return;
       const { quickMenuOpen, settingsOpen, menuOpen, toolsOpen, commandPaletteOpen } =
         useUIStateStore.getState() as any;
       if (quickMenuOpen) {
+        e.preventDefault();
         setQuickMenuOpen(false);
         return;
       }
       if (settingsOpen || menuOpen || toolsOpen || commandPaletteOpen || document.querySelector(BLOCKING_OVERLAYS)) {
         return;
       }
+      if (e.key !== "Escape") e.preventDefault();
       setQuickMenuOpen(true);
     };
     document.addEventListener("keydown", onKeyDown);
