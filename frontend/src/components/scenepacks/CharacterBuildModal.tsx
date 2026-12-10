@@ -291,13 +291,12 @@ export default function CharacterBuildModal() {
   }, [closeModal]);
 
   useEscapeToClose(() => {
-    if (!open) return;
     if (editingId) {
       setEditingId(null);
       return;
     }
     handleClose();
-  });
+  }, open);
 
   const episodesById = useMemo(
     () => new Map(episodes.map((ep) => [ep.id, ep])),
