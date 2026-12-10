@@ -148,6 +148,10 @@
     "upscale": {
       "label": "",
       "description": ""
+    },
+    "vocals": {
+      "label": "",
+      "description": ""
     }
   },
   "aiDeps": {
