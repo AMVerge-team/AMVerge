@@ -5,6 +5,8 @@ import {
   FaImage,
   FaLayerGroup,
   FaListOl,
+  FaMicrophone,
+  FaMusic,
   FaObjectGroup,
   FaObjectUngroup,
   FaPlus,
@@ -12,6 +14,7 @@ import {
   FaUndo,
 } from "react-icons/fa";
 import { useScenepacksStore } from "../../stores/scenepackStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
 import { imageThumbnail, mediaSrc } from "../../utils/mediaSrc";
 import type { ClipItem, ScenepackEntry } from "../../types/domain";
@@ -40,6 +43,10 @@ type ScenepackPickerMenuProps = {
   onResetTrim?: () => void;
   /** collapse split siblings back into the original clip */
   onRestoreSplit?: () => void;
+  /** export clip audio as MP3 / WAV */
+  onExportAudio?: () => void;
+  /** isolate clip voicelines with AI */
+  onExportVocals?: () => void;
 };
 
 /** picks the scenepack clips go into, right on the tile, without leaving the grid */
@@ -56,6 +63,8 @@ export function ScenepackPickerMenu({
   onUnmergeClip,
   onResetTrim,
   onRestoreSplit,
+  onExportAudio,
+  onExportVocals,
 }: ScenepackPickerMenuProps) {
   const { t } = useTranslation("library");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
@@ -63,6 +72,7 @@ export function ScenepackPickerMenu({
   // only set while viewing a pack, the only place "use as cover" applies
   const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
   const setScenepackThumbnail = useScenepacksStore((s) => s.setScenepackThumbnail);
+  const vocalIsolationEnabled = useGeneralSettingsStore((s) => s.vocalIsolationEnabled);
 
   const leaveTimerRef = useRef<number | null>(null);
 
@@ -271,6 +281,38 @@ export function ScenepackPickerMenu({
             >
               <FaUndo aria-hidden="true" />
               Restore Original Clip
+            </button>
+          )}
+          <div className="episode-context-menu-separator" />
+        </>
+      )}
+
+      {(onExportAudio || (vocalIsolationEnabled && onExportVocals)) && (
+        <>
+          {onExportAudio && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportAudio();
+              }}
+            >
+              <FaMusic style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Audio (MP3)
+            </button>
+          )}
+          {vocalIsolationEnabled && onExportVocals && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportVocals();
+              }}
+            >
+              <FaMicrophone style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Voicelines (AI)
             </button>
           )}
           <div className="episode-context-menu-separator" />

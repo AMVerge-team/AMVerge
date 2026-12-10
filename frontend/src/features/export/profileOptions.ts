@@ -20,6 +20,7 @@ export function getExportWorkflowOptions(): { value: ExportWorkflow; label: stri
   return [
     { value: "video_encode", label: t("settingsExport:workflow.options.video_encode") },
     { value: "video_remux", label: t("settingsExport:workflow.options.video_remux") },
+    { value: "audio_only", label: "Audio only (MP3 / WAV)" },
   ];
 }
 
@@ -52,6 +53,11 @@ export const EXPORT_CONTAINER_OPTIONS: { value: ExportContainer; label: string }
   { value: "avi", label: "AVI" },
   { value: "mp4", label: "MP4" },
   { value: "mov", label: "MOV" },
+];
+
+export const EXPORT_AUDIO_CONTAINER_OPTIONS: { value: ExportContainer; label: string }[] = [
+  { value: "mp3", label: "MP3 (320 kbps)" },
+  { value: "wav", label: "WAV (Lossless PCM)" },
 ];
 
 export function getExportHardwareOptions(): { value: ExportHardwareMode; label: string }[] {
@@ -184,6 +190,20 @@ export const DEFAULT_EXPORT_PROFILE: ExportProfile = {
 export const DEFAULT_EXPORT_PROFILES: ExportProfile[] = [
   DEFAULT_EXPORT_PROFILE,
   {
+    id: "h264-mov-master",
+    name: "H.264 MOV",
+    icon: "h264",
+    workflow: "video_encode",
+    editorTarget: "none",
+    codec: "h264_high",
+    audioMode: "pcm16",
+    container: "mov",
+    mergeEnabled: true,
+    hardwareMode: "auto",
+    nvidiaEncoderProfile: "unknown",
+    parallelExports: 1,
+  },
+  {
     id: "h265-main10-master",
     name: "H.265 Main10",
     icon: "h265",
@@ -235,6 +255,34 @@ export const DEFAULT_EXPORT_PROFILES: ExportProfile[] = [
     audioMode: "copy",
     // fast remux takes the source's container at export; mp4 is only the stored fallback
     container: "mp4",
+    mergeEnabled: false,
+    hardwareMode: "cpu",
+    nvidiaEncoderProfile: "unknown",
+    parallelExports: 1,
+  },
+  {
+    id: "audio-only-mp3",
+    name: "Audio Only (MP3)",
+    icon: "video",
+    workflow: "audio_only",
+    editorTarget: "none",
+    codec: "h264_high",
+    audioMode: "mp3",
+    container: "mp3",
+    mergeEnabled: false,
+    hardwareMode: "cpu",
+    nvidiaEncoderProfile: "unknown",
+    parallelExports: 1,
+  },
+  {
+    id: "audio-only-wav",
+    name: "Audio Only (WAV)",
+    icon: "video",
+    workflow: "audio_only",
+    editorTarget: "none",
+    codec: "h264_high",
+    audioMode: "pcm16",
+    container: "wav",
     mergeEnabled: false,
     hardwareMode: "cpu",
     nvidiaEncoderProfile: "unknown",

@@ -4,6 +4,7 @@ import Dropdown from "../../common/Dropdown";
 import SettingRow from "../../common/SettingRow";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import {
+  EXPORT_AUDIO_CONTAINER_OPTIONS,
   EXPORT_CONTAINER_OPTIONS,
   getExportWorkflowOptions,
   getActiveExportProfile,
@@ -205,8 +206,19 @@ export default function ExportSection() {
   };
 
   const handleWorkflowChange = (workflow: ExportWorkflow) => {
+    const nextContainer =
+      workflow === "audio_only"
+        ? activeProfile.container === "wav"
+          ? "wav"
+          : "mp3"
+        : activeProfile.container === "mp3" || activeProfile.container === "wav"
+          ? "mp4"
+          : activeProfile.container;
     updateActiveProfile({
       workflow,
+      container: nextContainer,
+      audioMode: workflow === "audio_only" ? (nextContainer === "wav" ? "pcm16" : "mp3") : activeProfile.audioMode,
+      mergeEnabled: workflow === "audio_only" ? false : activeProfile.mergeEnabled,
       hardwareMode: usesEncoding(workflow) ? activeProfile.hardwareMode : "cpu",
       parallelExports: usesEncoding(workflow) ? activeProfile.parallelExports : 1,
     });
@@ -284,6 +296,20 @@ export default function ExportSection() {
                 }
               >
                 Standard MP4 <span className="settings-rec-badge">Recommended</span>
+              </button>
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() =>
+                  updateActiveProfile({
+                    workflow: "video_encode",
+                    container: "mov",
+                    codec: "h264_high",
+                    audioMode: "pcm16",
+                  })
+                }
+              >
+                H.264 MOV
               </button>
               <button
                 type="button"
@@ -371,13 +397,28 @@ export default function ExportSection() {
             {showContainerSetting && (
               <SettingRow
                 label={t("container.label")}
-                description={t("container.description")}
+                description={
+                  activeProfile.workflow === "audio_only"
+                    ? "The audio format: MP3 (320 kbps) or lossless WAV."
+                    : t("container.description")
+                }
                 control={
                   <Dropdown
                     className="settings-wide-dropdown"
-                    options={EXPORT_CONTAINER_OPTIONS}
+                    options={
+                      activeProfile.workflow === "audio_only"
+                        ? EXPORT_AUDIO_CONTAINER_OPTIONS
+                        : EXPORT_CONTAINER_OPTIONS
+                    }
                     value={activeProfile.container}
-                    onChange={(container) => updateActiveProfile({ container })}
+                    onChange={(container) =>
+                      updateActiveProfile({
+                        container,
+                        ...(activeProfile.workflow === "audio_only"
+                          ? { audioMode: container === "wav" ? "pcm16" : "mp3" }
+                          : {}),
+                      })
+                    }
                   />
                 }
               />

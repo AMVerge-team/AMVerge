@@ -9,6 +9,7 @@ export type FeatureId =
   | "scenepacks"
   | "depthPass"
   | "upscalePass"
+  | "vocalIsolation"
   | "characterRecognition";
 
 type FeatureDef = {
@@ -23,6 +24,7 @@ type FeatureDef = {
     | "scenepacksEnabled"
     | "depthPassEnabled"
     | "upscalePassEnabled"
+    | "vocalIsolationEnabled"
     | "characterRecognitionEnabled"
   >;
   /** the ai pack it needs, downloaded when it is switched on */
@@ -45,6 +47,7 @@ export const FEATURES: FeatureDef[] = [
   defineFeature({ id: "scenepacks", setting: "scenepacksEnabled" }),
   defineFeature({ id: "depthPass", setting: "depthPassEnabled", pack: "depth" }),
   defineFeature({ id: "upscalePass", setting: "upscalePassEnabled", pack: "upscale" }),
+  defineFeature({ id: "vocalIsolation", setting: "vocalIsolationEnabled", pack: "vocals" }),
   defineFeature({ id: "characterRecognition", setting: "characterRecognitionEnabled", pack: "characters" }),
 ];
 
