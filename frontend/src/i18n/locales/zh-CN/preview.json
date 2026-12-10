@@ -60,6 +60,7 @@
       "scenepacks": {
         "create": "在左侧面板中创建片段集",
         "add": "在<b>素材库</b>中选择片段，然后点击<b>添加到片段集</b>",
+        "characters": "",
         "open": "打开片段集即可查看其中的片段"
       },
       "sceneScoutSearch": {
