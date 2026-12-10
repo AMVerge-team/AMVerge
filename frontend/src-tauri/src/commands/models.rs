@@ -30,7 +30,7 @@ pub struct ModelInfo {
     pub summary: String,
 }
 
-/// the `amverge models --json` listing payload (depth, upscale, vocals)
+/// the `amverge models --json` listing payload (depth, upscale, vocals, characters)
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelsListPayload {
@@ -40,6 +40,8 @@ pub struct ModelsListPayload {
     pub upscale: Vec<ModelInfo>,
     #[serde(default)]
     pub vocals: Vec<ModelInfo>,
+    #[serde(default)]
+    pub characters: Vec<ModelInfo>,
 }
 
 /// result of a download/delete action

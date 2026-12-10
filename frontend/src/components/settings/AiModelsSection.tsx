@@ -29,6 +29,7 @@ type ModelsList = {
   depth: ModelInfo[];
   upscale: ModelInfo[];
   vocals: ModelInfo[];
+  characters?: ModelInfo[];
 };
 
 type ActionResult = {
@@ -38,12 +39,13 @@ type ActionResult = {
   message: string;
 };
 
-type Category = "depth" | "upscale" | "vocals";
+type Category = "depth" | "upscale" | "vocals" | "characters";
 
 const CATEGORY_PACK: Record<Category, AiPackId> = {
   depth: "depth",
   upscale: "upscale",
   vocals: "vocals",
+  characters: "characters",
 };
 
 const OFFERED_UPSCALE_MODELS = new Set<string>(UPSCALE_MODEL_OPTIONS.map((option) => option.value));
@@ -60,6 +62,8 @@ export default function AiModelsSection() {
   const depthInstalled = isPackInstalled(aiStatus, "depth");
   const upscaleInstalled = isPackInstalled(aiStatus, "upscale");
   const vocalsInstalled = vocalIsolationEnabled && isPackInstalled(aiStatus, "vocals");
+  const charactersEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
+  const charactersInstalled = charactersEnabled && isPackInstalled(aiStatus, "characters");
 
   const load = useCallback(async () => {
     try {
@@ -73,7 +77,7 @@ export default function AiModelsSection() {
 
   useEffect(() => {
     void load();
-  }, [load, depthInstalled, upscaleInstalled, vocalsInstalled]);
+  }, [load, depthInstalled, upscaleInstalled, vocalsInstalled, charactersInstalled]);
 
   const act = async (key: string, kind: "download" | "delete") => {
     setBusyKey(`${kind}:${key}`);
@@ -98,19 +102,29 @@ export default function AiModelsSection() {
         ? depthInstalled
         : category === "upscale"
           ? upscaleInstalled
-          : vocalsInstalled;
+          : category === "vocals"
+            ? vocalsInstalled
+            : charactersInstalled;
     const list = (models?.[category] ?? []).filter(
       (model) => category !== "upscale" || OFFERED_UPSCALE_MODELS.has(model.key),
     );
+    const categoryLabel =
+      category === "characters"
+        ? t("models.categories.characters", { defaultValue: "Character Recognition" })
+        : t(`models.categories.${category}`);
+    const turnOnLabel =
+      category === "characters"
+        ? t("models.turnOn.characters", { defaultValue: "Turn on Character Recognition in Features to download models." })
+        : t(`models.turnOn.${CATEGORY_PACK[category]}`);
 
     return (
       <div key={category} style={{ marginBottom: 16 }}>
         <SettingRow
-          label={t(`models.categories.${category}`)}
+          label={categoryLabel}
           description={
             installed
               ? t("models.description")
-              : t(`models.turnOn.${CATEGORY_PACK[category]}`)
+              : turnOnLabel
           }
           control={
             installed ? (
@@ -242,6 +256,7 @@ export default function AiModelsSection() {
       {renderGroup("depth")}
       {renderGroup("upscale")}
       {renderGroup("vocals")}
+      {renderGroup("characters")}
 
       {error ? <p className="pxm-errors" style={{ marginTop: 8 }}>{error}</p> : null}
     </>

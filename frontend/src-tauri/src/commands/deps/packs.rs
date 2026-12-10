@@ -69,11 +69,16 @@ pub(crate) const PACKS: &[Pack] = &[
         extra: "vocals",
         requires: &["onnxruntime", "scipy"],
     },
+    Pack {
+        id: "characters",
+        extra: "characters",
+        requires: &["onnxruntime", "pillow", "opencv-python-headless"],
+    },
 ];
 
 pub(crate) static ALL_PACK: Pack = Pack {
     id: "all",
-    extra: "ml,depth,scout,upscale,vocals",
+    extra: "ml,depth,scout,upscale,vocals,characters",
     requires: &[
         "torch",
         "torchvision",

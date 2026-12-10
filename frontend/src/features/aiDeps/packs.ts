@@ -3,7 +3,7 @@
 
 import { t } from "../../i18n";
 
-export type AiPackId = "ml" | "depth" | "upscale" | "scout" | "vocals";
+export type AiPackId = "ml" | "depth" | "upscale" | "scout" | "vocals" | "characters";
 export type AiInstallTarget = AiPackId | "all";
 
 export type TorchVariant = "cuda" | "rocm" | "xpu" | "mps" | "cpu";
@@ -135,10 +135,17 @@ export const AI_PACKS: Record<AiPackId, AiPack> = {
     },
     extraSizeMb: 80,
   },
+  characters: {
+    id: "characters",
+    label: "Character Recognition",
+    dependencyName: "Anime Character Recognition",
+    description: "Detect and cluster anime characters across episodes to build Scenepacks.",
+    extraSizeMb: 85,
+  },
 };
 
 /// packs shown in the UI
-export const VISIBLE_PACK_IDS: AiPackId[] = ["ml", "depth", "upscale", "scout", "vocals"];
+export const VISIBLE_PACK_IDS: AiPackId[] = ["ml", "depth", "upscale", "scout", "vocals", "characters"];
 
 const TORCH_SIZE_MB: Record<TorchVariant, number> = {
   cuda: 2700,

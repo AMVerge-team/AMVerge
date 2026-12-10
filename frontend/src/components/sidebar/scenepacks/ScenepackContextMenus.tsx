@@ -1,5 +1,17 @@
 import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import { useTranslation } from "react-i18next";
+import {
+  FaEdit,
+  FaFolder,
+  FaFolderOpen,
+  FaFolderPlus,
+  FaImage,
+  FaLayerGroup,
+  FaPlus,
+  FaTimes,
+  FaTrash,
+} from "react-icons/fa";
+import ContextMenu from "../../common/ContextMenu";
 import type { ScenepackEntry, ScenepackFolder } from "../../../types/domain";
 import { revealScenepackStorage } from "../../../utils/scenepackStorage";
 import type { ConfirmDelete, NewItemModal, RenameModal } from "./ScenepackModals";
@@ -16,12 +28,9 @@ type Actions = {
   setNewItemName: (name: string) => void;
   setModalFolderId: (id: string | null) => void;
   setThumbnailModal: (id: string | null) => void;
+  setMultiSelectedIds: (ids: Set<string>) => void;
   close: () => void;
 };
-
-function menuStyle(x: number, y: number) {
-  return { left: x, top: y };
-}
 
 export function PanelContextMenu({
   menu,
@@ -39,18 +48,21 @@ export function PanelContextMenu({
   };
 
   return (
-    <div
-      className="episode-context-menu"
-      style={menuStyle(menu.x, menu.y)}
-      onClick={(e) => e.stopPropagation()}
+    <ContextMenu
+      id="scenepack-panel-empty"
+      x={menu.x}
+      y={menu.y}
+      onClose={actions.close}
     >
       <button type="button" className="episode-context-menu-item" onClick={add("scenepack")}>
+        <FaPlus aria-hidden="true" />
         {t("scenepacks.menu.addScenepack")}
       </button>
       <button type="button" className="episode-context-menu-item" onClick={add("folder")}>
+        <FaFolderPlus aria-hidden="true" />
         {t("episodePanel.menu.addFolder")}
       </button>
-    </div>
+    </ContextMenu>
   );
 }
 
@@ -58,113 +70,194 @@ export function ScenepackContextMenu({
   menu,
   scenepacks,
   folders,
+  multiSelectedIds,
   actions,
 }: {
   menu: ItemMenu;
   scenepacks: ScenepackEntry[];
   folders: ScenepackFolder[];
+  multiSelectedIds: Set<string>;
   actions: Actions;
 }) {
   const { t } = useTranslation("library");
   const pack = scenepacks.find((sp) => sp.id === menu.id);
+  const isMulti = multiSelectedIds.size > 1 && multiSelectedIds.has(menu.id);
 
   return (
-    <div
-      className="episode-context-menu"
-      style={menuStyle(menu.x, menu.y)}
-      onClick={(e) => e.stopPropagation()}
+    <ContextMenu
+      id="scenepack-panel-item"
+      x={menu.x}
+      y={menu.y}
+      onClose={actions.close}
     >
-      <button
-        type="button"
-        className="episode-context-menu-item"
-        onClick={() => {
-          actions.openScenepack(menu.id);
-          actions.close();
-        }}
-      >
-        {t("scenepacks.menu.open")}
-      </button>
-
-      <button
-        type="button"
-        className="episode-context-menu-item"
-        onClick={() => {
-          if (pack) void revealScenepackStorage(pack);
-          actions.close();
-        }}
-      >
-        {getRevealInFileManagerLabel()}
-      </button>
-
-      <button
-        type="button"
-        className="episode-context-menu-item"
-        onClick={() => {
-          const currentName = pack?.name ?? "";
-          actions.setRenameModal({ id: menu.id, kind: "scenepack", currentName });
-          actions.setNewItemName(currentName);
-          actions.close();
-        }}
-      >
-        {t("common:rename")}
-      </button>
-
-      <button
-        type="button"
-        className="episode-context-menu-item"
-        onClick={() => {
-          actions.setThumbnailModal(menu.id);
-          actions.close();
-        }}
-      >
-        {t("scenepacks.menu.changeThumbnail")}
-      </button>
-
-      <button
-        type="button"
-        className="episode-context-menu-item danger"
-        onClick={() => {
-          actions.setConfirmDelete({ kind: "scenepack", id: menu.id, name: pack?.name ?? "" });
-          actions.close();
-        }}
-      >
-        {t("common:delete")}
-      </button>
-
-      {folders.length > 0 && (
+      {isMulti ? (
         <>
-          <div className="episode-context-menu-separator" />
-          <div className="episode-context-menu-label">{t("scenepacks.menu.moveTo")}</div>
+          <button
+            type="button"
+            className="episode-context-menu-item danger"
+            onClick={() => {
+              const ids = [...multiSelectedIds];
+              actions.setConfirmDelete({
+                kind: "scenepacks",
+                ids,
+                name: t("scenepacks.scenepackCount", {
+                  count: ids.length,
+                  defaultValue: "{{count}} scenepacks",
+                }),
+              });
+              actions.setMultiSelectedIds(new Set());
+              actions.close();
+            }}
+          >
+            <FaTrash aria-hidden="true" />
+            {t("scenepacks.menu.deleteScenepacks", {
+              count: multiSelectedIds.size,
+              defaultValue: "Delete {{count}} scenepacks",
+            })}
+          </button>
 
-          {pack?.folderId && (
-            <button
-              type="button"
-              className="episode-context-menu-item"
-              onClick={() => {
-                actions.moveScenepackToFolder(menu.id, null);
-                actions.close();
-              }}
-            >
-              {t("scenepacks.menu.noFolder")}
-            </button>
+          {folders.length > 0 && (
+            <>
+              <div className="episode-context-menu-separator" />
+              <div className="episode-context-menu-label">{t("scenepacks.menu.moveTo")}</div>
+
+              <button
+                type="button"
+                className="episode-context-menu-item"
+                onClick={() => {
+                  for (const id of multiSelectedIds) {
+                    actions.moveScenepackToFolder(id, null);
+                  }
+                  actions.setMultiSelectedIds(new Set());
+                  actions.close();
+                }}
+              >
+                <FaTimes aria-hidden="true" />
+                {t("scenepacks.menu.noFolder")}
+              </button>
+
+              {folders.map((folder) => (
+                <button
+                  key={folder.id}
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    for (const id of multiSelectedIds) {
+                      actions.moveScenepackToFolder(id, folder.id);
+                    }
+                    actions.setMultiSelectedIds(new Set());
+                    actions.close();
+                  }}
+                >
+                  <FaFolder aria-hidden="true" />
+                  {folder.name}
+                </button>
+              ))}
+            </>
           )}
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="episode-context-menu-item"
+            onClick={() => {
+              actions.openScenepack(menu.id);
+              actions.close();
+            }}
+          >
+            <FaLayerGroup aria-hidden="true" />
+            {t("scenepacks.menu.open")}
+          </button>
 
-          {folders.map((folder) => (
-            <button
-              key={folder.id}
-              type="button"
-              className="episode-context-menu-item"
-              onClick={() => {
-                actions.moveScenepackToFolder(menu.id, folder.id);
-                actions.close();
-              }}
-            >
-              {folder.name}
-            </button>
-          ))}
+          <button
+            type="button"
+            className="episode-context-menu-item"
+            onClick={() => {
+              if (pack) void revealScenepackStorage(pack);
+              actions.close();
+            }}
+          >
+            <FaFolderOpen aria-hidden="true" />
+            {getRevealInFileManagerLabel()}
+          </button>
+
+          <button
+            type="button"
+            className="episode-context-menu-item"
+            onClick={() => {
+              const currentName = pack?.name ?? "";
+              actions.setRenameModal({ id: menu.id, kind: "scenepack", currentName });
+              actions.setNewItemName(currentName);
+              actions.close();
+            }}
+          >
+            <FaEdit aria-hidden="true" />
+            {t("common:rename")}
+          </button>
+
+          <button
+            type="button"
+            className="episode-context-menu-item"
+            onClick={() => {
+              actions.setThumbnailModal(menu.id);
+              actions.close();
+            }}
+          >
+            <FaImage aria-hidden="true" />
+            {t("scenepacks.menu.changeThumbnail")}
+          </button>
+
+          <button
+            type="button"
+            className="episode-context-menu-item danger"
+            onClick={() => {
+              actions.setConfirmDelete({ kind: "scenepack", id: menu.id, name: pack?.name ?? "" });
+              actions.close();
+            }}
+          >
+            <FaTrash aria-hidden="true" />
+            {t("common:delete")}
+          </button>
+
+          {folders.length > 0 && (
+            <>
+              <div className="episode-context-menu-separator" />
+              <div className="episode-context-menu-label">{t("scenepacks.menu.moveTo")}</div>
+
+              {pack?.folderId && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    actions.moveScenepackToFolder(menu.id, null);
+                    actions.close();
+                  }}
+                >
+                  <FaTimes aria-hidden="true" />
+                  {t("scenepacks.menu.noFolder")}
+                </button>
+              )}
+
+              {folders.map((folder) => (
+                <button
+                  key={folder.id}
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    actions.moveScenepackToFolder(menu.id, folder.id);
+                    actions.close();
+                  }}
+                >
+                  <FaFolder aria-hidden="true" />
+                  {folder.name}
+                </button>
+              ))}
+            </>
+          )}
         </>
       )}
-    </div>
+    </ContextMenu>
   );
 }
 
@@ -186,15 +279,18 @@ export function FolderContextMenu({
   };
 
   return (
-    <div
-      className="episode-context-menu"
-      style={menuStyle(menu.x, menu.y)}
-      onClick={(e) => e.stopPropagation()}
+    <ContextMenu
+      id="scenepack-panel-item"
+      x={menu.x}
+      y={menu.y}
+      onClose={actions.close}
     >
       <button type="button" className="episode-context-menu-item" onClick={addInside("folder")}>
+        <FaFolderPlus aria-hidden="true" />
         {t("episodePanel.menu.addSubfolder")}
       </button>
       <button type="button" className="episode-context-menu-item" onClick={addInside("scenepack")}>
+        <FaPlus aria-hidden="true" />
         {t("scenepacks.menu.addScenepack")}
       </button>
 
@@ -208,6 +304,7 @@ export function FolderContextMenu({
           actions.close();
         }}
       >
+        <FaEdit aria-hidden="true" />
         {t("common:rename")}
       </button>
 
@@ -220,8 +317,9 @@ export function FolderContextMenu({
           actions.close();
         }}
       >
+        <FaTrash aria-hidden="true" />
         {t("common:delete")}
       </button>
-    </div>
+    </ContextMenu>
   );
 }

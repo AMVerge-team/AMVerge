@@ -35,7 +35,7 @@
       "sceneDetection": "AI scene detection",
       "sceneSearch": "Scene searching",
       "sceneMatching": "Scene matching",
-      "scenepack": "Scene pack creation"
+      "scenepack": "Scenepack creation"
     },
     "episodesInLibrary_one": "{{count}} episode in your library",
     "episodesInLibrary_other": "{{count}} episodes in your library",

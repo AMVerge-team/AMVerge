@@ -205,6 +205,10 @@
       "vocalIsolation": {
         "label": "AI Voiceline Isolation",
         "description": "Isolate speech and voicelines from clips using local AI."
+      },
+      "characterRecognition": {
+        "label": "Character Recognition",
+        "description": "Detect and cluster anime characters across episodes to build Scenepacks."
       }
     },
     "hideDisabled": {
