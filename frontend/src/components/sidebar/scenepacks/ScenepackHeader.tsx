@@ -141,7 +141,7 @@ export function ScenepackEmptyDropZone({ pack }: { pack: ScenepackEntry }) {
           {dragging ? `Drop videos to add to "${pack.name}"` : "No clips in this Scenepack yet"}
         </h3>
         <p className="sp-empty-drop-sub">
-          Drop video files straight into this window, pick split clips from your <b>Library</b>, or right-click any
+          Drop video files straight into this window, pick clips from your <b>Library</b>, or right-click any
           clip in <b>Scene Scout</b>.
         </p>
         <div className="sp-empty-drop-actions">

@@ -16,6 +16,7 @@ import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import { useCharacterStore } from "../../../stores/characterStore";
 import { CharacterScanIcon } from "../../scenepacks/CharacterBuildModal";
+import ScenepacksInfoButton from "./ScenepacksInfoButton";
 import { imageThumbnail, mediaSrc } from "../../../utils/mediaSrc";
 import { formatPackDuration } from "./ScenepacksHero";
 import { DeleteItemModal, RenameItemModal } from "./ScenepackModals";
@@ -178,6 +179,7 @@ export function ScenepacksGallery() {
           >
             <FaPlus aria-hidden="true" /> New Scenepack
           </button>
+          <ScenepacksInfoButton />
         </div>
       </div>
 

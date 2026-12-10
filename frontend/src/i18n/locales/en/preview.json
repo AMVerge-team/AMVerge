@@ -60,6 +60,7 @@
       "scenepacks": {
         "create": "Create a Scenepack in the left panel",
         "add": "In the <b>Library</b>, select clips and click <b>Add to Scenepack</b>",
+        "characters": "Or click <b>Build from Characters</b> to scan episodes and group scenes by character automatically",
         "open": "Open a Scenepack to see its clips"
       },
       "sceneScoutSearch": {

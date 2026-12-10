@@ -82,9 +82,10 @@
 }
 
 .char-modal-icon {
-  font-size: 16px;
+  font-size: 19px;
   color: var(--accent);
   flex-shrink: 0;
+  display: block;
 }
 
 .char-modal-title {
@@ -1189,6 +1190,14 @@
   align-items: center;
   gap: 7px;
   white-space: nowrap;
+}
+
+.sp-gallery-char-btn svg {
+  width: 1.2em;
+  height: 1.2em;
+  flex-shrink: 0;
+  display: block;
+  transform: translateY(-0.5px);
 }
 
 .char-bg-scan-banner {

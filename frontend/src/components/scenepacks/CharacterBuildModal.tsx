@@ -125,7 +125,7 @@ function formatStageLabel(stage: string | undefined): string {
   if (normalized === "detect") return "Detecting";
   if (normalized === "embed") return "Matching";
   if (normalized === "cluster") return "Grouping";
-  if (normalized === "initializing") return "Initializing";
+  if (normalized === "init" || normalized === "initializing") return "Initializing";
   return stage.replace(/_/g, " ");
 }
 
@@ -926,10 +926,14 @@ export default function CharacterBuildModal() {
   const suggestionCount = Object.keys(suggestionsByCharId).length;
 
   return (
-    <div className="char-modal-overlay" onClick={handleClose}>
+    <div
+      className="char-modal-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
       <div
         className={`char-modal${step === 2 ? " is-wide" : ""}${scanning ? " is-scanning" : ""}`}
-        onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Build Scenepacks from Characters"
@@ -942,7 +946,7 @@ export default function CharacterBuildModal() {
                 {step === 2
                   ? "Review Cast & Build Scenepacks"
                   : scanning
-                    ? "Scanning Episodes for Characters"
+                    ? "Character Scan"
                     : "Find Characters in Episodes"}
               </h2>
             </div>
