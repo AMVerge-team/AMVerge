@@ -63,9 +63,10 @@ const SCROLL_RESTORE_MAX_FRAMES = 120;
 // how long after the splash has gone the launch reveal starts
 const INTRO_REVEAL_DELAY_MS = 500;
 
-// an export leaves the clips as they are, so the grid stays usable while it runs
+// background jobs leave the clips usable so playback and browsing keep working
+const BACKGROUND_OPERATIONS = new Set(["export", "scout_add", "scout_open", "vocals"]);
 const loadingReplacesGrid = (s: { loading: boolean; activeOperation: string | null }) =>
-  s.loading && s.activeOperation !== "export";
+  s.loading && !BACKGROUND_OPERATIONS.has(s.activeOperation ?? "");
 
 export default function ClipsContainer({ cols, active = true }: { cols?: number; active?: boolean }) {
   const { t } = useTranslation("library");
@@ -297,9 +298,10 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   // staggered mount queue: mounts videos one at a time in grid preview
   const { reportStaggerDemand } = useStaggeredMountQueue();
 
-  const gridColumns = gridBusy
-    ? activeCols
-    : Math.max(1, Math.min(activeCols, clips.length));
+  const gridColumns =
+    gridBusy && clips.length === 0
+      ? activeCols
+      : Math.max(1, Math.min(activeCols, clips.length || activeCols));
 
   // the grid (not each tile) is capped and centered, so tiles fill their columns edge to edge
   const gridMaxWidth = gridColumns <= 1
@@ -373,6 +375,49 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     useMergeModeStore.getState().exit();
   }, [openedEpisodeId, activePage]);
 
+  const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
+  const selectionAnchorIdRef = useRef<string | null>(null);
+  const selectedCount = useAppStateStore((s) => s.selectedClips.size);
+  const prevSelectedCountRef = useRef(selectedCount);
+
+  useEffect(() => {
+    selectionAnchorIdRef.current = null;
+  }, [activePage, openedEpisodeId, openedScenepackId]);
+
+  useEffect(() => {
+    if (prevSelectedCountRef.current > 0 && selectedCount === 0) {
+      selectionAnchorIdRef.current = null;
+    }
+    prevSelectedCountRef.current = selectedCount;
+  }, [selectedCount]);
+
+  const extendSelectionRange = useCallback(
+    (targetId: string, targetIndex: number) => {
+      const anchorId = selectionAnchorIdRef.current ?? useAppStateStore.getState().focusedClipId;
+      const anchorIndex = anchorId ? displayedClips.findIndex((c) => c.id === anchorId) : -1;
+      const startIndex = anchorIndex !== -1 ? anchorIndex : targetIndex;
+      const [start, end] = [startIndex, targetIndex].sort((a, b) => a - b);
+      const rangeIds = displayedClips.slice(start, end + 1).map((c) => c.id);
+      if (anchorIndex === -1) {
+        selectionAnchorIdRef.current = targetId;
+      }
+
+      startTransition(() => {
+        setSelectedClips((prev) => {
+          const next = new Set(prev);
+          const allInRangeSelected = rangeIds.length > 0 && rangeIds.every((id) => prev.has(id));
+          if (allInRangeSelected) {
+            for (const id of rangeIds) next.delete(id);
+          } else {
+            for (const id of rangeIds) next.add(id);
+          }
+          return next;
+        });
+      });
+    },
+    [displayedClips, setSelectedClips]
+  );
+
   const handleClipClick = useCallback(
     (clipId: string, clipSrc: string, index: number, e: React.MouseEvent<HTMLDivElement>) => {
       if (activePage === "home" && useMergeModeStore.getState().active) {
@@ -383,25 +428,13 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
       const isShift = e.shiftKey;
 
-      const state = useAppStateStore.getState();
-      // read at click time so the callback stays stable while clips stream in
-      const currentClips = state.clips;
-
       if (isShift) {
-        const anchorIndex = state.focusedClipId
-          ? currentClips.findIndex((c) => c.id === state.focusedClipId)
-          : -1;
-        const startIndex = anchorIndex !== -1 ? anchorIndex : index;
-        const [start, end] = [startIndex, index].sort((a, b) => a - b);
-        const rangeIds = currentClips.slice(start, end + 1).map((c) => c.id);
-
-        startTransition(() => {
-          setSelectedClips(new Set(rangeIds));
-        });
+        extendSelectionRange(clipId, index);
         return;
       }
 
       if (isCtrlOrCmd) {
+        selectionAnchorIdRef.current = clipId;
         startTransition(() => {
           setSelectedClips((prev) => {
             const next = new Set(prev);
@@ -412,11 +445,12 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         return;
       }
 
-      // single click: focus this clip for preview without toggling selection
+      // single left-click: focus this clip and anchor future shift-selection here without clearing selection
+      selectionAnchorIdRef.current = clipId;
       setFocusedClip(clipSrc);
       setFocusedClipId(clipId);
     },
-    [activePage, setFocusedClip, setFocusedClipId, setSelectedClips]
+    [activePage, extendSelectionRange, setFocusedClip, setFocusedClipId, setSelectedClips]
   );
 
   const handleToggleSelection = useCallback(
@@ -426,6 +460,14 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         useMergeModeStore.getState().toggleClip(clipId);
         return;
       }
+      if (e.shiftKey) {
+        const idx = displayedClips.findIndex((c) => c.id === clipId);
+        if (idx !== -1) {
+          extendSelectionRange(clipId, idx);
+          return;
+        }
+      }
+      selectionAnchorIdRef.current = clipId;
       startTransition(() => {
         setSelectedClips((prev) => {
           const next = new Set(prev);
@@ -434,12 +476,13 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         });
       });
     },
-    [activePage, setSelectedClips]
+    [activePage, displayedClips, extendSelectionRange, setSelectedClips]
   );
 
   // handles double-click on a clip tile (toggle export selection, checkmark only)
   const handleClipDoubleClick = useCallback(
     (clipId: string, _clipSrc: string, _index: number, _e: React.MouseEvent<HTMLDivElement>) => {
+      selectionAnchorIdRef.current = clipId;
       startTransition(() => {
         setSelectedClips((prev) => {
           const next = new Set(prev);
@@ -790,11 +833,13 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     return () => el.removeEventListener("wheel", onWheel);
   }, [colsOverridden, setStoreCols]);
 
-  const showLoadingSkeletons = gridBusy || (activePage === "sceneScout" && isScoutSearching);
+  const showLoadingState = gridBusy || (activePage === "sceneScout" && isScoutSearching);
+  const showEmptySkeletons = showLoadingState && clips.length === 0;
+  const dimExistingClips = showLoadingState && clips.length > 0;
 
   return (
     <main className="clips-container" ref={containerRef}>
-      {showLoadingSkeletons ? (
+      {showEmptySkeletons ? (
         <div
           className="clips-grid"
           style={{
@@ -802,7 +847,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
             ["--grid-max-width" as any]: gridMaxWidth,
           }}
         >
-          {Array.from({ length: 12 }).map((_, i) => (
+          {Array.from({ length: Math.max(1, gridColumns) }).map((_, i) => (
             <div key={i} className="clip-skeleton" />
           ))}
         </div>
@@ -873,7 +918,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
           )}
           <div
             key={importToken}
-            className={`clips-grid${introHold ? " clips-grid-intro-hold" : ""}`}
+            className={`clips-grid${introHold ? " clips-grid-intro-hold" : ""}${dimExistingClips ? " is-loading-dim" : ""}`}
             ref={setGridEl}
             style={{
               gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`,
@@ -955,7 +1000,8 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       const res = mergeClipsInList(useAppStateStore.getState().clips, ids);
                       if (!res) return;
                       syncEpisodeClips(openedEpisodeId, res.nextClips);
-                      setSelectedClips(new Set([res.unified.id]));
+                      setSelectedClips(new Set());
+                      selectionAnchorIdRef.current = res.unified.id;
                       setFocusedClip(res.unified.src);
                       setFocusedClipId(res.unified.id);
                       useMergeModeStore.getState().setJustMergedId(res.unified.id);
@@ -995,9 +1041,10 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                         const res = unmergeClipInList(useAppStateStore.getState().clips, targetId);
                         if (!res) return;
                         syncEpisodeClips(openedEpisodeId, res.nextClips);
-                        setSelectedClips(new Set(res.restored.map((c) => c.id)));
+                        setSelectedClips(new Set());
                         const first = res.restored[0];
                         if (first) {
+                          selectionAnchorIdRef.current = first.id;
                           setFocusedClip(first.src);
                           setFocusedClipId(first.id);
                         }

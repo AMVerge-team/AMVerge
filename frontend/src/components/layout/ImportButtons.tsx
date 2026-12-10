@@ -26,7 +26,6 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
     []
   );
   const setGettingStartedSeen = useUIStateStore((s) => s.setGettingStartedSeen);
-  const hasSelection = useAppStateStore((s: any) => s.selectedClips.size > 0);
   const loading = useAppStateStore((s: any) => s.loading);
   const bgProgress = useAppStateStore((s: any) => s.bgProgress);
   const bgImportProgress = useAppStateStore((s: any) => s.bgImportProgress);
@@ -227,7 +226,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
           ) : null}
         </div>
         <div className="grid-checkboxes">
-          {hasSelection ? <SelectionCount /> : null}
+          <SelectionCount />
         </div>
       </main>
   )

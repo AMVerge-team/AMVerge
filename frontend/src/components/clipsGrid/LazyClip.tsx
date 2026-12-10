@@ -658,7 +658,7 @@ export const LazyClip = memo(function LazyClip({
                       );
                       if (!res) return;
                       syncEpisodeClips(episodeId, res.nextClips);
-                      state.setSelectedClips(new Set([res.unified.id]));
+                      state.setSelectedClips(new Set());
                       state.setFocusedClip(res.unified.src);
                       state.setFocusedClipId(res.unified.id);
                       useMergeModeStore.getState().setJustMergedId(res.unified.id);
@@ -686,7 +686,7 @@ export const LazyClip = memo(function LazyClip({
                       const res = unmergeClipInList(state.clips, clip.id);
                       if (!res) return;
                       syncEpisodeClips(episodeId, res.nextClips);
-                      state.setSelectedClips(new Set(res.restored.map((c) => c.id)));
+                      state.setSelectedClips(new Set());
                       const first = res.restored[0];
                       if (first) {
                         state.setFocusedClip(first.src);

@@ -85,6 +85,32 @@
     z-index: 1;
 }
 
+.preview-encode-progress {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: min(240px, 76%);
+}
+
+.preview-encode-bar {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    height: 6px;
+}
+
+.preview-encode-message {
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.92);
+    text-align: center;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    font-variant-numeric: tabular-nums;
+}
+
 .preview-window > .preview-window.empty {
     height: 100%;
     aspect-ratio: auto;

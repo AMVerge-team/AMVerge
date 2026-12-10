@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { FaDatabase } from '../icons/animated';
 
 import ModalShell from "../common/ModalShell";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 
 /** 1-step database creation inside amverge's managed scene scout folder, with an optional custom file path picker */
 export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
@@ -17,6 +19,7 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [customPath, setCustomPath] = useState<string | null>(null);
+  const [defaultDir, setDefaultDir] = useState<string>("");
   const [error, setError] = useState("");
   const creatingRef = useRef(false);
 
@@ -27,6 +30,14 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
     setCreating(false);
     creatingRef.current = false;
     setNaming(true);
+    const customEpisodesPath = useGeneralSettingsStore.getState().episodesPath || null;
+    void invoke<{ episodesRoot: string }>("get_storage_breakdown", { customEpisodesPath })
+      .then((res) => {
+        const sep = res.episodesRoot.includes("\\") ? "\\" : "/";
+        const base = res.episodesRoot.replace(/[\\/]+$/, "");
+        setDefaultDir(`${base}${sep}scene_scout`);
+      })
+      .catch(() => {});
   };
 
   const pickCustomLocation = async () => {
@@ -85,22 +96,28 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
           A collection holds the searchable scenes for a series or clip pack. One per series works best.
         </p>
 
-        <input
-          autoFocus
-          className="scene-scout-name-input"
-          value={draftName}
-          placeholder="e.g. Naruto Shippuden or Flow Clips"
-          onChange={(e) => setDraftName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void confirmCreate();
-          }}
-        />
-
-        {customPath && (
-          <p className="events-subtitle" style={{ fontSize: 11, opacity: 0.7, wordBreak: "break-all" }}>
-            Location: {customPath}
-          </p>
-        )}
+        {(() => {
+          const sep = defaultDir.includes("\\") ? "\\" : "/";
+          const fileStem = (draftName.trim() || "collection").replace(/\s+/g, "_");
+          const shownPath = customPath || (defaultDir ? `${defaultDir}${sep}${fileStem}.scoutdb` : `${fileStem}.scoutdb`);
+          return (
+            <div className="scene-scout-name-group">
+              <input
+                autoFocus
+                className="scene-scout-name-input"
+                value={draftName}
+                placeholder="e.g. Naruto Shippuden or Flow Clips"
+                onChange={(e) => setDraftName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void confirmCreate();
+                }}
+              />
+              <div className="scene-scout-location-box" title={shownPath}>
+                {shownPath}
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="denial-notice-actions">
           <button
@@ -110,7 +127,7 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
             onClick={() => void pickCustomLocation()}
             disabled={creating}
           >
-            {customPath ? "Change location…" : "Custom location…"}
+            Change location
           </button>
           <button
             type="button"

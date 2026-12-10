@@ -15,6 +15,16 @@ import { useEscapeToClose } from "../common/useEscapeToClose";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { getRevealInFileManagerLabel } from "../../utils/platformUtils";
+import { ConfirmModal } from "../settings/general/ConfirmModal";
+import {
+  computePendingDatabaseSyncs,
+  ensureScoutVideosLoaded,
+  hasMergedOrSplitClips,
+  pendingSyncSignature,
+  syncDatabaseNewClips,
+  useEpisodeListForSync,
+  type PendingDatabaseSync,
+} from "../../features/sceneScout/clipSync";
 import type { ScoutDatabase, ScoutVideo } from "../../features/sceneScout/types";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 import { EpisodeVisibilityPopover } from "./EpisodeVisibilityPopover";
@@ -81,6 +91,20 @@ export function SceneScoutPanel() {
   const [videosToDelete, setVideosToDelete] = useState<{ videos: ScoutVideo[]; database: ScoutDatabase } | null>(null);
   const [isDeletingVideo, setIsDeletingVideo] = useState(false);
   const [videosDeleted, setVideosDeleted] = useState(0);
+  const [syncPrompt, setSyncPrompt] = useState<PendingDatabaseSync | null>(null);
+  const [dismissedSyncSigs, setDismissedSyncSigs] = useState<Record<string, string>>({});
+  const episodes = useEpisodeListForSync();
+  const hasAnyModifiedClips = useMemo(() => hasMergedOrSplitClips(episodes), [episodes]);
+
+  useEffect(() => {
+    if (!hasAnyModifiedClips) return;
+    void ensureScoutVideosLoaded();
+  }, [hasAnyModifiedClips, databases.length]);
+
+  const pendingSyncs = useMemo(
+    () => computePendingDatabaseSyncs(databases, displayNames, videosByDatabase, episodes),
+    [databases, displayNames, videosByDatabase, episodes]
+  );
   // explorer-style highlight for click, ctrl and shift; separate from which databases are searched.
   // lives in the store so the hero's Add Videos button can follow it
   const highlightPaths = useSceneScoutStore((s) => s.highlightedDatabases);
@@ -212,6 +236,10 @@ export function SceneScoutPanel() {
       }
     }
     setHighlightPaths([path]);
+    const pending = pendingSyncs[path];
+    if (pending && dismissedSyncSigs[path] !== pendingSyncSignature(pending)) {
+      setSyncPrompt(pending);
+    }
   };
 
   const openMenu = (path: string) => (e: React.MouseEvent) => {
@@ -411,6 +439,26 @@ export function SceneScoutPanel() {
             className="episode-panel-episode-name"
             hoverTargetSelector=".episode-panel-row"
           />
+          {pendingSyncs[path] && (
+            <Tooltip
+              content={`${pendingSyncs[path].totalNewClips} new merged/split ${
+                pendingSyncs[path].totalNewClips === 1 ? "clip" : "clips"
+              } to embed`}
+            >
+              <button
+                type="button"
+                className="scout-sync-badge"
+                onDoubleClick={stop}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSyncPrompt(pendingSyncs[path]);
+                }}
+                aria-label={`Update ${labelFor(path, database.name)} with ${pendingSyncs[path].totalNewClips} new clips`}
+              >
+                <span>+{pendingSyncs[path].totalNewClips}</span>
+              </button>
+            </Tooltip>
+          )}
           <span className="episode-panel-count">{database.sceneCount}</span>
           {searched && (
             <Tooltip content={hiddenHere > 0 ? `${hiddenHere} episodes hidden from searches` : "Choose which episodes are searched"}>
@@ -970,6 +1018,46 @@ export function SceneScoutPanel() {
             </div>
           </div>
         </ModalShell>
+      )}
+      {syncPrompt && (
+        <ConfirmModal
+          title="Update collection with new clips?"
+          message={
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <p style={{ margin: 0 }}>
+                <strong>{syncPrompt.databaseName}</strong> includes{" "}
+                {syncPrompt.episodes.length === 1 ? "an episode" : `${syncPrompt.episodes.length} episodes`} with{" "}
+                <strong>
+                  {syncPrompt.totalNewClips} newly merged or split{" "}
+                  {syncPrompt.totalNewClips === 1 ? "clip" : "clips"}
+                </strong>
+                . Only those new clips will be embedded using this collection&apos;s original method.
+              </p>
+              <ul style={{ margin: 0, paddingLeft: 18, color: "rgba(255,255,255,0.72)", fontSize: 12.5 }}>
+                {syncPrompt.episodes.map((ep) => (
+                  <li key={ep.videoPath}>
+                    {ep.episodeName} · {ep.ranges.length} new {ep.ranges.length === 1 ? "clip" : "clips"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          }
+          confirmLabel="Embed new clips"
+          cancelLabel="Later"
+          onConfirm={() => {
+            const target = syncPrompt;
+            setSyncPrompt(null);
+            void syncDatabaseNewClips(target);
+          }}
+          onClose={() => {
+            const target = syncPrompt;
+            setDismissedSyncSigs((prev) => ({
+              ...prev,
+              [target.databasePath]: pendingSyncSignature(target),
+            }));
+            setSyncPrompt(null);
+          }}
+        />
       )}
     </div>
   );

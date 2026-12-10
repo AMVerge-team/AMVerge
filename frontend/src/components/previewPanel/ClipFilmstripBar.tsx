@@ -247,10 +247,13 @@ export function ClipFilmstripBar({
           <div className="clip-filmstrip-mask right" style={{ width: `${100 - outPct}%` }} />
         )}
 
-        {/* Active kept region border */}
+        {/* Active kept region border (tucked cleanly between the two handles so corners never bleed) */}
         <div
           className={`clip-filmstrip-window${hasPendingTrim ? " is-trimming" : ""}`}
-          style={{ left: `${inPct}%`, width: `${Math.max(0, outPct - inPct)}%` }}
+          style={{
+            left: `calc(${inPct}% + 10px)`,
+            width: `max(0px, calc(${Math.max(0, outPct - inPct)}% - 20px))`,
+          }}
         />
 
         {/* Left In trim bracket */}

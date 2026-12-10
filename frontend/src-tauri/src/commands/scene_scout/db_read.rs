@@ -330,6 +330,21 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
         return None;
     }
     let conn = open_v4_ro(&resolved)?;
+    let mut ranges_by_video: HashMap<i64, Vec<[u64; 2]>> = HashMap::new();
+    if let Ok(mut scene_stmt) = conn.prepare(
+        "SELECT video_id, start_time_ms, end_time_ms FROM scenes ORDER BY video_id, scene_index",
+    ) {
+        if let Ok(scene_rows) = scene_stmt.query_map([], |r| {
+            let vid: i64 = r.get(0)?;
+            let s_ms: i64 = r.get(1)?;
+            let e_ms: i64 = r.get(2)?;
+            Ok((vid, [s_ms.max(0) as u64, e_ms.max(0) as u64]))
+        }) {
+            for row in scene_rows.flatten() {
+                ranges_by_video.entry(row.0).or_default().push(row.1);
+            }
+        }
+    }
     let mut stmt = conn
         .prepare(
             "SELECT v.id, v.filepath, v.status, v.modified_at, v.scene_count,
@@ -343,6 +358,7 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
 
     let rows = stmt
         .query_map([], |r| {
+            let id: i64 = r.get(0)?;
             let filepath: String = r.get(1)?;
             let name = Path::new(&filepath)
                 .file_name()
@@ -357,7 +373,7 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
             let height: Option<i64> = r.get(14)?;
 
             Ok(ScoutVideo {
-                id: r.get(0)?,
+                id,
                 filepath,
                 name,
                 scene_count: scene_count.max(0) as u64,
@@ -373,6 +389,7 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
                 fps: r.get(12)?,
                 width: width.and_then(|n| u32::try_from(n).ok()),
                 height: height.and_then(|n| u32::try_from(n).ok()),
+                scene_ranges: ranges_by_video.remove(&id).unwrap_or_default(),
             })
         })
         .ok()?;

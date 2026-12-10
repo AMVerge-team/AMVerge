@@ -2,6 +2,7 @@ import VideoPlayer from "./VideoPlayer.tsx"
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { FaFolderOpen, FaFileExport, FaPencilAlt } from '../icons/animated';
 import { SiDavinciresolve } from '../icons/animated';
 import Dropdown from "../common/Dropdown";
@@ -176,6 +177,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const mergedPreviewSrc = mergedPreviewCut && mergedPreviewCut.key === mergedPreviewKey ? mergedPreviewCut.path : null;
   const [mergedPreviewErrorKey, setMergedPreviewErrorKey] = React.useState<string | null>(null);
   const mergedPreviewFailed = mergedPreviewKey !== null && mergedPreviewErrorKey === mergedPreviewKey;
+  const [encodeProgress, setEncodeProgress] = React.useState<{ key: string; percent: number; message: string } | null>(null);
 
   React.useEffect(() => {
     if (!mergedSegments || !mergedPreviewKey) return;
@@ -185,6 +187,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       audioStreamIndex: previewAudioStreamIndex ?? undefined,
       previewHeight: transcodePreset.height,
       previewCrf: transcodePreset.crf,
+      progressKey: mergedPreviewKey,
     })
       .then((path) => {
         if (!cancelled && path) setMergedPreviewCut({ key: mergedPreviewKey, path });
@@ -283,7 +286,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       if (!res) return;
       const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
       syncEpisodeClips(epId, res.nextClips);
-      state.setSelectedClips(new Set([res.left.id, res.right.id]));
+      state.setSelectedClips(new Set());
       state.setFocusedClip(res.left.src);
       state.setFocusedClipId(res.left.id);
       refreshClipThumbnailAsync(epId, res.right);
@@ -359,6 +362,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       endSec: sceneRange.endSec,
       previewHeight: transcodePreset.height,
       previewCrf: transcodePreset.crf,
+      progressKey: sceneRangeKey,
     })
       .then((path) => {
         if (!cancelled && path) {
@@ -380,6 +384,27 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     // scenerange is rebuilt every render; its key is what identifies it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneRangeKey, webpPreviewMode, transcodePreset]);
+
+  const activeEncodeKey = mergedPreviewKey ?? sceneRangeKey ?? null;
+  React.useEffect(() => {
+    if (!activeEncodeKey) {
+      setEncodeProgress(null);
+      return;
+    }
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    void listen<{ key: string; percent: number; message: string }>("preview_encode_progress", (e) => {
+      if (disposed || e.payload.key !== activeEncodeKey) return;
+      setEncodeProgress(e.payload);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [activeEncodeKey]);
 
   const previewProxyKey = previewVideoSrc && !sceneRange && !mergedSegments
     ? `${previewVideoSrc}|${selectedMappedAudioStreamIndex ?? "default"}|${needsPreviewTranscode}|${transcodePreset.height}|${transcodePreset.crf}`
@@ -622,7 +647,30 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                       {previewPoster && (
                         <img className="preview-loading-poster" src={previewPoster} alt="" draggable={false} />
                       )}
-                      <LoadingSpinner label={t("preview.loading")} />
+                      {activeEncodeKey ? (
+                        <div className="preview-encode-progress" role="status" aria-live="polite">
+                          <div className="progress-bar preview-encode-bar">
+                            <div
+                              className="progress-fill"
+                              style={{
+                                width: `${Math.max(
+                                  4,
+                                  Math.min(100, encodeProgress?.key === activeEncodeKey ? encodeProgress.percent : 4)
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                          <span className="preview-encode-message">
+                            {encodeProgress?.key === activeEncodeKey
+                              ? encodeProgress.message
+                              : mergedSegments
+                                ? "Combining clips…"
+                                : "Re-encoding clip…"}
+                          </span>
+                        </div>
+                      ) : (
+                        <LoadingSpinner label={t("preview.loading")} />
+                      )}
                     </>
                   )}
                 </div>
