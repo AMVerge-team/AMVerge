@@ -46,7 +46,7 @@
   },
   "howToUse": {
     "titles": {
-      "library": "COMMENT FAIRE",
+      "library": "",
       "scenepacks": "COMMENT UTILISER SCENEPACKS",
       "sceneScoutSearch": "COMMENT UTILISER SCENE SCOUT",
       "sceneScoutFlow": "COMMENT UTILISER MATCH"
@@ -60,6 +60,7 @@
       "scenepacks": {
         "create": "Créez un Scenepack dans le panneau de gauche",
         "add": "Dans <b>Library</b>, sélectionnez des clips et cliquez sur <b>Ajouter au Scenepack</b>",
+        "characters": "",
         "open": "Ouvrez un Scenepack pour voir ses clips"
       },
       "sceneScoutSearch": {
