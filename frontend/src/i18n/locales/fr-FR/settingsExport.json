@@ -201,6 +201,14 @@
       "upscalePass": {
         "label": "",
         "description": "Crée une copie en plus haute résolution de chaque fichier exporté, avec une IA."
+      },
+      "vocalIsolation": {
+        "label": "",
+        "description": ""
+      },
+      "characterRecognition": {
+        "label": "",
+        "description": ""
       }
     },
     "hideDisabled": {
@@ -269,12 +277,14 @@
   "models": {
     "categories": {
       "depth": "Modèles de depth",
-      "upscale": "Modèles d'upscale"
+      "upscale": "Modèles d'upscale",
+      "vocals": ""
     },
     "description": "Les poids des modèles utilisés par cette fonctionnalité. Téléchargez-les à l'avance pour exporter vite et hors ligne.",
     "turnOn": {
       "depth": "Activez la passe depth ci-dessus pour gérer ses modèles.",
-      "upscale": "Activez la passe upscale ci-dessus pour gérer ses modèles."
+      "upscale": "Activez la passe upscale ci-dessus pour gérer ses modèles.",
+      "vocals": ""
     },
     "loading": "Chargement des modèles…",
     "count_one": "{{count}} modèle",
