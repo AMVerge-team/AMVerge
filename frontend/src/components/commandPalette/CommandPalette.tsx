@@ -17,6 +17,8 @@ import { openEpisodeById } from "../../hooks/useEpisodePanelState";
 import useImportExport from "../../hooks/useImportExport";
 import { CATEGORY_CHIPS, CategoryFilter, PREFIX_FILTERS } from "./types";
 import { buildCommands } from "./buildCommands";
+import { openShortcutsModal } from "../common/ShortcutsModal";
+import { matchesShortcut } from "../../features/shortcuts/matcher";
 
 const FOCUS_DELAY_MS = 40;
 
@@ -77,7 +79,7 @@ export default function CommandPalette() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) return;
+      if (!matchesShortcut(e, "global.commandPalette")) return;
       e.preventDefault();
       const state = useUIStateStore.getState();
       if (selectOverlayOpen(state) || document.querySelector(BLOCKING_OVERLAYS)) return;
@@ -142,6 +144,7 @@ export default function CommandPalette() {
               if (kind) useToolsStore.getState().setKind(kind);
               openTools();
             },
+            openShortcuts: openShortcutsModal,
             openEvent: (id) => {
               setActivePage("events");
               openEventDetail(id);
@@ -283,18 +286,17 @@ export default function CommandPalette() {
         const parentIdx = filteredCommands.findIndex((c) => c.id === activeCommand.parentId);
         if (parentIdx >= 0) setSelectedIndex(parentIdx);
       }
+    } else if (matchesShortcut(e, "global.revealFile") && activeCommand?.filePath) {
+      e.preventDefault();
+      revealPath(activeCommand.filePath);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (e.altKey && activeCommand?.filePath) {
-        revealPath(activeCommand.filePath);
-        return;
-      }
       activeCommand?.action();
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       setCommandPaletteOpen(false);
-    } else if (e.key === "Tab") {
+    } else if (matchesShortcut(e, "global.cycleFilter")) {
       e.preventDefault();
       const idx = visibleChips.findIndex((c) => c.id === effectiveFilter);
       const step = e.shiftKey ? -1 : 1;

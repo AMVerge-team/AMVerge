@@ -15,6 +15,7 @@ import {
 } from "./format";
 import { useEventsStore } from "../../stores/eventsStore";
 import { useUIStateStore } from "../../stores/UIStore";
+import { matchesShortcut } from "../../features/shortcuts/matcher";
 import type { CommunityEvent } from "./types";
 
 /** event cards stop being readable past four across; the shared `cols` is only clamped here */
@@ -251,11 +252,11 @@ export default function EventsBrowser() {
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
         return;
       }
-      const nextKey = viewMode === "list" ? "ArrowDown" : "ArrowRight";
-      const prevKey = viewMode === "list" ? "ArrowUp" : "ArrowLeft";
-      if (e.key === nextKey || e.key === prevKey) {
+      const isNext = matchesShortcut(e, "events.next");
+      const isPrev = matchesShortcut(e, "events.prev");
+      if (isNext || isPrev) {
         const idx = detailId ? flatIds.indexOf(detailId) : -1;
-        const step = e.key === nextKey ? 1 : -1;
+        const step = isNext ? 1 : -1;
         const nextIdx =
           idx === -1
             ? step > 0

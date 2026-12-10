@@ -68,6 +68,7 @@ export type CommandDeps = {
   openMenu: (tab?: MenuTabId) => void;
   openSettings: (tab?: string) => void;
   openTools: (kind?: ToolKind) => void;
+  openShortcuts: () => void;
   openEvent: (id: string) => void;
   openHostEvent: () => void;
   onImportClick: () => void;
@@ -324,6 +325,18 @@ function actionCommands(d: CommandDeps): CommandItem[] {
       action: () => {
         d.closePalette();
         if (d.cols > MIN_COLS) d.setCols(d.cols - 1);
+      },
+    },
+    {
+      id: "act-keyboard-shortcuts",
+      category: "actions",
+      title: "Keyboard Shortcuts",
+      subtitle: "View all app hotkeys and controls",
+      icon: FaBolt,
+      shortcut: "?",
+      action: () => {
+        d.closePalette();
+        d.openShortcuts();
       },
     },
   ];

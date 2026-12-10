@@ -20,6 +20,7 @@ import useImportExport from "../../../hooks/useImportExport";
 import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../../../stores/episodeStore";
 import { useCharacterStore } from "../../../stores/characterStore";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
+import { matchesShortcut } from "../../../features/shortcuts/matcher";
 import { invoke } from "@tauri-apps/api/core";
 import {
   findDatabaseLinks,
@@ -387,7 +388,7 @@ export default function EpisodePanel() {
   });
 
   const onPanelKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "F2") {
+    if (matchesShortcut(e, "library.rename")) {
       if (selectedEpisodeId) {
         e.preventDefault();
         openRenameEpisodeModal(selectedEpisodeId);
@@ -402,7 +403,7 @@ export default function EpisodePanel() {
       return;
     }
 
-    if (e.key === "Delete") {
+    if (matchesShortcut(e, "library.delete")) {
       if (multiSelectedIds.size > 0) {
         e.preventDefault();
         confirmDeleteEpisodes([...multiSelectedIds]);

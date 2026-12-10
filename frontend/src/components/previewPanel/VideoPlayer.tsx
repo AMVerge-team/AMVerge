@@ -19,6 +19,7 @@ import ContextMenu from "../common/ContextMenu";
 import { exportVideoFrameDialog } from "../../utils/exportVideoFrame";
 
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
+import { isEditableTarget, matchesShortcut } from "../../features/shortcuts/matcher";
 
 const POPUP_HIDE_DELAY_MS = 180;
 const VOLUME_COMMIT_DELAY_MS = 150;
@@ -476,32 +477,22 @@ export default function VideoPlayer({
   // NLE player shortcuts: Space/K (play/pause), J (-1s), L (speed/play), M (mute), F (fullscreen)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (isEditableTarget(e.target)) return;
       if (document.querySelector(".modal-overlay, .command-palette-overlay")) return;
 
-      const key = e.key.toLowerCase();
-      if (e.code === "Space" || key === "k") {
+      const target = e.target as HTMLElement | null;
+      if (matchesShortcut(e, "player.togglePlay")) {
         // avoid double-toggling when a button itself has focus
         if (e.code === "Space" && target?.tagName === "BUTTON") return;
         e.preventDefault();
         togglePlay();
-      } else if (key === "m" && !silent) {
+      } else if (matchesShortcut(e, "player.mute") && !silent) {
         e.preventDefault();
         toggleMute();
-      } else if (key === "f") {
+      } else if (matchesShortcut(e, "player.fullscreen")) {
         e.preventDefault();
         toggleFullscreen();
-      } else if (key === "j") {
+      } else if (matchesShortcut(e, "player.rewind")) {
         const v = videoRef.current;
         if (!v) return;
         e.preventDefault();
@@ -509,7 +500,7 @@ export default function VideoPlayer({
         v.currentTime = Math.max(floor, v.currentTime - 1);
         setCurrent(v.currentTime);
         onTimeUpdate?.(v.currentTime);
-      } else if (key === "l") {
+      } else if (matchesShortcut(e, "player.cycleSpeed")) {
         const v = videoRef.current;
         if (!v) return;
         e.preventDefault();
