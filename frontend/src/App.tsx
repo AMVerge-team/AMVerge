@@ -39,6 +39,7 @@ const BanNoticeModal = lazy(() => import("./components/events/BanNoticeModal"));
 const DenialNoticeModal = lazy(() => import("./components/events/DenialNoticeModal"));
 const ApprovalNoticeModal = lazy(() => import("./components/events/ApprovalNoticeModal"));
 const ScenepacksPage = lazy(() => import("./pages/ScenepacksPage"));
+const CharacterBuildModal = lazy(() => import("./components/scenepacks/CharacterBuildModal"));
 const SceneScoutPage = lazy(() => import("./pages/SceneScoutPage"));
 const StartupNotificationModal = lazy(() => import("./components/dialogs/StartupNotificationModal"));
 const V1ImportNotice = lazy(() =>
@@ -114,6 +115,7 @@ function App() {
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
 
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
 
   const [splashVisible, setSplashVisible] = useState(true);
@@ -221,6 +223,28 @@ function App() {
   // polls so a newly approved event badges the sidebar
   useEventsWatch();
   useContextMenuCloseOnScroll();
+
+  // suppress native browser context menu outside editable inputs, active text selections, and dev Shift+Right-Click
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      if (import.meta.env.DEV && e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.closest("[contenteditable='true']"))
+      ) {
+        return;
+      }
+      const selection = window.getSelection()?.toString().trim();
+      if (selection) return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
 
   const parseThumbnailProgress = (message: string): { done: number; total: number } | null => {
     const match = message.match(/generating thumbnails\.\.\.\s*(\d+)\s*\/\s*(\d+)/i);
@@ -642,6 +666,7 @@ function App() {
         )}
         <MenuModal />
         <ToolsModal />
+        {characterRecognitionEnabled && <CharacterBuildModal />}
         <FlowDatabasePrompt />
         <CollectionQueueModal />
         <HostEventModal />

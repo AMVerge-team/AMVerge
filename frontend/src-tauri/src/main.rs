@@ -6,9 +6,9 @@ mod state;
 mod utils;
 
 use state::{
-    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, AiComputeDeviceState,
-    DiscordRPCState, EditorImportAbortState, ExportAbortState, PreviewProxyLocks,
-    PreviewTranscodeSlots, WebpFingerprintCache,
+    ActiveCharacterScan, ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar,
+    AiComputeDeviceState, DiscordRPCState, EditorImportAbortState, ExportAbortState,
+    PreviewProxyLocks, PreviewTranscodeSlots, WebpFingerprintCache,
 };
 use utils::process::kill_process_tree;
 use std::sync::atomic::Ordering;
@@ -76,6 +76,7 @@ fn main() {
         .manage(ExportAbortState::default())
         .manage(ActiveFfmpegPids::default())
         .manage(ActiveResume::default())
+        .manage(ActiveCharacterScan::default())
         .manage(ActiveInstall::default())
         .manage(AiComputeDeviceState::default())
         .manage(commands::auth::DiscordAuthState::default())
@@ -120,6 +121,8 @@ fn main() {
             commands::plain_import::import_plain_videos,
             commands::plain_import::abort_plain_import,
             commands::export::export_clips,
+            commands::export::export_audio_clip,
+            commands::export::export_vocals_clip,
             commands::export::run_export_pass,
             commands::export::abort_export,
             commands::export::delete_export_intermediates,
@@ -159,6 +162,7 @@ fn main() {
             commands::preview::ensure_merged_range_preview,
             commands::preview::generate_clip_filmstrip,
             commands::preview::extract_clip_thumbnail,
+            commands::preview::export_video_frame,
             commands::preview::ensure_scene_range_preview,
             commands::preview::generate_scene_webp,
             commands::preview::generate_scene_webp_batch,
@@ -172,6 +176,14 @@ fn main() {
             commands::scenepacks::save_scenepack_thumbnail,
             commands::scenepacks::delete_scenepack_storage,
             commands::scenepacks::clear_scenepacks_storage,
+            commands::characters::scan_episode_characters,
+            commands::characters::abort_character_scan,
+            commands::characters::list_episode_characters,
+            commands::characters::merge_characters,
+            commands::characters::delete_characters,
+            commands::characters::rename_character,
+            commands::characters::suggest_character_names,
+            commands::characters::auto_name_characters,
             commands::settings::save_background_image,
             commands::settings::crop_and_save_image,
             commands::settings::crop_and_save_profile_icon,
@@ -272,6 +284,11 @@ fn kill_all_child_processes(app: &tauri::AppHandle) {
 
     // an in-flight dependency install (uv + its download children)
     pids.extend(take_pid(&app.state::<ActiveInstall>().pid));
+
+    // an in-flight anime character scan
+    let char_scan = app.state::<ActiveCharacterScan>();
+    char_scan.cancel_requested.store(true, Ordering::SeqCst);
+    pids.extend(take_pid(&char_scan.pid));
 
     for pid in pids {
         let _ = kill_process_tree(pid);

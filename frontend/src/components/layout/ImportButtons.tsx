@@ -11,6 +11,8 @@ import { useAppStateStore } from "../../stores/appStore";
 import { clipSkipKind, useSkipFilterStore } from "../../features/clips/skipRanges";
 import { useUIStateStore } from "../../stores/UIStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
+import { useScenepacksStore } from "../../stores/scenepackStore";
+import ScenepacksInfoButton from "../sidebar/scenepacks/ScenepacksInfoButton";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { isPackInstalled } from "../../features/aiDeps/packs";
@@ -24,7 +26,6 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
     []
   );
   const setGettingStartedSeen = useUIStateStore((s) => s.setGettingStartedSeen);
-  const setTourSeen = useUIStateStore((s) => s.setTourSeen);
   const hasSelection = useAppStateStore((s: any) => s.selectedClips.size > 0);
   const loading = useAppStateStore((s: any) => s.loading);
   const bgProgress = useAppStateStore((s: any) => s.bgProgress);
@@ -32,6 +33,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
   const previewCollapsed = useUIStateStore((s: any) => s.previewCollapsed);
   const previewSplitPct = useUIStateStore((s: any) => s.previewSplitPct);
   const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
+  const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
   const sceneDetectionMethod = useGeneralSettingsStore((s) => s.sceneDetectionMethod);
   const setSceneDetectionMethod = useGeneralSettingsStore((s) => s.setSceneDetectionMethod);
   const aiStatus = useAiDepsStore((s) => s.status);
@@ -133,7 +135,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
             </>
           )}
 
-          <PreviewAllToggle />
+          {(showImportControls || openedScenepackId) && <PreviewAllToggle />}
 
           {showImportControls ? (
             <>
@@ -220,48 +222,9 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
               </div>
             </InfoButton>
             </>
-          ) : (
-            <InfoButton
-              title={t("preview:howToUse.titles.scenepacks")}
-              variant="toolbar"
-              icon="question"
-              modalClassName="how-to-use-modal"
-            >
-              <p>
-                Scene Packs lets you organize your favorite clips from different episodes into reusable packs so you can
-                browse, preview, and export them together anytime.
-              </p>
-              <ul className="steps-list">
-                {["scenepacks.create", "scenepacks.add", "scenepacks.open", "select", "exportNow"].map((step) => (
-                  <li key={step}>
-                    <span className="step-text">
-                      <Trans
-                        t={t}
-                        ns="preview"
-                        i18nKey={`howToUse.steps.${step}`}
-                        values={{ mod: modKey }}
-                        components={{ b: <b /> }}
-                      />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <div style={{ marginTop: 12, display: "flex", justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  className="event-host-btn"
-                  style={{ fontSize: 12, padding: "7px 14px" }}
-                  onClick={() => {
-                    // close this modal first; the tour only mounts once overlays are gone
-                    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-                    window.setTimeout(() => setTourSeen("scenepacks", false), 0);
-                  }}
-                >
-                  {t("preview:howToUse.showTour")}
-                </button>
-              </div>
-            </InfoButton>
-          )}
+          ) : openedScenepackId ? (
+            <ScenepacksInfoButton />
+          ) : null}
         </div>
         <div className="grid-checkboxes">
           {hasSelection ? <SelectionCount /> : null}

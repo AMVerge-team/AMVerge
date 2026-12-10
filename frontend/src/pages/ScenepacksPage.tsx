@@ -126,6 +126,7 @@ export default function ScenepacksPage() {
       <GridPageLayout
         active={!overlayOpen}
         showImportControls={false}
+        showToolbar={Boolean(openedScenepack)}
         left={leftContent}
         infoText={infoText}
       />

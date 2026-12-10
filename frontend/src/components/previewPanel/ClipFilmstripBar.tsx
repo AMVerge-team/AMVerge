@@ -74,6 +74,7 @@ export function ClipFilmstripBar({
       return;
     }
     let cancelled = false;
+    setFilmstripUrl(null);
     invoke<string>("generate_clip_filmstrip", {
       videoPath,
       startSec: windowStart > 0 ? windowStart : undefined,

@@ -3,8 +3,19 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { useTranslation } from "react-i18next";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  FaFilm,
+  FaImage,
+  FaListOl,
+  FaObjectGroup,
+  FaObjectUngroup,
+  FaSearch,
+  FaTrash,
+  FaWrench,
+} from "react-icons/fa";
 import { LazyClip } from "./LazyClip.tsx"
 import { SelectionActionBar } from "./SelectionActionBar.tsx";
+import ContextMenu from "../common/ContextMenu";
 import { useStaggeredMountQueue } from "./staggeredMountQueue.ts";
 import useViewportAwareProxyQueue from "./proxyQueue.ts";
 import useViewportAwareWebpQueue from "./webpQueue.ts";
@@ -34,6 +45,9 @@ import {
 } from "../../features/clips/mergeClips.ts";
 import { useScenePreviewStore } from "../../stores/scenePreviewStore.ts";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore.ts";
+import { useCharacterStore } from "../../stores/characterStore.ts";
+import { scopeKeyForEpisodeIds } from "../../types/characters.ts";
+import { mediaSrc } from "../../utils/mediaSrc.ts";
 import { removeClipsFromScenepack } from "../../utils/scenepackStorage.ts";
 import type { ClipItem } from "../../types/domain.ts";
 import { canFindFlowFrom, flowSourceForClip } from "../../features/sceneScout/motion.ts";
@@ -104,6 +118,51 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const openedImportMethod = useEpisodePanelRuntimeStore(
     (state) => state.episodes.find((e) => e.id === state.openedEpisodeId)?.importMethod
   );
+
+  // cached character recognition clusters for the currently opened Library episode
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
+  const openedScopeKey = openedEpisodeId ? scopeKeyForEpisodeIds([openedEpisodeId]) : "";
+  const episodeCharacterResult = useCharacterStore((s) =>
+    openedScopeKey ? s.resultsByScope[openedScopeKey] ?? null : null
+  );
+  const episodeCharactersChecked = useCharacterStore((s) =>
+    openedScopeKey ? Boolean(s.checkedScopes[openedScopeKey]) : true
+  );
+  const activeCharacterFilterId = useCharacterStore((s) =>
+    openedEpisodeId ? s.activeCharacterFilterByEpisode[openedEpisodeId] ?? null : null
+  );
+  const setEpisodeCharacterFilter = useCharacterStore((s) => s.setEpisodeCharacterFilter);
+
+  useEffect(() => {
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || episodeCharactersChecked) return;
+    void useCharacterStore.getState().loadCharactersForEpisodes([openedEpisodeId]);
+  }, [characterRecognitionEnabled, activePage, openedEpisodeId, episodeCharactersChecked]);
+
+  const episodeCharacters = useMemo(() => {
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || !episodeCharacterResult) return [];
+    return [...episodeCharacterResult.characters].sort(
+      (a, b) => b.sceneCount - a.sceneCount || b.totalDurationSec - a.totalDurationSec
+    );
+  }, [characterRecognitionEnabled, activePage, openedEpisodeId, episodeCharacterResult]);
+
+  const displayedClips = useMemo(() => {
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || !activeCharacterFilterId) return clips;
+    const activeChar = episodeCharacters.find((c) => c.id === activeCharacterFilterId);
+    if (!activeChar) return clips;
+    const clipIds = new Set(activeChar.scenes.map((sc) => sc.clipId));
+    return clips.filter((clip) => {
+      if (clipIds.has(clip.id)) return true;
+      if (clip.startSec !== undefined && clip.endSec !== undefined) {
+        return activeChar.scenes.some(
+          (sc) =>
+            sc.episodeId === openedEpisodeId &&
+            Math.abs(sc.startSec - clip.startSec!) < 0.25 &&
+            Math.abs(sc.endSec - clip.endSec!) < 0.25
+        );
+      }
+      return false;
+    });
+  }, [activePage, openedEpisodeId, activeCharacterFilterId, episodeCharacters, clips]);
 
   const activeCols = cols ?? defaultCols;
 
@@ -178,6 +237,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
           openTools(source);
         }}
       >
+        <FaWrench aria-hidden="true" />
         {t("clip.openInTools")}
       </button>
     );
@@ -400,15 +460,15 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const gridWindow = useGridWindow({
     scrollRef: containerRef,
     gridEl,
-    itemCount: clips.length,
+    itemCount: displayedClips.length,
     columns: gridColumns,
   });
   const visibleClips = useMemo(
     () =>
-      clips
+      displayedClips
         .slice(gridWindow.start, gridWindow.end)
         .map((clip, offset) => ({ clip, index: gridWindow.start + offset })),
-    [clips, gridWindow.start, gridWindow.end]
+    [displayedClips, gridWindow.start, gridWindow.end]
   );
 
   // the grid stays mounted on other pages, but display:none can drop its scroll offset, so it is restored
@@ -772,6 +832,45 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         </div>
       ) : (
         <>
+          {activePage === "home" && openedEpisodeId && episodeCharacters.length > 0 && (
+            <div className="char-filter-strip" role="tablist" aria-label="Filter by character">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCharacterFilterId === null}
+                className={`char-filter-pill is-reset${activeCharacterFilterId === null ? " is-active" : ""}`}
+                onClick={() => setEpisodeCharacterFilter(openedEpisodeId, null)}
+              >
+                All <span className="char-filter-pill-count">{clips.length}</span>
+              </button>
+              {episodeCharacters.map((char) => {
+                const isActive = activeCharacterFilterId === char.id;
+                return (
+                  <button
+                    key={char.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`char-filter-pill${isActive ? " is-active" : ""}`}
+                    onClick={() =>
+                      setEpisodeCharacterFilter(openedEpisodeId, isActive ? null : char.id)
+                    }
+                  >
+                    {char.thumbnailPath && (
+                      <img
+                        className="char-filter-pill-avatar"
+                        src={mediaSrc(char.thumbnailPath)}
+                        alt=""
+                        loading="lazy"
+                      />
+                    )}
+                    <span>{char.name}</span>
+                    <span className="char-filter-pill-count">{char.sceneCount}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div
             key={importToken}
             className={`clips-grid${introHold ? " clips-grid-intro-hold" : ""}`}
@@ -808,10 +907,11 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
           <SelectionActionBar />
 
           {clipMenu && (
-            <div
-              className="episode-context-menu"
-              style={{ left: clipMenu.x, top: clipMenu.y }}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id={clipMenu.kind === "flow" ? "clip-flow" : "scenepack-clip"}
+              x={clipMenu.x}
+              y={clipMenu.y}
+              onClose={() => setClipMenu(null)}
             >
               {clipMenu.kind === "flow" ? (
                 <>
@@ -827,6 +927,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                         openEpisodeById(match.episode.id, { showHome: true, focusClipId: match.clip.id });
                       }}
                     >
+                      <FaFilm aria-hidden="true" />
                       {t("release202:showInEpisode")}
                     </button>
                   );
@@ -840,6 +941,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       if (source) void useSceneScoutStore.getState().startFlowSearch(source, { pick: true });
                     }}
                   >
+                    <FaSearch aria-hidden="true" />
                     {t("picker.findMatching")}
                   </button>
                 )}
@@ -864,6 +966,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       }, 450);
                     }}
                   >
+                    <FaObjectGroup aria-hidden="true" />
                     Merge {clipMenu.targets.length} clips
                   </button>
                 )}
@@ -877,6 +980,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       useMergeModeStore.getState().enter(initial);
                     }}
                   >
+                    <FaListOl aria-hidden="true" />
                     Merge clips in order…
                   </button>
                 )}
@@ -899,6 +1003,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                         }
                       }}
                     >
+                      <FaObjectUngroup aria-hidden="true" />
                       Unmerge clip
                     </button>
                   )}
@@ -918,6 +1023,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                     setClipMenu(null);
                   }}
                 >
+                  <FaImage aria-hidden="true" />
                   {t("picker.setThumbnail")}
                 </button>
               )}
@@ -926,11 +1032,12 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                 className="episode-context-menu-item danger"
                 onClick={() => void handleDeleteFromScenepack()}
               >
+                <FaTrash aria-hidden="true" />
                 {t("clip.deleteClips", { count: clipMenu.targets.length })}
               </button>
               </>
               )}
-            </div>
+            </ContextMenu>
           )}
         </>
       )}

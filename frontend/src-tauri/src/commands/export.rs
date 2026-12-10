@@ -13,6 +13,7 @@ use crate::utils::sidecar::{
     amverge_ai_command, amverge_command, amverge_exe_name, parse_progress_line, run_cli_process,
 };
 
+mod audio;
 mod hardware;
 mod ops;
 mod types;
@@ -113,6 +114,30 @@ fn cli_error_message(error: &serde_json::Map<String, Value>) -> String {
     "Export failed".to_string()
 }
 
+#[tauri::command]
+pub async fn export_audio_clip(
+    app: AppHandle,
+    source_path: String,
+    start_sec: Option<f64>,
+    end_sec: Option<f64>,
+    output_path: String,
+    format: String,
+) -> Result<String, String> {
+    audio::export_audio_clip_inner(app, source_path, start_sec, end_sec, output_path, format).await
+}
+
+#[tauri::command]
+pub async fn export_vocals_clip(
+    app: AppHandle,
+    source_path: String,
+    start_sec: Option<f64>,
+    end_sec: Option<f64>,
+    output_path: String,
+    format: String,
+) -> Result<String, String> {
+    audio::export_vocals_clip_inner(app, source_path, start_sec, end_sec, output_path, format).await
+}
+
 /// exports the selected clips with `amverge export --ipc`, forwarding progress; returns the produced paths
 #[tauri::command]
 pub async fn export_clips(
@@ -177,6 +202,68 @@ pub async fn export_clips(
         .and_then(|e| e.to_str())
         .unwrap_or("mp4")
         .to_ascii_lowercase();
+
+    let is_audio_only = export_options
+        .as_ref()
+        .map(|o| o.workflow() == "audio_only")
+        .unwrap_or(false)
+        || container == "mp3"
+        || container == "wav";
+
+    if is_audio_only {
+        let fmt = if container == "wav" { "wav" } else { "mp3" };
+        let ffmpeg = crate::utils::ffmpeg::resolve_bundled_tool(&app, "ffmpeg")?;
+        let total = clips.len();
+        let mut outputs: Vec<String> = Vec::with_capacity(total);
+
+        for (idx, clip) in clips.iter().enumerate() {
+            if abort_requested.load(Ordering::SeqCst) {
+                return Err("Export canceled.".to_string());
+            }
+
+            let out_path = if total == 1 {
+                normalized_save_path.clone()
+            } else {
+                let num = clip.scene_index.unwrap_or(idx as u32);
+                PathBuf::from(&out_dir).join(format!("{stem}_{num:04}.{fmt}"))
+            };
+            let out_str = out_path.to_string_lossy().to_string();
+
+            let pct = ((idx as f64 / total.max(1) as f64) * 100.0).round() as u8;
+            let _ = app.emit(
+                "scene_progress",
+                ProgressPayload {
+                    percent: pct,
+                    message: format!("Exporting audio {}/{}", idx + 1, total),
+                },
+            );
+
+            let ff = ffmpeg.clone();
+            let src = clip.input.clone();
+            let s_sec = clip.start_sec;
+            let e_sec = clip.end_sec;
+            let out_clone = out_str.clone();
+            let fmt_str = fmt.to_string();
+
+            let produced = tokio::task::spawn_blocking(move || {
+                audio::run_ffmpeg_audio_extract(&ff, &src, s_sec, e_sec, &out_clone, &fmt_str)
+            })
+            .await
+            .map_err(|e| format!("Audio export task failed: {e}"))??;
+
+            outputs.push(produced);
+        }
+
+        let _ = app.emit(
+            "scene_progress",
+            ProgressPayload {
+                percent: 100,
+                message: "Audio export complete".to_string(),
+            },
+        );
+        console_log("EXPORT|end", &format!("ok audio files={}", outputs.len()));
+        return Ok(outputs);
+    }
 
     let codec = codec_for(export_options.as_ref());
     let audio = export_options

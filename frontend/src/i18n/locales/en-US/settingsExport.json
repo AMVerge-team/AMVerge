@@ -201,6 +201,14 @@
       "upscalePass": {
         "label": "Upscaling",
         "description": "Creates a higher resolution copy of each exported file with AI."
+      },
+      "vocalIsolation": {
+        "label": "AI Voiceline Isolation",
+        "description": "Isolate speech and voicelines from clips using local AI."
+      },
+      "characterRecognition": {
+        "label": "Character Recognition",
+        "description": "Detect and cluster anime characters across episodes to build Scenepacks."
       }
     },
     "hideDisabled": {
@@ -265,12 +273,14 @@
   "models": {
     "categories": {
       "depth": "Depth Models",
-      "upscale": "Upscale Models"
+      "upscale": "Upscale Models",
+      "vocals": "Vocal Isolation Models"
     },
     "description": "Model weights used by this feature. Download them ahead of time for fast offline exporting.",
     "turnOn": {
       "depth": "Turn on the depth pass above to manage its models.",
-      "upscale": "Turn on the upscale pass above to manage its models."
+      "upscale": "Turn on the upscale pass above to manage its models.",
+      "vocals": "Turn on AI Voiceline Isolation above to manage its models."
     },
     "loading": "Loading models…",
     "count_one": "{{count}} model",

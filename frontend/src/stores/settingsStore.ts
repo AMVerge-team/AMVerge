@@ -72,6 +72,8 @@ export type GeneralSettings = {
     sceneScoutEnabled: boolean;
     depthPassEnabled: boolean;
     upscalePassEnabled: boolean;
+    vocalIsolationEnabled: boolean;
+    characterRecognitionEnabled: boolean;
     /** a switched-off feature disappears from the ui instead of being greyed out */
     hideDisabledFeatures: boolean;
     davinciResolveEnabled: boolean;
@@ -162,6 +164,8 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     sceneScoutEnabled: false,
     depthPassEnabled: false,
     upscalePassEnabled: false,
+    vocalIsolationEnabled: false,
+    characterRecognitionEnabled: false,
     hideDisabledFeatures: false,
     davinciResolveEnabled: false,
     davinciExportSelected: false,
@@ -306,7 +310,7 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
             setPlaybackVolume: (volume) => set({ playbackVolume: volume }),
             setPlaybackMuted: (muted) => set({ playbackMuted: muted }),
             setPlaybackSpeed: (speed) => {
-                const clamped = Math.max(0.25, Math.min(3, Math.round(speed * 100) / 100));
+                const clamped = Math.max(0.5, Math.min(2, Math.round(speed * 100) / 100));
                 set({ playbackSpeed: clamped });
             },
             setDiscordRPCEnabled: (enabled) =>

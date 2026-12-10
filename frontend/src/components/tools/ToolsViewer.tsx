@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FaExpand, FaPause, FaPlay } from "react-icons/fa";
+import { FaCamera, FaExpand, FaFolderOpen, FaPause, FaPlay } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 
 import Tooltip from "../common/Tooltip";
 import LoadingSpinner from "../common/LoadingSpinner";
+import ContextMenu from "../common/ContextMenu";
+import { exportVideoFrameDialog } from "../../utils/exportVideoFrame";
 import { useToolsStore } from "../../stores/toolsStore";
 import { useToolsPlayable } from "../../features/tools/useToolsPlayable";
 import { UPSCALE_MODEL_OPTIONS } from "../../features/export/postPasses";
@@ -55,6 +57,11 @@ export default function ToolsViewer() {
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    target: "original" | "processed";
+  } | null>(null);
   // the source's real size (what plays may be a smaller copy); the result is it times the model's scale
   const [inputSize, setInputSize] = useState<Size | null>(null);
   const sourcePath = source?.path ?? null;
@@ -277,7 +284,11 @@ export default function ToolsViewer() {
       muted
       playsInline
       onClick={togglePlay}
-      onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setContextMenu({ x: e.clientX, y: e.clientY, target: "original" });
+      }}
       onDurationChange={(e) => setDuration(e.currentTarget.duration)}
       onPlay={() => {
         setPlaying(true);
@@ -315,6 +326,11 @@ export default function ToolsViewer() {
         muted
         playsInline
         onClick={togglePlay}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setContextMenu({ x: e.clientX, y: e.clientY, target: "processed" });
+        }}
         onLoadedMetadata={() => follow()}
       />
     );
@@ -357,10 +373,67 @@ export default function ToolsViewer() {
   const aspect = inputSize && inputSize.width > 0 && inputSize.height > 0 ? inputSize.width / inputSize.height : 16 / 9;
   const pairStyle = { "--tools-aspect": aspect } as React.CSSProperties;
 
+  const ctxSourcePath =
+    contextMenu?.target === "processed"
+      ? (compare?.processed ?? null)
+      : (comparing ? compare?.original : source?.path) ?? null;
+  const ctxTimeOffset =
+    contextMenu?.target === "original" && !comparing && range ? range.startSec : 0;
+
   return (
     <div className="tools-pair" style={pairStyle}>
       {player(leftFrameRef, t("tools.viewer.original"), left, true, inputSize)}
       {player(rightFrameRef, t(`tools.viewer.result.${kind}`), right, rightHasVideo, outputSize)}
+
+      {contextMenu && (
+        <ContextMenu
+          id="video-player"
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+        >
+          {!rendering && (
+            <button
+              className="episode-context-menu-item"
+              onClick={() => {
+                setContextMenu(null);
+                togglePlay();
+              }}
+            >
+              {playing ? <FaPause aria-hidden="true" /> : <FaPlay aria-hidden="true" />}
+              {playing ? t("tools.viewer.pause") : t("tools.viewer.play")}
+            </button>
+          )}
+          {ctxSourcePath && (
+            <>
+              {!rendering && <div className="episode-context-menu-divider" />}
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  const videoEl =
+                    contextMenu.target === "processed" ? followRef.current : leadRef.current;
+                  const frameTime = ctxTimeOffset + (videoEl?.currentTime ?? current);
+                  setContextMenu(null);
+                  void exportVideoFrameDialog(ctxSourcePath, frameTime);
+                }}
+              >
+                <FaCamera aria-hidden="true" />
+                Export Frame (Full Res PNG)
+              </button>
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  setContextMenu(null);
+                  void invoke("reveal_in_file_manager", { path: ctxSourcePath }).catch(() => {});
+                }}
+              >
+                <FaFolderOpen aria-hidden="true" />
+                Reveal Source File
+              </button>
+            </>
+          )}
+        </ContextMenu>
+      )}
     </div>
   );
 }

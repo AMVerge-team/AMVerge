@@ -4,10 +4,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import { FaCheck, FaChevronRight, FaDatabase, FaEye, FaEyeSlash, FaPlus, FaSearch, FaSpinner, FaTimes, FaTrashAlt, FaVideo } from '../icons/animated';
 import { FiDatabase } from '../icons/animated';
+import { FaEdit, FaFolderOpen, FaRedo } from "react-icons/fa";
 import { DatabaseImportIcon } from "../icons/ToolbarIcons";
 
 import ModalShell from "../common/ModalShell";
 import Tooltip from "../common/Tooltip";
+import ContextMenu from "../common/ContextMenu";
 import HoverMarqueeText from "../common/HoverMarqueeText";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
@@ -576,17 +578,15 @@ export function SceneScoutPanel() {
 
       {menu && (() => {
         const close = () => setMenu(null);
-        const menuStyle = {
-          left: Math.min(menu.x, window.innerWidth - 220),
-          top: Math.min(menu.y, window.innerHeight - 240),
-        };
 
         if (menu.kind === "panel") {
           return (
-            <div
-              className="episode-context-menu scene-scout-db-menu"
-              style={menuStyle}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id="scene-scout-database"
+              x={menu.x}
+              y={menu.y}
+              onClose={close}
+              className="scene-scout-db-menu"
             >
               <button
                 type="button"
@@ -596,6 +596,7 @@ export function SceneScoutPanel() {
                   void startCreate();
                 }}
               >
+                <FaPlus aria-hidden="true" />
                 New Collection
               </button>
               <button
@@ -606,6 +607,7 @@ export function SceneScoutPanel() {
                   void startOpen();
                 }}
               >
+                <FaFolderOpen aria-hidden="true" />
                 Import Collection (.scoutdb)
               </button>
               <div className="episode-context-menu-separator" />
@@ -617,9 +619,10 @@ export function SceneScoutPanel() {
                   void refresh();
                 }}
               >
+                <FaRedo aria-hidden="true" />
                 Refresh Collections
               </button>
-            </div>
+            </ContextMenu>
           );
         }
 
@@ -628,10 +631,12 @@ export function SceneScoutPanel() {
           const allHidden = paths.every((p) => hiddenVideos.some((h) => samePath(h, p)));
           const singleVideo = menu.videos.length === 1 ? menu.videos[0] : null;
           return (
-            <div
-              className="episode-context-menu scene-scout-db-menu"
-              style={menuStyle}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id="scene-scout-database"
+              x={menu.x}
+              y={menu.y}
+              onClose={close}
+              className="scene-scout-db-menu"
             >
               <button
                 type="button"
@@ -641,6 +646,7 @@ export function SceneScoutPanel() {
                   close();
                 }}
               >
+                {allHidden ? <FaEye aria-hidden="true" /> : <FaEyeSlash aria-hidden="true" />}
                 {allHidden ? "Show in searches" : "Hide from searches"}
               </button>
               {singleVideo && (
@@ -652,23 +658,25 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
+                  <FaFolderOpen aria-hidden="true" />
                   {getRevealInFileManagerLabel()}
                 </button>
               )}
               <div className="episode-context-menu-separator" />
               <button
                 type="button"
-                className="episode-context-menu-item scene-scout-menu-danger"
+                className="episode-context-menu-item danger"
                 onClick={() => {
                   setVideosToDelete({ videos: menu.videos, database: menu.database });
                   close();
                 }}
               >
+                <FaTrashAlt aria-hidden="true" />
                 {menu.videos.length > 1
                   ? `Remove ${menu.videos.length} videos from collection`
                   : "Remove from collection"}
               </button>
-            </div>
+            </ContextMenu>
           );
         }
 
@@ -677,10 +685,12 @@ export function SceneScoutPanel() {
         const toAdd = menu.paths.filter((p) => !inSearch(p));
         const allActive = toAdd.length === 0;
         return (
-          <div
-            className="episode-context-menu scene-scout-db-menu"
-            style={menuStyle}
-            onClick={(e) => e.stopPropagation()}
+          <ContextMenu
+            id="scene-scout-database"
+            x={menu.x}
+            y={menu.y}
+            onClose={close}
+            className="scene-scout-db-menu"
           >
             {single && (
               <button
@@ -692,6 +702,7 @@ export function SceneScoutPanel() {
                   void openQueueModal(single.path);
                 }}
               >
+                <FaDatabase aria-hidden="true" />
                 Open Collection Queue
               </button>
             )}
@@ -703,6 +714,7 @@ export function SceneScoutPanel() {
                 close();
               }}
             >
+              {allActive ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
               {allActive
                 ? n > 1
                   ? `Exclude ${n} collections from search`
@@ -722,6 +734,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
+                  <FaEdit aria-hidden="true" />
                   Rename
                 </button>
                 <button
@@ -732,6 +745,7 @@ export function SceneScoutPanel() {
                     close();
                   }}
                 >
+                  <FaFolderOpen aria-hidden="true" />
                   {getRevealInFileManagerLabel()}
                 </button>
               </>
@@ -746,21 +760,23 @@ export function SceneScoutPanel() {
                 close();
               }}
             >
+              <FaTimes aria-hidden="true" />
               {n > 1 ? `Remove ${n} collections from list` : "Remove from list"}
             </button>
             {single && (
               <button
                 type="button"
-                className="episode-context-menu-item scene-scout-menu-danger"
+                className="episode-context-menu-item danger"
                 onClick={() => {
                   setDatabaseToDelete(single);
                   close();
                 }}
               >
+                <FaTrashAlt aria-hidden="true" />
                 Delete from disk
               </button>
             )}
-          </div>
+          </ContextMenu>
         );
       })()}
 

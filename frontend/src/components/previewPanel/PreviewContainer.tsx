@@ -140,6 +140,24 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     () => (focusedClipId ? clips.find(c => c.id === focusedClipId) ?? null : null),
     [clips, focusedClipId]
   );
+  const focusedClipIndex = React.useMemo(
+    () => (focusedClipId ? clips.findIndex(c => c.id === focusedClipId) : -1),
+    [clips, focusedClipId]
+  );
+  const stepFocusedClip = React.useCallback(
+    (delta: -1 | 1) => {
+      const nextIdx = focusedClipIndex + delta;
+      if (focusedClipIndex < 0 || nextIdx < 0 || nextIdx >= clips.length) return;
+      const target = clips[nextIdx];
+      const state = useAppStateStore.getState();
+      state.setSelectedClips(new Set([target.id]));
+      state.setFocusedClip(target.src);
+      state.setFocusedClipId(target.id);
+    },
+    [clips, focusedClipIndex]
+  );
+  const hasPrevClip = focusedClipIndex > 0;
+  const hasNextClip = focusedClipIndex >= 0 && focusedClipIndex < clips.length - 1;
   const hasSource = !!props.sourceClip && !!sourceClipObj;
 
   // the clip's jpg poster covers the panel while its video loads, so a click never shows black
@@ -567,11 +585,25 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                   clipId={sourceClipObj?.id}
                   startTime={sceneStartTime}
                   endTime={sceneEndTime}
+                  sourcePath={
+                    mergedSegments
+                      ? (mergedPreviewSrc ?? undefined)
+                      : sceneRange
+                        ? sceneRange.videoPath
+                        : (sourceClipObj?.clipPath || sourcePath || undefined)
+                  }
+                  sourceTimeOffset={
+                    sceneRange && !inSceneRangeSeekFallback ? sceneRange.startSec : 0
+                  }
                   onTimeUpdate={handlePlayerTimeUpdate}
                   onDurationChange={setPlayerDuration}
                   seekRequest={seekRequest}
                   scrubbing={filmstripScrubbing}
                   poster={previewPoster}
+                  onPrevClip={() => stepFocusedClip(-1)}
+                  onNextClip={() => stepFocusedClip(1)}
+                  hasPrevClip={hasPrevClip}
+                  hasNextClip={hasNextClip}
                   onError={() => {
                     if (sceneRangeKey) {
                       if (inSceneRangeSeekFallback) setSceneRangeErrorKey(sceneRangeKey);

@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
@@ -750,13 +750,27 @@ pub fn parse_progress_line(line: &str) -> Option<(u8, String)> {
 }
 
 pub async fn run_cli_process<F>(
-    mut cmd: Command,
+    cmd: Command,
     label: &str,
     pid_tracker: Option<&Arc<Mutex<Vec<u32>>>>,
-    mut on_stderr_line: F,
+    on_stderr_line: F,
 ) -> Result<CliOutput, String>
 where
     F: FnMut(&str) + Send + 'static,
+{
+    run_cli_process_streaming(cmd, label, pid_tracker, |_| {}, on_stderr_line).await
+}
+
+pub async fn run_cli_process_streaming<FO, FE>(
+    mut cmd: Command,
+    label: &str,
+    pid_tracker: Option<&Arc<Mutex<Vec<u32>>>>,
+    mut on_stdout_line: FO,
+    mut on_stderr_line: FE,
+) -> Result<CliOutput, String>
+where
+    FO: FnMut(&str) + Send + 'static,
+    FE: FnMut(&str) + Send + 'static,
 {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
@@ -788,7 +802,12 @@ where
 
     let stdout_string = tokio::task::spawn_blocking(move || {
         let mut buf = String::new();
-        BufReader::new(stdout).read_to_string(&mut buf).map(|_| buf)
+        for line in BufReader::new(stdout).lines().flatten() {
+            on_stdout_line(&line);
+            buf.push_str(&line);
+            buf.push('\n');
+        }
+        Ok::<String, std::io::Error>(buf)
     })
     .await
     .map_err(|e| format!("stdout thread panicked: {e}"))?
