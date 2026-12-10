@@ -3,8 +3,19 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { useTranslation } from "react-i18next";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  FaFilm,
+  FaImage,
+  FaListOl,
+  FaObjectGroup,
+  FaObjectUngroup,
+  FaSearch,
+  FaTrash,
+  FaWrench,
+} from "react-icons/fa";
 import { LazyClip } from "./LazyClip.tsx"
 import { SelectionActionBar } from "./SelectionActionBar.tsx";
+import ContextMenu from "../common/ContextMenu";
 import { useStaggeredMountQueue } from "./staggeredMountQueue.ts";
 import useViewportAwareProxyQueue from "./proxyQueue.ts";
 import useViewportAwareWebpQueue from "./webpQueue.ts";
@@ -20,8 +31,23 @@ import { deliverExportedFiles } from "../../features/export/deliverExports.ts";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../../features/export/remuxPolicy.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { useContextMenuStore } from "../../stores/contextMenuStore.ts";
+import {
+  clipSkipKind,
+  ensureEpisodeSkipRanges,
+  useSkipFilterStore,
+} from "../../features/clips/skipRanges.ts";
+import { useMergeModeStore } from "../../stores/mergeModeStore.ts";
+import {
+  isMergedClip,
+  mergeClipsInList,
+  syncEpisodeClips,
+  unmergeClipInList,
+} from "../../features/clips/mergeClips.ts";
 import { useScenePreviewStore } from "../../stores/scenePreviewStore.ts";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore.ts";
+import { useCharacterStore } from "../../stores/characterStore.ts";
+import { scopeKeyForEpisodeIds } from "../../types/characters.ts";
+import { mediaSrc } from "../../utils/mediaSrc.ts";
 import { removeClipsFromScenepack } from "../../utils/scenepackStorage.ts";
 import type { ClipItem } from "../../types/domain.ts";
 import { canFindFlowFrom, flowSourceForClip } from "../../features/sceneScout/motion.ts";
@@ -43,13 +69,15 @@ const loadingReplacesGrid = (s: { loading: boolean; activeOperation: string | nu
 
 export default function ClipsContainer({ cols, active = true }: { cols?: number; active?: boolean }) {
   const { t } = useTranslation("library");
-  const clips = useAppStateStore((state) => state.clips);
+  const rawClips = useAppStateStore((state) => state.clips);
+  const hideSkipRanges = useSkipFilterStore((state) => state.hideSkipRanges);
   const gridBusy = useAppStateStore(loadingReplacesGrid);
   const scoutFlowMode = useSceneScoutStore((state) => state.mode === "flow");
   const isScoutSearching = useSceneScoutStore((state) =>
     state.mode === "flow" ? state.flowSearching : state.searching
   );
   const scoutLastQuery = useSceneScoutStore((state) => state.lastQuery);
+  const scoutLastQueryImage = useSceneScoutStore((state) => state.lastQueryImage);
   const scoutHasFlowClip = useSceneScoutStore((state) => state.flowFrom !== null);
   const importToken = useAppStateStore((state) => state.importToken);
   const setFocusedClip = useAppStateStore((state) => state.setFocusedClip);
@@ -71,10 +99,70 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   // one field, not the whole settings store, so a settings change doesn't re-render the grid
   const episodesPath = useGeneralSettingsStore((state) => state.episodesPath);
   const openedEpisodeId = useEpisodePanelRuntimeStore((state) => state.openedEpisodeId);
+  const openedEpisode = useEpisodePanelRuntimeStore((state) =>
+    state.openedEpisodeId ? state.episodes.find((ep) => ep.id === state.openedEpisodeId) ?? null : null
+  );
+  const skipRanges = activePage === "home" ? openedEpisode?.skipRanges : undefined;
+
+  useEffect(() => {
+    if (activePage !== "home" || !openedEpisode) return;
+    if (openedEpisode.skipRanges !== undefined) return;
+    void ensureEpisodeSkipRanges(openedEpisode.id, openedEpisode.videoPath);
+  }, [activePage, openedEpisode]);
+
+  const clips = useMemo(() => {
+    if (!hideSkipRanges || !skipRanges || skipRanges.length === 0) return rawClips;
+    return rawClips.filter((c) => clipSkipKind(c, skipRanges) === null);
+  }, [rawClips, hideSkipRanges, skipRanges]);
   // just the opened episode's import method
   const openedImportMethod = useEpisodePanelRuntimeStore(
     (state) => state.episodes.find((e) => e.id === state.openedEpisodeId)?.importMethod
   );
+
+  // cached character recognition clusters for the currently opened Library episode
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
+  const openedScopeKey = openedEpisodeId ? scopeKeyForEpisodeIds([openedEpisodeId]) : "";
+  const episodeCharacterResult = useCharacterStore((s) =>
+    openedScopeKey ? s.resultsByScope[openedScopeKey] ?? null : null
+  );
+  const episodeCharactersChecked = useCharacterStore((s) =>
+    openedScopeKey ? Boolean(s.checkedScopes[openedScopeKey]) : true
+  );
+  const activeCharacterFilterId = useCharacterStore((s) =>
+    openedEpisodeId ? s.activeCharacterFilterByEpisode[openedEpisodeId] ?? null : null
+  );
+  const setEpisodeCharacterFilter = useCharacterStore((s) => s.setEpisodeCharacterFilter);
+
+  useEffect(() => {
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || episodeCharactersChecked) return;
+    void useCharacterStore.getState().loadCharactersForEpisodes([openedEpisodeId]);
+  }, [characterRecognitionEnabled, activePage, openedEpisodeId, episodeCharactersChecked]);
+
+  const episodeCharacters = useMemo(() => {
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || !episodeCharacterResult) return [];
+    return [...episodeCharacterResult.characters].sort(
+      (a, b) => b.sceneCount - a.sceneCount || b.totalDurationSec - a.totalDurationSec
+    );
+  }, [characterRecognitionEnabled, activePage, openedEpisodeId, episodeCharacterResult]);
+
+  const displayedClips = useMemo(() => {
+    if (!characterRecognitionEnabled || activePage !== "home" || !openedEpisodeId || !activeCharacterFilterId) return clips;
+    const activeChar = episodeCharacters.find((c) => c.id === activeCharacterFilterId);
+    if (!activeChar) return clips;
+    const clipIds = new Set(activeChar.scenes.map((sc) => sc.clipId));
+    return clips.filter((clip) => {
+      if (clipIds.has(clip.id)) return true;
+      if (clip.startSec !== undefined && clip.endSec !== undefined) {
+        return activeChar.scenes.some(
+          (sc) =>
+            sc.episodeId === openedEpisodeId &&
+            Math.abs(sc.startSec - clip.startSec!) < 0.25 &&
+            Math.abs(sc.endSec - clip.endSec!) < 0.25
+        );
+      }
+      return false;
+    });
+  }, [activePage, openedEpisodeId, activeCharacterFilterId, episodeCharacters, clips]);
 
   const activeCols = cols ?? defaultCols;
 
@@ -89,14 +177,28 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const handleClipContextMenu = useCallback(
     (event: React.MouseEvent, clip: ClipItem) => {
       if (activePage !== "scenepacks") {
+        const selected = useAppStateStore.getState().selectedClips;
+        const inSelection = selected.has(clip.id);
+        const targets =
+          activePage === "home" && inSelection
+            ? useAppStateStore.getState().clips.filter((c) => selected.has(c.id))
+            : [clip];
         const hasShowInEpisode =
           activePage === "sceneScout" && libraryClipFor(clip.src, clip.startSec ?? 0) !== null;
-        // the menu has find clips that flow, show in episode (scene scout), and open in tools
-        if (!canFindFlowFrom(clip, activePage, sceneScoutEnabled) && !flowSourceForClip(clip) && !hasShowInEpisode) return;
+        const hasHomeMergeActions = activePage === "home";
+        // the menu has find clips that flow, show in episode (scene scout), merge/unmerge (home), and open in tools
+        if (
+          !hasHomeMergeActions &&
+          !canFindFlowFrom(clip, activePage, sceneScoutEnabled) &&
+          !flowSourceForClip(clip) &&
+          !hasShowInEpisode
+        ) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         useContextMenuStore.getState().openContextMenu("clip-flow");
-        setClipMenu({ x: event.clientX, y: event.clientY, targets: [clip], kind: "flow" });
+        setClipMenu({ x: event.clientX, y: event.clientY, targets, kind: "flow" });
         return;
       }
       event.preventDefault();
@@ -135,6 +237,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
           openTools(source);
         }}
       >
+        <FaWrench aria-hidden="true" />
         {t("clip.openInTools")}
       </button>
     );
@@ -265,8 +368,18 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     }
   }, [setLoading]);
 
+  // exit merge order mode whenever the user switches episode or page
+  useEffect(() => {
+    useMergeModeStore.getState().exit();
+  }, [openedEpisodeId, activePage]);
+
   const handleClipClick = useCallback(
     (clipId: string, clipSrc: string, index: number, e: React.MouseEvent<HTMLDivElement>) => {
+      if (activePage === "home" && useMergeModeStore.getState().active) {
+        useMergeModeStore.getState().toggleClip(clipId);
+        return;
+      }
+
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
       const isShift = e.shiftKey;
 
@@ -303,12 +416,16 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       setFocusedClip(clipSrc);
       setFocusedClipId(clipId);
     },
-    [setFocusedClip, setFocusedClipId, setSelectedClips]
+    [activePage, setFocusedClip, setFocusedClipId, setSelectedClips]
   );
 
   const handleToggleSelection = useCallback(
     (clipId: string, e: React.MouseEvent) => {
       e.stopPropagation(); // Don't trigger focus click
+      if (activePage === "home" && useMergeModeStore.getState().active) {
+        useMergeModeStore.getState().toggleClip(clipId);
+        return;
+      }
       startTransition(() => {
         setSelectedClips((prev) => {
           const next = new Set(prev);
@@ -317,7 +434,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         });
       });
     },
-    [setSelectedClips]
+    [activePage, setSelectedClips]
   );
 
   // handles double-click on a clip tile (toggle export selection, checkmark only)
@@ -343,15 +460,15 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   const gridWindow = useGridWindow({
     scrollRef: containerRef,
     gridEl,
-    itemCount: clips.length,
+    itemCount: displayedClips.length,
     columns: gridColumns,
   });
   const visibleClips = useMemo(
     () =>
-      clips
+      displayedClips
         .slice(gridWindow.start, gridWindow.end)
         .map((clip, offset) => ({ clip, index: gridWindow.start + offset })),
-    [clips, gridWindow.start, gridWindow.end]
+    [displayedClips, gridWindow.start, gridWindow.end]
   );
 
   // the grid stays mounted on other pages, but display:none can drop its scroll offset, so it is restored
@@ -704,7 +821,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               )
               : activePage === "sceneScout"
               ? (
-                scoutLastQuery ? (
+                scoutLastQuery || scoutLastQueryImage ? (
                   <>{t("emptyGrid.searchNoMatch.title")}<br/>{t("emptyGrid.searchNoMatch.hint")}</>
                 ) : (
                   <>{t("emptyGrid.searchIdle.title")}<br/>{t("emptyGrid.searchIdle.hint")}</>
@@ -715,7 +832,45 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         </div>
       ) : (
         <>
-          <SelectionActionBar />
+          {activePage === "home" && openedEpisodeId && episodeCharacters.length > 0 && (
+            <div className="char-filter-strip" role="tablist" aria-label="Filter by character">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCharacterFilterId === null}
+                className={`char-filter-pill is-reset${activeCharacterFilterId === null ? " is-active" : ""}`}
+                onClick={() => setEpisodeCharacterFilter(openedEpisodeId, null)}
+              >
+                All <span className="char-filter-pill-count">{clips.length}</span>
+              </button>
+              {episodeCharacters.map((char) => {
+                const isActive = activeCharacterFilterId === char.id;
+                return (
+                  <button
+                    key={char.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`char-filter-pill${isActive ? " is-active" : ""}`}
+                    onClick={() =>
+                      setEpisodeCharacterFilter(openedEpisodeId, isActive ? null : char.id)
+                    }
+                  >
+                    {char.thumbnailPath && (
+                      <img
+                        className="char-filter-pill-avatar"
+                        src={mediaSrc(char.thumbnailPath)}
+                        alt=""
+                        loading="lazy"
+                      />
+                    )}
+                    <span>{char.name}</span>
+                    <span className="char-filter-pill-count">{char.sceneCount}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div
             key={importToken}
             className={`clips-grid${introHold ? " clips-grid-intro-hold" : ""}`}
@@ -749,11 +904,14 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
             ))}
           </div>
 
+          <SelectionActionBar />
+
           {clipMenu && (
-            <div
-              className="episode-context-menu"
-              style={{ left: clipMenu.x, top: clipMenu.y }}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id={clipMenu.kind === "flow" ? "clip-flow" : "scenepack-clip"}
+              x={clipMenu.x}
+              y={clipMenu.y}
+              onClose={() => setClipMenu(null)}
             >
               {clipMenu.kind === "flow" ? (
                 <>
@@ -769,6 +927,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                         openEpisodeById(match.episode.id, { showHome: true, focusClipId: match.clip.id });
                       }}
                     >
+                      <FaFilm aria-hidden="true" />
                       {t("release202:showInEpisode")}
                     </button>
                   );
@@ -782,10 +941,72 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       if (source) void useSceneScoutStore.getState().startFlowSearch(source, { pick: true });
                     }}
                   >
+                    <FaSearch aria-hidden="true" />
                     {t("picker.findMatching")}
                   </button>
                 )}
                 {openInToolsItem(clipMenu.targets)}
+                {activePage === "home" && clipMenu.targets.length >= 2 && (
+                  <button
+                    className="episode-context-menu-item"
+                    onClick={() => {
+                      const ids = clipMenu.targets.map((c) => c.id);
+                      setClipMenu(null);
+                      const res = mergeClipsInList(useAppStateStore.getState().clips, ids);
+                      if (!res) return;
+                      syncEpisodeClips(openedEpisodeId, res.nextClips);
+                      setSelectedClips(new Set([res.unified.id]));
+                      setFocusedClip(res.unified.src);
+                      setFocusedClipId(res.unified.id);
+                      useMergeModeStore.getState().setJustMergedId(res.unified.id);
+                      window.setTimeout(() => {
+                        if (useMergeModeStore.getState().justMergedId === res.unified.id) {
+                          useMergeModeStore.getState().setJustMergedId(null);
+                        }
+                      }, 450);
+                    }}
+                  >
+                    <FaObjectGroup aria-hidden="true" />
+                    Merge {clipMenu.targets.length} clips
+                  </button>
+                )}
+                {activePage === "home" && (
+                  <button
+                    className="episode-context-menu-item"
+                    onClick={() => {
+                      const initial = clipMenu.targets.map((c) => c.id);
+                      setClipMenu(null);
+                      setSelectedClips(new Set());
+                      useMergeModeStore.getState().enter(initial);
+                    }}
+                  >
+                    <FaListOl aria-hidden="true" />
+                    Merge clips in order…
+                  </button>
+                )}
+                {activePage === "home" &&
+                  clipMenu.targets.length === 1 &&
+                  isMergedClip(clipMenu.targets[0]) && (
+                    <button
+                      className="episode-context-menu-item"
+                      onClick={() => {
+                        const targetId = clipMenu.targets[0].id;
+                        setClipMenu(null);
+                        const res = unmergeClipInList(useAppStateStore.getState().clips, targetId);
+                        if (!res) return;
+                        syncEpisodeClips(openedEpisodeId, res.nextClips);
+                        setSelectedClips(new Set(res.restored.map((c) => c.id)));
+                        const first = res.restored[0];
+                        if (first) {
+                          setFocusedClip(first.src);
+                          setFocusedClipId(first.id);
+                        }
+                      }}
+                    >
+                      <FaObjectUngroup aria-hidden="true" />
+                      Unmerge clip
+                    </button>
+                  )}
                 </>
               ) : (
               <>
@@ -802,6 +1023,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                     setClipMenu(null);
                   }}
                 >
+                  <FaImage aria-hidden="true" />
                   {t("picker.setThumbnail")}
                 </button>
               )}
@@ -810,11 +1032,12 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                 className="episode-context-menu-item danger"
                 onClick={() => void handleDeleteFromScenepack()}
               >
+                <FaTrash aria-hidden="true" />
                 {t("clip.deleteClips", { count: clipMenu.targets.length })}
               </button>
               </>
               )}
-            </div>
+            </ContextMenu>
           )}
         </>
       )}

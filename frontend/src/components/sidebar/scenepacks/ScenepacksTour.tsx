@@ -109,7 +109,7 @@ export function ScenepacksTour() {
   // Gate on the live sandbox state and the real DOM, never on a useState flag: StrictMode's
   // double mount keeps state across its effect replay, so a boolean can read "ready" while the
   // pre-sandbox ui (real packs, top "+" button) is still painted. Until the sandbox's own
-  // empty-state button exists there is nothing to measure — the highlight's first appearance
+  // empty-state button exists there is nothing to measure - the highlight's first appearance
   // must be on "Create your first Scenepack", not a glide down from the top of the app
   const canMeasure = useCallback(() => {
     if (savedRef.current === null) return false;
@@ -126,7 +126,7 @@ export function ScenepacksTour() {
         body: (
           <>
             <p style={{ margin: 0 }}>
-              <b>Scenepacks</b> let you gather your favorite clips into one reusable collection, so you can free up space by deleting library episodes and stay organized.
+              <b>Scenepacks</b> let you gather your favorite clips into one reusable collection, so you can free up space by deleting Library episodes and stay organized.
             </p>
             <p style={{ margin: "8px 0 0" }}>
               Add clips from <b>Library</b> or <b>Scene Scout</b>, drag them into the order you want, and organize
@@ -161,7 +161,7 @@ export function ScenepacksTour() {
         title: "2. Open Your Scenepack",
         body: (
           <>
-            Click your new scenepack in the sidebar to open it and view its clips in the grid.
+            Click your new Scenepack in the sidebar to open it and view its clips in the grid.
           </>
         ),
       },

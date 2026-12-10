@@ -7,6 +7,7 @@ type GridPageLayoutProps = {
   active: boolean;
   intro?: boolean;
   showImportControls?: boolean;
+  showToolbar?: boolean;
   /** left side of the info bar - episode filename, or the scenepack's name */
   infoText?: ReactNode;
   /** optional replacement for the clip grid (e.g. ScenepacksHero when no pack is opened) */
@@ -18,17 +19,20 @@ export default function GridPageLayout({
   active,
   intro = false,
   showImportControls = true,
+  showToolbar = true,
   infoText,
   left,
 }: GridPageLayoutProps) {
   return (
     <>
-      <div
-        className={intro ? "app-intro" : undefined}
-        style={intro ? { ["--intro-delay" as any]: "0ms" } : undefined}
-      >
-        <ImportButtons showImportControls={showImportControls} />
-      </div>
+      {showToolbar && (
+        <div
+          className={intro ? "app-intro" : undefined}
+          style={intro ? { ["--intro-delay" as any]: "0ms" } : undefined}
+        >
+          <ImportButtons showImportControls={showImportControls} />
+        </div>
+      )}
 
       <div className="main-layout-wrapper">
         <MainLayout intro={intro} active={active} left={left} />

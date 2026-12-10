@@ -19,7 +19,7 @@ export function SceneScoutTour() {
 
   const focusedClipId = useAppStateStore((s) => s.focusedClipId);
 
-  // post-preview info steps: 0 = preview & export, 1 = manage collections, 2 = match & toolbar
+  // post-preview info steps: 0 = preview & export, 1 = persistent collection queue, 2 = manage collections, 3 = reference image search, 4 = match & toolbar
   const [infoOffset, setInfoOffset] = useState(0);
   // the tour opens on a centered welcome card (like getting started); the spotlight steps follow
   const [introDone, setIntroDone] = useState(false);
@@ -109,16 +109,16 @@ export function SceneScoutTour() {
         interactive: true,
         hideNext: true,
         hideBack: true,
-        title: "2. Add Videos & Detection Modes",
+        title: "2. Add Videos & Collection Queue",
         body: (
           <>
             <p style={{ margin: 0 }}>
-              Click <b>Add Videos</b>, select the sample clips from <b>From Library</b>, and click{" "}
-              <b>Add to collection</b>.
+              Click <b>Add Videos</b> to open the <b>Collection Queue</b>, add the sample clips from{" "}
+              <b>From Library</b>, and click <b>Start Queue</b>.
             </p>
             <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
-              When importing from <b>From your computer</b>, you can pick <b>AI Scene Detection</b> (accurate cuts),{" "}
-              <b>Keyframe Detection</b> (fast but less accurate), or <b>Skip detection</b> (treat each file as 1 scene).
+              When adding files or folders from your computer, you can pick <b>AI Scene Detection</b> (accurate cuts),{" "}
+              <b>Keyframe Detection</b> (fast), or <b>Skip detection</b> (1 scene per file) per video or for the whole batch.
             </p>
           </>
         ),
@@ -179,9 +179,27 @@ export function SceneScoutTour() {
         ),
       },
       {
+        id: "collection-queue",
+        targets: ["add-episode", "hero-add-btn"],
+        title: "6. Persistent Collection Queue",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Add individual videos or whole folders with <b>Include subfolders</b> enabled, switch between collections
+              using the tabs, and edit the queue live while it runs.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              Queues are saved inside each <code>.scoutdb</code> file, so you can <b>Pause</b>, <b>Stop</b>, or recover
+              after a crash and resume right where you left off. Click the <b>queue icon</b> on the floating progress card
+              from any page to monitor live progress, elapsed time, and ETA.
+            </p>
+          </>
+        ),
+      },
+      {
         id: "manage-collections",
         targets: ["searching", "all-databases"],
-        title: "6. Manage Collections & Episodes",
+        title: "7. Manage Collections & Episodes",
         body: (
           <>
             In the left panel, click a collection's <b>checkbox</b> (or double-click it) to include or exclude it from
@@ -192,9 +210,26 @@ export function SceneScoutTour() {
         ),
       },
       {
+        id: "search-reference-image",
+        targets: ["search-image-btn"],
+        title: "8. Search by Reference Image",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Click the <b>image icon</b> (or drag &amp; drop an image or press <b>Ctrl+V</b> to paste a screenshot) to
+              search your collections by visual reference instead of—or alongside—text.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              Leave the text box empty to match the image on its own, or add a description and use the{" "}
+              <b>Image ↔ Text</b> slider to balance both.
+            </p>
+          </>
+        ),
+      },
+      {
         id: "match-toolbar",
         targets: ["mode-tabs"],
-        title: "7. Match Mode & Toolbar",
+        title: "9. Match Mode & Toolbar",
         body: (
           <>
             Switch to <b>Match</b> anytime to drop a clip and find visually similar scenes across your collections. You

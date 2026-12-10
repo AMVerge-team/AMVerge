@@ -19,6 +19,7 @@
 @import "./common/v1ImportNotice.css";
 @import "./common/tooltip.css";
 @import "./home/clipsGrid.css";
+@import "./home/clipFilmstrip.css";
 @import "./home/importButtons.css";
 @import "./home/layout.css";
 @import "./home/preview/panel.css";
@@ -44,6 +45,7 @@
 @import "./settings/cropModal.css";
 @import "./menu/credits.css";
 @import "./scenepacks.css";
+@import "./character-recognition.css";
 @import "./sceneScout.css";
 @import "./events/browser.css";
 @import "./events/detail.css";

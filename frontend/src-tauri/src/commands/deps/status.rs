@@ -77,6 +77,15 @@ pub struct AiEnvStatus {
     pub gpu_name: Option<String>,
 }
 
+pub(crate) fn apply_uv_env(cmd: &mut Command, python_dir: &Path, cache_dir: &Path) {
+    cmd.env("UV_PYTHON_INSTALL_DIR", python_dir);
+    cmd.env("UV_CACHE_DIR", cache_dir);
+    cmd.env("UV_PYTHON_PREFERENCE", "only-managed");
+    cmd.env("UV_PYTHON_DOWNLOADS", "automatic");
+    cmd.env("UV_NO_CONFIG", "1");
+    cmd.env("UV_CONCURRENT_DOWNLOADS", "8");
+}
+
 /// interpreters and wheel cache live in app data, so uninstalling leaves nothing behind
 pub(crate) fn uv_command(app: &AppHandle) -> Result<Command, String> {
     let uv = uv_binary(app)?;
@@ -95,11 +104,31 @@ pub(crate) fn uv_command(app: &AppHandle) -> Result<Command, String> {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    cmd.env("UV_PYTHON_INSTALL_DIR", uv_python_dir(app)?);
-    cmd.env("UV_CACHE_DIR", uv_cache_dir(app)?);
-    cmd.env("UV_PYTHON_PREFERENCE", "only-managed");
-    cmd.env("UV_CONCURRENT_DOWNLOADS", "8");
+    apply_uv_env(&mut cmd, &uv_python_dir(app)?, &uv_cache_dir(app)?);
     Ok(cmd)
+}
+
+/// Verify that `amverge.cli` and `rich.console` are actually importable (catches partial/corrupted
+/// site-packages where `.dist-info` still exists for `uv pip list`).
+pub(crate) fn verify_amverge_import(python: &Path) -> Result<(), String> {
+    let mut cmd = Command::new(python);
+    crate::utils::process::apply_no_window(&mut cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut cmd);
+    let out = cmd
+        .args(["-c", "import rich.console, amverge.cli"])
+        .output()
+        .map_err(|e| format!("Failed to run python import check: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let detail = stderr
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .map(|line| line.trim().to_string())
+        .unwrap_or_else(|| format!("exit code {:?}", out.status.code()));
+    Err(detail)
 }
 
 /// interpreter to inspect: the ai env, else (dev) the cli checkout's venv
@@ -597,6 +626,18 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
                     .map(|v| parse_torch_variant(v, mps).to_string());
                 env_cli_version = installed.get("amverge").cloned();
                 gpu_decode_installed = installed.contains_key("nelux");
+                if env_cli_version.is_some() {
+                    if let Err(e) = verify_amverge_import(&python) {
+                        console_log("DEPS|status", &format!("corrupted ai env: {e}"));
+                        for installed_flag in packs.values_mut() {
+                            *installed_flag = false;
+                        }
+                        gpu_decode_installed = false;
+                        status_error = Some(format!(
+                            "AI environment is corrupted ({e}). Remove and reinstall the AI environment in Settings > Storage."
+                        ));
+                    }
+                }
             }
             Err(e) => {
                 console_log("DEPS|status", &format!("could not read packages: {e}"));
@@ -689,5 +730,36 @@ mod disk_usage_tests {
         assert_eq!(parse_torch_variant("2.11.0", true), "mps");
         assert_eq!(parse_torch_variant("2.11.0+cpu", true), "cpu");
         assert_eq!(parse_torch_variant("2.11.0", false), "cpu");
+    }
+
+    #[test]
+    fn uv_env_enables_automatic_python_downloads_and_isolates_config() {
+        let mut cmd = Command::new("uv");
+        apply_uv_env(
+            &mut cmd,
+            Path::new("/tmp/amverge-python"),
+            Path::new("/tmp/amverge-cache"),
+        );
+        let envs: HashMap<String, Option<String>> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().to_string(),
+                    v.map(|val| val.to_string_lossy().to_string()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            envs.get("UV_PYTHON_PREFERENCE").and_then(|v| v.as_deref()),
+            Some("only-managed")
+        );
+        assert_eq!(
+            envs.get("UV_PYTHON_DOWNLOADS").and_then(|v| v.as_deref()),
+            Some("automatic")
+        );
+        assert_eq!(
+            envs.get("UV_NO_CONFIG").and_then(|v| v.as_deref()),
+            Some("1")
+        );
     }
 }

@@ -2,6 +2,7 @@ pub mod auth;
 pub mod backend;
 pub mod bug_report;
 pub mod cache;
+pub mod characters;
 pub mod deps;
 pub mod discord;
 pub mod editor_import;

@@ -6,9 +6,9 @@ mod state;
 mod utils;
 
 use state::{
-    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, AiComputeDeviceState,
-    DiscordRPCState, EditorImportAbortState, ExportAbortState, PreviewProxyLocks,
-    PreviewTranscodeSlots, WebpFingerprintCache,
+    ActiveCharacterScan, ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar,
+    AiComputeDeviceState, DiscordRPCState, EditorImportAbortState, ExportAbortState,
+    PreviewProxyLocks, PreviewTranscodeSlots, WebpFingerprintCache,
 };
 use utils::process::kill_process_tree;
 use std::sync::atomic::Ordering;
@@ -76,6 +76,7 @@ fn main() {
         .manage(ExportAbortState::default())
         .manage(ActiveFfmpegPids::default())
         .manage(ActiveResume::default())
+        .manage(ActiveCharacterScan::default())
         .manage(ActiveInstall::default())
         .manage(AiComputeDeviceState::default())
         .manage(commands::auth::DiscordAuthState::default())
@@ -155,6 +156,11 @@ fn main() {
             commands::preview::hover_preview_error,
             commands::preview::ensure_preview_proxy,
             commands::preview::ensure_merged_preview,
+            commands::preview::detect_skip_ranges,
+            commands::preview::ensure_merged_range_preview,
+            commands::preview::generate_clip_filmstrip,
+            commands::preview::extract_clip_thumbnail,
+            commands::preview::export_video_frame,
             commands::preview::ensure_scene_range_preview,
             commands::preview::generate_scene_webp,
             commands::preview::generate_scene_webp_batch,
@@ -168,6 +174,14 @@ fn main() {
             commands::scenepacks::save_scenepack_thumbnail,
             commands::scenepacks::delete_scenepack_storage,
             commands::scenepacks::clear_scenepacks_storage,
+            commands::characters::scan_episode_characters,
+            commands::characters::abort_character_scan,
+            commands::characters::list_episode_characters,
+            commands::characters::merge_characters,
+            commands::characters::delete_characters,
+            commands::characters::rename_character,
+            commands::characters::suggest_character_names,
+            commands::characters::auto_name_characters,
             commands::settings::save_background_image,
             commands::settings::crop_and_save_image,
             commands::settings::crop_and_save_profile_icon,
@@ -190,6 +204,7 @@ fn main() {
             commands::scene_scout::scout_delete_video,
             commands::scene_scout::scout_status,
             commands::scene_scout::scout_search,
+            commands::scene_scout::scout_save_temp_query_image,
             commands::scene_scout::scout_add_video,
             commands::scene_scout::abort_scout_index,
             commands::scene_scout::scout_unload_model,
@@ -197,6 +212,16 @@ fn main() {
             commands::scene_scout::scout_generate_thumbnails,
             commands::scene_scout::scout_relink_database,
             commands::scene_scout::scout_upgrade_database,
+            commands::scene_scout::scout_queue_list,
+            commands::scene_scout::scout_queue_enqueue,
+            commands::scene_scout::scout_queue_remove,
+            commands::scene_scout::scout_queue_clear,
+            commands::scene_scout::scout_queue_update_detector,
+            commands::scene_scout::scout_queue_reorder,
+            commands::scene_scout::scout_queue_retry_failed,
+            commands::scene_scout::scout_queue_claim_next,
+            commands::scene_scout::scout_queue_mark_item,
+            commands::scene_scout::scout_queue_reset_stale,
             commands::settings::get_default_episodes_dir,
             commands::discord::start_discord_rpc,
             commands::discord::update_discord_rpc,
@@ -257,6 +282,11 @@ fn kill_all_child_processes(app: &tauri::AppHandle) {
 
     // an in-flight dependency install (uv + its download children)
     pids.extend(take_pid(&app.state::<ActiveInstall>().pid));
+
+    // an in-flight anime character scan
+    let char_scan = app.state::<ActiveCharacterScan>();
+    char_scan.cancel_requested.store(true, Ordering::SeqCst);
+    pids.extend(take_pid(&char_scan.pid));
 
     for pid in pids {
         let _ = kill_process_tree(pid);

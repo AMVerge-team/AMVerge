@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import {
@@ -11,6 +12,16 @@ import {
   scoutListDatabases,
   scoutListVideos,
   scoutOpenDatabase,
+  scoutQueueClaimNext,
+  scoutQueueClear,
+  scoutQueueEnqueue,
+  scoutQueueList,
+  scoutQueueMarkItem,
+  scoutQueueRemove,
+  scoutQueueReorder,
+  scoutQueueResetStale,
+  scoutQueueRetryFailed,
+  scoutQueueUpdateDetector,
   scoutSearch,
   scoutStatus,
   scoutUnloadModel,
@@ -20,16 +31,27 @@ import {
 } from "../features/sceneScout/api";
 import {
   DEFAULT_SEARCH_SETTINGS,
+  toCanonicalDetector,
+  toUiDetector,
   type FlowSource,
+  type QueryImage,
+  type QueueDetector,
+  type QueueRunScope,
+  type QueueRunState,
+  type QueueSessionStats,
   type ScoutDatabase,
+  type ScoutEnqueueResult,
   type ScoutHit,
   type ScoutIndexProgress,
+  type ScoutQueueItem,
   type ScoutSearchSettings,
   type ScoutStatus,
   type ScoutVideo,
+  type UiIndexDetector,
 } from "../features/sceneScout/types";
 import { claimProcess } from "../features/processes/singleProcess";
-import type { SceneRange } from "../features/sceneScout/precutEpisodes";
+import { type SceneRange } from "../features/sceneScout/precutEpisodes";
+import type { EpisodeEntry } from "../types/domain";
 import { cutIntoLibrary, existingLibraryScenes, prioritizeHits } from "../features/sceneScout/library";
 import { buildEpisodeCacheId } from "../features/import/manifest";
 import {
@@ -80,9 +102,12 @@ type SceneScoutState = {
   hiddenVideos: string[];
 
   query: string;
+  queryImage: QueryImage | null;
+  hybridTextWeight: number;
   results: ScoutHit[];
   /** the query the current results came from, so the grid can caption itself */
   lastQuery: string;
+  lastQueryImage: string | null;
 
   loading: boolean;
   searching: boolean;
@@ -112,6 +137,17 @@ type SceneScoutState = {
   tutorialStep: number | null;
   /** runtime only: paths currently being auto-upgraded in the background */
   upgradingPaths: string[];
+  /** runtime only: Collection Queue modal & live monitor state */
+  queueModalOpen: boolean;
+  queueActiveTab: string | null;
+  queueOpenTabs: string[];
+  queueByDatabase: Record<string, ScoutQueueItem[]>;
+  queueRunState: QueueRunState;
+  queueRunScope: QueueRunScope;
+  queueActiveDatabase: string | null;
+  queueActiveItemId: number | null;
+  queueSession: QueueSessionStats;
+  queueLastResult: ScoutEnqueueResult | null;
 };
 
 export type DbPrompt = { kind: "flow"; source: FlowSource } | { kind: "search" };
@@ -165,6 +201,10 @@ type SceneScoutActions = {
   showHero: () => void;
   unloadModel: () => Promise<void>;
   setQuery: (query: string) => void;
+  setQueryImage: (image: QueryImage | null) => void;
+  clearQueryImage: () => void;
+  setHybridTextWeight: (weight: number) => void;
+  setSearchError: (error: string | null) => void;
   runSearch: () => Promise<void>;
   clearResults: () => void;
   updateSettings: (changes: Partial<ScoutSearchSettings>) => void;
@@ -182,6 +222,45 @@ type SceneScoutActions = {
   tutorialCreateCollection: (name?: string) => void;
   tutorialAddSampleVideos: (selectedUrls?: string[]) => void;
   endTutorial: () => void;
+  /** Collection Queue actions */
+  openQueueModal: (targetDb?: string | null) => Promise<void>;
+  closeQueueModal: () => void;
+  setQueueActiveTab: (dbPath: string) => Promise<void>;
+  loadQueue: (dbPath: string) => Promise<ScoutQueueItem[]>;
+  enqueuePaths: (
+    dbPath: string,
+    paths: string[],
+    options?: {
+      recursive?: boolean;
+      detector?: UiIndexDetector | QueueDetector | null;
+      forceReprocess?: boolean;
+    }
+  ) => Promise<ScoutEnqueueResult | null>;
+  enqueueLibraryEpisodes: (
+    dbPath: string,
+    episodes: EpisodeEntry[]
+  ) => Promise<ScoutEnqueueResult | null>;
+  removeQueueItems: (dbPath: string, itemIds: number[]) => Promise<void>;
+  updateQueueDetector: (
+    dbPath: string,
+    itemIds: number[],
+    detector: UiIndexDetector | QueueDetector | null
+  ) => Promise<void>;
+  reorderQueue: (dbPath: string, orderedIds: number[]) => Promise<void>;
+  retryFailedQueueItems: (dbPath: string, itemIds?: number[]) => Promise<void>;
+  clearQueue: (dbPath: string, failedOnly?: boolean) => Promise<void>;
+  startQueue: (dbPath?: string | null, scope?: QueueRunScope) => Promise<{ ok: boolean; message: string | null }>;
+  pauseQueue: () => void;
+  cancelPause: () => void;
+  stopQueue: () => Promise<void>;
+};
+
+const EMPTY_QUEUE_SESSION: QueueSessionStats = {
+  startedAt: null,
+  completedCount: 0,
+  failedCount: 0,
+  recentDurationsMs: [],
+  recentCompleted: [],
 };
 
 const INITIAL: SceneScoutState = {
@@ -195,8 +274,11 @@ const INITIAL: SceneScoutState = {
   selectedDatabases: [],
   hiddenVideos: [],
   query: "",
+  queryImage: null,
+  hybridTextWeight: 0.5,
   results: [],
   lastQuery: "",
+  lastQueryImage: null,
   loading: false,
   searching: false,
   indexing: null,
@@ -215,6 +297,16 @@ const INITIAL: SceneScoutState = {
   dbPrompt: null,
   tutorialStep: null,
   upgradingPaths: [],
+  queueModalOpen: false,
+  queueActiveTab: null,
+  queueOpenTabs: [],
+  queueByDatabase: {},
+  queueRunState: "idle",
+  queueRunScope: "single",
+  queueActiveDatabase: null,
+  queueActiveItemId: null,
+  queueSession: EMPTY_QUEUE_SESSION,
+  queueLastResult: null,
 };
 
 type TutorialSnapshot = Pick<
@@ -225,11 +317,16 @@ type TutorialSnapshot = Pick<
   | "videosByDatabase"
   | "selectedDatabases"
   | "query"
+  | "queryImage"
   | "results"
   | "lastQuery"
+  | "lastQueryImage"
   | "heroDismissed"
   | "mode"
   | "error"
+  | "queueByDatabase"
+  | "queueActiveTab"
+  | "queueOpenTabs"
 >;
 
 let tutorialSnapshot: TutorialSnapshot | null = null;
@@ -246,6 +343,23 @@ let autoUpgradeRunning = false;
 
 // bumped per search so stale results are dropped when a newer search finishes first
 let searchGen = 0;
+let staleResetDone = false;
+let queuePauseRequested = false;
+let queueStopRequested = false;
+
+function syncDbQueueCounts(
+  databases: ScoutDatabase[],
+  dbPath: string,
+  items: ScoutQueueItem[]
+): ScoutDatabase[] {
+  const pending = items.filter((i) => i.status === "pending" || i.status === "processing").length;
+  const failed = items.filter((i) => i.status === "failed").length;
+  return databases.map((d) =>
+    samePath(d.path, dbPath)
+      ? { ...d, queuePendingCount: pending, queueFailedCount: failed }
+      : d
+  );
+}
 
 /** why a search or flow can't run yet, or null when it can */
 async function searchBlocker(): Promise<string | null> {
@@ -354,6 +468,17 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             externalOnly.push(db.path);
           }
           set({ databases, externalPaths: externalOnly, loading: false });
+
+          // Reset any stale 'processing' queue rows left by a prior crash once per session while idle
+          const readyPaths = databases.filter(isScoutDatabaseReady).map((d) => d.path);
+          if (!staleResetDone && get().queueRunState === "idle" && readyPaths.length > 0) {
+            staleResetDone = true;
+            void scoutQueueResetStale(readyPaths, customPath())
+              .then((resetCount) => {
+                if (resetCount > 0) void get().loadDatabases();
+              })
+              .catch(() => {});
+          }
 
           // the opened database can vanish (deleted here or elsewhere); drop its stale video list
           const opened = get().openedDatabase;
@@ -753,8 +878,6 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           get().tutorialAddSampleVideos(videoPaths);
           return { ok: true, message: null };
         }
-        // remembered for scene scout only, so it never changes the home import default
-        if (detectorArg) set({ settings: { ...get().settings, lastIndexDetection: detectorArg } });
         const rawTarget = get().openedDatabase || get().selectedDatabases[0];
         if (!rawTarget) return { ok: false, message: "Select or open a database first." };
         const targetMeta = get().databases.find((d) => samePath(d.path, rawTarget));
@@ -767,34 +890,431 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 : `'${targetMeta.name}' uses an unsupported schema version and cannot be modified.`,
           };
         }
-        const database = rawTarget;
+        if (detectorArg) set({ settings: { ...get().settings, lastIndexDetection: detectorArg } });
+        const enqueued = await get().enqueuePaths(rawTarget, videoPaths, {
+          recursive: false,
+          detector: detectorArg ?? "transnetv2_gpu",
+          forceReprocess: Boolean(precutScenes),
+        });
+        if (!enqueued) return { ok: false, message: get().error };
+        if (get().queueRunState === "running") {
+          return { ok: true, message: null };
+        }
+        return get().startQueue(rawTarget, "single");
+      },
 
-        // one long job at a time: asks to stop whatever runs, or keeps it and drops this one
+      openQueueModal: async (targetDb) => {
+        const s = get();
+        const readyDbs = s.databases.filter(isScoutDatabaseReady);
+        const preferred =
+          (targetDb && readyDbs.some((d) => samePath(d.path, targetDb)) ? targetDb : null) ||
+          (s.queueActiveDatabase && readyDbs.some((d) => samePath(d.path, s.queueActiveDatabase))
+            ? s.queueActiveDatabase
+            : null) ||
+          (s.openedDatabase && readyDbs.some((d) => samePath(d.path, s.openedDatabase)) ? s.openedDatabase : null) ||
+          (s.selectedDatabases[0] && readyDbs.some((d) => samePath(d.path, s.selectedDatabases[0]))
+            ? s.selectedDatabases[0]
+            : null) ||
+          readyDbs[0]?.path ||
+          null;
+
+        if (!preferred) {
+          set({ queueModalOpen: true, queueActiveTab: null, queueLastResult: null });
+          return;
+        }
+        const openTabs = s.queueOpenTabs.some((p) => samePath(p, preferred))
+          ? s.queueOpenTabs
+          : [preferred, ...s.queueOpenTabs];
+        set({
+          queueModalOpen: true,
+          queueActiveTab: preferred,
+          queueOpenTabs: openTabs,
+          queueLastResult: null,
+        });
+        if (s.tutorialStep === null) {
+          await get().loadQueue(preferred);
+        }
+      },
+
+      closeQueueModal: () => set({ queueModalOpen: false, queueLastResult: null }),
+
+      setQueueActiveTab: async (dbPath) => {
+        const s = get();
+        const openTabs = s.queueOpenTabs.some((p) => samePath(p, dbPath))
+          ? s.queueOpenTabs
+          : [...s.queueOpenTabs, dbPath];
+        set({ queueActiveTab: dbPath, queueOpenTabs: openTabs, queueLastResult: null });
+        if (s.tutorialStep === null) {
+          await get().loadQueue(dbPath);
+        }
+      },
+
+      loadQueue: async (dbPath) => {
+        if (get().tutorialStep !== null) {
+          return get().queueByDatabase[dbPath] ?? [];
+        }
+        try {
+          const items = await scoutQueueList(dbPath, customPath());
+          set((state) => ({
+            queueByDatabase: { ...state.queueByDatabase, [dbPath]: items },
+            databases: syncDbQueueCounts(state.databases, dbPath, items),
+          }));
+          return items;
+        } catch (err) {
+          set({ error: message(err) });
+          return get().queueByDatabase[dbPath] ?? [];
+        }
+      },
+
+      enqueuePaths: async (dbPath, paths, options) => {
+        if (!paths.length) return null;
+        if (get().tutorialStep !== null) {
+          const items: ScoutQueueItem[] = paths.map((p, idx) => ({
+            id: Date.now() + idx,
+            path: p,
+            name: p.split(/[/\\]/).pop() || p,
+            status: "pending",
+            detector: toCanonicalDetector(options?.detector ?? "single_scene"),
+            position: idx + 1,
+            sourceFolder: null,
+            error: null,
+            forceReprocess: Boolean(options?.forceReprocess),
+            addedAt: new Date().toISOString(),
+          }));
+          set((state) => {
+            const merged = [...(state.queueByDatabase[dbPath] ?? []), ...items];
+            return {
+              queueByDatabase: { ...state.queueByDatabase, [dbPath]: merged },
+              databases: syncDbQueueCounts(state.databases, dbPath, merged),
+              queueLastResult: {
+                added: items.length,
+                skippedAlreadyIndexed: 0,
+                skippedDuplicates: 0,
+                skippedUnsupported: 0,
+                items: merged,
+              },
+            };
+          });
+          return get().queueLastResult;
+        }
+        try {
+          const recursive = options?.recursive ?? get().settings.queueRecursive ?? true;
+          const canonDet = toCanonicalDetector(options?.detector ?? get().settings.lastIndexDetection ?? "transnetv2_gpu");
+          const res = await scoutQueueEnqueue(dbPath, paths, customPath(), {
+            recursive,
+            detector: canonDet,
+            forceReprocess: options?.forceReprocess ?? false,
+          });
+          set((state) => ({
+            queueByDatabase: { ...state.queueByDatabase, [dbPath]: res.items },
+            databases: syncDbQueueCounts(state.databases, dbPath, res.items),
+            queueLastResult: res,
+            error: null,
+          }));
+          return res;
+        } catch (err) {
+          set({ error: message(err) });
+          return null;
+        }
+      },
+
+      enqueueLibraryEpisodes: async (dbPath, episodes) => {
+        if (!episodes.length) return null;
+        if (get().tutorialStep !== null) {
+          const items: ScoutQueueItem[] = episodes.map((ep, idx) => ({
+            id: Date.now() + idx,
+            path: ep.videoPath,
+            name: ep.displayName,
+            status: "pending",
+            detector: "single_scene",
+            position: idx + 1,
+            sourceFolder: null,
+            error: null,
+            forceReprocess: false,
+            addedAt: new Date().toISOString(),
+          }));
+          set((state) => {
+            const merged = [...(state.queueByDatabase[dbPath] ?? []), ...items];
+            return {
+              queueByDatabase: { ...state.queueByDatabase, [dbPath]: merged },
+              databases: syncDbQueueCounts(state.databases, dbPath, merged),
+              queueLastResult: {
+                added: items.length,
+                skippedAlreadyIndexed: 0,
+                skippedDuplicates: 0,
+                skippedUnsupported: 0,
+                items: merged,
+              },
+            };
+          });
+          return get().queueLastResult;
+        }
+        const paths = episodes.map((e) => e.videoPath).filter(Boolean);
+        return get().enqueuePaths(dbPath, paths, {
+          recursive: false,
+          detector: "single_scene",
+          forceReprocess: false,
+        });
+      },
+
+      removeQueueItems: async (dbPath, itemIds) => {
+        if (!itemIds.length) return;
+        const drop = new Set(itemIds);
+        set((state) => {
+          const next = (state.queueByDatabase[dbPath] ?? []).filter(
+            (i) => !drop.has(i.id) || i.status === "processing"
+          );
+          return {
+            queueByDatabase: { ...state.queueByDatabase, [dbPath]: next },
+            databases: syncDbQueueCounts(state.databases, dbPath, next),
+          };
+        });
+        if (get().tutorialStep !== null) return;
+        try {
+          await scoutQueueRemove(dbPath, itemIds, customPath());
+        } catch {
+          await get().loadQueue(dbPath);
+        }
+      },
+
+      updateQueueDetector: async (dbPath, itemIds, detector) => {
+        if (!itemIds.length) return;
+        const canon = toCanonicalDetector(detector);
+        const targets = new Set(itemIds);
+        set((state) => ({
+          queueByDatabase: {
+            ...state.queueByDatabase,
+            [dbPath]: (state.queueByDatabase[dbPath] ?? []).map((i) =>
+              targets.has(i.id) && i.status !== "processing" ? { ...i, detector: canon } : i
+            ),
+          },
+        }));
+        if (get().tutorialStep !== null) return;
+        try {
+          await scoutQueueUpdateDetector(dbPath, itemIds, canon, customPath());
+        } catch {
+          await get().loadQueue(dbPath);
+        }
+      },
+
+      reorderQueue: async (dbPath, orderedIds) => {
+        if (!orderedIds.length) return;
+        set((state) => {
+          const list = state.queueByDatabase[dbPath] ?? [];
+          const byId = new Map(list.map((i) => [i.id, i]));
+          const reordered: typeof list = [];
+          const seen = new Set<number>();
+          for (const id of orderedIds) {
+            const item = byId.get(id);
+            if (item) {
+              reordered.push(item);
+              seen.add(id);
+            }
+          }
+          for (const item of list) {
+            if (!seen.has(item.id)) reordered.push(item);
+          }
+          return {
+            queueByDatabase: { ...state.queueByDatabase, [dbPath]: reordered },
+          };
+        });
+        if (get().tutorialStep !== null) return;
+        try {
+          await scoutQueueReorder(dbPath, orderedIds, customPath());
+        } catch {
+          await get().loadQueue(dbPath);
+        }
+      },
+
+      retryFailedQueueItems: async (dbPath, itemIds) => {
+        if (get().tutorialStep !== null) return;
+        await scoutQueueRetryFailed(dbPath, customPath(), itemIds);
+        await get().loadQueue(dbPath);
+      },
+
+      clearQueue: async (dbPath, failedOnly = false) => {
+        if (get().tutorialStep !== null) {
+          set((state) => {
+            const next = failedOnly
+              ? (state.queueByDatabase[dbPath] ?? []).filter((i) => i.status !== "failed")
+              : [];
+            return {
+              queueByDatabase: { ...state.queueByDatabase, [dbPath]: next },
+              databases: syncDbQueueCounts(state.databases, dbPath, next),
+            };
+          });
+          return;
+        }
+        if (!failedOnly) {
+          const st = get();
+          if (st.queueRunState === "running" || st.queueRunState === "pausing") {
+            await st.stopQueue();
+          }
+          await scoutQueueResetStale([dbPath], customPath());
+        }
+        await scoutQueueClear(dbPath, customPath(), failedOnly);
+        await get().loadQueue(dbPath);
+        if (!failedOnly) {
+          const cur = get();
+          if (cur.queueActiveDatabase === null || samePath(cur.queueActiveDatabase, dbPath)) {
+            set({
+              queueRunState: "idle",
+              queueActiveDatabase: null,
+              indexing: null,
+              queueSession: EMPTY_QUEUE_SESSION,
+            });
+          }
+        }
+      },
+
+      pauseQueue: () => {
+        if (get().queueRunState !== "running") return;
+        queuePauseRequested = true;
+        set({ queueRunState: "pausing" });
+        useAppStateStore.getState().setProgressMsg("Pausing after current video finishes…");
+      },
+
+      cancelPause: () => {
+        if (get().queueRunState !== "pausing") return;
+        queuePauseRequested = false;
+        set({ queueRunState: "running" });
+      },
+
+      stopQueue: async () => {
+        const state = get();
+        if (state.queueRunState === "idle" || state.queueRunState === "paused") return;
+        queueStopRequested = true;
+        queuePauseRequested = false;
+        importAbortRef.current = true;
+        await Promise.allSettled([
+          invoke("abort_scout_index"),
+          invoke("abort_detect_scenes"),
+        ]);
+      },
+
+      startQueue: async (dbPathArg, scope = "single") => {
+        if (get().tutorialStep !== null) {
+          const target = dbPathArg || get().queueActiveTab || TUTORIAL_DB_PATH;
+          const items = get().queueByDatabase[target] ?? [];
+          get().tutorialAddSampleVideos(items.map((i) => i.path));
+          set((state) => ({
+            queueModalOpen: false,
+            queueByDatabase: { ...state.queueByDatabase, [target]: [] },
+            queueRunState: "idle",
+          }));
+          return { ok: true, message: null };
+        }
+
+        if (get().queueRunState === "running" || get().queueRunState === "pausing") {
+          return { ok: true, message: null };
+        }
+
+        const primaryDb =
+          dbPathArg ||
+          get().queueActiveTab ||
+          get().openedDatabase ||
+          get().selectedDatabases[0] ||
+          get().databases.find((d) => isScoutDatabaseReady(d) && (d.queuePendingCount ?? 0) > 0)?.path ||
+          null;
+
+        if (!primaryDb) {
+          return { ok: false, message: "Select or open a collection first." };
+        }
+
+        const targetMeta = get().databases.find((d) => samePath(d.path, primaryDb));
+        if (targetMeta && !isScoutDatabaseReady(targetMeta)) {
+          return {
+            ok: false,
+            message:
+              targetMeta.schemaStatus === "needs_upgrade"
+                ? `Upgrade '${targetMeta.name}' to schema v4 before running the queue.`
+                : `'${targetMeta.name}' uses an unsupported schema version.`,
+          };
+        }
+
         if (!(await claimProcess("scout_add"))) return { ok: false, message: null };
-
         if (!(await useAiDepsStore.getState().ensurePack("scout"))) {
           return { ok: false, message: "Scene Scout needs its AI pack installed." };
         }
 
-        const totalVideos = videoPaths.length;
-        console.log(`SCOUT|queue starting queue of ${totalVideos} videos`);
+        const readyList = get().databases.filter(isScoutDatabaseReady);
+        await scoutQueueResetStale(
+          readyList.map((d) => d.path),
+          customPath()
+        ).catch(() => {});
+        await get().loadQueue(primaryDb);
+
+        // Pre-check whether any pending item needs TransNetV2 (ml pack)
+        const primaryItems = get().queueByDatabase[primaryDb] ?? [];
+        const fallbackUi = (get().settings.lastIndexDetection ?? "transnetv2_gpu") as UiIndexDetector;
+        const needsMl = primaryItems.some(
+          (i) => i.status === "pending" && toUiDetector(i.detector, fallbackUi) === "transnetv2_gpu"
+        );
+        if (needsMl) {
+          await useAiDepsStore.getState().ensurePack("ml");
+        }
+
+        queuePauseRequested = false;
+        queueStopRequested = false;
         importAbortRef.current = false;
 
         const appState = useAppStateStore.getState();
+        const startedAt = Date.now();
+        set({
+          queueRunState: "running",
+          queueRunScope: scope,
+          queueActiveDatabase: primaryDb,
+          queueActiveItemId: null,
+          queueSession: {
+            startedAt,
+            completedCount: 0,
+            failedCount: 0,
+            recentDurationsMs: [],
+            recentCompleted: [],
+          },
+          error: null,
+        });
+
+        const countRemainingInScope = (currentDb: string): number => {
+          const st = get();
+          if (scope === "single") {
+            const list = st.queueByDatabase[currentDb] ?? [];
+            return list.filter((i) => i.status === "pending" || i.status === "processing").length;
+          }
+          return st.databases
+            .filter(isScoutDatabaseReady)
+            .reduce((sum, d) => {
+              const cached = st.queueByDatabase[d.path];
+              if (cached) {
+                return sum + cached.filter((i) => i.status === "pending" || i.status === "processing").length;
+              }
+              return sum + (d.queuePendingCount ?? 0);
+            }, 0);
+        };
+
+        const syncBatchHeader = (currentDb: string, filename: string) => {
+          const sess = get().queueSession;
+          const done = sess.completedCount + sess.failedCount;
+          const rem = Math.max(1, countRemainingInScope(currentDb));
+          appState.setBatchDone(done);
+          appState.setBatchTotal(done + rem);
+          appState.setBatchCurrentFile(filename);
+        };
+
         appState.setActiveOperation("scout_add");
         appState.setLoading(true);
-        appState.setBatchTotal(totalVideos);
-        appState.setBatchDone(0);
         appState.setProgress(0);
-        appState.setProgressMsg("Initializing Scene Scout…");
+        appState.setProgressMsg("Starting collection queue…");
 
         let stopListener: (() => void) | null = null;
         let runsDetection = false;
-        // late stderr lines can arrive after the next stage started, so the bar never moves back
         const advance = (pct: number) => {
           appState.setProgress(Math.max(useAppStateStore.getState().progress, Math.round(pct)));
         };
         const fraction = (done: number, total: number) => (total > 0 ? done / total : 0);
+
+        const visitedDbs = new Set<string>();
+        const touchedDbs = new Set<string>();
 
         try {
           stopListener = await listen<ScoutIndexProgress>("scout_progress", (e) => {
@@ -811,13 +1331,21 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
               });
             }
 
-            if (stage === "loading_model") {
+            if (stage === "downloading_model") {
+              appState.setLoading(true);
+              const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : null;
+              appState.setProgressMsg(
+                pct !== null && pct > 0
+                  ? `Downloading AI model (~3.5 GB)… (${pct}%)`
+                  : "Downloading AI model (~3.5 GB)…"
+              );
+              if (pct !== null) appState.setProgress(pct);
+              useAppStateStore.setState((s) => ({ ...s, bgProgress: null }));
+            } else if (stage === "loading_model") {
               appState.setLoading(true);
               const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : null;
               appState.setProgressMsg(pct !== null && pct > 0 ? `Loading AI model… (${pct}%)` : "Loading AI model…");
-              if (pct !== null && useAppStateStore.getState().progress < pct) {
-                advance(pct);
-              }
+              if (pct !== null) appState.setProgress(pct);
               useAppStateStore.setState((s) => ({ ...s, bgProgress: null }));
             } else if (stage === "detecting") {
               appState.setProgressMsg("Detecting scenes…");
@@ -829,146 +1357,215 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
               const [from, to] = runsDetection ? [AI_DETECTION_SHARE, 95] : [0, 80];
               advance(from + fraction(done, total) * (to - from));
               appState.setProgressMsg(
-                done > 0
-                  ? `Reading scene frames ${done}/${total} (${pct}%)`
-                  : `Reading ${total} scene frames…`
+                done > 0 ? `Reading scene frames ${done}/${total} (${pct}%)` : `Reading ${total} scene frames…`
               );
-              useAppStateStore.setState((s) => ({
-                ...s,
-                bgProgress: { done, total },
-              }));
+              useAppStateStore.setState((s) => ({ ...s, bgProgress: { done, total } }));
             } else if (stage === "embedding") {
               const pct = total > 0 ? Math.round((done / total) * 100) : 0;
               const from = runsDetection ? 95 : 80;
               advance(from + fraction(done, total) * (100 - from));
               appState.setProgressMsg(`Scanning scenes ${done}/${total} (${pct}%)`);
-              useAppStateStore.setState((s) => ({
-                ...s,
-                bgProgress: { done, total },
-              }));
+              useAppStateStore.setState((s) => ({ ...s, bgProgress: { done, total } }));
             } else if (stage === "done") {
               appState.setProgress(100);
               appState.setProgressMsg("Scenes ready to search");
             }
           });
 
-          // the library's "none" has no meaning for scout, which always needs scenes to index
-          const libraryMethod = useGeneralSettingsStore.getState().sceneDetectionMethod;
-          const detector =
-            detectorArg ??
-            get().settings.lastIndexDetection ??
-            (libraryMethod === "none" ? "keyframe_detection" : libraryMethod);
-          const cutToLibrary = get().settings.cutToLibrary !== false;
-          const folderName =
-            get().displayNames[database] ??
-            get().databases.find((d) => samePath(d.path, database))?.name ??
-            fileStem(database);
-          let pendingCut: Promise<void> | null = null;
-          try {
-            for (let i = 0; i < totalVideos; i++) {
-              const videoPath = videoPaths[i];
-              const name = videoPath.split(/[/\\]/).pop() || videoPath;
-              console.log(`SCOUT|queue [${i + 1}/${totalVideos}] indexing ${name}`);
-              appState.setBatchDone(i);
-              appState.setBatchCurrentFile(name);
-              appState.setProgress(0);
-              appState.setProgressMsg(
-                totalVideos > 1
-                  ? `[${i + 1}/${totalVideos}] Starting ${name}…`
-                  : `Starting ${name}…`
-              );
-              useAppStateStore.setState((s) => ({
-                ...s,
-                bgProgress: null,
-              }));
+          const pickNextDatabase = (): string | null => {
+            if (!visitedDbs.has(normPath(primaryDb))) return primaryDb;
+            if (scope === "single") return null;
+            const nextReady = get().databases.find(
+              (d) =>
+                isScoutDatabaseReady(d) &&
+                !visitedDbs.has(normPath(d.path)) &&
+                (d.queuePendingCount ?? 0) > 0
+            );
+            return nextReady?.path ?? null;
+          };
 
-              set({
-                indexing: {
-                  video: videoPath,
-                  stage: totalVideos > 1 ? `video ${i + 1}/${totalVideos}: starting` : "starting",
-                  done: 0,
-                  total: 1,
-                },
-              });
+          let currentDb: string | null = pickNextDatabase();
+          let stoppedByUser = false;
+          let pausedByUser = false;
 
-              const existingScenes = precutScenes?.[videoPath] ?? existingLibraryScenes(videoPath);
-              const { scoutIndexingQuality: indexingQuality, scoutComputeDevice: computeDevice } =
-                useGeneralSettingsStore.getState();
-              if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
-                // run transnetv2 + siglip2 in the warm daemon first, writing .npy cache so cutintolibrary skips torch
-                const episodeCacheId = buildEpisodeCacheId(videoPath);
-                const episodesCustomPath = useGeneralSettingsStore.getState().episodesPath;
-                runsDetection = true;
-                await scoutAddVideo(database, videoPath, detector, customPath(), null, {
-                  episodeCacheId,
-                  episodesCustomPath,
-                  mergeShort: true,
-                  indexingQuality,
-                  computeDevice,
+          while (currentDb) {
+            visitedDbs.add(normPath(currentDb));
+            touchedDbs.add(currentDb);
+            set({ queueActiveDatabase: currentDb });
+            await get().loadQueue(currentDb);
+
+            const folderName =
+              get().displayNames[currentDb] ??
+              get().databases.find((d) => samePath(d.path, currentDb))?.name ??
+              fileStem(currentDb);
+            const cutToLibrary = get().settings.cutToLibrary !== false;
+            const libraryMethod = useGeneralSettingsStore.getState().sceneDetectionMethod;
+            const fallbackDetector: UiIndexDetector =
+              get().settings.lastIndexDetection ??
+              (libraryMethod === "none" ? "keyframe_detection" : (libraryMethod as UiIndexDetector));
+
+            let pendingCut: Promise<void> | null = null;
+
+            try {
+              while (true) {
+                if (queueStopRequested || importAbortRef.current) {
+                  stoppedByUser = true;
+                  break;
+                }
+                if (queuePauseRequested) {
+                  pausedByUser = true;
+                  break;
+                }
+
+                const item = await scoutQueueClaimNext(currentDb, customPath());
+                if (!item) break;
+
+                set({ queueActiveItemId: item.id });
+                await get().loadQueue(currentDb);
+
+                const itemStartedAt = Date.now();
+                const name = item.name || item.path.split(/[/\\]/).pop() || item.path;
+                syncBatchHeader(currentDb, name);
+                appState.setProgress(0);
+                appState.setProgressMsg(`Processing ${name}…`);
+                useAppStateStore.setState((s) => ({ ...s, bgProgress: null }));
+                set({
+                  indexing: {
+                    video: item.path,
+                    stage: "starting",
+                    done: 0,
+                    total: 1,
+                  },
                 });
-                if (importAbortRef.current) throw new Error(DETECT_CANCELED);
-                if (pendingCut) {
-                  await pendingCut;
-                  pendingCut = null;
-                  if (importAbortRef.current) throw new Error(DETECT_CANCELED);
+
+                const detector = toUiDetector(item.detector, fallbackDetector);
+                const existingScenes = existingLibraryScenes(item.path);
+                const { scoutIndexingQuality: indexingQuality, scoutComputeDevice: computeDevice } =
+                  useGeneralSettingsStore.getState();
+
+                try {
+                  if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
+                    const episodeCacheId = buildEpisodeCacheId(item.path);
+                    const episodesCustomPath = useGeneralSettingsStore.getState().episodesPath;
+                    runsDetection = true;
+                    await scoutAddVideo(currentDb, item.path, detector, customPath(), null, {
+                      episodeCacheId,
+                      episodesCustomPath,
+                      mergeShort: true,
+                      indexingQuality,
+                      computeDevice,
+                      queueItemId: item.id,
+                      sourceFolder: item.sourceFolder,
+                    });
+                    if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
+                    if (pendingCut) {
+                      await pendingCut;
+                      pendingCut = null;
+                      if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
+                    }
+                    pendingCut = cutIntoLibrary(item.path, folderName, detector, {
+                      preserveSceneCache: true,
+                      episodeCacheId,
+                      quiet: true,
+                    }).then(() => {});
+                  } else {
+                    if (pendingCut) {
+                      await pendingCut;
+                      pendingCut = null;
+                      if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
+                    }
+                    let scenes = existingScenes;
+                    if (!scenes && cutToLibrary && detector !== "single_scene") {
+                      appState.setProgressMsg(`Cutting ${name} into the library…`);
+                      scenes = await cutIntoLibrary(item.path, folderName, detector);
+                      if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
+                      appState.setProgress(0);
+                    }
+                    runsDetection = detector === "transnetv2_gpu" && !scenes;
+                    await scoutAddVideo(currentDb, item.path, detector, customPath(), scenes, {
+                      indexingQuality,
+                      computeDevice,
+                      queueItemId: item.id,
+                      sourceFolder: item.sourceFolder,
+                    });
+                  }
+
+                  const durMs = Math.max(100, Date.now() - itemStartedAt);
+                  set((state) => ({
+                    queueActiveItemId: null,
+                    queueSession: {
+                      ...state.queueSession,
+                      completedCount: state.queueSession.completedCount + 1,
+                      recentDurationsMs: [...state.queueSession.recentDurationsMs, durMs].slice(-8),
+                      recentCompleted: [
+                        { path: item.path, name, database: currentDb!, durationMs: durMs },
+                        ...state.queueSession.recentCompleted,
+                      ].slice(0, 20),
+                    },
+                  }));
+                  await Promise.all([get().loadQueue(currentDb), get().loadVideos(currentDb)]);
+                } catch (itemErr) {
+                  await discardUnfinishedVideos(currentDb);
+                  if (queueStopRequested || importAbortRef.current || isScoutCanceled(itemErr) || message(itemErr) === DETECT_CANCELED) {
+                    await scoutQueueMarkItem(currentDb, item.id, "pending", customPath()).catch(() => {});
+                    await get().loadQueue(currentDb);
+                    stoppedByUser = true;
+                    break;
+                  }
+                  const errMsg = message(itemErr);
+                  await scoutQueueMarkItem(currentDb, item.id, "failed", customPath(), errMsg).catch(() => {});
+                  set((state) => ({
+                    queueActiveItemId: null,
+                    queueSession: {
+                      ...state.queueSession,
+                      failedCount: state.queueSession.failedCount + 1,
+                    },
+                  }));
+                  await get().loadQueue(currentDb);
                 }
-                // Overlap disk clip-cutting of episode i with GPU indexing of episode i+1 (max 1 in-flight cut)
-                pendingCut = cutIntoLibrary(videoPath, folderName, detector, {
-                  preserveSceneCache: true,
-                  episodeCacheId,
-                  quiet: true,
-                }).then(() => {});
-              } else {
-                if (pendingCut) {
-                  await pendingCut;
-                  pendingCut = null;
-                  if (importAbortRef.current) throw new Error(DETECT_CANCELED);
-                }
-                let scenes = existingScenes;
-                if (!scenes && cutToLibrary && detector !== "single_scene") {
-                  // detection runs once, in the library import; the index reuses its scenes
-                  appState.setProgressMsg(`Cutting ${name} into the library…`);
-                  scenes = await cutIntoLibrary(videoPath, folderName, detector);
-                  // a ✕ in the moment between the cut and indexing still stops the whole add
-                  if (importAbortRef.current) throw new Error(DETECT_CANCELED);
-                  appState.setProgress(0);
-                }
-                runsDetection = detector === "transnetv2_gpu" && !scenes;
-                await scoutAddVideo(database, videoPath, detector, customPath(), scenes, {
-                  indexingQuality,
-                  computeDevice,
-                });
               }
-              console.log(`SCOUT|queue [${i + 1}/${totalVideos}] completed ${name}`);
+
+              if (pendingCut) {
+                appState.setProgressMsg("Finalizing library clips…");
+                await pendingCut.catch(() => {});
+                pendingCut = null;
+              }
+            } finally {
+              if (pendingCut) {
+                await pendingCut.catch(() => {});
+                pendingCut = null;
+              }
             }
-            if (pendingCut) {
-              appState.setProgressMsg("Finalizing library clips…");
-              await pendingCut;
-              pendingCut = null;
-            }
-          } finally {
-            if (pendingCut) {
-              await pendingCut.catch(() => {});
-              pendingCut = null;
-            }
+
+            if (stoppedByUser || pausedByUser) break;
+            currentDb = pickNextDatabase();
           }
-          await Promise.all([get().loadVideos(database), get().loadDatabases()]);
-          console.log(`SCOUT|queue all ${totalVideos} videos indexed successfully`);
-          return { ok: true, message: null };
+
+          await Promise.all([
+            ...Array.from(touchedDbs).map((db) => get().loadQueue(db)),
+            ...Array.from(touchedDbs).map((db) => get().loadVideos(db)),
+            get().loadDatabases(),
+          ]);
+
+          const stillHasPending = get().databases.some(
+            (d) =>
+              isScoutDatabaseReady(d) &&
+              (scope === "all" || samePath(d.path, primaryDb)) &&
+              (d.queuePendingCount ?? 0) > 0
+          );
+          set({
+            queueRunState: (pausedByUser || stoppedByUser) && stillHasPending ? "paused" : "idle",
+            queueActiveItemId: null,
+          });
+          return { ok: !stoppedByUser, message: null };
         } catch (err) {
-          // finished episodes stay; the half-indexed one it stopped on is removed
-          await discardUnfinishedVideos(database);
-          await Promise.all([get().loadVideos(database), get().loadDatabases()]);
-          if (isScoutCanceled(err) || message(err) === DETECT_CANCELED) {
-            console.log("SCOUT|queue stopped by the user");
-            return { ok: false, message: null };
-          }
-          console.error("SCOUT|queue error", err);
+          console.error("SCOUT|queue fatal error", err);
+          set({ queueRunState: "paused", queueActiveItemId: null, error: message(err) });
           return { ok: false, message: message(err) };
         } finally {
-          if (stopListener) {
-            stopListener();
-          }
+          queuePauseRequested = false;
+          queueStopRequested = false;
+          if (stopListener) stopListener();
           set({ indexing: null });
           useAppStateStore.setState((s) => ({
             ...s,
@@ -992,14 +1589,25 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
       setQuery: (query) => set({ query }),
 
+      setQueryImage: (queryImage) => set({ queryImage, error: null }),
+
+      clearQueryImage: () => set({ queryImage: null }),
+
+      setHybridTextWeight: (weight) =>
+        set({ hybridTextWeight: Math.max(0, Math.min(1, Number.isFinite(weight) ? weight : 0.5)) }),
+
+      setSearchError: (error) => set({ error }),
+
       runSearch: async () => {
         const query = get().query.trim();
-        if (!query) return;
+        const queryImage = get().queryImage;
+        if (!query && !queryImage) return;
         if (get().tutorialStep !== null) {
-          const results = searchTutorialHits(query, tutorialDbName, tutorialSelectedUrls);
+          const results = searchTutorialHits(query || queryImage?.name || "", tutorialDbName, tutorialSelectedUrls);
           set({
             results,
             lastQuery: query,
+            lastQueryImage: queryImage?.path ?? null,
             heroDismissed: true,
             searching: false,
             error: null,
@@ -1019,15 +1627,17 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
 
         const gen = ++searchGen;
+        const imagePath = queryImage?.path ?? null;
+        const textWeight = query && imagePath ? get().hybridTextWeight : null;
         set({ searching: true, error: null, heroDismissed: true });
         try {
           const searchSettings = await currentSearchSettings();
           const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
           const results = await withModelLoadingCard(() =>
-            scoutSearch(query, searchSettings, customPath(), null, computeDevice)
+            scoutSearch(query, searchSettings, customPath(), null, computeDevice, imagePath, textWeight)
           );
           if (gen !== searchGen) return;
-          set({ results, lastQuery: query });
+          set({ results, lastQuery: query, lastQueryImage: imagePath });
           prioritizeHits(results);
 
           // hits name their database by file stem, so map back to the searched paths
@@ -1042,7 +1652,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      clearResults: () => set({ results: [], lastQuery: "", query: "" }),
+      clearResults: () => set({ results: [], lastQuery: "", lastQueryImage: null, query: "", queryImage: null, error: null }),
 
       updateSettings: (changes) =>
         set((state) => ({ settings: { ...state.settings, ...changes } })),
@@ -1134,11 +1744,16 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             videosByDatabase: s.videosByDatabase,
             selectedDatabases: s.selectedDatabases,
             query: s.query,
+            queryImage: s.queryImage,
             results: s.results,
             lastQuery: s.lastQuery,
+            lastQueryImage: s.lastQueryImage,
             heroDismissed: s.heroDismissed,
             mode: s.mode,
             error: s.error,
+            queueByDatabase: s.queueByDatabase,
+            queueActiveTab: s.queueActiveTab,
+            queueOpenTabs: s.queueOpenTabs,
           };
         }
         set({
@@ -1150,11 +1765,17 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           videosByDatabase: {},
           selectedDatabases: [],
           query: "",
+          queryImage: null,
           results: [],
           lastQuery: "",
+          lastQueryImage: null,
           heroDismissed: false,
           mode: "search",
           error: null,
+          queueModalOpen: false,
+          queueActiveTab: null,
+          queueOpenTabs: [],
+          queueByDatabase: {},
         });
       },
 
@@ -1200,9 +1821,9 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         tutorialDbName = TUTORIAL_DB_NAME;
         tutorialSelectedUrls = null;
         if (snap) {
-          set({ ...snap, tutorialStep: null });
+          set({ ...snap, tutorialStep: null, queueModalOpen: false });
         } else {
-          set({ tutorialStep: null });
+          set({ tutorialStep: null, queueModalOpen: false });
         }
         const appState = useAppStateStore.getState();
         appState.setFocusedClip(null);

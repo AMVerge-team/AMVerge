@@ -26,12 +26,16 @@ const ToolsModal = lazy(() => import("./components/tools/ToolsModal"));
 const FlowDatabasePrompt = lazy(() =>
   import("./components/sceneScout/FlowDatabasePrompt").then((m) => ({ default: m.FlowDatabasePrompt }))
 );
+const CollectionQueueModal = lazy(() =>
+  import("./components/sceneScout/CollectionQueueModal").then((m) => ({ default: m.CollectionQueueModal }))
+);
 const EventsPage = lazy(() => import("./pages/EventsPage"));
 const HostEventModal = lazy(() => import("./components/events/HostEventModal"));
 const BanNoticeModal = lazy(() => import("./components/events/BanNoticeModal"));
 const DenialNoticeModal = lazy(() => import("./components/events/DenialNoticeModal"));
 const ApprovalNoticeModal = lazy(() => import("./components/events/ApprovalNoticeModal"));
 const ScenepacksPage = lazy(() => import("./pages/ScenepacksPage"));
+const CharacterBuildModal = lazy(() => import("./components/scenepacks/CharacterBuildModal"));
 const SceneScoutPage = lazy(() => import("./pages/SceneScoutPage"));
 const StartupNotificationModal = lazy(() => import("./components/dialogs/StartupNotificationModal"));
 const V1ImportNotice = lazy(() =>
@@ -63,6 +67,7 @@ import { useUIStateStore } from "./stores/UIStore";
 import { applyThemeSettings, useGeneralSettingsStore, useThemeSettingsStore } from "./stores/settingsStore";
 import { useEpisodePanelRuntimeStore } from "./stores/episodeStore";
 import { useScenePreviewStore } from "./stores/scenePreviewStore";
+import { useSceneScoutStore } from "./stores/sceneScoutStore";
 
 /** dragging the sidebar divider past this folds the sidebar away, well under its 220px minimum */
 const SIDEBAR_COLLAPSE_BELOW_PX = 140;
@@ -106,6 +111,7 @@ function App() {
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
 
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
 
   const [splashVisible, setSplashVisible] = useState(true);
@@ -184,6 +190,28 @@ function App() {
   useEventsWatch();
   useContextMenuCloseOnScroll();
 
+  // suppress native browser context menu outside editable inputs, active text selections, and dev Shift+Right-Click
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      if (import.meta.env.DEV && e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.closest("[contenteditable='true']"))
+      ) {
+        return;
+      }
+      const selection = window.getSelection()?.toString().trim();
+      if (selection) return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+
   const parseThumbnailProgress = (message: string): { done: number; total: number } | null => {
     const match = message.match(/generating thumbnails\.\.\.\s*(\d+)\s*\/\s*(\d+)/i);
     if (!match) return null;
@@ -254,6 +282,10 @@ function App() {
 
   async function handleAbort() {
     importAbortRef.current = true;
+    if (useAppStateStore.getState().activeOperation === "scout_add") {
+      await useSceneScoutStore.getState().stopQueue();
+      return;
+    }
     // emptied first, so the resume stopped below does not start the next episode
     clearReencodeQueue();
 
@@ -597,7 +629,9 @@ function App() {
         <CommandPalette />
         <MenuModal />
         <ToolsModal />
+        {characterRecognitionEnabled && <CharacterBuildModal />}
         <FlowDatabasePrompt />
+        <CollectionQueueModal />
         <HostEventModal />
         <BanNoticeModal />
         <DenialNoticeModal />
