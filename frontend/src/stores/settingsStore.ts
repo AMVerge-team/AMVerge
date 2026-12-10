@@ -72,6 +72,8 @@ export type GeneralSettings = {
     sceneScoutEnabled: boolean;
     depthPassEnabled: boolean;
     upscalePassEnabled: boolean;
+    vocalIsolationEnabled: boolean;
+    characterRecognitionEnabled: boolean;
     /** a switched-off feature disappears from the ui instead of being greyed out */
     hideDisabledFeatures: boolean;
     davinciResolveEnabled: boolean;
@@ -158,6 +160,8 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     sceneScoutEnabled: false,
     depthPassEnabled: false,
     upscalePassEnabled: false,
+    vocalIsolationEnabled: false,
+    characterRecognitionEnabled: false,
     hideDisabledFeatures: false,
     davinciResolveEnabled: false,
     davinciExportSelected: false,

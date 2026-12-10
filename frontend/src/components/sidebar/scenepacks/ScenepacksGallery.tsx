@@ -1,21 +1,34 @@
 import { useMemo, useState } from "react";
-import { FaFolder, FaLayerGroup, FaPlus, FaSearch, FaThumbtack } from "react-icons/fa";
+import { FaEdit, FaFolder, FaImage, FaLayerGroup, FaPlus, FaSearch, FaThumbtack, FaTrash } from "react-icons/fa";
 
+import ContextMenu from "../../common/ContextMenu";
 import { useScenepacksStore } from "../../../stores/scenepackStore";
-import { imageThumbnail } from "../../../utils/mediaSrc";
+import { useGeneralSettingsStore } from "../../../stores/settingsStore";
+import { useCharacterStore } from "../../../stores/characterStore";
+import { CharacterScanIcon } from "../../scenepacks/CharacterBuildModal";
+import ScenepacksInfoButton from "./ScenepacksInfoButton";
+import { imageThumbnail, mediaSrc } from "../../../utils/mediaSrc";
 import { formatPackDuration } from "./ScenepacksHero";
 import type { ScenepackEntry } from "../../../types/domain";
 
 function PackCoverCollage({ pack }: { pack: ScenepackEntry }) {
   const customCover = imageThumbnail(pack.thumbnail);
   if (customCover) {
-    return <img className="sp-card-cover-single" src={customCover} alt="" loading="lazy" />;
+    return (
+      <img
+        className="sp-card-cover-single"
+        src={mediaSrc(customCover)}
+        alt=""
+        loading="lazy"
+      />
+    );
   }
 
   const thumbs = pack.clips
     .map((c) => imageThumbnail(c.thumbnail))
     .filter((src): src is string => Boolean(src))
-    .slice(0, 4);
+    .slice(0, 4)
+    .map((src) => mediaSrc(src));
 
   if (thumbs.length === 0) {
     return (
@@ -43,11 +56,17 @@ export function ScenepacksGallery() {
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
   const folders = useScenepacksStore((s) => s.scenepackFolders);
   const activeTargetId = useScenepacksStore((s) => s.activeTargetScenepackId);
+  const setActiveTargetScenepackId = useScenepacksStore((s) => s.setActiveTargetScenepackId);
   const setOpenedScenepackId = useScenepacksStore((s) => s.setOpenedScenepackId);
   const setSelectedScenepackId = useScenepacksStore((s) => s.setSelectedScenepackId);
 
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
+  const charReadyScope = useCharacterStore((s) => s.lastCompletedScanScopeKey);
+  const charModalOpen = useCharacterStore((s) => s.modalOpen);
+
   const [query, setQuery] = useState("");
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
+  const [cardMenu, setCardMenu] = useState<{ packId: string; x: number; y: number } | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -76,8 +95,8 @@ export function ScenepacksGallery() {
           <h2 className="sp-gallery-title">Scenepacks</h2>
           <span className="sp-gallery-subtitle">
             {scenepacks.length === 0
-              ? "Save your favorite clips from any episode into reusable packs."
-              : `${scenepacks.length} ${scenepacks.length === 1 ? "pack" : "packs"}`}
+              ? "Save your favorite clips from any episode into reusable Scenepacks."
+              : `${scenepacks.length} ${scenepacks.length === 1 ? "Scenepack" : "Scenepacks"}`}
           </span>
         </div>
 
@@ -89,10 +108,27 @@ export function ScenepacksGallery() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter packs..."
-                aria-label="Filter packs"
+                placeholder="Filter Scenepacks..."
+                aria-label="Filter Scenepacks"
               />
             </div>
+          )}
+          {characterRecognitionEnabled && (
+            <button
+              type="button"
+              className="episode-modal-btn sp-gallery-char-btn"
+              onClick={() => useCharacterStore.getState().openModal()}
+            >
+              {charReadyScope && !charModalOpen ? (
+                <>
+                  <CharacterScanIcon /> Review Detected Cast
+                </>
+              ) : (
+                <>
+                  <CharacterScanIcon /> Build from Characters
+                </>
+              )}
+            </button>
           )}
           <button
             type="button"
@@ -100,8 +136,9 @@ export function ScenepacksGallery() {
             data-scenepacks-tour="hero-create-btn"
             onClick={triggerCreateModal}
           >
-            <FaPlus aria-hidden="true" /> New Pack
+            <FaPlus aria-hidden="true" /> New Scenepack
           </button>
+          <ScenepacksInfoButton />
         </div>
       </div>
 
@@ -129,23 +166,25 @@ export function ScenepacksGallery() {
 
       {scenepacks.length === 0 ? (
         <div className="sp-gallery-empty">
-          <button
-            type="button"
-            className="sp-create-tile"
-            data-scenepacks-tour="hero-create-btn"
-            onClick={triggerCreateModal}
-          >
-            <span className="sp-create-tile-plus">
-              <FaPlus aria-hidden="true" />
+          <div className="sp-create-tile">
+            <span className="sp-create-tile-plus" aria-hidden="true">
+              <FaPlus />
             </span>
-            <span className="sp-create-tile-label">Create your first pack</span>
+            <button
+              type="button"
+              className="sp-create-tile-label"
+              data-scenepacks-tour="hero-create-btn"
+              onClick={triggerCreateModal}
+            >
+              Create your first Scenepack
+            </button>
             <span className="sp-create-tile-hint">
               Collect scenes across episodes, reorder them, and export together.
             </span>
-          </button>
+          </div>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="sp-gallery-no-match">No packs match "{query}".</div>
+        <div className="sp-gallery-no-match">No Scenepacks match "{query}".</div>
       ) : (
         <div className="sp-gallery-grid">
           {filtered.map((pack) => {
@@ -157,6 +196,11 @@ export function ScenepacksGallery() {
                 type="button"
                 className={`sp-card${isPinned ? " is-pinned" : ""}`}
                 onClick={() => openPack(pack.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setCardMenu({ packId: pack.id, x: e.clientX, y: e.clientY });
+                }}
               >
                 <div className="sp-card-cover">
                   <PackCoverCollage pack={pack} />
@@ -179,6 +223,75 @@ export function ScenepacksGallery() {
           })}
         </div>
       )}
+
+      {cardMenu && (() => {
+        const pack = scenepacks.find((p) => p.id === cardMenu.packId);
+        if (!pack) return null;
+        const isPinned = activeTargetId === pack.id;
+        const dispatchAction = (action: "rename" | "thumbnail" | "delete") => {
+          setCardMenu(null);
+          window.dispatchEvent(
+            new CustomEvent("amverge:scenepack-action", { detail: { action, id: pack.id } })
+          );
+        };
+        return (
+          <ContextMenu
+            id="scenepacks-gallery"
+            x={cardMenu.x}
+            y={cardMenu.y}
+            onClose={() => setCardMenu(null)}
+          >
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                setCardMenu(null);
+                openPack(pack.id);
+              }}
+            >
+              <FaLayerGroup aria-hidden="true" />
+              Open Scenepack
+            </button>
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                setActiveTargetScenepackId(isPinned ? null : pack.id);
+                setCardMenu(null);
+              }}
+            >
+              <FaThumbtack aria-hidden="true" />
+              {isPinned ? "Unpin as Quick Target" : "Pin as Quick Target"}
+            </button>
+            <div className="episode-context-menu-separator" />
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => dispatchAction("rename")}
+            >
+              <FaEdit aria-hidden="true" />
+              Rename
+            </button>
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => dispatchAction("thumbnail")}
+            >
+              <FaImage aria-hidden="true" />
+              Change Thumbnail
+            </button>
+            <div className="episode-context-menu-separator" />
+            <button
+              type="button"
+              className="episode-context-menu-item danger"
+              onClick={() => dispatchAction("delete")}
+            >
+              <FaTrash aria-hidden="true" />
+              Delete Scenepack
+            </button>
+          </ContextMenu>
+        );
+      })()}
     </div>
   );
 }

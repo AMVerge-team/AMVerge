@@ -82,7 +82,7 @@ function SpAddClipTile({
           />
         )}
         {inPack ? (
-          <span className="sp-add-clip-badge is-added">In pack</span>
+          <span className="sp-add-clip-badge is-added">In Scenepack</span>
         ) : checked ? (
           <span className="sp-add-clip-check">
             <FaCheck aria-hidden="true" />
@@ -245,7 +245,7 @@ export function AddClipsToPackModal({
                       >
                         <span className="sp-add-ep-name">{ep.displayName}</span>
                         <span className="sp-add-ep-meta">
-                          {ep.clips.length} clips
+                          {ep.clips.length} {ep.clips.length === 1 ? "clip" : "clips"}
                           {chosenInEp > 0 ? ` · ${chosenInEp} selected` : ""}
                         </span>
                       </button>
@@ -316,7 +316,8 @@ export function AddClipsToPackModal({
                 disabled={selectedIds.size === 0}
                 onClick={handleAddSelected}
               >
-                <FaPlus aria-hidden="true" /> Add {selectedIds.size > 0 ? `${selectedIds.size} ` : ""}Clips
+                <FaPlus aria-hidden="true" /> Add {selectedIds.size > 0 ? `${selectedIds.size} ` : ""}
+                {selectedIds.size === 1 ? "Clip" : "Clips"}
               </button>
             </div>
           </div>

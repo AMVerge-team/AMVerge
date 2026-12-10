@@ -585,6 +585,16 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                   clipId={sourceClipObj?.id}
                   startTime={sceneStartTime}
                   endTime={sceneEndTime}
+                  sourcePath={
+                    mergedSegments
+                      ? (mergedPreviewSrc ?? undefined)
+                      : sceneRange
+                        ? sceneRange.videoPath
+                        : (sourceClipObj?.clipPath || sourcePath || undefined)
+                  }
+                  sourceTimeOffset={
+                    sceneRange && !inSceneRangeSeekFallback ? sceneRange.startSec : 0
+                  }
                   onTimeUpdate={handlePlayerTimeUpdate}
                   onDurationChange={setPlayerDuration}
                   seekRequest={seekRequest}

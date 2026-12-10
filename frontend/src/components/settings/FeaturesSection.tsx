@@ -15,6 +15,7 @@ import { runningProcess } from "../../features/processes/singleProcess";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useScenepacksStore } from "../../stores/scenepackStore";
+import { useCharacterStore } from "../../stores/characterStore";
 import { clearScenepacksStorage } from "../../utils/scenepackStorage";
 import { FEATURES, type FeatureId } from "../../features/featureToggles";
 import {
@@ -58,6 +59,7 @@ export default function FeaturesSection() {
     }
     if (id === "depthPass") settings.updatePostExportPasses("depth", { enabled: false });
     if (id === "upscalePass") settings.updatePostExportPasses("upscale", { enabled: false });
+    if (id === "characterRecognition") useCharacterStore.getState().closeModal();
   };
 
   const toggle = async (id: FeatureId, next: boolean) => {

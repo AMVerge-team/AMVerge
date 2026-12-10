@@ -1,5 +1,6 @@
 /** custom-skinned preview player, rendering the markup the preview css targets */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import {
   FaPlay,
@@ -13,6 +14,9 @@ import {
 } from "react-icons/fa";
 
 import Tooltip from "../common/Tooltip";
+import { FaCamera, FaFolderOpen } from "react-icons/fa";
+import ContextMenu from "../common/ContextMenu";
+import { exportVideoFrameDialog } from "../../utils/exportVideoFrame";
 
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 
@@ -81,6 +85,10 @@ type VideoPlayerProps = {
   onNextClip?: () => void;
   hasPrevClip?: boolean;
   hasNextClip?: boolean;
+  /** full-resolution source file path on disk, used for frame export and reveal */
+  sourcePath?: string;
+  /** offset in seconds added to video.currentTime when mapping back to sourcePath */
+  sourceTimeOffset?: number;
 };
 
 export default function VideoPlayer({
@@ -100,6 +108,8 @@ export default function VideoPlayer({
   onNextClip,
   hasPrevClip = false,
   hasNextClip = false,
+  sourcePath,
+  sourceTimeOffset = 0,
 }: VideoPlayerProps) {
   const { t } = useTranslation("preview");
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -124,6 +134,7 @@ export default function VideoPlayer({
   const [duration, setDuration] = useState(0);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const speedRef = useRef<HTMLDivElement | null>(null);
   const speedHideTimerRef = useRef<number | null>(null);
   const speedDraggingRef = useRef(false);
@@ -672,6 +683,11 @@ export default function VideoPlayer({
           onError={onError}
           muted={silent || muted || volume === 0 || playbackSpeed > 2}
           onClick={togglePlay}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setContextMenu({ x: e.clientX, y: e.clientY });
+          }}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             applyVideoRateAndAudio(v, playbackSpeed, silent, muted, dragVolume ?? volume);
@@ -871,6 +887,68 @@ export default function VideoPlayer({
           </Tooltip>
         </div>
       </div>
+
+      {contextMenu && (
+        <ContextMenu
+          id="video-player"
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+        >
+          <button
+            className="episode-context-menu-item"
+            onClick={() => {
+              setContextMenu(null);
+              togglePlay();
+            }}
+          >
+            {playing ? <FaPause aria-hidden="true" /> : <FaPlay aria-hidden="true" />}
+            {playing ? t("player.pause") : t("player.play")}
+          </button>
+          {!silent && (
+            <button
+              className="episode-context-menu-item"
+              onClick={() => {
+                setContextMenu(null);
+                toggleMute();
+              }}
+            >
+              {muted || displayVolume === 0 ? (
+                <FaVolumeUp aria-hidden="true" />
+              ) : (
+                <FaVolumeMute aria-hidden="true" />
+              )}
+              {muted || displayVolume === 0 ? t("player.unmute") : t("player.mute")}
+            </button>
+          )}
+          {sourcePath && (
+            <>
+              <div className="episode-context-menu-separator" />
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  const frameTime = (sourceTimeOffset ?? 0) + (videoRef.current?.currentTime ?? current);
+                  setContextMenu(null);
+                  void exportVideoFrameDialog(sourcePath, frameTime);
+                }}
+              >
+                <FaCamera aria-hidden="true" />
+                Export Frame (Full Res PNG)
+              </button>
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  setContextMenu(null);
+                  void invoke("reveal_in_file_manager", { path: sourcePath }).catch(() => {});
+                }}
+              >
+                <FaFolderOpen aria-hidden="true" />
+                Reveal Source File
+              </button>
+            </>
+          )}
+        </ContextMenu>
+      )}
     </div>
   );
 }

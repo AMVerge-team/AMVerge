@@ -4,7 +4,10 @@ import { useEscapeToClose } from "../../common/useEscapeToClose";
 
 export type NewItemModal = { kind: "scenepack" | "folder"; parentId: string | null };
 export type RenameModal = { id: string; kind: "scenepack" | "folder"; currentName: string };
-export type ConfirmDelete = { kind: "scenepack" | "folder"; id: string; name: string };
+export type ConfirmDelete =
+  | { kind: "scenepack"; id: string; name: string }
+  | { kind: "scenepacks"; ids: string[]; name: string }
+  | { kind: "folder"; id: string; name: string };
 
 const CATEGORY_LIST_MAX_HEIGHT = 140;
 
@@ -137,14 +140,18 @@ export function DeleteItemModal({ target, onConfirm, onClose }: DeleteProps) {
     <div className="episode-modal-overlay" onClick={onClose}>
       <div className="episode-modal" data-scenepacks-tour="create-modal" onClick={(e) => e.stopPropagation()}>
         <div className="episode-modal-title">
-          {target.kind === "scenepack"
-            ? t("scenepacks.deleteConfirm.titleScenepack")
-            : t("episodePanel.deleteConfirm.titleFolder")}
+          {target.kind === "folder"
+            ? t("episodePanel.deleteConfirm.titleFolder")
+            : t("scenepacks.deleteConfirm.titleScenepack")}
         </div>
         <div className="episode-modal-message">
-          {target.kind === "scenepack"
-            ? t("scenepacks.deleteConfirm.messageScenepack")
-            : t("episodePanel.deleteConfirm.messageFolder")}
+          {target.kind === "folder"
+            ? t("episodePanel.deleteConfirm.messageFolder")
+            : target.kind === "scenepacks"
+              ? t("scenepacks.deleteConfirm.messageScenepacks", {
+                  defaultValue: "Are you sure you want to delete these Scenepacks?",
+                })
+              : t("scenepacks.deleteConfirm.messageScenepack")}
         </div>
         <div className="episode-modal-subject" title={target.name}>
           {target.name}

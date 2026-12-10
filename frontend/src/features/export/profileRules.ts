@@ -74,6 +74,9 @@ export function getCodecOptionsForFamily(
 
 export function coerceExportContainer(container: string | undefined | null): ExportContainer {
   if (!container) return "mp4";
+  if (container === "mp3" || container === "wav") {
+    return container;
+  }
   if ((EXPORT_CONTAINER_OPTIONS as { value: string }[]).some((option) => option.value === container)) {
     return container as ExportContainer;
   }
@@ -117,6 +120,7 @@ export function supportsAudioMode(workflow: ExportWorkflow): boolean {
 export function supportsContainerSelection(workflow: ExportWorkflow): boolean {
   switch (workflow) {
     case "video_encode":
+    case "audio_only":
       return true;
     // a stream copy follows the source container, so a stored profile must not override it
     case "video_remux":
@@ -130,6 +134,7 @@ export function isQuickDownloadCompatibleWorkflow(workflow: ExportWorkflow): boo
   switch (workflow) {
     case "video_encode":
     case "video_remux":
+    case "audio_only":
       return true;
     default:
       return false;
@@ -164,7 +169,7 @@ export function getRecommendedContainerForCodec(codec: ExportCodec): ExportConta
 
 export function coerceExportWorkflow(workflow: string | undefined | null): ExportWorkflow {
   if (!workflow) return "video_encode";
-  if (workflow === "video_encode" || workflow === "video_remux") {
+  if (workflow === "video_encode" || workflow === "video_remux" || workflow === "audio_only") {
     return workflow;
   }
   return LEGACY_WORKFLOW_MAP[workflow] ?? "video_encode";
@@ -265,6 +270,10 @@ export function getParallelExportLimit(profile: ExportProfile): number {
 }
 
 export function getExportProfileSummary(profile: ExportProfile): string {
+  if (profile.workflow === "audio_only") {
+    const fmt = profile.container === "wav" ? "WAV (Lossless)" : "MP3 320k";
+    return `Audio Only • ${fmt}`;
+  }
   const codec = coerceExportCodec(profile.codec);
   const codecLabel = usesEncoding(profile.workflow)
     ? getExportCodecLabel(codec)
@@ -294,8 +303,14 @@ export function normalizeExportProfile(profile: ExportProfile): ExportProfile {
   const editorTarget: ExportEditorTarget = "none";
   let container = coerceExportContainer(profile.container);
 
-  if (usesEncoding(workflow) && !isExportCodecContainerCompatible(codec, container)) {
+  if (workflow === "audio_only") {
+    if (container !== "mp3" && container !== "wav") {
+      container = "mp3";
+    }
+  } else if (usesEncoding(workflow) && !isExportCodecContainerCompatible(codec, container)) {
     container = getRecommendedContainerForCodec(codec);
+  } else if (container === "mp3" || container === "wav") {
+    container = "mp4";
   }
 
   const nvidiaEncoderProfile = profile.nvidiaEncoderProfile || "unknown";
