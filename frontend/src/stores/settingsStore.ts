@@ -80,6 +80,7 @@ export type GeneralSettings = {
     scoutBackupBeforeUpgrade: boolean;
     scoutIndexingQuality: ScoutIndexingQuality;
     scoutComputeDevice: ScoutComputeDevice;
+    autoCrashReporting: boolean;
 };
 
 export type GeneralSettingsStore = GeneralSettings & {
@@ -116,6 +117,7 @@ export type GeneralSettingsStore = GeneralSettings & {
     setPreviewTranscodeQuality: (quality: PreviewTranscodeQuality) => void;
     setScoutIndexingQuality: (quality: ScoutIndexingQuality) => void;
     setScoutComputeDevice: (device: ScoutComputeDevice) => void;
+    setAutoCrashReporting: (enabled: boolean) => void;
     setPostExportPassesEnabled: (enabled: boolean) => void;
     updatePostExportPasses: <K extends PostExportPassKind>(
         pass: K,
@@ -165,6 +167,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     scoutBackupBeforeUpgrade: true,
     scoutIndexingQuality: "balanced",
     scoutComputeDevice: "auto",
+    autoCrashReporting: false,
 };
 
 const LEGACY_FAST_REMUX_PROFILE_ID = "remux-fast-mov";
@@ -194,6 +197,7 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
             setExportPath: (path) => set({ exportPath: path }),
             setMergeClipsEnabled: (enabled) => set({ mergeClipsEnabled: enabled }),
             setOpenFileLocationAfterExport: (enabled) => set({ openFileLocationAfterExport: enabled }),
+            setAutoCrashReporting: (enabled) => set({ autoCrashReporting: enabled }),
             setActiveExportProfileId: (profileId) =>
                 set((state) => {
                     if (!state.exportProfiles.some((profile) => profile.id === profileId)) {

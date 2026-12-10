@@ -4,6 +4,7 @@ import App from "./App";
 import "@fontsource-variable/noto-sans-sc";
 import "./styles/index.css";
 import { initConsoleCapture } from "./utils/appConsole";
+import { initCrashReporter } from "./utils/crashReporter";
 import { applyThemeSettings, useThemeSettingsStore } from "./stores/settingsStore";
 import { importFromV1 } from "./features/migration/importV1";
 import { waitForEpisodes } from "./stores/episodeStore";
@@ -13,6 +14,7 @@ import { askNotice, showNotice } from "./features/notice/notice";
 import { initI18n, t } from "./i18n";
 
 initConsoleCapture();
+initCrashReporter();
 // macos uses the native window frame and traffic lights
 if (navigator.userAgent.includes("Mac OS X")) document.documentElement.dataset.platform = "mac";
 initI18n();
