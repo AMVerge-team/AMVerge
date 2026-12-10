@@ -21,7 +21,7 @@ export type AppState = {
   
   loading: boolean;
   // the cli operation the loading overlay shows; null when idle
-  activeOperation: "import" | "export" | "scout_add" | "scout_open" | "scout_search" | "scout_thumbnails" | null;
+  activeOperation: "import" | "export" | "scout_add" | "scout_open" | "scout_search" | "scout_thumbnails" | "vocals" | null;
   progress: number;
   progressMsg: string;
   bgProgress: { done: number; total: number } | null;
@@ -55,7 +55,7 @@ export type AppStateStore = AppState & {
   setImportedVideoPath: (path: SetterValue<string | null>) => void;
   
   setLoading: (loading: boolean) => void;
-  setActiveOperation: (op: "import" | "export" | "scout_add" | "scout_open" | "scout_search" | "scout_thumbnails" | null) => void;
+  setActiveOperation: (op: "import" | "export" | "scout_add" | "scout_open" | "scout_search" | "scout_thumbnails" | "vocals" | null) => void;
   setProgress: (progress: number) => void;
   setProgressMsg: (msg: string) => void;
   setBgImportProgress: (progress: SetterValue<{ done: number; total: number } | null>) => void;

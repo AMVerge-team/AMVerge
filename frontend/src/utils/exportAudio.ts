@@ -42,8 +42,15 @@ export async function exportAudioDialog(
   const setLoading = appState.setLoading;
   const setProgressMsg = appState.setProgressMsg;
   const setProgress = appState.setProgress;
+  const setActiveOperation = appState.setActiveOperation;
+  const setBatchCurrentFile = appState.setBatchCurrentFile;
 
+  const sourceFileName = (sourcePath.split(/[\\/]/).pop() || sourcePath).trim();
   let unlisten: (() => void) | null = null;
+  if (isolateVocals) {
+    setActiveOperation("vocals");
+    setBatchCurrentFile(sourceFileName);
+  }
   setLoading(true);
   if (isolateVocals) {
     setProgress(5);
@@ -93,6 +100,10 @@ export async function exportAudioDialog(
     );
     return null;
   } finally {
+    if (isolateVocals) {
+      setActiveOperation(null);
+      setBatchCurrentFile("");
+    }
     if (!prevLoading) {
       setLoading(false);
     }

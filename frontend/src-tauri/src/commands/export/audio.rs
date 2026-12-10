@@ -9,7 +9,7 @@ use crate::utils::ffmpeg::resolve_bundled_tool;
 use crate::utils::logging::{console_log, emit_console_log, sanitize_for_console};
 use crate::utils::paths::file_name_only;
 use crate::utils::process::apply_no_window;
-use crate::utils::sidecar::{amverge_ai_command, parse_progress_line, run_cli_process};
+use crate::utils::sidecar::{amverge_ai_command, parse_progress_line};
 
 pub(super) fn run_ffmpeg_audio_extract(
     ffmpeg: &Path,
@@ -180,14 +180,37 @@ pub(super) async fn export_vocals_clip_inner(
         ),
     );
 
+    let app_for_out = app.clone();
     let app_for_err = app.clone();
-    let output = run_cli_process(cmd, "amverge vocals", None, move |line| {
+    let handle_ipc_line = move |app_handle: &AppHandle, line: &str| {
         if let Some((percent, message)) = parse_progress_line(line) {
-            let _ = app_for_err.emit("vocals_progress", ProgressPayload { percent, message });
-        } else if !line.trim().is_empty() {
-            emit_console_log(&app_for_err, "python", "log", &sanitize_for_console(line));
+            let _ = app_handle.emit("vocals_progress", ProgressPayload { percent, message: message.clone() });
+            if !message.trim().is_empty() {
+                emit_console_log(app_handle, "python", "log", &sanitize_for_console(&message));
+            }
+        } else if let Some(rest) = line.trim().strip_prefix("STAGE|") {
+            let msg = rest.splitn(2, '|').nth(1).unwrap_or(rest).trim();
+            if !msg.is_empty() {
+                let _ = app_handle.emit(
+                    "vocals_progress",
+                    ProgressPayload {
+                        percent: 5,
+                        message: msg.to_string(),
+                    },
+                );
+                emit_console_log(app_handle, "python", "log", &sanitize_for_console(msg));
+            }
+        } else if !line.trim().is_empty() && !line.trim().starts_with("RESULT|") {
+            emit_console_log(app_handle, "python", "log", &sanitize_for_console(line));
         }
-    })
+    };
+    let output = crate::utils::sidecar::run_cli_process_streaming(
+        cmd,
+        "amverge vocals",
+        None,
+        move |line| handle_ipc_line(&app_for_out, line),
+        move |line| handle_ipc_line(&app_for_err, line),
+    )
     .await?;
 
     let mut result_path: Option<String> = None;

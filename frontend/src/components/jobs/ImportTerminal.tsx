@@ -20,7 +20,7 @@ interface ImportTerminalProps {
   batchDone: number;
   batchCurrentFile: string;
   onAbort: () => void;
-  operation?: "import" | "export" | "scout_add" | "scout_open" | "scout_search" | "scout_thumbnails" | "resume" | "previews";
+  operation?: "import" | "export" | "scout_add" | "scout_open" | "scout_search" | "scout_thumbnails" | "vocals" | "resume" | "previews";
   commandLabel?: string;
   /** scene detection method for the synthesized command line (e.g. keyframe_detection) */
   detectionMethod?: string;
@@ -137,6 +137,9 @@ export default function ImportTerminal({
     } else if (operation === "previews") {
       const target = commandLabel ? `"${commandLabel}"` : "<episode>";
       pushLine("cmd", `ffmpeg libwebp ${target} --scene-previews`);
+    } else if (operation === "vocals") {
+      const target = commandLabel ? `"${commandLabel}"` : "<clip>";
+      pushLine("cmd", `amverge vocals extract --input ${target} --ipc`);
     } else if (detectionMethod === "none") {
       pushLine("cmd", `import ${commandLabel ? `"${commandLabel}"` : "<videos>"} --no-detection`);
     } else {
