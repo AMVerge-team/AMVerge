@@ -65,7 +65,16 @@ function sceneToClipItem(
   episodesById: Map<string, EpisodeEntry>
 ): ClipItem {
   const ep = episodesById.get(scene.episodeId);
-  const existing = ep?.clips.find((c) => c.id === scene.clipId);
+  const existing =
+    ep?.clips.find((c) => c.id === scene.clipId) ??
+    (scene.clipPath ? ep?.clips.find((c) => c.clipPath === scene.clipPath) : undefined) ??
+    ep?.clips.find(
+      (c) =>
+        c.startSec !== undefined &&
+        c.endSec !== undefined &&
+        Math.abs(c.startSec - scene.startSec) < 0.05 &&
+        Math.abs(c.endSec - scene.endSec) < 0.05
+    );
   if (existing) {
     return existing;
   }
@@ -163,6 +172,7 @@ export default function CharacterBuildModal() {
   }, [open]);
 
   const wasOpenRef = useRef(false);
+  const autoOpenCacheRef = useRef(false);
 
   // Initialize modal state ONLY when transitioning closed -> open
   useEffect(() => {
@@ -209,6 +219,7 @@ export default function CharacterBuildModal() {
           ? [openedEpisodeId]
           : [];
 
+    autoOpenCacheRef.current = true;
     setStep(1);
     setSelectedEpIds(fallback);
     setLocalError(null);
@@ -250,8 +261,17 @@ export default function CharacterBuildModal() {
     setCheckingCache(true);
     void loadCharactersForEpisodes(selectedEpIds).then((cached) => {
       if (cancelled) return;
-      setCachedResult(cached && cached.characters.length > 0 ? cached : null);
+      const validCached = cached && cached.characters.length > 0 ? cached : null;
+      setCachedResult(validCached);
       setCheckingCache(false);
+      if (validCached && autoOpenCacheRef.current) {
+        autoOpenCacheRef.current = false;
+        setResult(validCached);
+        setSelectedCharIds([]);
+        setSuggestionsByCharId({});
+        setCreatedPackByCharId({});
+        setStep(2);
+      }
     });
     return () => {
       cancelled = true;
@@ -323,6 +343,7 @@ export default function CharacterBuildModal() {
       if (!ok) return;
     }
 
+    setStep(1);
     const scanResult = await startScan(selectedEpisodes, mode, embedder, skipOpEd);
     if (scanResult && useCharacterStore.getState().modalOpen) {
       setCachedResult(scanResult);
@@ -333,15 +354,6 @@ export default function CharacterBuildModal() {
       setStep(2);
       clearLastCompletedScan();
     }
-  };
-
-  const handleOpenCached = () => {
-    if (!cachedResult) return;
-    setResult(cachedResult);
-    setSelectedCharIds([]);
-    setSuggestionsByCharId({});
-    setCreatedPackByCharId({});
-    setStep(2);
   };
 
   const toggleCharSelect = (id: string) => {
@@ -948,39 +960,23 @@ export default function CharacterBuildModal() {
                   </div>
                 </div>
 
-                <div className="char-mode-row">
-                  <span className="char-section-label">Chapters</span>
-                  <button
-                    type="button"
-                    aria-pressed={skipOpEd}
-                    className={`char-filter-chip${skipOpEd ? " is-active" : ""}`}
-                    onClick={() => setSkipOpEd((v) => !v)}
-                  >
+                <div className="char-option-row">
+                  <label className="char-option-checkbox">
+                    <input
+                      type="checkbox"
+                      className="char-sr-only"
+                      checked={skipOpEd}
+                      onChange={() => setSkipOpEd((v) => !v)}
+                    />
                     <span
-                      className={`char-chip-check${skipOpEd ? " is-checked" : ""}`}
+                      className={`char-checkbox${skipOpEd ? " is-checked" : ""}`}
                       aria-hidden="true"
                     >
                       {skipOpEd && <FaCheck />}
                     </span>
-                    Skip OP / ED / Preview
-                  </button>
+                    <span>Skip OP / ED / Preview</span>
+                  </label>
                 </div>
-
-                {cachedResult && (
-                  <div className="char-cache-banner">
-                    <span>
-                      Cached scan ready: <strong>{cachedResult.characters.length}</strong>{" "}
-                      {cachedResult.characters.length === 1 ? "character" : "characters"} detected.
-                    </span>
-                    <button
-                      type="button"
-                      className="episode-modal-btn primary"
-                      onClick={handleOpenCached}
-                    >
-                      View Cached Cast
-                    </button>
-                  </div>
-                )}
               </>
             )}
 
@@ -1415,13 +1411,26 @@ export default function CharacterBuildModal() {
             )}
 
             <div className="char-modal-footer">
-              <button
-                type="button"
-                className="episode-modal-btn"
-                onClick={() => setStep(1)}
-              >
-                Back to Episodes
-              </button>
+              <div className="char-footer-left">
+                <button
+                  type="button"
+                  className="episode-modal-btn"
+                  onClick={() => {
+                    autoOpenCacheRef.current = false;
+                    setStep(1);
+                  }}
+                >
+                  Change Episodes
+                </button>
+                <button
+                  type="button"
+                  className="episode-modal-btn"
+                  disabled={selectedEpisodes.length === 0 || scanning}
+                  onClick={() => void handleStartScan()}
+                >
+                  <FaRedo aria-hidden="true" /> Rescan
+                </button>
+              </div>
               <div className="char-footer-right">
                 <span className="char-merge-hint">
                   Tip: Drag one character card onto another to merge duplicate clusters.
