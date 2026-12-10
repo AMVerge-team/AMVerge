@@ -27,12 +27,6 @@ const VOLUME_COMMIT_DELAY_MS = 150;
 const UNMUTE_VOLUME = 0.01;
 const PLAYBACK_SPEEDS = [2, 1.5, 1.25, 1, 0.75, 0.5] as const;
 
-/** macOS WKWebView and Linux WebKitGTK switch to I-frame-only trick-play above 2x */
-const IS_WEBKIT =
-  typeof navigator !== "undefined" &&
-  /AppleWebKit/.test(navigator.userAgent) &&
-  !/Chrome|Chromium|Edg/.test(navigator.userAgent);
-
 function applyVideoRateAndAudio(
   el: HTMLVideoElement,
   speed: number,
@@ -40,16 +34,14 @@ function applyVideoRateAndAudio(
   muted: boolean,
   volume: number
 ) {
-  const highSpeed = speed > 2;
-  const nativeRate = IS_WEBKIT && highSpeed ? 1 : speed;
   const v = el as HTMLVideoElement & { webkitPreservesPitch?: boolean };
-  v.preservesPitch = !highSpeed;
+  v.preservesPitch = true;
   if ("webkitPreservesPitch" in v) {
-    v.webkitPreservesPitch = !highSpeed;
+    v.webkitPreservesPitch = true;
   }
-  el.defaultPlaybackRate = nativeRate;
-  el.playbackRate = nativeRate;
-  if (silent || highSpeed) {
+  el.defaultPlaybackRate = speed;
+  el.playbackRate = speed;
+  if (silent) {
     el.muted = true;
     return;
   }
@@ -126,9 +118,6 @@ export default function VideoPlayer({
   const setPlaybackSpeed = useGeneralSettingsStore((s) => s.setPlaybackSpeed);
 
   const [playing, setPlaying] = useState(false);
-  const useSteppedDriver = IS_WEBKIT && playbackSpeed > 2;
-  const virtualTimeRef = useRef(0);
-  const prevSteppedRef = useRef(useSteppedDriver);
   // false until a real frame is presented; the poster covers the black gap until then
   const [frameShown, setFrameShown] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -161,76 +150,11 @@ export default function VideoPlayer({
     if (!v || !Number.isFinite(seekRequest.time)) return;
     const maxSeek = v.duration && Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.02) : seekRequest.time;
     const nextTime = Math.max(0, Math.min(maxSeek, seekRequest.time));
-    virtualTimeRef.current = nextTime;
     v.currentTime = nextTime;
     setCurrent(v.currentTime);
     setFrameShown(true);
     onTimeUpdate?.(v.currentTime);
   }, [seekRequest, onTimeUpdate]);
-
-  // WebKit (macOS WKWebView + Linux WebKitGTK) stepped-seek driver for > 2x speeds:
-  // keeps native <video> paused at rate 1 and advances currentTime via rAF gated on !v.seeking
-  useEffect(() => {
-    const v = videoRef.current;
-    const wasStepped = prevSteppedRef.current;
-    prevSteppedRef.current = useSteppedDriver;
-
-    if (!useSteppedDriver) {
-      // Hand back seamlessly to native playback when dropping from >2x to <=2x while playing
-      if (wasStepped && playing && v && v.paused && !scrubbing) {
-        v.play().catch(() => {});
-      }
-      return;
-    }
-
-    if (!v) return;
-    if (!v.paused) v.pause();
-    if (!playing || scrubbing) return;
-
-    const floor = startTime !== undefined && Number.isFinite(startTime) ? startTime : 0;
-    const hasRange =
-      startTime !== undefined &&
-      endTime !== undefined &&
-      Number.isFinite(startTime) &&
-      Number.isFinite(endTime) &&
-      endTime > startTime;
-
-    virtualTimeRef.current = Math.max(floor, v.currentTime || floor);
-    let rafId = 0;
-    let lastTs = performance.now();
-
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
-      lastTs = now;
-      const vid = videoRef.current;
-      if (vid) {
-        const ceil = hasRange
-          ? endTime!
-          : vid.duration && Number.isFinite(vid.duration) && vid.duration > 0
-            ? vid.duration
-            : 0;
-        if (ceil > floor) {
-          let next = virtualTimeRef.current + dt * playbackSpeed;
-          if (next >= ceil) {
-            next = floor + ((next - floor) % Math.max(0.05, ceil - floor));
-          }
-          virtualTimeRef.current = next;
-          if (!vid.seeking) {
-            try {
-              vid.currentTime = next;
-            } catch {}
-          }
-          setFrameShown(true);
-          setCurrent(next);
-          onTimeUpdate?.(next);
-        }
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [useSteppedDriver, playing, scrubbing, playbackSpeed, startTime, endTime, onTimeUpdate]);
 
   useEffect(() => {
     if (duration > 0 && Number.isFinite(duration)) {
@@ -415,13 +339,9 @@ export default function VideoPlayer({
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (useSteppedDriver) {
-      setPlaying((prev) => !prev);
-      return;
-    }
     if (v.paused) v.play().catch(() => {});
     else v.pause();
-  }, [useSteppedDriver]);
+  }, []);
 
   // audio and slider update from local state; the persisted store only hears once the drag settles
   const applyVolume = useCallback((next: number, commit = false) => {
@@ -474,7 +394,7 @@ export default function VideoPlayer({
     }
   }, []);
 
-  // NLE player shortcuts: Space/K (play/pause), J (-1s), L (speed/play), M (mute), F (fullscreen)
+  // nle player shortcuts: space/k (play/pause), j (-1s), l (speed/play), m (mute), f (fullscreen)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target)) return;
@@ -511,10 +431,10 @@ export default function VideoPlayer({
           const idx = speeds.indexOf(playbackSpeed as (typeof speeds)[number]);
           setPlaybackSpeed(speeds[(idx + 1) % speeds.length]);
         }
-      } else if (key === "n" && onNextClip && hasNextClip) {
+      } else if (e.key.toLowerCase() === "n" && onNextClip && hasNextClip) {
         e.preventDefault();
         onNextClip();
-      } else if (key === "p" && onPrevClip && hasPrevClip) {
+      } else if (e.key.toLowerCase() === "p" && onPrevClip && hasPrevClip) {
         e.preventDefault();
         onPrevClip();
       }
@@ -672,7 +592,7 @@ export default function VideoPlayer({
           autoPlay
           playsInline
           onError={onError}
-          muted={silent || muted || volume === 0 || playbackSpeed > 2}
+          muted={silent || muted || volume === 0}
           onClick={togglePlay}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -706,19 +626,13 @@ export default function VideoPlayer({
           }}
           onDurationChange={(e) => setDuration(e.currentTarget.duration)}
           onPlay={(e) => {
-            const v = e.currentTarget;
-            applyVideoRateAndAudio(v, playbackSpeed, silent, muted, dragVolume ?? volume);
-            if (useSteppedDriver) {
-              v.pause();
-            }
+            applyVideoRateAndAudio(e.currentTarget, playbackSpeed, silent, muted, dragVolume ?? volume);
             setPlaying(true);
           }}
-          onPause={() => {
-            if (!useSteppedDriver) setPlaying(false);
-          }}
+          onPause={() => setPlaying(false)}
           onVolumeChange={(e) => {
-            // a silent or >2x auto-muted player's own mute is not the user's setting
-            if (!silent && playbackSpeed <= 2) syncMuted(e.currentTarget.muted);
+            // a silent player's own mute is not the user's setting
+            if (!silent) syncMuted(e.currentTarget.muted);
           }}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
