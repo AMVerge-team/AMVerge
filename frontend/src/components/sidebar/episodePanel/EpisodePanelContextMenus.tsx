@@ -2,6 +2,7 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 // episode panel context menu renderer
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import { FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaTrash } from "react-icons/fa";
 import ContextMenu from "../../common/ContextMenu";
 import type {
@@ -28,6 +29,7 @@ type EpisodePanelContextMenusProps = {
   openRenameFolderModal: (folderId: string) => void;
 
   onRevealEpisode: (episodeId: string) => void | Promise<void>;
+  onFindCharacters: (episodeIds: string[]) => void;
   onDeleteEpisode: (episodeId: string) => void | Promise<void>;
   onDeleteFolder: (folderId: string) => void;
   onMoveEpisodeToFolder: (episodeId: string, folderId: string | null) => void;
@@ -47,11 +49,13 @@ export default function EpisodePanelContextMenus({
   openRenameEpisodeModal,
   openRenameFolderModal,
   onRevealEpisode,
+  onFindCharacters,
   onDeleteEpisode,
   onDeleteFolder,
   onMoveEpisodeToFolder,
 }: EpisodePanelContextMenusProps) {
   const { t } = useTranslation("library");
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   return (
     <>
       {panelContextMenu && (
@@ -84,6 +88,19 @@ export default function EpisodePanelContextMenus({
         >
           {multiSelectedIds.size > 1 && multiSelectedIds.has(contextMenu.episodeId) ? (
             <>
+              {characterRecognitionEnabled && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    onFindCharacters([...multiSelectedIds]);
+                    setContextMenu(null);
+                  }}
+                >
+                  Find Characters ({multiSelectedIds.size})
+                </button>
+              )}
+
               <button
                 type="button"
                 className="episode-context-menu-item danger"
@@ -125,6 +142,19 @@ export default function EpisodePanelContextMenus({
             </>
           ) : (
             <>
+              {characterRecognitionEnabled && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    onFindCharacters([contextMenu.episodeId]);
+                    setContextMenu(null);
+                  }}
+                >
+                  Find Characters
+                </button>
+              )}
+
               <button
                 type="button"
                 className="episode-context-menu-item"

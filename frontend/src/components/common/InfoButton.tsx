@@ -30,14 +30,16 @@ export default function InfoButton({
 
   useEscapeToClose(() => setOpen(false), open);
 
+  const label = variant === "toolbar" ? title : t("infoButton.about", { title });
+
   return (
     <>
-      <Tooltip content={t("infoButton.about", { title })}>
+      <Tooltip content={label}>
         <button
           type="button"
           className={variant === "toolbar" ? "info-button toolbar-info-button" : "info-button"}
           onClick={() => setOpen(true)}
-          aria-label={t("infoButton.about", { title })}
+          aria-label={label}
           data-getting-started={dataGettingStarted}
         >
           {icon === "question" ? <FaQuestionCircle aria-hidden="true" /> : <FaInfo aria-hidden="true" />}

@@ -35,6 +35,7 @@ const BanNoticeModal = lazy(() => import("./components/events/BanNoticeModal"));
 const DenialNoticeModal = lazy(() => import("./components/events/DenialNoticeModal"));
 const ApprovalNoticeModal = lazy(() => import("./components/events/ApprovalNoticeModal"));
 const ScenepacksPage = lazy(() => import("./pages/ScenepacksPage"));
+const CharacterBuildModal = lazy(() => import("./components/scenepacks/CharacterBuildModal"));
 const SceneScoutPage = lazy(() => import("./pages/SceneScoutPage"));
 const StartupNotificationModal = lazy(() => import("./components/dialogs/StartupNotificationModal"));
 const V1ImportNotice = lazy(() =>
@@ -110,6 +111,7 @@ function App() {
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
 
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
 
   const [splashVisible, setSplashVisible] = useState(true);
@@ -627,6 +629,7 @@ function App() {
         <CommandPalette />
         <MenuModal />
         <ToolsModal />
+        {characterRecognitionEnabled && <CharacterBuildModal />}
         <FlowDatabasePrompt />
         <CollectionQueueModal />
         <HostEventModal />

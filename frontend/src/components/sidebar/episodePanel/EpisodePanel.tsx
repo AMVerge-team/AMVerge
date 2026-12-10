@@ -18,6 +18,7 @@ import useEpisodePanelState from "../../../hooks/useEpisodePanelState";
 import useImportExport from "../../../hooks/useImportExport";
 
 import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../../../stores/episodeStore";
+import { useCharacterStore } from "../../../stores/characterStore";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -632,6 +633,7 @@ export default function EpisodePanel() {
           openRenameEpisodeModal={openRenameEpisodeModal}
           openRenameFolderModal={openRenameFolderModal}
           onRevealEpisode={handleRevealEpisode}
+          onFindCharacters={(episodeIds) => useCharacterStore.getState().openModal(episodeIds)}
           onDeleteEpisode={(id) => {
             if (multiSelectedIds.size > 1 && multiSelectedIds.has(id)) {
               confirmDeleteEpisodes([...multiSelectedIds]);
