@@ -4,7 +4,7 @@ import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
 import { materializeClipsForScenepack } from "./scenepackMaterialize";
 import type { ClipItem } from "../types/domain";
 
-/** adds clips to a pack in the background */
+/** adds clips to a pack; already-cut library clips are added immediately without re-cutting */
 export function addClipsToScenepack(
   clips: ClipItem[],
   scenepackId: string,
@@ -12,8 +12,39 @@ export function addClipsToScenepack(
 ): void {
   if (clips.length === 0) return;
 
+  const readyClips: ClipItem[] = [];
+  const needsMaterialize: ClipItem[] = [];
+
+  for (const clip of clips) {
+    if (clip.clipPath && clip.clipMode !== "failed") {
+      readyClips.push(clip);
+    } else {
+      needsMaterialize.push(clip);
+    }
+  }
+
+  // Library clips that already exist on disk are added immediately without spawning the CLI
+  if (readyClips.length > 0) {
+    const addClip = useScenepacksStore.getState().addClipToScenepack;
+    for (const clip of readyClips) {
+      addClip(scenepackId, {
+        episodeId: clip.episodeId ?? episodeId ?? "",
+        sceneIndex: clip.sceneIndex ?? 0,
+        input: clip.src,
+        originalPath: clip.originalPath,
+        startSec: clip.startSec,
+        endSec: clip.endSec,
+        clipPath: clip.clipPath,
+        thumbnail: clip.thumbnail,
+        sourceKind: "video",
+      });
+    }
+  }
+
+  if (needsMaterialize.length === 0) return;
+
   const pendingStore = useScenepackPendingStore.getState();
-  const entries = clips.map((clip) => ({
+  const entries = needsMaterialize.map((clip) => ({
     key: `${scenepackId}:${clip.id}:${crypto.randomUUID()}`,
     scenepackId,
     source: clip,
@@ -26,7 +57,7 @@ export function addClipsToScenepack(
   void (async () => {
     try {
       const { clips: materialized, failedCount } = await materializeClipsForScenepack(
-        clips,
+        needsMaterialize,
         scenepackId,
         episodeId,
         (percent) => {
