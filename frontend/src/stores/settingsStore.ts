@@ -305,7 +305,7 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
             setPlaybackVolume: (volume) => set({ playbackVolume: volume }),
             setPlaybackMuted: (muted) => set({ playbackMuted: muted }),
             setPlaybackSpeed: (speed) => {
-                const clamped = Math.max(0.25, Math.min(3, Math.round(speed * 100) / 100));
+                const clamped = Math.max(0.5, Math.min(2, Math.round(speed * 100) / 100));
                 set({ playbackSpeed: clamped });
             },
             setDiscordRPCEnabled: (enabled) =>

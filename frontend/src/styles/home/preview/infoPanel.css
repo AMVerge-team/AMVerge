@@ -5,6 +5,7 @@
 
 .progress progress {
     width: 100%;
+    min-width: 0;
     appearance: none;
     -webkit-appearance: none;
     cursor: pointer;

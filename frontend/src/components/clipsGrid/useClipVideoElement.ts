@@ -176,7 +176,7 @@ export function useClipVideoElement({
     v.volume = playbackVolume;
     v.autoplay = true;
     v.loop = startTime === undefined;
-    v.playbackRate = Math.max(0.25, Math.min(3, gridPreviewSpeed));
+    v.playbackRate = Math.max(0.5, Math.min(2, gridPreviewSpeed));
 
     if (startTime !== undefined && isFinite(startTime) && startTime > 0) {
       if (Math.abs(v.currentTime - startTime) > 0.5) {

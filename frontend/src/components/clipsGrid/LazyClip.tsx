@@ -94,7 +94,7 @@ export const LazyClip = memo(function LazyClip({
   const playbackVolume = useGeneralSettingsStore((s) => s.playbackVolume);
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
-  const gridPreviewSpeed = useThemeSettingsStore((s) => s.gridPreviewSpeed ?? 1);
+  const playbackSpeed = useGeneralSettingsStore((s) => s.playbackSpeed ?? 1);
   const showDownloadButton = useThemeSettingsStore((s) => s.showDownloadButton);
   const showClipTimestamps = useThemeSettingsStore((s) => s.showClipTimestamps);
   const showClipEndTime = useThemeSettingsStore((s) => s.showClipEndTime ?? true);
@@ -231,7 +231,7 @@ export const LazyClip = memo(function LazyClip({
     videoIsHEVC,
     audioPlaybackHover: hoverAudioActive,
     playbackVolume,
-    gridPreviewSpeed,
+    gridPreviewSpeed: playbackSpeed,
     resetKey,
     videoRef,
     setEffectiveSrc: source.setEffectiveSrc,
