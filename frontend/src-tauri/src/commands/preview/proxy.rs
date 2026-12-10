@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
@@ -435,6 +435,107 @@ fn cache_stem(path: &Path) -> String {
 }
 
 /// a small x264 preview of `[start_sec, end_sec)` of a source, for scout tiles
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewEncodeProgress {
+    key: String,
+    percent: f64,
+    message: String,
+}
+
+fn emit_preview_progress(app: &AppHandle, key: Option<&str>, percent: f64, message: &str) {
+    if let Some(k) = key {
+        let _ = app.emit(
+            "preview_encode_progress",
+            PreviewEncodeProgress {
+                key: k.to_string(),
+                percent: percent.clamp(0.0, 100.0),
+                message: message.to_string(),
+            },
+        );
+    }
+}
+
+fn run_ffmpeg_with_progress(
+    mut cmd: Command,
+    pids: &Arc<Mutex<Vec<u32>>>,
+    app: &AppHandle,
+    progress_key: Option<&str>,
+    label: &str,
+    total_duration_sec: f64,
+) -> Result<std::process::Output, String> {
+    use std::io::{BufRead, BufReader, Read};
+
+    if progress_key.is_some() {
+        cmd.args(["-progress", "pipe:1", "-nostats"]);
+    }
+
+    let mut child = cmd
+        .stdout(if progress_key.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
+
+    let pid = child.id();
+    bind_to_app_lifetime(pid);
+    if let Ok(mut l) = pids.lock() {
+        l.push(pid);
+    }
+
+    let stderr_handle = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = err.read_to_end(&mut buf);
+            buf
+        })
+    });
+
+    if let Some(stdout) = child.stdout.take() {
+        let reader = BufReader::new(stdout);
+        let mut last_pct: i32 = -1;
+        let denom_us = (total_duration_sec.max(0.1) * 1_000_000.0).max(1.0);
+        for line in reader.lines().map_while(Result::ok) {
+            let us_val = if let Some(rest) = line.strip_prefix("out_time_us=") {
+                rest.trim().parse::<f64>().ok()
+            } else if let Some(rest) = line.strip_prefix("out_time_ms=") {
+                // ffmpeg's -progress out_time_ms is actually microseconds on modern builds
+                rest.trim().parse::<f64>().ok()
+            } else {
+                None
+            };
+            if let Some(us) = us_val {
+                let pct = ((us / denom_us) * 100.0).clamp(0.0, 99.0);
+                let pct_i = pct.round() as i32;
+                if pct_i != last_pct {
+                    last_pct = pct_i;
+                    emit_preview_progress(
+                        app,
+                        progress_key,
+                        pct,
+                        &format!("{label} ({pct_i}%)"),
+                    );
+                }
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
+    if let Ok(mut l) = pids.lock() {
+        l.retain(|p| *p != pid);
+    }
+    let stderr = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+
+    Ok(std::process::Output {
+        status,
+        stdout: Vec::new(),
+        stderr,
+    })
+}
+
 #[tauri::command]
 pub async fn ensure_scene_range_preview(
     app: AppHandle,
@@ -447,6 +548,7 @@ pub async fn ensure_scene_range_preview(
     preview_height: Option<u32>,
     preview_crf: Option<u32>,
     cache_only: Option<bool>,
+    progress_key: Option<String>,
 ) -> Result<String, String> {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
@@ -515,6 +617,10 @@ pub async fn ensure_scene_range_preview(
     let pids = ffmpeg_pids.pids.clone();
     let duration = end_sec - start_sec;
     let cut_duration = if duration > 0.06 { duration - 0.002 } else { duration };
+    let app_clone = app.clone();
+    let p_key = progress_key.clone();
+
+    emit_preview_progress(&app, p_key.as_deref(), 2.0, "Re-encoding clip…");
 
     let ffmpeg_output = tokio::task::spawn_blocking(move || {
         let seek_origin = ffprobe
@@ -551,17 +657,14 @@ pub async fn ensure_scene_range_preview(
             cmd.args(["-movflags", "+faststart"]);
             cmd.arg(&output);
 
-            let child = cmd
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
-            let pid = child.id();
-            bind_to_app_lifetime(pid);
-            if let Ok(mut l) = pids.lock() { l.push(pid); }
-            let result = child.wait_with_output().map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
-            if let Ok(mut l) = pids.lock() { l.retain(|p| *p != pid); }
-            Ok(result)
+            run_ffmpeg_with_progress(
+                cmd,
+                &pids,
+                &app_clone,
+                p_key.as_deref(),
+                "Re-encoding clip",
+                cut_duration,
+            )
         };
         // a driver that can't decode this stream fails the hardware run; software always can
         match run(true) {
@@ -799,6 +902,7 @@ pub async fn ensure_merged_range_preview(
     audio_stream_index: Option<u32>,
     preview_height: Option<u32>,
     preview_crf: Option<u32>,
+    progress_key: Option<String>,
 ) -> Result<String, String> {
     if segments.is_empty() {
         return Err("segments is empty".to_string());
@@ -862,6 +966,10 @@ pub async fn ensure_merged_range_preview(
     let output_clone = preview_tmp_path.clone();
     let pids = ffmpeg_pids.pids.clone();
     let segs_clone = segments.clone();
+    let app_clone = app.clone();
+    let p_key = progress_key.clone();
+
+    emit_preview_progress(&app, p_key.as_deref(), 2.0, "Checking segments…");
 
     let ffmpeg_output = tokio::task::spawn_blocking(move || {
         use std::collections::HashMap;
@@ -877,6 +985,15 @@ pub async fn ensure_merged_range_preview(
                     .or_insert_with(|| probe_video_duration(&ffprobe, &seg.path));
             }
         }
+        let total_dur_sec: f64 = segs_clone
+            .iter()
+            .map(|seg| match (seg.start_sec, seg.end_sec) {
+                (Some(s), Some(e)) if e > s => e - s,
+                _ => video_durations.get(&seg.path).and_then(|d| *d).unwrap_or(1.0),
+            })
+            .sum::<f64>()
+            .max(0.1);
+        emit_preview_progress(&app_clone, p_key.as_deref(), 8.0, "Combining clips…");
         let any_has_audio = audio_counts.values().any(|&c| c > 0);
         let requested_audio = audio_stream_index.unwrap_or(0);
 
@@ -977,17 +1094,14 @@ pub async fn ensure_merged_range_preview(
             out_str,
         ]);
 
-        let child = cmd
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
-        let pid = child.id();
-        bind_to_app_lifetime(pid);
-        if let Ok(mut l) = pids.lock() { l.push(pid); }
-        let result = child.wait_with_output().map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
-        if let Ok(mut l) = pids.lock() { l.retain(|p| *p != pid); }
-        Ok::<std::process::Output, String>(result)
+        run_ffmpeg_with_progress(
+            cmd,
+            &pids,
+            &app_clone,
+            p_key.as_deref(),
+            "Combining clips",
+            total_dur_sec,
+        )
     })
     .await
     .map_err(|e| format!("ffmpeg task panicked: {e}"))??;

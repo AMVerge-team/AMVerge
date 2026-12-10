@@ -117,6 +117,13 @@ pub struct ActiveResume {
     pub pids: Arc<Mutex<Vec<u32>>>,
 }
 
+/// the in-flight anime character scan (`scan_episode_characters`)
+#[derive(Default)]
+pub struct ActiveCharacterScan {
+    pub cancel_requested: AtomicBool,
+    pub pid: Arc<Mutex<Option<u32>>>,
+}
+
 #[derive(Default)]
 pub struct ActiveFfmpegPids {
     pub pids: Arc<Mutex<Vec<u32>>>,

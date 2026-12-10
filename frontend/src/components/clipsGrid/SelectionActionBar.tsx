@@ -44,7 +44,7 @@ export function SelectionActionBar() {
     const res = mergeClipsInList(allClips, orderedIds);
     if (!res) return;
     syncEpisodeClips(openedEpisodeId, res.nextClips);
-    setSelectedClips(new Set([res.unified.id]));
+    setSelectedClips(new Set());
     setFocusedClip(res.unified.src);
     setFocusedClipId(res.unified.id);
     setJustMergedId(res.unified.id);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { useTranslation } from "react-i18next";
 import { FaChevronDown, FaCommentDots, FaExternalLinkAlt, FaPlay, FaYoutube } from '../icons/animated';
@@ -7,6 +7,7 @@ import resyncbotLogo from "../../assets/resources/resyncbot.png";
 import sammieRotoLogo from "../../assets/resources/sammie-roto.png";
 import animeclipsLogo from "../../assets/resources/animeclips.png";
 import hyettaLogo from "../../assets/resources/hyetta.png";
+import tsukyioLogo from "../../assets/resources/tsukyio.png";
 
 type ResourceVideo = {
   title: string;
@@ -63,6 +64,16 @@ const RESOURCES: Resource[] = [
     url: "https://hyetta.net/",
     hasDevNote: true,
     videos: [],
+  },
+  {
+    id: "tsukyio",
+    name: "Tsukyio",
+    logo: tsukyioLogo,
+    url: "https://tsukyio.com/",
+    hasDevNote: false,
+    videos: [
+      { title: "Introducing the New Tsukyio Project! (feat. @mato.editss)", url: "https://www.youtube.com/watch?v=RTneh96dOUA" }
+    ],
   },
 ];
 
@@ -128,9 +139,38 @@ function ResourceVideoCard({ video }: { video: ResourceVideo }) {
   );
 }
 
+const TSUKYIO_STATS_URL = "https://tsukyio.com/api/stats/public";
+const TSUKYIO_FALLBACK_COUNT = "100,000+";
+let cachedTsukyioCount: string | null = null;
+
 export default function Resources() {
   const { t } = useTranslation("menu");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [tsukyioCount, setTsukyioCount] = useState<string>(cachedTsukyioCount ?? TSUKYIO_FALLBACK_COUNT);
+
+  useEffect(() => {
+    if (cachedTsukyioCount !== null) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 4000);
+    fetch(TSUKYIO_STATS_URL, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { totalFiles?: unknown } | null) => {
+        if (typeof data?.totalFiles === "number" && data.totalFiles > 0) {
+          const formatted = new Intl.NumberFormat().format(data.totalFiles);
+          cachedTsukyioCount = formatted;
+          setTsukyioCount(formatted);
+        }
+      })
+      .catch(() => {
+        // offline or unreachable: keep fallback count
+      })
+      .finally(() => window.clearTimeout(timeout));
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, []);
 
   return (
     <div className="panel menu-panel resources-panel">
@@ -160,7 +200,11 @@ export default function Resources() {
 
               {isOpen && (
                 <div className="resource-body">
-                  <p className="about-card-text">{t(`resources.items.${resource.id}.details`)}</p>
+                  <p className="about-card-text">
+                    {resource.id === "tsukyio"
+                      ? t(`resources.items.${resource.id}.details`, { count: tsukyioCount })
+                      : t(`resources.items.${resource.id}.details`)}
+                  </p>
 
                   {resource.hasDevNote && (
                     <div className="resource-dev-note">

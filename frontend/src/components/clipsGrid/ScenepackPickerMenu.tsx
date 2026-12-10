@@ -1,8 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import {
+  FaImage,
+  FaLayerGroup,
+  FaListOl,
+  FaMicrophone,
+  FaMusic,
+  FaObjectGroup,
+  FaObjectUngroup,
+  FaPlus,
+  FaSearch,
+  FaUndo,
+} from "react-icons/fa";
 import { useScenepacksStore } from "../../stores/scenepackStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
+import { imageThumbnail, mediaSrc } from "../../utils/mediaSrc";
 import type { ClipItem, ScenepackEntry } from "../../types/domain";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 
@@ -29,6 +43,10 @@ type ScenepackPickerMenuProps = {
   onResetTrim?: () => void;
   /** collapse split siblings back into the original clip */
   onRestoreSplit?: () => void;
+  /** export clip audio as MP3 / WAV */
+  onExportAudio?: () => void;
+  /** isolate clip voicelines with AI */
+  onExportVocals?: () => void;
 };
 
 /** picks the scenepack clips go into, right on the tile, without leaving the grid */
@@ -45,6 +63,8 @@ export function ScenepackPickerMenu({
   onUnmergeClip,
   onResetTrim,
   onRestoreSplit,
+  onExportAudio,
+  onExportVocals,
 }: ScenepackPickerMenuProps) {
   const { t } = useTranslation("library");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
@@ -52,6 +72,7 @@ export function ScenepackPickerMenu({
   // only set while viewing a pack, the only place "use as cover" applies
   const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
   const setScenepackThumbnail = useScenepacksStore((s) => s.setScenepackThumbnail);
+  const vocalIsolationEnabled = useGeneralSettingsStore((s) => s.vocalIsolationEnabled);
 
   const leaveTimerRef = useRef<number | null>(null);
 
@@ -188,6 +209,7 @@ export function ScenepackPickerMenu({
               onFindFlow();
             }}
           >
+            <FaSearch aria-hidden="true" />
             {t("picker.findMatching")}
           </button>
           <div className="episode-context-menu-separator" />
@@ -205,6 +227,7 @@ export function ScenepackPickerMenu({
                 onMergeClips();
               }}
             >
+              <FaObjectGroup aria-hidden="true" />
               Merge {clips.length} clips
             </button>
           )}
@@ -217,6 +240,7 @@ export function ScenepackPickerMenu({
                 onEnterMergeMode();
               }}
             >
+              <FaListOl aria-hidden="true" />
               Merge clips in order…
             </button>
           )}
@@ -229,6 +253,7 @@ export function ScenepackPickerMenu({
                 onUnmergeClip();
               }}
             >
+              <FaObjectUngroup aria-hidden="true" />
               Unmerge clip
             </button>
           )}
@@ -241,6 +266,7 @@ export function ScenepackPickerMenu({
                 onResetTrim();
               }}
             >
+              <FaUndo aria-hidden="true" />
               Reset Trim
             </button>
           )}
@@ -253,7 +279,40 @@ export function ScenepackPickerMenu({
                 onRestoreSplit();
               }}
             >
+              <FaUndo aria-hidden="true" />
               Restore Original Clip
+            </button>
+          )}
+          <div className="episode-context-menu-separator" />
+        </>
+      )}
+
+      {(onExportAudio || (vocalIsolationEnabled && onExportVocals)) && (
+        <>
+          {onExportAudio && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportAudio();
+              }}
+            >
+              <FaMusic style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Audio (MP3)
+            </button>
+          )}
+          {vocalIsolationEnabled && onExportVocals && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportVocals();
+              }}
+            >
+              <FaMicrophone style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Voicelines (AI)
             </button>
           )}
           <div className="episode-context-menu-separator" />
@@ -274,6 +333,7 @@ export function ScenepackPickerMenu({
               onClose();
             }}
           >
+            <FaImage aria-hidden="true" />
             {t("picker.setThumbnail")}
           </button>
           <div className="episode-context-menu-separator" />
@@ -289,6 +349,9 @@ export function ScenepackPickerMenu({
 
           {group.packs.map((pack) => {
             const isIn = alreadyIn.has(pack.id);
+            const rawThumb =
+              imageThumbnail(pack.thumbnail) ??
+              pack.clips.map((c) => imageThumbnail(c.thumbnail)).find(Boolean);
             return (
               <button
                 key={pack.id}
@@ -297,6 +360,13 @@ export function ScenepackPickerMenu({
                 onClick={() => handlePick(pack)}
                 disabled={isIn}
               >
+                <span className="scenepack-picker-thumb" aria-hidden="true">
+                  {rawThumb ? (
+                    <img src={mediaSrc(rawThumb)} alt="" loading="lazy" />
+                  ) : (
+                    <FaLayerGroup />
+                  )}
+                </span>
                 <span className="scenepack-picker-name">{pack.name}</span>
                 <span className="scenepack-picker-count">
                   {isIn ? t("picker.added") : pack.clips.length}
@@ -319,6 +389,7 @@ export function ScenepackPickerMenu({
           onCreateNew();
         }}
       >
+        <FaPlus aria-hidden="true" />
         {t("picker.newScenepack")}
       </button>
 

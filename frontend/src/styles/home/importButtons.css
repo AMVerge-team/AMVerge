@@ -19,7 +19,8 @@
 .import-buttons-container {
     display: flex;
     flex-direction: row;
-    min-width: 5rem;
+    flex: 0 0 auto;
+    min-width: max-content;
     padding-left: 15px;
     padding-right: 5px;
     align-items: center;
@@ -214,36 +215,25 @@
     margin-right: 0;
 }
 
-.selection-count {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: rgba(255, 255, 255, 0.85);
+.selection-select-all {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    flex-shrink: 0;
+    color: rgba(255, 255, 255, 0.78);
     font-family: var(--app-font);
     font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
+    font-weight: 500;
     white-space: nowrap;
-}
-
-.selection-count-clear {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background: none;
-    color: rgba(255, 255, 255, 0.6);
-    font-size: 0.75rem;
     cursor: pointer;
-    transition: color 0.15s ease, background 0.15s ease;
+    transition: color 0.14s ease;
 }
 
-.selection-count-clear:hover {
+.selection-select-all:hover {
     color: var(--accent);
-    background: rgb(var(--accent-rgb) / 0.12);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .refresh-icon.spinning {
@@ -253,10 +243,11 @@
 .grid-checkboxes {
     display: flex;
     align-items: center;
-    flex: 1;
+    flex: 1 1 auto;
     justify-content: space-between;
     gap: 8px;
     min-width: 0;
+    overflow: hidden;
 }
 
 .selectable-checkboxes {

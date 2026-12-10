@@ -35,7 +35,7 @@
       "sceneDetection": "AI scene detection",
       "sceneSearch": "Scene searching",
       "sceneMatching": "Scene matching",
-      "scenepack": "Scene pack creation"
+      "scenepack": "Scenepack creation"
     },
     "episodesInLibrary_one": "{{count}} episode in your library",
     "episodesInLibrary_other": "{{count}} episodes in your library",
@@ -127,6 +127,10 @@
     "upscale": {
       "label": "Upscaling",
       "description": "Creates a higher resolution copy of each exported file."
+    },
+    "vocals": {
+      "label": "AI Voiceline Isolation",
+      "description": "Isolates speech and voicelines from clips using local AI."
     }
   },
   "aiDeps": {

@@ -147,6 +147,10 @@
         "tagline": "The #1 editing contest manager & platform.",
         "details": "A place to host editing contests, catered towards hour contests (HCs). It has its own judging sheet with an scorer that automates things like score sums and late penalties, is super intuitive, and gives you one easy place to hold all of an event's entries.",
         "devNote": "This platform handles all the annoying parts of hosting an HC for you, aside from the anime selection / limitations."
+      },
+      "tsukyio": {
+        "tagline": "Anime Editing Resources, Raw Clips & Web Tools",
+        "details": "Browse {{count}} editing files including raw anime clips, flow clips, vocals, After Effects project files, and free browser tools."
       }
     }
   },

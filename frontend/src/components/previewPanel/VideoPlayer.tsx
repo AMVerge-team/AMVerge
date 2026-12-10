@@ -1,17 +1,53 @@
 /** custom-skinned preview player, rendering the markup the preview css targets */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
-import { FaPlay, FaPause, FaVolumeUp, FaVolumeDown, FaVolumeMute, FaExpand } from "react-icons/fa";
+import {
+  FaPlay,
+  FaPause,
+  FaStepBackward,
+  FaStepForward,
+  FaVolumeUp,
+  FaVolumeDown,
+  FaVolumeMute,
+  FaExpand,
+} from "react-icons/fa";
 
 import Tooltip from "../common/Tooltip";
+import { FaCamera, FaFolderOpen } from "react-icons/fa";
+import ContextMenu from "../common/ContextMenu";
+import { exportVideoFrameDialog } from "../../utils/exportVideoFrame";
 
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
+import { isEditableTarget, matchesShortcut } from "../../features/shortcuts/matcher";
+import { useHoverPopup } from "./useHoverPopup";
 
-const VOLUME_HIDE_DELAY_MS = 700;
 const VOLUME_COMMIT_DELAY_MS = 150;
 /** unmuting always comes back this quiet, never at a level that blasts; drag up from there */
 const UNMUTE_VOLUME = 0.01;
-const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3] as const;
+const PLAYBACK_SPEEDS = [2, 1.5, 1.25, 1, 0.75, 0.5] as const;
+
+function applyVideoRateAndAudio(
+  el: HTMLVideoElement,
+  speed: number,
+  silent: boolean,
+  muted: boolean,
+  volume: number
+) {
+  const v = el as HTMLVideoElement & { webkitPreservesPitch?: boolean };
+  v.preservesPitch = true;
+  if ("webkitPreservesPitch" in v) {
+    v.webkitPreservesPitch = true;
+  }
+  el.defaultPlaybackRate = speed;
+  el.playbackRate = speed;
+  if (silent) {
+    el.muted = true;
+    return;
+  }
+  el.volume = volume;
+  el.muted = muted || volume === 0;
+}
 
 function formatTime(seconds: number): string {
   if (!isFinite(seconds) || seconds < 0) seconds = 0;
@@ -37,6 +73,15 @@ type VideoPlayerProps = {
   poster?: string;
   /** always muted, with no volume control (scene scout flow's input clip) */
   silent?: boolean;
+  /** navigate to previous / next clip in the current grid */
+  onPrevClip?: () => void;
+  onNextClip?: () => void;
+  hasPrevClip?: boolean;
+  hasNextClip?: boolean;
+  /** full-resolution source file path on disk, used for frame export and reveal */
+  sourcePath?: string;
+  /** offset in seconds added to video.currentTime when mapping back to sourcePath */
+  sourceTimeOffset?: number;
 };
 
 export default function VideoPlayer({
@@ -52,18 +97,23 @@ export default function VideoPlayer({
   onError,
   poster,
   silent = false,
+  onPrevClip,
+  onNextClip,
+  hasPrevClip = false,
+  hasNextClip = false,
+  sourcePath,
+  sourceTimeOffset = 0,
 }: VideoPlayerProps) {
   const { t } = useTranslation("preview");
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
-  const volumeRef = useRef<HTMLDivElement | null>(null);
 
   // writes straight to the setting the panel reads, so it is the same value as settings > playback volume
   const setPlaybackVolume = useGeneralSettingsStore((s) => s.setPlaybackVolume);
   // in the store because previewcontainer remounts this per clip
   const muted = useGeneralSettingsStore((s) => s.playbackMuted);
   const setMuted = useGeneralSettingsStore((s) => s.setPlaybackMuted);
-  const playbackSpeed = useGeneralSettingsStore((s) => s.playbackSpeed);
+  const playbackSpeed = Math.min(2, useGeneralSettingsStore((s) => s.playbackSpeed));
   const setPlaybackSpeed = useGeneralSettingsStore((s) => s.setPlaybackSpeed);
 
   const [playing, setPlaying] = useState(false);
@@ -71,11 +121,25 @@ export default function VideoPlayer({
   const [frameShown, setFrameShown] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volumeOpen, setVolumeOpen] = useState(false);
-  const [speedOpen, setSpeedOpen] = useState(false);
-  const speedRef = useRef<HTMLDivElement | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   // the level mid-drag, held locally; null follows the prop
   const [dragVolume, setDragVolume] = useState<number | null>(null);
+
+  const commitVolume = useCallback((value: number) => {
+    if (commitTimerRef.current !== null) {
+      window.clearTimeout(commitTimerRef.current);
+      commitTimerRef.current = null;
+    }
+    setPlaybackVolume(value);
+    setDragVolume(null);
+  }, [setPlaybackVolume]);
+
+  const volumePopup = useHoverPopup({
+    onDragEnd: () => {
+      if (dragVolume !== null) commitVolume(dragVolume);
+    },
+  });
+  const speedPopup = useHoverPopup();
 
   const wasPlayingBeforeScrubRef = useRef(false);
   useEffect(() => {
@@ -95,7 +159,8 @@ export default function VideoPlayer({
     const v = videoRef.current;
     if (!v || !Number.isFinite(seekRequest.time)) return;
     const maxSeek = v.duration && Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.02) : seekRequest.time;
-    v.currentTime = Math.max(0, Math.min(maxSeek, seekRequest.time));
+    const nextTime = Math.max(0, Math.min(maxSeek, seekRequest.time));
+    v.currentTime = nextTime;
     setCurrent(v.currentTime);
     setFrameShown(true);
     onTimeUpdate?.(v.currentTime);
@@ -107,9 +172,7 @@ export default function VideoPlayer({
     }
   }, [duration, onDurationChange]);
 
-  const hideTimerRef = useRef<number | null>(null);
   const commitTimerRef = useRef<number | null>(null);
-  const draggingRef = useRef(false);
   const displayVolume = dragVolume ?? volume;
 
   // applied on ref attach too, so autoplay never emits a frame at chromium's 1.0 default
@@ -117,13 +180,7 @@ export default function VideoPlayer({
     (el: HTMLVideoElement | null) => {
       videoRef.current = el;
       if (!el) return;
-      el.playbackRate = playbackSpeed;
-      if (silent) {
-        el.muted = true;
-        return;
-      }
-      el.volume = dragVolume ?? volume;
-      el.muted = muted || (dragVolume ?? volume) === 0;
+      applyVideoRateAndAudio(el, playbackSpeed, silent, muted, dragVolume ?? volume);
     },
     [silent, volume, muted, dragVolume, playbackSpeed]
   );
@@ -131,78 +188,22 @@ export default function VideoPlayer({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    v.playbackRate = playbackSpeed;
-    if (silent) {
-      v.muted = true;
+    // a drag owns the element until it commits; the store's pre-drag level would jump it
+    if (dragVolume !== null) {
+      applyVideoRateAndAudio(v, playbackSpeed, silent, muted, dragVolume);
       return;
     }
-    // a drag owns the element until it commits; the store's pre-drag level would jump it
-    if (dragVolume !== null) return;
-    v.volume = volume;
-    v.muted = muted || volume === 0;
+    applyVideoRateAndAudio(v, playbackSpeed, silent, muted, volume);
   }, [volume, muted, src, dragVolume, silent, playbackSpeed]);
-
-  useEffect(() => {
-    if (!speedOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (speedRef.current && !speedRef.current.contains(e.target as Node)) {
-        setSpeedOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [speedOpen]);
 
   // the store is persisted, so skip unchanged writes
   const syncMuted = useCallback((next: boolean) => {
     if (next !== useGeneralSettingsStore.getState().playbackMuted) setMuted(next);
   }, [setMuted]);
 
-  const commitVolume = useCallback((value: number) => {
-    if (commitTimerRef.current !== null) {
-      window.clearTimeout(commitTimerRef.current);
-      commitTimerRef.current = null;
-    }
-    setPlaybackVolume(value);
-    setDragVolume(null);
-  }, [setPlaybackVolume]);
-
-  const cancelHide = useCallback(() => {
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleHide = useCallback(() => {
-    cancelHide();
-    hideTimerRef.current = window.setTimeout(() => {
-      hideTimerRef.current = null;
-      // a drag that left the slider still owns the pointer
-      if (draggingRef.current) return;
-      setVolumeOpen(false);
-    }, VOLUME_HIDE_DELAY_MS);
-  }, [cancelHide]);
-
-  useEffect(() => cancelHide, [cancelHide]);
-
   useEffect(() => () => {
     if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current);
   }, []);
-
-  // a drag released outside the slider still ends it and restarts the dismiss countdown
-  useEffect(() => {
-    const onPointerUp = () => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      // releasing settles the value, so stop deferring and write it through
-      if (dragVolume !== null) commitVolume(dragVolume);
-      const wrap = volumeRef.current;
-      if (!wrap?.matches(":hover")) scheduleHide();
-    };
-    document.addEventListener("pointerup", onPointerUp);
-    return () => document.removeEventListener("pointerup", onPointerUp);
-  }, [scheduleHide, commitVolume, dragVolume]);
 
   // releases the player on unmount like grid tiles (a detached video keeps playing audio)
   useEffect(() => {
@@ -307,11 +308,6 @@ export default function VideoPlayer({
     }
   }, [applyVolume, displayVolume, syncMuted]);
 
-  const showVolume = useCallback(() => {
-    cancelHide();
-    setVolumeOpen(true);
-  }, [cancelHide]);
-
   const toggleFullscreen = useCallback(() => {
     const el = frameRef.current;
     if (!el) return;
@@ -322,35 +318,25 @@ export default function VideoPlayer({
     }
   }, []);
 
-  // NLE player shortcuts: Space/K (play/pause), J (-1s), L (speed/play), M (mute), F (fullscreen)
+  // nle player shortcuts: space/k (play/pause), j (-1s), l (speed/play), m (mute), f (fullscreen)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (isEditableTarget(e.target)) return;
       if (document.querySelector(".modal-overlay, .command-palette-overlay")) return;
 
-      const key = e.key.toLowerCase();
-      if (e.code === "Space" || key === "k") {
+      const target = e.target as HTMLElement | null;
+      if (matchesShortcut(e, "player.togglePlay")) {
         // avoid double-toggling when a button itself has focus
         if (e.code === "Space" && target?.tagName === "BUTTON") return;
         e.preventDefault();
         togglePlay();
-      } else if (key === "m" && !silent) {
+      } else if (matchesShortcut(e, "player.mute") && !silent) {
         e.preventDefault();
         toggleMute();
-      } else if (key === "f") {
+      } else if (matchesShortcut(e, "player.fullscreen")) {
         e.preventDefault();
         toggleFullscreen();
-      } else if (key === "j") {
+      } else if (matchesShortcut(e, "player.rewind")) {
         const v = videoRef.current;
         if (!v) return;
         e.preventDefault();
@@ -358,22 +344,41 @@ export default function VideoPlayer({
         v.currentTime = Math.max(floor, v.currentTime - 1);
         setCurrent(v.currentTime);
         onTimeUpdate?.(v.currentTime);
-      } else if (key === "l") {
+      } else if (matchesShortcut(e, "player.cycleSpeed")) {
         const v = videoRef.current;
         if (!v) return;
         e.preventDefault();
         if (v.paused) {
           v.play().catch(() => {});
         } else {
-          const speeds = [1, 1.5, 2, 0.5] as const;
+          const speeds = [1, 1.5, 2] as const;
           const idx = speeds.indexOf(playbackSpeed as (typeof speeds)[number]);
           setPlaybackSpeed(speeds[(idx + 1) % speeds.length]);
         }
+      } else if (e.key.toLowerCase() === "n" && onNextClip && hasNextClip) {
+        e.preventDefault();
+        onNextClip();
+      } else if (e.key.toLowerCase() === "p" && onPrevClip && hasPrevClip) {
+        e.preventDefault();
+        onPrevClip();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [togglePlay, toggleMute, toggleFullscreen, silent, startTime, onTimeUpdate, playbackSpeed, setPlaybackSpeed]);
+  }, [
+    togglePlay,
+    toggleMute,
+    toggleFullscreen,
+    silent,
+    startTime,
+    onTimeUpdate,
+    playbackSpeed,
+    setPlaybackSpeed,
+    onPrevClip,
+    onNextClip,
+    hasPrevClip,
+    hasNextClip,
+  ]);
 
   const hasSceneRange =
     !scrubbing &&
@@ -513,10 +518,14 @@ export default function VideoPlayer({
           onError={onError}
           muted={silent || muted || volume === 0}
           onClick={togglePlay}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setContextMenu({ x: e.clientX, y: e.clientY });
+          }}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
-            v.volume = silent ? 0 : (dragVolume ?? volume);
-            v.muted = silent || muted || (dragVolume ?? volume) === 0;
+            applyVideoRateAndAudio(v, playbackSpeed, silent, muted, dragVolume ?? volume);
             setDuration(v.duration);
             if (startTime !== undefined && isFinite(startTime) && startTime > 0) {
               try {
@@ -541,10 +550,7 @@ export default function VideoPlayer({
           }}
           onDurationChange={(e) => setDuration(e.currentTarget.duration)}
           onPlay={(e) => {
-            const v = e.currentTarget;
-            v.playbackRate = playbackSpeed;
-            v.volume = silent ? 0 : (dragVolume ?? volume);
-            v.muted = silent || muted || (dragVolume ?? volume) === 0;
+            applyVideoRateAndAudio(e.currentTarget, playbackSpeed, silent, muted, dragVolume ?? volume);
             setPlaying(true);
           }}
           onPause={() => setPlaying(false)}
@@ -585,11 +591,35 @@ export default function VideoPlayer({
           />
         )}
         <div className="controls">
+          {onPrevClip && (
+            <Tooltip content="Previous clip (P)">
+              <button
+                onClick={onPrevClip}
+                disabled={!hasPrevClip}
+                aria-label="Previous clip"
+                style={{ opacity: hasPrevClip ? 1 : 0.35 }}
+              >
+                <FaStepBackward />
+              </button>
+            </Tooltip>
+          )}
           <Tooltip content={playing ? t("player.pause") : t("player.play")}>
             <button onClick={togglePlay} aria-label={playing ? t("player.pause") : t("player.play")}>
               {playing ? <FaPause /> : <FaPlay />}
             </button>
           </Tooltip>
+          {onNextClip && (
+            <Tooltip content="Next clip (N)">
+              <button
+                onClick={onNextClip}
+                disabled={!hasNextClip}
+                aria-label="Next clip"
+                style={{ opacity: hasNextClip ? 1 : 0.35 }}
+              >
+                <FaStepForward />
+              </button>
+            </Tooltip>
+          )}
 
           <span className="time-display">
             {formatTime(relativeCurrent)} / {formatTime(sceneDuration)}
@@ -604,15 +634,15 @@ export default function VideoPlayer({
 
           {!silent && (
           <div
-            className={`volume-control${volumeOpen ? " open" : ""}`}
-            ref={volumeRef}
-            onMouseEnter={showVolume}
-            onMouseLeave={scheduleHide}
+            className={`volume-control${volumePopup.open ? " open" : ""}`}
+            ref={volumePopup.containerRef}
+            onMouseEnter={volumePopup.show}
+            onMouseLeave={volumePopup.scheduleHide}
           >
             <Tooltip content={muted ? t("player.unmute") : t("player.mute")}>
             <button
               onClick={toggleMute}
-              onFocus={showVolume}
+              onFocus={volumePopup.show}
               aria-label={muted ? t("player.unmute") : t("player.mute")}
             >
               {muted || displayVolume === 0
@@ -621,7 +651,7 @@ export default function VideoPlayer({
             </button>
             </Tooltip>
 
-            <div className="volume-popup" aria-hidden={!volumeOpen}>
+            <div className="volume-popup" aria-hidden={!volumePopup.open}>
               <input
                 className="volume-slider"
                 type="range"
@@ -630,9 +660,9 @@ export default function VideoPlayer({
                 step={0.01}
                 value={muted ? 0 : displayVolume}
                 aria-label={t("player.volume")}
-                tabIndex={volumeOpen ? 0 : -1}
+                tabIndex={volumePopup.open ? 0 : -1}
                 style={{ "--volume-fill": `${(muted ? 0 : displayVolume) * 100}%` } as React.CSSProperties}
-                onPointerDown={() => { draggingRef.current = true; cancelHide(); }}
+                onPointerDown={volumePopup.startDrag}
                 onChange={(e) => applyVolume(parseFloat(e.target.value))}
               />
             </div>
@@ -640,34 +670,37 @@ export default function VideoPlayer({
           )}
 
           <div
-            className={`speed-control${speedOpen ? " open" : ""}`}
-            ref={speedRef}
+            className={`speed-control${speedPopup.open ? " open" : ""}`}
+            ref={speedPopup.containerRef}
+            onMouseEnter={speedPopup.show}
+            onMouseLeave={speedPopup.scheduleHide}
           >
             <Tooltip content={t("player.speed")}>
               <button
                 className={`speed-btn${playbackSpeed !== 1 ? " is-active" : ""}`}
-                onClick={() => setSpeedOpen((open) => !open)}
+                onClick={() => speedPopup.setOpen((open) => !open)}
+                onFocus={speedPopup.show}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setPlaybackSpeed(1);
-                  setSpeedOpen(false);
+                  speedPopup.setOpen(false);
                 }}
                 aria-label={t("player.speed")}
-                aria-expanded={speedOpen}
+                aria-expanded={speedPopup.open}
               >
                 {playbackSpeed}x
               </button>
             </Tooltip>
 
-            <div className="speed-popup" aria-hidden={!speedOpen}>
+            <div className="speed-popup" aria-hidden={!speedPopup.open}>
               {PLAYBACK_SPEEDS.map((speed) => (
                 <button
                   key={speed}
                   className={`speed-option${playbackSpeed === speed ? " is-selected" : ""}`}
-                  tabIndex={speedOpen ? 0 : -1}
+                  tabIndex={speedPopup.open ? 0 : -1}
                   onClick={() => {
                     setPlaybackSpeed(speed);
-                    setSpeedOpen(false);
+                    speedPopup.setOpen(false);
                   }}
                 >
                   {speed}x
@@ -683,6 +716,68 @@ export default function VideoPlayer({
           </Tooltip>
         </div>
       </div>
+
+      {contextMenu && (
+        <ContextMenu
+          id="video-player"
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+        >
+          <button
+            className="episode-context-menu-item"
+            onClick={() => {
+              setContextMenu(null);
+              togglePlay();
+            }}
+          >
+            {playing ? <FaPause aria-hidden="true" /> : <FaPlay aria-hidden="true" />}
+            {playing ? t("player.pause") : t("player.play")}
+          </button>
+          {!silent && (
+            <button
+              className="episode-context-menu-item"
+              onClick={() => {
+                setContextMenu(null);
+                toggleMute();
+              }}
+            >
+              {muted || displayVolume === 0 ? (
+                <FaVolumeUp aria-hidden="true" />
+              ) : (
+                <FaVolumeMute aria-hidden="true" />
+              )}
+              {muted || displayVolume === 0 ? t("player.unmute") : t("player.mute")}
+            </button>
+          )}
+          {sourcePath && (
+            <>
+              <div className="episode-context-menu-separator" />
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  const frameTime = (sourceTimeOffset ?? 0) + (videoRef.current?.currentTime ?? current);
+                  setContextMenu(null);
+                  void exportVideoFrameDialog(sourcePath, frameTime);
+                }}
+              >
+                <FaCamera aria-hidden="true" />
+                Export Frame (Full Res PNG)
+              </button>
+              <button
+                className="episode-context-menu-item"
+                onClick={() => {
+                  setContextMenu(null);
+                  void invoke("reveal_in_file_manager", { path: sourcePath }).catch(() => {});
+                }}
+              >
+                <FaFolderOpen aria-hidden="true" />
+                Reveal Source File
+              </button>
+            </>
+          )}
+        </ContextMenu>
+      )}
     </div>
   );
 }

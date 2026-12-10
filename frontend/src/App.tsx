@@ -18,9 +18,13 @@ import { processLabel, registerProcessAbort, runningProcess } from "./features/p
 import { clearReencodeQueue, resumeBackgroundCuts } from "./features/import/reencodeQueue";
 import { importAbortRef } from "./features/import/importPipeline";
 
+import { OPEN_SHORTCUTS_EVENT } from "./components/common/ShortcutsModal";
+import { isEditableTarget, matchesShortcut } from "./features/shortcuts/matcher";
+
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
 const QuickMenu = lazy(() => import("./components/menu/QuickMenu"));
 const CommandPalette = lazy(() => import("./components/commandPalette/CommandPalette"));
+const ShortcutsModal = lazy(() => import("./components/common/ShortcutsModal"));
 const MenuModal = lazy(() => import("./components/menu/MenuModal"));
 const ToolsModal = lazy(() => import("./components/tools/ToolsModal"));
 const FlowDatabasePrompt = lazy(() =>
@@ -35,6 +39,7 @@ const BanNoticeModal = lazy(() => import("./components/events/BanNoticeModal"));
 const DenialNoticeModal = lazy(() => import("./components/events/DenialNoticeModal"));
 const ApprovalNoticeModal = lazy(() => import("./components/events/ApprovalNoticeModal"));
 const ScenepacksPage = lazy(() => import("./pages/ScenepacksPage"));
+const CharacterBuildModal = lazy(() => import("./components/scenepacks/CharacterBuildModal"));
 const SceneScoutPage = lazy(() => import("./pages/SceneScoutPage"));
 const StartupNotificationModal = lazy(() => import("./components/dialogs/StartupNotificationModal"));
 const V1ImportNotice = lazy(() =>
@@ -110,9 +115,40 @@ function App() {
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
 
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
 
   const [splashVisible, setSplashVisible] = useState(true);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpenShortcuts = () => setShortcutsOpen(true);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!matchesShortcut(e, "global.shortcuts")) return;
+      if (isEditableTarget(e.target)) return;
+      const ui = useUIStateStore.getState();
+      if (
+        ui.settingsOpen ||
+        ui.menuOpen ||
+        ui.toolsOpen ||
+        ui.commandPaletteOpen ||
+        ui.quickMenuOpen ||
+        document.querySelector(
+          ".modal-overlay, .app-modal-overlay, .command-palette-overlay, .episode-modal-overlay, .crop-modal-overlay, .pxm-overlay"
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setShortcutsOpen((prev) => !prev);
+    };
+    window.addEventListener(OPEN_SHORTCUTS_EVENT, onOpenShortcuts);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener(OPEN_SHORTCUTS_EVENT, onOpenShortcuts);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 
   // background layers stay hidden under the splash and fade in with the app
   useLayoutEffect(() => {
@@ -187,6 +223,28 @@ function App() {
   // polls so a newly approved event badges the sidebar
   useEventsWatch();
   useContextMenuCloseOnScroll();
+
+  // suppress native browser context menu outside editable inputs, active text selections, and dev Shift+Right-Click
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      if (import.meta.env.DEV && e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.closest("[contenteditable='true']"))
+      ) {
+        return;
+      }
+      const selection = window.getSelection()?.toString().trim();
+      if (selection) return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
 
   const parseThumbnailProgress = (message: string): { done: number; total: number } | null => {
     const match = message.match(/generating thumbnails\.\.\.\s*(\d+)\s*\/\s*(\d+)/i);
@@ -603,8 +661,12 @@ function App() {
       <Suspense fallback={null}>
         <QuickMenu />
         <CommandPalette />
+        {shortcutsOpen && (
+          <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        )}
         <MenuModal />
         <ToolsModal />
+        {characterRecognitionEnabled && <CharacterBuildModal />}
         <FlowDatabasePrompt />
         <CollectionQueueModal />
         <HostEventModal />

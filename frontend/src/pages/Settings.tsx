@@ -156,7 +156,7 @@ export default function Settings({
 
         <div className="settings-sidebar-footer">
           <span className="settings-sidebar-version-label">AMVerge</span>
-          <span className="settings-sidebar-version-num">v2.0.5</span>
+          <span className="settings-sidebar-version-num">v2.5</span>
         </div>
       </aside>
 

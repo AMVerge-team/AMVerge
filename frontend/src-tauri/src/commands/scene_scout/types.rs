@@ -100,6 +100,8 @@ pub struct ScoutVideo {
     pub width: Option<u32>,
     #[serde(default)]
     pub height: Option<u32>,
+    #[serde(default)]
+    pub scene_ranges: Vec<[u64; 2]>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

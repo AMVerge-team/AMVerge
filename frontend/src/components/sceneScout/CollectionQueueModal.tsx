@@ -2,20 +2,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { FaBan, FaBars, FaCheck, FaChevronDown, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
+import { FaBan, FaBars, FaCheck, FaChevronDown, FaDatabase, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
 
 import ModalShell from "../common/ModalShell";
+import ContextMenu from "../common/ContextMenu";
 import Tooltip from "../common/Tooltip";
 import Dropdown, { type DropdownOption } from "../common/Dropdown";
 import LoadingSpinner from "../common/LoadingSpinner";
-import { ImportIcon } from "../icons/ToolbarIcons";
 import { isPackInstalled } from "../../features/aiDeps/packs";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { useAppStateStore } from "../../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
-import { useGeneralSettingsStore, type SceneDetectionMethod } from "../../stores/settingsStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { isScoutDatabaseReady, samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
-import { sceneDetectionOptions } from "../settings/general/options";
 import { episodeSceneRanges, precutEpisodes } from "../../features/sceneScout/precutEpisodes";
 import { makeTutorialLibraryEpisodes } from "../../features/sceneScout/tutorialDemo";
 import {
@@ -105,15 +104,21 @@ export function CollectionQueueModal() {
 
   const [defaultDetector, setDefaultDetector] = useState<UiIndexDetector>(() => {
     const saved = settings.lastIndexDetection;
-    if (saved && saved !== "single_scene") return saved as UiIndexDetector;
+    if (saved === "transnetv2_gpu" || saved === "keyframe_detection" || saved === "single_scene") {
+      return saved;
+    }
     return "transnetv2_gpu";
   });
   const [forceReprocess, setForceReprocess] = useState(false);
+  const [showImportMenu, setShowImportMenu] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [pickedLibrary, setPickedLibrary] = useState<Set<string>>(new Set());
   const libraryAnchorRef = useRef<string | null>(null);
+  const importBtnRef = useRef<HTMLButtonElement | null>(null);
+  const importMenuRef = useRef<HTMLDivElement | null>(null);
   const libraryBtnRef = useRef<HTMLButtonElement | null>(null);
   const libraryPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [importMenuStyle, setImportMenuStyle] = useState<CSSProperties | undefined>(undefined);
   const [libraryPopoverStyle, setLibraryPopoverStyle] = useState<CSSProperties | undefined>(undefined);
   const [confirmClear, setConfirmClear] = useState(false);
   const [localError, setLocalError] = useState("");
@@ -173,6 +178,7 @@ export function CollectionQueueModal() {
           label: labelFor(db.path),
           description: db.path,
           trailingLabel: trailing,
+          icon: <FaDatabase size={12} aria-hidden="true" />,
         };
       }),
     [readyDatabases, displayNames, databases]
@@ -186,6 +192,7 @@ export function CollectionQueueModal() {
   // Reset transient UI state when the modal closes; refresh the queue when it opens
   useEffect(() => {
     if (!queueModalOpen) {
+      setShowImportMenu(false);
       setShowLibrary(false);
       setConfirmClear(false);
       setLocalError("");
@@ -195,6 +202,7 @@ export function CollectionQueueModal() {
       return;
     }
     if (tutorialStep !== null) {
+      setShowImportMenu(true);
       setShowLibrary(true);
       setPickedLibrary(new Set(offeredLibrary.map((e) => e.id)));
     } else if (activeTab) {
@@ -249,26 +257,40 @@ export function CollectionQueueModal() {
     };
   }, [ctxMenu]);
 
-  // Position floating From Library dropdown cleanly under its trigger without shifting the queue
+  // Position compact Import Videos dropdown under its button, and wider From Library dropdown directly below it
   useLayoutEffect(() => {
-    if (!showLibrary) return;
+    if (!showImportMenu) return;
     const updatePos = () => {
-      const btn = libraryBtnRef.current;
+      const btn = importBtnRef.current;
       if (!btn) return;
       const rect = btn.getBoundingClientRect();
-      const modalRect = btn.closest(".scout-queue")?.getBoundingClientRect();
-      const pad = 16;
-      const width = modalRect ? Math.min(modalRect.width - 44, 620) : Math.min(620, window.innerWidth - pad * 2);
-      const left = modalRect
-        ? Math.max(pad, Math.min(modalRect.left + 22, window.innerWidth - width - pad))
-        : Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad));
-      setLibraryPopoverStyle({
+      const pad = 12;
+      const menuW = 200;
+      const menuLeft = Math.max(pad, Math.min(rect.left, window.innerWidth - menuW - pad));
+      const menuTop = rect.bottom + 6;
+      setImportMenuStyle({
         position: "fixed",
-        top: rect.bottom + 8,
-        left,
-        width,
+        top: menuTop,
+        left: menuLeft,
+        minWidth: menuW,
         zIndex: 10040,
       });
+
+      if (showLibrary) {
+        const menuRect = importMenuRef.current?.getBoundingClientRect();
+        const modalRect = btn.closest(".scout-queue")?.getBoundingClientRect();
+        const popW = modalRect ? Math.min(modalRect.width - 44, 460) : Math.min(460, window.innerWidth - pad * 2);
+        const popTop = (menuRect ? menuRect.bottom : menuTop + 110) + 6;
+        const maxRight = modalRect ? Math.min(modalRect.right - 16, window.innerWidth - pad) : window.innerWidth - pad;
+        const popLeft = Math.max(pad, Math.min(menuLeft, maxRight - popW));
+        setLibraryPopoverStyle({
+          position: "fixed",
+          top: popTop,
+          left: popLeft,
+          width: popW,
+          zIndex: 10041,
+        });
+      }
     };
     updatePos();
     window.addEventListener("resize", updatePos);
@@ -277,23 +299,26 @@ export function CollectionQueueModal() {
       window.removeEventListener("resize", updatePos);
       window.removeEventListener("scroll", updatePos, true);
     };
-  }, [showLibrary]);
+  }, [showImportMenu, showLibrary]);
 
   useEffect(() => {
-    if (!showLibrary) return;
+    if (!showImportMenu && !showLibrary) return;
     const onOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
+        importBtnRef.current?.contains(target) ||
+        importMenuRef.current?.contains(target) ||
         libraryBtnRef.current?.contains(target) ||
         libraryPopoverRef.current?.contains(target)
       ) {
         return;
       }
+      setShowImportMenu(false);
       setShowLibrary(false);
     };
     document.addEventListener("mousedown", onOutside, true);
     return () => document.removeEventListener("mousedown", onOutside, true);
-  }, [showLibrary]);
+  }, [showImportMenu, showLibrary]);
 
   // Live 1s elapsed timer while running or pausing
   useEffect(() => {
@@ -401,19 +426,27 @@ export function CollectionQueueModal() {
     setPickedLibrary(new Set());
     if (tutorialStep === null) {
       setShowLibrary(false);
+      setShowImportMenu(false);
     }
   };
 
-  const handleSelectDefaultDetector = async (next: UiIndexDetector) => {
-    if (next === "transnetv2_gpu" && !aiAvailable) {
+  const rememberDetectorDefault = async (canon: QueueDetector): Promise<boolean> => {
+    const nextUi: UiIndexDetector =
+      canon === "transnetv2"
+        ? "transnetv2_gpu"
+        : canon === "keyframe"
+          ? "keyframe_detection"
+          : "single_scene";
+    if (nextUi === "transnetv2_gpu" && !aiAvailable) {
       if (!mlInstalled) {
         const installed = await useAiDepsStore.getState().ensurePack("ml");
-        if (!installed) return;
+        if (!installed) return false;
       }
       useGeneralSettingsStore.setState({ aiSceneDetectionEnabled: true });
     }
-    setDefaultDetector(next);
-    updateSettings({ lastIndexDetection: next });
+    setDefaultDetector(nextUi);
+    updateSettings({ lastIndexDetection: nextUi });
+    return true;
   };
 
   const handleStart = async (scope: "single" | "all") => {
@@ -621,22 +654,6 @@ export function CollectionQueueModal() {
   const fallbackUi = (defaultDetector ?? "transnetv2_gpu") as UiIndexDetector;
   const errorBanner = localError || storeError;
 
-  // Detection mode as a proper segmented control: one choice, no stacked pill rows
-  const detectorOptions: DropdownOption<UiIndexDetector>[] = [
-    ...sceneDetectionOptions(aiAvailable).map((opt) => ({
-      value: opt.value as SceneDetectionMethod as UiIndexDetector,
-      label: opt.label,
-      description: opt.description,
-      muted: opt.muted,
-    })),
-    {
-      value: "single_scene",
-      label: t("queue.skipDetection"),
-      description: "Treat each file as 1 scene (pre-cut clips / scenepacks)",
-    },
-  ];
-  const activeDetectorOption = detectorOptions.find((o) => o.value === defaultDetector) ?? detectorOptions[0];
-
   const rowDetectorOptions: DropdownOption<QueueDetector>[] = [
     { value: "transnetv2", label: "AI Detection" },
     { value: "keyframe", label: "Keyframe" },
@@ -666,8 +683,8 @@ export function CollectionQueueModal() {
           <div className="scout-queue-empty">{t("queue.noCollection")}</div>
         ) : (
           <>
-            {/* Target collection + default queue options */}
-            <div className="scout-queue-setup">
+            {/* Selected collection + Import Videos dropdown + options on one row */}
+            <div className="scout-queue-setup" data-scout-tour="add-episodes-sources">
               <div className="scout-queue-target">
                 <span className="scout-queue-target-label">{t("queue.addTarget")}</span>
                 <Dropdown
@@ -677,78 +694,103 @@ export function CollectionQueueModal() {
                   onChange={(path) => void setQueueActiveTab(path)}
                   showTriggerDescription={false}
                 />
-              </div>
-
-              <div className="scout-queue-options-row">
-                <div className="scout-queue-opt-field">
-                  <span className="scout-queue-opt-label">{t("queue.defaultDetection")}</span>
-                  <Dropdown
-                    className="scout-queue-detector-dropdown"
-                    options={detectorOptions}
-                    value={activeDetectorOption.value}
-                    onChange={(v) => void handleSelectDefaultDetector(v)}
-                    showTriggerDescription={false}
-                  />
-                </div>
-                <label className="scout-queue-check">
-                  <span className="custom-checkbox">
-                    <input
-                      type="checkbox"
-                      className="checkbox"
-                      checked={recursive}
-                      onChange={(e) => updateSettings({ queueRecursive: e.target.checked })}
-                    />
-                    <span className="checkmark" />
-                  </span>
-                  <span>{t("queue.recursive")}</span>
-                </label>
-                <label className="scout-queue-check">
-                  <span className="custom-checkbox">
-                    <input
-                      type="checkbox"
-                      className="checkbox"
-                      checked={forceReprocess}
-                      onChange={(e) => setForceReprocess(e.target.checked)}
-                    />
-                    <span className="checkmark" />
-                  </span>
-                  <span>{t("queue.reindexExisting")}</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Add videos surface */}
-            <div className="scout-queue-add" data-scout-tour="add-episodes-sources">
-              <div className="scout-queue-zone">
-                <ImportIcon />
-                <div className="scout-queue-zone-text">
-                  <span className="scout-queue-zone-title">{t("queue.addPrompt")}</span>
-                  <span className="scout-queue-zone-actions">
-                    <button type="button" className="scout-queue-link" onClick={() => void pickFiles()}>
-                      {t("queue.addFiles")}
-                    </button>
-                    <button type="button" className="scout-queue-link" onClick={() => void pickFolder()}>
-                      {t("queue.addFolder")}
-                    </button>
-                    {offeredLibrary.length > 0 && (
-                      <button
-                        ref={libraryBtnRef}
-                        type="button"
-                        className={`scout-queue-link scout-queue-library-trigger${showLibrary ? " is-open" : ""}`}
-                        aria-expanded={showLibrary}
-                        onClick={() => setShowLibrary((v) => !v)}
-                      >
-                        <span>{t("queue.fromLibrary", { count: offeredLibrary.length })}</span>
-                        <FaChevronDown size={9} aria-hidden="true" />
-                      </button>
-                    )}
-                  </span>
+                <button
+                  ref={importBtnRef}
+                  type="button"
+                  className={`scout-queue-link scout-queue-import-btn${showImportMenu ? " is-open" : ""}`}
+                  aria-expanded={showImportMenu}
+                  onClick={() => {
+                    setShowImportMenu((prev) => {
+                      const next = !prev;
+                      if (!next) setShowLibrary(false);
+                      return next;
+                    });
+                  }}
+                >
+                  <span>Import Videos</span>
+                  <FaChevronDown size={10} aria-hidden="true" />
+                </button>
+                <div className="scout-queue-target-checks">
+                  <label className="scout-queue-check">
+                    <span className="custom-checkbox">
+                      <input
+                        type="checkbox"
+                        className="checkbox"
+                        checked={recursive}
+                        onChange={(e) => updateSettings({ queueRecursive: e.target.checked })}
+                      />
+                      <span className="checkmark" />
+                    </span>
+                    <span>{t("queue.recursive")}</span>
+                  </label>
+                  <label className="scout-queue-check">
+                    <span className="custom-checkbox">
+                      <input
+                        type="checkbox"
+                        className="checkbox"
+                        checked={forceReprocess}
+                        onChange={(e) => setForceReprocess(e.target.checked)}
+                      />
+                      <span className="checkmark" />
+                    </span>
+                    <span>{t("queue.reindexExisting")}</span>
+                  </label>
                 </div>
               </div>
             </div>
 
-            {/* Floating From Library Dropdown */}
-            {showLibrary &&
+            {/* Import Videos Menu (with expandable From Library sub-dropdown directly below) */}
+            {showImportMenu &&
+              createPortal(
+                <div ref={importMenuRef} className="scout-queue-import-menu" style={importMenuStyle}>
+                  <button
+                    type="button"
+                    className="scout-queue-import-item"
+                    onClick={() => {
+                      setShowImportMenu(false);
+                      setShowLibrary(false);
+                      void pickFiles();
+                    }}
+                  >
+                    <span>{t("queue.addFiles")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="scout-queue-import-item"
+                    onClick={() => {
+                      setShowImportMenu(false);
+                      setShowLibrary(false);
+                      void pickFolder();
+                    }}
+                  >
+                    <span>{t("queue.addFolder")}</span>
+                  </button>
+                  {offeredLibrary.length > 0 && (
+                    <button
+                      ref={libraryBtnRef}
+                      type="button"
+                      className={`scout-queue-import-item${showLibrary ? " is-open" : ""}`}
+                      aria-expanded={showLibrary}
+                      onClick={() => setShowLibrary((v) => !v)}
+                    >
+                      <span>{t("queue.fromLibrary", { count: offeredLibrary.length })}</span>
+                      <FaChevronDown
+                        size={9}
+                        aria-hidden="true"
+                        style={{
+                          transform: showLibrary ? "rotate(180deg)" : undefined,
+                          transition: "transform 0.14s ease",
+                        }}
+                      />
+                    </button>
+                  )}
+                </div>,
+                document.body
+              )}
+
+            {/* Second wider From Library dropdown directly below Import Videos menu */}
+            {showImportMenu &&
+              showLibrary &&
               offeredLibrary.length > 0 &&
               createPortal(
                 <div
@@ -829,7 +871,9 @@ export function CollectionQueueModal() {
                       disabled={isProc || isFromLibrary}
                       options={rowDetectorOptions}
                       value={isFromLibrary ? "single_scene" : canonDet}
-                      onChange={(next) => {
+                      onChange={async (next) => {
+                        const ok = await rememberDetectorDefault(next);
+                        if (!ok) return;
                         const bulkIds =
                           isSelected && selectedIds.size > 1
                             ? activeItems
@@ -939,39 +983,38 @@ export function CollectionQueueModal() {
             </div>
 
             {/* Right-click context menu for queue rows */}
-            {ctxMenu &&
-              createPortal(
-                <div
-                  ref={ctxMenuRef}
-                  className="episode-context-menu scout-queue-ctx-menu"
-                  style={{ left: ctxMenu.x, top: ctxMenu.y }}
-                  role="menu"
-                >
-                  {(() => {
-                    const targetSet = new Set(ctxMenu.ids);
-                    const removableCount = activeItems.filter(
-                      (i) => targetSet.has(i.id) && i.status !== "processing"
-                    ).length;
-                    return (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="episode-context-menu-item is-danger"
-                        disabled={removableCount === 0}
-                        onClick={() => void handleDeleteSelected()}
-                      >
-                        <FaTrashAlt size={11} aria-hidden="true" />
-                        <span>
-                          {removableCount > 1
-                            ? `Remove ${removableCount} items from queue`
-                            : "Remove from queue"}
-                        </span>
-                      </button>
-                    );
-                  })()}
-                </div>,
-                document.body
-              )}
+            {ctxMenu && (
+              <ContextMenu
+                id="scene-scout-queue"
+                x={ctxMenu.x}
+                y={ctxMenu.y}
+                onClose={() => setCtxMenu(null)}
+                className="scout-queue-ctx-menu"
+              >
+                {(() => {
+                  const targetSet = new Set(ctxMenu.ids);
+                  const removableCount = activeItems.filter(
+                    (i) => targetSet.has(i.id) && i.status !== "processing"
+                  ).length;
+                  return (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="episode-context-menu-item danger"
+                      disabled={removableCount === 0}
+                      onClick={() => void handleDeleteSelected()}
+                    >
+                      <FaTrashAlt size={11} aria-hidden="true" />
+                      <span>
+                        {removableCount > 1
+                          ? `Remove ${removableCount} items from queue`
+                          : "Remove from queue"}
+                      </span>
+                    </button>
+                  );
+                })()}
+              </ContextMenu>
+            )}
 
             {/* Floating Ghost Row while dragging */}
             {dragGhost &&
@@ -1047,37 +1090,37 @@ export function CollectionQueueModal() {
                     <span>{t("queue.retryFailed", { count: activeFailed })}</span>
                   </button>
                 )}
-                {(activePending > 0 || activeFailed > 0) &&
-                  (confirmClear ? (
-                    <div className="scout-queue-confirm-clear">
-                      <button
-                        type="button"
-                        className="scout-queue-footer-btn is-danger"
-                        onClick={() => {
-                          setConfirmClear(false);
-                          void clearQueue(activeTab);
-                        }}
-                      >
-                        {t("queue.confirmClear")}
-                      </button>
-                      <button
-                        type="button"
-                        className="scout-queue-footer-btn"
-                        onClick={() => setConfirmClear(false)}
-                      >
-                        {t("common:cancel")}
-                      </button>
-                    </div>
-                  ) : (
+                {confirmClear && (activePending > 0 || activeFailed > 0) ? (
+                  <div className="scout-queue-confirm-clear">
+                    <button
+                      type="button"
+                      className="scout-queue-footer-btn is-danger"
+                      onClick={() => {
+                        setConfirmClear(false);
+                        void clearQueue(activeTab);
+                      }}
+                    >
+                      {t("queue.confirmClear")}
+                    </button>
                     <button
                       type="button"
                       className="scout-queue-footer-btn"
-                      onClick={() => setConfirmClear(true)}
+                      onClick={() => setConfirmClear(false)}
                     >
-                      <FaTrashAlt size={11} aria-hidden="true" />
-                      <span>{t("queue.clearQueue")}</span>
+                      {t("common:cancel")}
                     </button>
-                  ))}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="scout-queue-footer-btn"
+                    disabled={activePending === 0 && activeFailed === 0}
+                    onClick={() => setConfirmClear(true)}
+                  >
+                    <FaTrashAlt size={11} aria-hidden="true" />
+                    <span>{t("queue.clearQueue")}</span>
+                  </button>
+                )}
               </div>
 
               <div className="scout-queue-footer-right">

@@ -25,6 +25,7 @@ export type ScenepacksStore = ScenepacksState & {
   removeClipsFromScenepackByIndexes: (scenepackId: string, indexes: number[]) => void;
   reorderScenepackClips: (scenepackId: string, fromIndex: number, toIndex: number) => void;
   moveScenepackToFolder: (scenepackId: string, folderId: string | null) => void;
+  moveScenepack: (scenepackId: string, folderId: string | null, beforeScenepackId?: string) => void;
 
   setScenepackFolders: (folders: ScenepackFolder[] | ((prev: ScenepackFolder[]) => ScenepackFolder[])) => void;
   addScenepackFolder: (name: string, parentId: string | null) => string;
@@ -154,6 +155,32 @@ export const useScenepacksStore = create<ScenepacksStore>()(
             sp.id === scenepackId ? { ...sp, folderId } : sp
           ),
         })),
+
+      moveScenepack: (scenepackId, folderId, beforeScenepackId) =>
+        set((s) => {
+          const fromIndex = s.scenepacks.findIndex((sp) => sp.id === scenepackId);
+          if (fromIndex === -1) return s;
+
+          const moving = { ...s.scenepacks[fromIndex], folderId };
+          const remaining = s.scenepacks.filter((sp) => sp.id !== scenepackId);
+
+          if (!beforeScenepackId) {
+            return { scenepacks: [moving, ...remaining] };
+          }
+
+          const toIndex = remaining.findIndex((sp) => sp.id === beforeScenepackId);
+          if (toIndex === -1) {
+            return { scenepacks: [moving, ...remaining] };
+          }
+
+          return {
+            scenepacks: [
+              ...remaining.slice(0, toIndex),
+              moving,
+              ...remaining.slice(toIndex),
+            ],
+          };
+        }),
 
       setScenepackFolders: (folders) =>
         set((s) => ({

@@ -5,6 +5,7 @@ import Tooltip from "../common/Tooltip";
 import type { ClipItem } from "../../types/domain";
 import { isMergedClip } from "../../features/clips/mergeClips";
 import { isSplitClip, isTrimmedClip } from "../../features/clips/splitTrimClips";
+import { matchesShortcut } from "../../features/shortcuts/matcher";
 
 const MIN_TRIM_SEC = 0.1;
 const FRAME_STEP_SEC = 1 / 24;
@@ -73,6 +74,7 @@ export function ClipFilmstripBar({
       return;
     }
     let cancelled = false;
+    setFilmstripUrl(null);
     invoke<string>("generate_clip_filmstrip", {
       videoPath,
       startSec: windowStart > 0 ? windowStart : undefined,
@@ -149,54 +151,45 @@ export function ClipFilmstripBar({
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (document.querySelector(".modal-overlay, .command-palette-overlay")) return;
 
-      const key = e.key.toLowerCase();
-      const mod = e.metaKey || e.ctrlKey;
-
-      // Frame step backward: PageUp, Left, comma (Shift = 10 frames, AE PageUp/Cmd+Left)
-      if (e.key === "PageUp" || e.key === "ArrowLeft" || (!mod && e.key === ",")) {
+      if (matchesShortcut(e, "trim.step10Back")) {
         e.preventDefault();
-        const step = e.shiftKey ? FRAME_STEP_SEC * 10 : FRAME_STEP_SEC;
-        onSeek(windowStart + Math.max(draftIn, relTime - step));
-      } else if (e.key === "PageDown" || e.key === "ArrowRight" || (!mod && e.key === ".")) {
+        onSeek(windowStart + Math.max(draftIn, relTime - FRAME_STEP_SEC * 10));
+      } else if (matchesShortcut(e, "trim.step10Forward")) {
         e.preventDefault();
-        const step = e.shiftKey ? FRAME_STEP_SEC * 10 : FRAME_STEP_SEC;
-        onSeek(windowStart + Math.min(draftOut, relTime + step));
-      } else if (e.key === "Home") {
+        onSeek(windowStart + Math.min(draftOut, relTime + FRAME_STEP_SEC * 10));
+      } else if (matchesShortcut(e, "trim.stepBack")) {
+        e.preventDefault();
+        onSeek(windowStart + Math.max(draftIn, relTime - FRAME_STEP_SEC));
+      } else if (matchesShortcut(e, "trim.stepForward")) {
+        e.preventDefault();
+        onSeek(windowStart + Math.min(draftOut, relTime + FRAME_STEP_SEC));
+      } else if (matchesShortcut(e, "trim.jumpIn")) {
         e.preventDefault();
         onSeek(windowStart + draftIn);
-      } else if (e.key === "End") {
+      } else if (matchesShortcut(e, "trim.jumpOut")) {
         e.preventDefault();
         onSeek(windowStart + draftOut);
-      } else if (
-        // Set In handle: I, B (AE work area start), or Alt+[ (AE trim in)
-        (!mod && !e.altKey && (key === "i" || key === "b")) ||
-        (e.altKey && e.key === "[")
-      ) {
+      } else if (matchesShortcut(e, "splitTrim.setIn")) {
         e.preventDefault();
         const nextIn = Math.max(0, Math.min(draftOut - MIN_TRIM_SEC, relTime));
         setDraftIn(nextIn);
         onDraftRangeChange?.({ start: windowStart + nextIn, end: windowStart + draftOut });
-      } else if (
-        // Set Out handle: O, N (AE work area end), or Alt+] (AE trim out)
-        (!mod && !e.altKey && (key === "o" || key === "n")) ||
-        (e.altKey && e.key === "]")
-      ) {
+      } else if (matchesShortcut(e, "splitTrim.setOut")) {
         e.preventDefault();
         const nextOut = Math.min(duration, Math.max(draftIn + MIN_TRIM_SEC, relTime));
         setDraftOut(nextOut);
         onDraftRangeChange?.({ start: windowStart + draftIn, end: windowStart + nextOut });
-      } else if (
-        // Split at playhead: S, Cmd/Ctrl+Shift+D (AE Split Layer), or Cmd/Ctrl+Shift+K (Premiere)
-        (!mod && !e.altKey && key === "s") ||
-        (mod && e.shiftKey && (key === "d" || key === "k"))
-      ) {
+      } else if (matchesShortcut(e, "splitTrim.split")) {
         if (!canSplit) return;
         e.preventDefault();
         onSplitAt(relTime, duration);
-      } else if (e.key === "Enter" && hasPendingTrim) {
+      } else if (matchesShortcut(e, "splitTrim.commitKeep") && hasPendingTrim) {
         e.preventDefault();
-        onTrimCommit(draftIn, draftOut, duration, e.shiftKey);
-      } else if (e.key === "Escape" && hasPendingTrim) {
+        onTrimCommit(draftIn, draftOut, duration, true);
+      } else if (matchesShortcut(e, "splitTrim.commit") && hasPendingTrim) {
+        e.preventDefault();
+        onTrimCommit(draftIn, draftOut, duration, false);
+      } else if (matchesShortcut(e, "trim.reset") && hasPendingTrim) {
         e.preventDefault();
         setDraftIn(0);
         setDraftOut(duration);
@@ -254,10 +247,13 @@ export function ClipFilmstripBar({
           <div className="clip-filmstrip-mask right" style={{ width: `${100 - outPct}%` }} />
         )}
 
-        {/* Active kept region border */}
+        {/* Active kept region border (tucked cleanly between the two handles so corners never bleed) */}
         <div
           className={`clip-filmstrip-window${hasPendingTrim ? " is-trimming" : ""}`}
-          style={{ left: `${inPct}%`, width: `${Math.max(0, outPct - inPct)}%` }}
+          style={{
+            left: `calc(${inPct}% + 10px)`,
+            width: `max(0px, calc(${Math.max(0, outPct - inPct)}% - 20px))`,
+          }}
         />
 
         {/* Left In trim bracket */}

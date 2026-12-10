@@ -1,16 +1,18 @@
 // drag/drop hook for the episode Panel. handles pointer dragging, drop target detection, and move commits
 import { useRef, useState } from "react";
 import type {
-  EpisodePanelProps,
   PointerDragSource,
   PointerDropTarget,
 } from "../types";
 
+type DragFolder = { id: string; parentId: string | null };
+type DragItem = { id: string; folderId: string | null };
+
 type UseEpisodePanelDragDropArgs = {
-  folderById: Map<string, EpisodePanelProps["episodeFolders"][number]>;
-  foldersByParentId: Map<string | null, EpisodePanelProps["episodeFolders"]>;
-  episodesByFolderId: Map<string, EpisodePanelProps["episodes"]>;
-  rootEpisodes: EpisodePanelProps["episodes"];
+  folderById: Map<string, DragFolder>;
+  foldersByParentId: Map<string | null, DragFolder[]>;
+  episodesByFolderId: Map<string, DragItem[]>;
+  rootEpisodes: DragItem[];
 
   multiSelectedIds: Set<string>;
   setMultiSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
@@ -20,8 +22,15 @@ type UseEpisodePanelDragDropArgs = {
 
   menusOpen: boolean;
 
-  onMoveEpisode: EpisodePanelProps["onMoveEpisode"];
-  onMoveFolder: EpisodePanelProps["onMoveFolder"];
+  onMoveEpisode: (itemId: string, folderId: string | null, beforeItemId?: string) => void;
+  onMoveFolder: (folderId: string, parentFolderId: string | null, beforeFolderId?: string) => void;
+
+  selectors?: {
+    itemAttr?: string;
+    itemFolderAttr?: string;
+    folderAttr?: string;
+    rootAttr?: string;
+  };
 };
 
 export default function useEpisodePanelDragDrop({
@@ -36,7 +45,13 @@ export default function useEpisodePanelDragDrop({
   menusOpen,
   onMoveEpisode,
   onMoveFolder,
+  selectors,
 }: UseEpisodePanelDragDropArgs) {
+  const itemAttr = selectors?.itemAttr ?? "data-episode-id";
+  const itemFolderAttr = selectors?.itemFolderAttr ?? "data-episode-folder-id";
+  const folderAttr = selectors?.folderAttr ?? "data-folder-id";
+  const rootAttr = selectors?.rootAttr ?? "data-episode-panel-root";
+
   const [dropTarget, setDropTarget] =
     useState<PointerDropTarget | null>(null);
 
@@ -60,19 +75,19 @@ export default function useEpisodePanelDragDrop({
 
     if (!el) return null;
 
-    const episodeEl = el.closest("[data-episode-id]") as HTMLElement | null;
-    const folderEl = el.closest("[data-folder-id]") as HTMLElement | null;
+    const episodeEl = el.closest(`[${itemAttr}]`) as HTMLElement | null;
+    const folderEl = el.closest(`[${folderAttr}]`) as HTMLElement | null;
     const rootEl = el.closest(
-      '[data-episode-panel-root="true"]'
+      `[${rootAttr}="true"]`
     ) as HTMLElement | null;
 
     if (source.type === "episode") {
       if (episodeEl) {
         const episodeId =
-          episodeEl.getAttribute("data-episode-id") || "";
+          episodeEl.getAttribute(itemAttr) || "";
 
         const folderIdRaw =
-          episodeEl.getAttribute("data-episode-folder-id");
+          episodeEl.getAttribute(itemFolderAttr);
 
         const folderId = folderIdRaw ? folderIdRaw : null;
 
@@ -95,7 +110,7 @@ export default function useEpisodePanelDragDrop({
 
       if (folderEl) {
         const folderId =
-          folderEl.getAttribute("data-folder-id") || "";
+          folderEl.getAttribute(folderAttr) || "";
 
         if (!folderId) return null;
 
@@ -109,7 +124,7 @@ export default function useEpisodePanelDragDrop({
 
     if (folderEl) {
       const folderId =
-        folderEl.getAttribute("data-folder-id") || "";
+        folderEl.getAttribute(folderAttr) || "";
 
       if (!folderId) return null;
 

@@ -19,7 +19,7 @@ export function ScoutInfoButton() {
   };
 
   return (
-    <InfoButton title="Scene Scout Guide" variant="toolbar" icon="question" modalClassName="scout-guide-modal">
+    <InfoButton title="How to use Scene Scout" variant="toolbar" icon="question" modalClassName="scout-guide-modal">
       <div
         className="scene-scout-mode-tabs scout-info-tabs"
         role="tablist"

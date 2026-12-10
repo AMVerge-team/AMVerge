@@ -115,6 +115,7 @@ export function scoutAddVideo(
     computeDevice?: string | null;
     queueItemId?: number | null;
     sourceFolder?: string | null;
+    append?: boolean;
   }
 ): Promise<number> {
   return invoke<number>("scout_add_video", {
@@ -132,6 +133,7 @@ export function scoutAddVideo(
     computeDevice: options?.computeDevice ?? null,
     queueItemId: options?.queueItemId ?? null,
     sourceFolder: options?.sourceFolder ?? null,
+    append: options?.append ?? false,
   });
 }
 

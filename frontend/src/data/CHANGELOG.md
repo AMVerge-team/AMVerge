@@ -1,4 +1,16 @@
-# v2.0.5
+# v2.5
+
+### Character Recognition, AI Voiceline Isolation, Clip Trimming & Custom Shortcuts!
+
+- **Character Recognition for Scenepacks**: Scan episodes to detect and group anime characters automatically (with optional GPU decoding and auto-naming), filter your clips by character, and build character scenepacks in one click
+- **AI Voiceline Isolation & Audio/MOV Export**: Isolate speech and voicelines from clips using local AI (`MP3`/`WAV`), plus new H.264 MOV and Audio-Only (`MP3`/`WAV`) export presets
+- **Clip Splitting & Trimming**: Trim clip in/out points, split clips at the playhead right from the preview timeline bar, and right-click the player to save or reveal full-res frames
+- **Customizable Keyboard Shortcuts**: Remap shortcuts with multi-key bindings and filter actions in the new Keyboard Shortcuts window
+- **Preview Player Upgrades**: Added Previous/Next clip buttons, `0.5x` to `2x` playback speed (which also applies to hover previews and Preview All), and cleaner hover controls
+- **Scenepacks & Search Upgrades**: Visual Scenepacks gallery with multi-select management, Search by Image in Scene Scout, Tsukyio in Menu > Resources, and custom accent scrollbars across the app
+- **Smoother UI & Fixes**: Outside-clickable modals, cleaner context menus, live progress updates for AI voice isolation, and bundled CLI updated to `v1.5.6`
+
+## v2.0.5
 
 ### New storage tab! Now supports Linux!
 

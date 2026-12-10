@@ -85,8 +85,8 @@
       "elapsed": "Elapsed",
       "eta": "ETA"
     },
-    "addTarget": "Add to collection",
-    "addPrompt": "Add videos to this collection",
+    "addTarget": "Selected collection",
+    "addPrompt": "Queue videos",
     "subtitle": "Add episodes to a collection to search through it later.",
     "librarySkipTooltip": "Clips already cut, skipping detection"
   },

@@ -1,28 +1,26 @@
 import { useTranslation } from "react-i18next";
-import { FaTimes } from "../icons/animated";
-import Tooltip from "../common/Tooltip";
 import { useAppStateStore } from "../../stores/appStore";
 
-/** "x n selected" in a grid's toolbar, only there while something is selected */
+/** text-only "Select all" / "Deselect all" toggle in a grid's toolbar when clips are present */
 export function SelectionCount() {
   const { t } = useTranslation("library");
-  const count = useAppStateStore((s) => s.selectedClips.size);
+  const clips = useAppStateStore((s) => s.clips);
+  const selectedClips = useAppStateStore((s) => s.selectedClips);
   const setSelectedClips = useAppStateStore((s) => s.setSelectedClips);
-  if (count === 0) return null;
+  if (clips.length === 0) return null;
+
+  const allSelected =
+    selectedClips.size >= clips.length && clips.every((c) => selectedClips.has(c.id));
 
   return (
-    <div className="selection-count">
-      <Tooltip content={t("selection.clearSelection")}>
-        <button
-          type="button"
-          className="selection-count-clear"
-          onClick={() => setSelectedClips(new Set())}
-          aria-label={t("selection.clearSelection")}
-        >
-          <FaTimes aria-hidden="true" />
-        </button>
-      </Tooltip>
-      <span>{t("selection.count", { count })}</span>
-    </div>
+    <button
+      type="button"
+      className="selection-select-all"
+      onClick={() =>
+        setSelectedClips(allSelected ? new Set() : new Set(clips.map((c) => c.id)))
+      }
+    >
+      {allSelected ? t("selection.deselectAll", "Deselect all") : t("selection.selectAll", "Select all")}
+    </button>
   );
 }

@@ -481,6 +481,7 @@ pub async fn scout_add_video(
     compute_device: Option<String>,
     queue_item_id: Option<i64>,
     source_folder: Option<String>,
+    append: Option<bool>,
     active_index: State<'_, ActiveScoutIndex>,
     worker_state: State<'_, SceneScoutWorkerState>,
 ) -> Result<u64, String> {
@@ -553,6 +554,7 @@ pub async fn scout_add_video(
                 "device": requested_device,
                 "queue_item_id": queue_item_id,
                 "source_folder": source_folder,
+                "append": append.unwrap_or(false),
             });
             let res = session.send_request_streaming(req, emit_progress).await;
             active_index.finish(child_pid);
@@ -614,6 +616,9 @@ pub async fn scout_add_video(
     }
     if let Some(sf) = &source_folder {
         args.extend(["--source-folder", sf.as_str()]);
+    }
+    if append.unwrap_or(false) {
+        args.push("--append");
     }
     let (mut child, child_pid) = spawn_scout(&app, "add", &args)?;
     console_log("SCOUT|pid", &format!("pid={child_pid}"));

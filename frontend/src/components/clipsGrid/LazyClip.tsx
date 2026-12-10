@@ -6,6 +6,7 @@ import { LazyClipProps } from "./types.ts";
 import type { ClipItem } from "../../types/domain.ts";
 import { DownloadButton } from "./DownloadButton.tsx";
 import Tooltip from "../common/Tooltip.tsx";
+import LoadingSpinner from "../common/LoadingSpinner.tsx";
 import { useWebpPreview } from "./useWebpPreview.ts";
 import { useClipStagger } from "./useClipStagger.ts";
 import { useClipVideoSource } from "./useClipVideoSource.ts";
@@ -25,6 +26,8 @@ import { useScenePreviewStore } from "../../stores/scenePreviewStore.ts";
 import { useContextMenuStore } from "../../stores/contextMenuStore.ts";
 import { AddToScenepackModal } from "./AddToScenepackModal.tsx";
 import { ScenepackPickerMenu } from "./ScenepackPickerMenu.tsx";
+import { clipExportSpecs, singleClipBaseName } from "../../features/export/clipSpecs";
+import { exportAudioDialog } from "../../utils/exportAudio";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { removeClipsFromScenepack } from "../../utils/scenepackStorage.ts";
@@ -91,7 +94,7 @@ export const LazyClip = memo(function LazyClip({
   const playbackVolume = useGeneralSettingsStore((s) => s.playbackVolume);
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
-  const gridPreviewSpeed = useThemeSettingsStore((s) => s.gridPreviewSpeed ?? 1);
+  const playbackSpeed = useGeneralSettingsStore((s) => s.playbackSpeed ?? 1);
   const showDownloadButton = useThemeSettingsStore((s) => s.showDownloadButton);
   const showClipTimestamps = useThemeSettingsStore((s) => s.showClipTimestamps);
   const showClipEndTime = useThemeSettingsStore((s) => s.showClipEndTime ?? true);
@@ -149,11 +152,6 @@ export const LazyClip = memo(function LazyClip({
     clip.originalName === "Splitting..." ||
     clip.originalName === "Adding...";
   const isAdding = clip.originalName === "Adding...";
-  // null until the cli reports its first progress line: indeterminate bar instead of a fake 0%
-  const importProgress =
-    typeof clip.pendingProgress === "number"
-      ? Math.round(Math.max(0, Math.min(100, clip.pendingProgress)))
-      : null;
   // the placeholder name is a marker value; only its display is translated
   const processingLabel =
     clip.originalName === "Merging..."
@@ -233,7 +231,7 @@ export const LazyClip = memo(function LazyClip({
     videoIsHEVC,
     audioPlaybackHover: hoverAudioActive,
     playbackVolume,
-    gridPreviewSpeed,
+    gridPreviewSpeed: playbackSpeed,
     resetKey,
     videoRef,
     setEffectiveSrc: source.setEffectiveSrc,
@@ -585,29 +583,9 @@ export const LazyClip = memo(function LazyClip({
           )}
 
           {isProcessing && (
-            <div
-              className={`clip-status-overlay${isAdding ? " clip-import-overlay" : ""}`}
-              role={isAdding ? "progressbar" : undefined}
-              aria-label={isAdding ? t("clip.status.adding") : undefined}
-              aria-valuemin={isAdding ? 0 : undefined}
-              aria-valuemax={isAdding ? 100 : undefined}
-              aria-valuenow={isAdding && importProgress !== null ? importProgress : undefined}
-            >
+            <div className="clip-status-overlay">
               {isAdding ? (
-                <div className="clip-import-progress">
-                  <span className="clip-import-progress-label">
-                    {t("clip.status.adding")}
-                    {importProgress !== null ? ` ${importProgress}%` : ""}
-                  </span>
-                  <div
-                    className={`clip-import-progress-track${importProgress === null ? " indeterminate" : ""}`}
-                  >
-                    <div
-                      className="clip-import-progress-fill"
-                      style={importProgress !== null ? { width: `${importProgress}%` } : undefined}
-                    />
-                  </div>
-                </div>
+                <LoadingSpinner label={t("clip.status.adding")} />
               ) : (
                 <span className="status-text">{processingLabel}</span>
               )}
@@ -648,6 +626,28 @@ export const LazyClip = memo(function LazyClip({
                     }
                   : undefined
               }
+              onExportAudio={() => {
+                const spec = clipExportSpecs(clip)[0];
+                if (!spec) return;
+                void exportAudioDialog(
+                  spec.input,
+                  spec.start_sec,
+                  spec.end_sec,
+                  false,
+                  singleClipBaseName(clip)
+                );
+              }}
+              onExportVocals={() => {
+                const spec = clipExportSpecs(clip)[0];
+                if (!spec) return;
+                void exportAudioDialog(
+                  spec.input,
+                  spec.start_sec,
+                  spec.end_sec,
+                  true,
+                  singleClipBaseName(clip)
+                );
+              }}
               onMergeClips={
                 activePage === "home" && scenepackTargets.length >= 2
                   ? () => {
@@ -658,7 +658,7 @@ export const LazyClip = memo(function LazyClip({
                       );
                       if (!res) return;
                       syncEpisodeClips(episodeId, res.nextClips);
-                      state.setSelectedClips(new Set([res.unified.id]));
+                      state.setSelectedClips(new Set());
                       state.setFocusedClip(res.unified.src);
                       state.setFocusedClipId(res.unified.id);
                       useMergeModeStore.getState().setJustMergedId(res.unified.id);
@@ -686,7 +686,7 @@ export const LazyClip = memo(function LazyClip({
                       const res = unmergeClipInList(state.clips, clip.id);
                       if (!res) return;
                       syncEpisodeClips(episodeId, res.nextClips);
-                      state.setSelectedClips(new Set(res.restored.map((c) => c.id)));
+                      state.setSelectedClips(new Set());
                       const first = res.restored[0];
                       if (first) {
                         state.setFocusedClip(first.src);

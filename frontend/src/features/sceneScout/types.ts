@@ -50,6 +50,7 @@ export type ScoutVideo = {
   fps?: number | null;
   width?: number | null;
   height?: number | null;
+  sceneRanges?: [number, number][];
 };
 
 /** subject direction on screen (+y down), or still / unclear */
