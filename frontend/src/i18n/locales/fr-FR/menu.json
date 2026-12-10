@@ -147,6 +147,10 @@
         "tagline": "La plateforme numéro 1 pour organiser des concours de montage.",
         "details": "Un endroit pour organiser des concours de montage, pensé pour les hour contests (HC). Il a sa propre grille de notation avec un calcul automatique des totaux et des pénalités de retard, il est très clair, et il réunit toutes les participations d'un événement au même endroit.",
         "devNote": "Cette plateforme gère pour vous toutes les corvées d'un HC, à part le choix des animes et les contraintes."
+      },
+      "tsukyio": {
+        "tagline": "",
+        "details": ""
       }
     }
   },
