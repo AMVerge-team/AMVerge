@@ -181,8 +181,26 @@ export function ScenepacksPanel() {
       setNewItemName("");
       setModalFolderId(null);
     };
+    const onAction = (e: Event) => {
+      const detail = (e as CustomEvent<{ action: "rename" | "thumbnail" | "delete"; id: string }>).detail;
+      if (!detail?.id) return;
+      const pack = useScenepacksStore.getState().scenepacks.find((sp) => sp.id === detail.id);
+      if (!pack) return;
+      if (detail.action === "rename") {
+        setRenameModal({ id: pack.id, kind: "scenepack", currentName: pack.name });
+        setNewItemName(pack.name);
+      } else if (detail.action === "thumbnail") {
+        setThumbnailModal(pack.id);
+      } else if (detail.action === "delete") {
+        setConfirmDelete({ kind: "scenepack", id: pack.id, name: pack.name });
+      }
+    };
     window.addEventListener("amverge:create-scenepack", onCreate);
-    return () => window.removeEventListener("amverge:create-scenepack", onCreate);
+    window.addEventListener("amverge:scenepack-action", onAction);
+    return () => {
+      window.removeEventListener("amverge:create-scenepack", onCreate);
+      window.removeEventListener("amverge:scenepack-action", onAction);
+    };
   }, []);
 
   const handleOpenScenepack = useCallback((id: string) => {

@@ -12,6 +12,23 @@ export type ClipItem = {
   endSec?: number;
   thumbnailReady?: boolean;
   mergedSrcs?: string[];
+  /** ordered constituent leaf clips for an in-grid unified clip (supports range playback & unmerge) */
+  mergedClips?: ClipItem[];
+  /** relative [in, out] slice inside clipPath (0..clipDuration) for non-destructive trim/split */
+  trimStartSec?: number;
+  trimEndSec?: number;
+  /** original bounds before trim so user can 1-click Reset Trim */
+  originalRange?: {
+    startSec?: number;
+    endSec?: number;
+    trimStartSec?: number;
+    trimEndSec?: number;
+    thumbnail?: string;
+  };
+  /** shared id linking sibling pieces produced by a split */
+  splitGroupId?: string;
+  /** snapshot of the original clip before splitting (enables 1-click Restore Original Clip) */
+  splitParent?: ClipItem;
   clipPath?: string;
   clipMode?: string;
   episodeId?: string;
@@ -35,6 +52,16 @@ export type EpisodeFolder = {
   isExpanded: boolean;
 };
 
+export type SkipRangeKind = "op" | "ed" | "preview";
+
+export type SkipRange = {
+  kind: SkipRangeKind;
+  startSec: number;
+  endSec: number;
+  title: string;
+  source: "chapter" | "manual";
+};
+
 export type EpisodeEntry = {
   id: string;
   displayName: string;
@@ -45,6 +72,8 @@ export type EpisodeEntry = {
   importMethod?: "video_files" | "webp_files";
   /** cut into the library by a scene scout import: its re-encodes trickle in the background */
   cutsInBackground?: boolean;
+  /** detected OP/ED/preview ranges (undefined = not probed yet, [] = probed, none found) */
+  skipRanges?: SkipRange[];
 };
 
 export type ScenepackClip = {

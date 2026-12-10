@@ -1675,15 +1675,6 @@ body.scene-scout-resizing {
     white-space: nowrap;
 }
 
-.scene-scout-db-menu .scene-scout-menu-danger {
-    color: #ef4444;
-}
-
-.scene-scout-db-menu .scene-scout-menu-danger:hover {
-    background: rgba(239, 68, 68, 0.16);
-    color: #f87171;
-}
-
 .scene-scout-db-menu .episode-context-menu-item:disabled {
     opacity: 0.4;
     cursor: default;
@@ -2423,15 +2414,6 @@ body.scene-scout-resizing {
     display: flex;
     align-items: center;
     gap: 8px;
-}
-
-.scout-queue-ctx-menu .episode-context-menu-item.is-danger {
-    color: #f87171;
-}
-
-.scout-queue-ctx-menu .episode-context-menu-item.is-danger:hover:not(:disabled) {
-    background: rgba(239, 68, 68, 0.16);
-    color: #fca5a5;
 }
 
 .scout-queue-ctx-menu .episode-context-menu-item:disabled {

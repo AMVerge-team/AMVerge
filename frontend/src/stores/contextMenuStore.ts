@@ -6,11 +6,14 @@ export type ContextMenuId =
   | "episode-panel-empty"
   | "scenepack-panel-item"
   | "scenepack-panel-empty"
+  | "scenepacks-gallery"
   | "clip-scenepack-picker"
   | "scenepack-clip"
   | "scene-scout-database"
+  | "scene-scout-queue"
   | "sidebar-events"
-  | "clip-flow";
+  | "clip-flow"
+  | "video-player";
 
 type ContextMenuStore = {
   activeMenu: ContextMenuId | null;
