@@ -148,6 +148,10 @@
     "upscale": {
       "label": "Upscale",
       "description": "Creeaza o copie cu rezolutie mai mare a fiecarui fisier exportat."
+    },
+    "vocals": {
+      "label": "",
+      "description": ""
     }
   },
   "aiDeps": {
