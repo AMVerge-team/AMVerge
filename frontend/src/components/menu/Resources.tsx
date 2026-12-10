@@ -7,6 +7,7 @@ import resyncbotLogo from "../../assets/resources/resyncbot.png";
 import sammieRotoLogo from "../../assets/resources/sammie-roto.png";
 import animeclipsLogo from "../../assets/resources/animeclips.png";
 import hyettaLogo from "../../assets/resources/hyetta.png";
+import tsukyioLogo from "../../assets/resources/tsukyio.png";
 
 type ResourceVideo = {
   title: string;
@@ -62,6 +63,14 @@ const RESOURCES: Resource[] = [
     logo: hyettaLogo,
     url: "https://hyetta.net/",
     hasDevNote: true,
+    videos: [],
+  },
+  {
+    id: "tsukyio",
+    name: "Tsukyio",
+    logo: tsukyioLogo,
+    url: "https://tsukyio.com/",
+    hasDevNote: false,
     videos: [],
   },
 ];
