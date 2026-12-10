@@ -201,6 +201,14 @@
       "upscalePass": {
         "label": "超分辨率处理",
         "description": "使用 AI 为每个导出文件生成更高分辨率的副本。"
+      },
+      "vocalIsolation": {
+        "label": "",
+        "description": ""
+      },
+      "characterRecognition": {
+        "label": "",
+        "description": ""
       }
     },
     "hideDisabled": {
@@ -269,12 +277,14 @@
   "models": {
     "categories": {
       "depth": "深度模型",
-      "upscale": "超分辨率模型"
+      "upscale": "超分辨率模型",
+      "vocals": ""
     },
     "description": "此功能使用的模型权重。提前下载可实现快速离线导出。",
     "turnOn": {
       "depth": "请先在上方开启深度图处理，以管理其模型。",
-      "upscale": "请先在上方开启超分辨率处理，以管理其模型。"
+      "upscale": "请先在上方开启超分辨率处理，以管理其模型。",
+      "vocals": ""
     },
     "loading": "正在加载模型…",
     "count_one": "{{count}} 个模型",
