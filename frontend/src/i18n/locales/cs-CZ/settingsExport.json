@@ -201,6 +201,14 @@
       "upscalePass": {
         "label": "",
         "description": ""
+      },
+      "vocalIsolation": {
+        "label": "",
+        "description": ""
+      },
+      "characterRecognition": {
+        "label": "",
+        "description": ""
       }
     },
     "hideDisabled": {
@@ -269,12 +277,14 @@
   "models": {
     "categories": {
       "depth": "",
-      "upscale": ""
+      "upscale": "",
+      "vocals": ""
     },
     "description": "",
     "turnOn": {
       "depth": "",
-      "upscale": ""
+      "upscale": "",
+      "vocals": ""
     },
     "loading": "",
     "count_one": "",
