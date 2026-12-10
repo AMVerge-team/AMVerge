@@ -16,11 +16,11 @@ import Tooltip from "../common/Tooltip";
 
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 
-const VOLUME_HIDE_DELAY_MS = 700;
+const POPUP_HIDE_DELAY_MS = 180;
 const VOLUME_COMMIT_DELAY_MS = 150;
 /** unmuting always comes back this quiet, never at a level that blasts; drag up from there */
 const UNMUTE_VOLUME = 0.01;
-const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4] as const;
+const PLAYBACK_SPEEDS = [2, 1.5, 1.25, 1, 0.75, 0.5] as const;
 
 /** macOS WKWebView and Linux WebKitGTK switch to I-frame-only trick-play above 2x */
 const IS_WEBKIT =
@@ -111,7 +111,7 @@ export default function VideoPlayer({
   // in the store because previewcontainer remounts this per clip
   const muted = useGeneralSettingsStore((s) => s.playbackMuted);
   const setMuted = useGeneralSettingsStore((s) => s.setPlaybackMuted);
-  const playbackSpeed = useGeneralSettingsStore((s) => s.playbackSpeed);
+  const playbackSpeed = Math.min(2, useGeneralSettingsStore((s) => s.playbackSpeed));
   const setPlaybackSpeed = useGeneralSettingsStore((s) => s.setPlaybackSpeed);
 
   const [playing, setPlaying] = useState(false);
@@ -125,6 +125,8 @@ export default function VideoPlayer({
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
   const speedRef = useRef<HTMLDivElement | null>(null);
+  const speedHideTimerRef = useRef<number | null>(null);
+  const speedDraggingRef = useRef(false);
   // the level mid-drag, held locally; null follows the prop
   const [dragVolume, setDragVolume] = useState<number | null>(null);
 
@@ -289,10 +291,32 @@ export default function VideoPlayer({
       // a drag that left the slider still owns the pointer
       if (draggingRef.current) return;
       setVolumeOpen(false);
-    }, VOLUME_HIDE_DELAY_MS);
+    }, POPUP_HIDE_DELAY_MS);
   }, [cancelHide]);
 
+  const cancelSpeedHide = useCallback(() => {
+    if (speedHideTimerRef.current !== null) {
+      window.clearTimeout(speedHideTimerRef.current);
+      speedHideTimerRef.current = null;
+    }
+  }, []);
+
+  const showSpeed = useCallback(() => {
+    cancelSpeedHide();
+    setSpeedOpen(true);
+  }, [cancelSpeedHide]);
+
+  const scheduleSpeedHide = useCallback(() => {
+    cancelSpeedHide();
+    speedHideTimerRef.current = window.setTimeout(() => {
+      speedHideTimerRef.current = null;
+      if (speedDraggingRef.current) return;
+      setSpeedOpen(false);
+    }, POPUP_HIDE_DELAY_MS);
+  }, [cancelSpeedHide]);
+
   useEffect(() => cancelHide, [cancelHide]);
+  useEffect(() => cancelSpeedHide, [cancelSpeedHide]);
 
   useEffect(() => () => {
     if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current);
@@ -301,16 +325,20 @@ export default function VideoPlayer({
   // a drag released outside the slider still ends it and restarts the dismiss countdown
   useEffect(() => {
     const onPointerUp = () => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      // releasing settles the value, so stop deferring and write it through
-      if (dragVolume !== null) commitVolume(dragVolume);
-      const wrap = volumeRef.current;
-      if (!wrap?.matches(":hover")) scheduleHide();
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        // releasing settles the value, so stop deferring and write it through
+        if (dragVolume !== null) commitVolume(dragVolume);
+        if (!volumeRef.current?.matches(":hover")) scheduleHide();
+      }
+      if (speedDraggingRef.current) {
+        speedDraggingRef.current = false;
+        if (!speedRef.current?.matches(":hover")) scheduleSpeedHide();
+      }
     };
     document.addEventListener("pointerup", onPointerUp);
     return () => document.removeEventListener("pointerup", onPointerUp);
-  }, [scheduleHide, commitVolume, dragVolume]);
+  }, [scheduleHide, scheduleSpeedHide, commitVolume, dragVolume]);
 
   // releases the player on unmount like grid tiles (a detached video keeps playing audio)
   useEffect(() => {
@@ -477,7 +505,7 @@ export default function VideoPlayer({
         if (v.paused) {
           v.play().catch(() => {});
         } else {
-          const speeds = [1, 1.5, 2, 3, 4] as const;
+          const speeds = [1, 1.5, 2] as const;
           const idx = speeds.indexOf(playbackSpeed as (typeof speeds)[number]);
           setPlaybackSpeed(speeds[(idx + 1) % speeds.length]);
         }
@@ -799,11 +827,14 @@ export default function VideoPlayer({
           <div
             className={`speed-control${speedOpen ? " open" : ""}`}
             ref={speedRef}
+            onMouseEnter={showSpeed}
+            onMouseLeave={scheduleSpeedHide}
           >
             <Tooltip content={t("player.speed")}>
               <button
                 className={`speed-btn${playbackSpeed !== 1 ? " is-active" : ""}`}
                 onClick={() => setSpeedOpen((open) => !open)}
+                onFocus={showSpeed}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setPlaybackSpeed(1);
