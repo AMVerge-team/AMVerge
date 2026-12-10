@@ -71,7 +71,9 @@ const RESOURCES: Resource[] = [
     logo: tsukyioLogo,
     url: "https://tsukyio.com/",
     hasDevNote: false,
-    videos: [],
+    videos: [
+      { title: "Introducing the New Tsukyio Project! (feat. @mato.editss)", url: "https://www.youtube.com/watch?v=RTneh96dOUA" }
+    ],
   },
 ];
 
