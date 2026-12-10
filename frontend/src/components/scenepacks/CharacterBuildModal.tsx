@@ -18,6 +18,8 @@ import {
 } from "react-icons/fa";
 
 import { useEscapeToClose } from "../common/useEscapeToClose";
+import Dropdown, { type DropdownOption } from "../common/Dropdown";
+import BackgroundJobCard from "../jobs/BackgroundJobCard";
 import { isPackInstalled } from "../../features/aiDeps/packs";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { useCharacterStore } from "../../stores/characterStore";
@@ -41,6 +43,32 @@ import {
 } from "../../types/characters";
 import { mediaSrc } from "../../utils/mediaSrc";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
+
+const SCAN_MODE_OPTIONS: DropdownOption<CharacterScanMode>[] = [
+  {
+    value: "fast",
+    label: "Quick Scan",
+    description: "Samples fewer frames per scene for faster results",
+  },
+  {
+    value: "full",
+    label: "Deep Scan",
+    description: "Checks more frames per scene to catch brief appearances",
+  },
+];
+
+const EMBEDDER_OPTIONS: DropdownOption<CharacterEmbedder>[] = [
+  {
+    value: "ccip",
+    label: "Standard",
+    description: "Faster character matching, lighter on hardware",
+  },
+  {
+    value: "dinov2",
+    label: "Best Quality",
+    description: "More accurate matching across angles and lighting",
+  },
+];
 
 /** Solid-filled NetsuIcon-style character recognition icon */
 export function CharacterScanIcon({ className }: { className?: string }) {
@@ -93,6 +121,11 @@ function sceneToClipItem(
 
 function formatStageLabel(stage: string | undefined): string {
   if (!stage) return "Scanning";
+  const normalized = stage.trim().toLowerCase();
+  if (normalized === "detect") return "Detecting";
+  if (normalized === "embed") return "Matching";
+  if (normalized === "cluster") return "Grouping";
+  if (normalized === "initializing") return "Initializing";
   return stage.replace(/_/g, " ");
 }
 
@@ -109,6 +142,7 @@ export default function CharacterBuildModal() {
   const scanEmbedder = useCharacterStore((s) => s.scanEmbedder);
   const scanProgress = useCharacterStore((s) => s.scanProgress);
   const scanPreviews = useCharacterStore((s) => s.scanPreviews);
+  const scanLogs = useCharacterStore((s) => s.scanLogs);
   const scanError = useCharacterStore((s) => s.scanError);
   const lastCompletedScanScopeKey = useCharacterStore((s) => s.lastCompletedScanScopeKey);
   const resultsByScope = useCharacterStore((s) => s.resultsByScope);
@@ -129,7 +163,10 @@ export default function CharacterBuildModal() {
 
   // Cached scan check for currently selected episodes
   const [cachedResult, setCachedResult] = useState<CharacterScanResult | null>(null);
+  const [cachedByEpId, setCachedByEpId] = useState<Record<string, CharacterScanResult>>({});
   const [checkingCache, setCheckingCache] = useState(false);
+  const [scanDotCount, setScanDotCount] = useState(1);
+  const charOriginRef = useRef<Record<string, { dbPath: string; rawId: string }> | null>(null);
 
   // Local non-scan error (merge/rename/suggest)
   const [localError, setLocalError] = useState<string | null>(null);
@@ -172,7 +209,6 @@ export default function CharacterBuildModal() {
   }, [open]);
 
   const wasOpenRef = useRef(false);
-  const autoOpenCacheRef = useRef(false);
 
   // Initialize modal state ONLY when transitioning closed -> open
   useEffect(() => {
@@ -219,11 +255,11 @@ export default function CharacterBuildModal() {
           ? [openedEpisodeId]
           : [];
 
-    autoOpenCacheRef.current = true;
     setStep(1);
     setSelectedEpIds(fallback);
     setLocalError(null);
     setResult(null);
+    charOriginRef.current = null;
     setSelectedCharIds([]);
     setEditingId(null);
     setSuggestionsByCharId({});
@@ -253,30 +289,56 @@ export default function CharacterBuildModal() {
     if (!open || step !== 1 || scanning || selectedEpIds.length === 0) {
       if (!scanning) {
         setCachedResult(null);
+        setCachedByEpId({});
         setCheckingCache(false);
       }
       return;
     }
     let cancelled = false;
     setCheckingCache(true);
-    void loadCharactersForEpisodes(selectedEpIds).then((cached) => {
-      if (cancelled) return;
-      const validCached = cached && cached.characters.length > 0 ? cached : null;
-      setCachedResult(validCached);
-      setCheckingCache(false);
-      if (validCached && autoOpenCacheRef.current) {
-        autoOpenCacheRef.current = false;
-        setResult(validCached);
-        setSelectedCharIds([]);
-        setSuggestionsByCharId({});
-        setCreatedPackByCharId({});
-        setStep(2);
-      }
-    });
+
+    if (selectedEpIds.length === 1) {
+      void loadCharactersForEpisodes(selectedEpIds).then((cached) => {
+        if (cancelled) return;
+        const validCached = cached && cached.characters.length > 0 ? cached : null;
+        setCachedResult(validCached);
+        setCachedByEpId(validCached ? { [selectedEpIds[0]]: validCached } : {});
+        setCheckingCache(false);
+      });
+    } else {
+      // Multi-episode selection: probe each episode individually so only uncached ones need scanning
+      void Promise.all(
+        selectedEpIds.map(async (epId) => {
+          const res = await loadCharactersForEpisodes([epId]);
+          return [epId, res && res.characters.length > 0 ? res : null] as const;
+        })
+      ).then((entries) => {
+        if (cancelled) return;
+        const map: Record<string, CharacterScanResult> = {};
+        for (const [epId, res] of entries) {
+          if (res) map[epId] = res;
+        }
+        setCachedByEpId(map);
+        setCachedResult(null);
+        setCheckingCache(false);
+      });
+    }
+
     return () => {
       cancelled = true;
     };
   }, [open, step, scanning, selectedEpIds, loadCharactersForEpisodes]);
+
+  useEffect(() => {
+    if (!open || !scanning) {
+      setScanDotCount(1);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setScanDotCount((prev) => (prev % 3) + 1);
+    }, 450);
+    return () => window.clearInterval(id);
+  }, [open, scanning]);
 
   // Focus inline rename input when opened
   useEffect(() => {
@@ -332,10 +394,77 @@ export default function CharacterBuildModal() {
   const selectAllEpisodes = () => setSelectedEpIds(episodes.map((e) => e.id));
   const clearEpisodeSelection = () => setSelectedEpIds([]);
 
-  const handleStartScan = async () => {
+  const combineScanResults = useCallback(
+    (results: CharacterScanResult[]): CharacterScanResult => {
+      if (results.length === 1) {
+        charOriginRef.current = null;
+        return results[0];
+      }
+      const origins: Record<string, { dbPath: string; rawId: string }> = {};
+      const characters: CharacterCluster[] = [];
+      let totalTracks = 0;
+      let totalScenes = 0;
+
+      results.forEach((res, idx) => {
+        totalTracks += res.totalTracks ?? 0;
+        totalScenes += res.totalScenes ?? 0;
+        for (const ch of res.characters) {
+          const uiId = `${idx}::${ch.id}`;
+          origins[uiId] = { dbPath: res.dbPath, rawId: ch.id };
+          characters.push({ ...ch, id: uiId });
+        }
+      });
+
+      charOriginRef.current = origins;
+      return {
+        dbPath: results[0].dbPath,
+        characters,
+        totalTracks,
+        totalScenes,
+      };
+    },
+    []
+  );
+
+  const openReviewWithResult = useCallback(
+    (scanResult: CharacterScanResult) => {
+      setResult(scanResult);
+      setSelectedCharIds([]);
+      setSuggestionsByCharId({});
+      setCreatedPackByCharId({});
+      setStep(2);
+      clearLastCompletedScan();
+    },
+    [clearLastCompletedScan]
+  );
+
+  const handleStartScan = async (forceRescan = false) => {
     if (selectedEpisodes.length === 0 || scanning) return;
     setLocalError(null);
     clearScanError();
+
+    // Single cached episode: open straight to Review Cast on Scan Characters click
+    if (!forceRescan && selectedEpisodes.length === 1 && cachedResult) {
+      charOriginRef.current = null;
+      openReviewWithResult(cachedResult);
+      return;
+    }
+
+    // Multi-episode selection: only scan uncached episodes, then append cached ones
+    const cachedResults = !forceRescan
+      ? selectedEpisodes
+          .map((ep) => cachedByEpId[ep.id])
+          .filter((r): r is CharacterScanResult => Boolean(r))
+      : [];
+    const uncachedEpisodes = !forceRescan
+      ? selectedEpisodes.filter((ep) => !cachedByEpId[ep.id])
+      : selectedEpisodes;
+
+    if (!forceRescan && uncachedEpisodes.length === 0 && cachedResults.length > 0) {
+      const combined = combineScanResults(cachedResults);
+      openReviewWithResult(combined);
+      return;
+    }
 
     if (!packInstalled) {
       const ok = await useAiDepsStore.getState().ensurePack("characters");
@@ -343,15 +472,14 @@ export default function CharacterBuildModal() {
     }
 
     setStep(1);
-    const scanResult = await startScan(selectedEpisodes, mode, embedder, skipOpEd);
+    const scanResult = await startScan(uncachedEpisodes, mode, embedder, skipOpEd);
     if (scanResult && useCharacterStore.getState().modalOpen) {
-      setCachedResult(scanResult);
-      setResult(scanResult);
-      setSelectedCharIds([]);
-      setSuggestionsByCharId({});
-      setCreatedPackByCharId({});
-      setStep(2);
-      clearLastCompletedScan();
+      const allResults = [scanResult, ...cachedResults];
+      const finalResult = combineScanResults(allResults);
+      if (allResults.length === 1) {
+        setCachedResult(scanResult);
+      }
+      openReviewWithResult(finalResult);
     }
   };
 
@@ -374,6 +502,69 @@ export default function CharacterBuildModal() {
 
   const handleMerge = async (targetId: string, sourceIds: string[]) => {
     if (!result || sourceIds.length === 0 || busyAction) return;
+    const origins = charOriginRef.current;
+    if (origins) {
+      const targetOrigin = origins[targetId];
+      const allSameDb =
+        targetOrigin &&
+        sourceIds.every((id) => origins[id]?.dbPath === targetOrigin.dbPath);
+      if (!allSameDb) {
+        // Cross-DB merge in UI when combining cached + newly scanned episodes
+        const target = result.characters.find((c) => c.id === targetId);
+        const sourceSet = new Set(sourceIds);
+        const sources = result.characters.filter((c) => sourceSet.has(c.id));
+        if (!target || sources.length === 0) return;
+        const mergedScenes = [...target.scenes, ...sources.flatMap((s) => s.scenes)];
+        const mergedChar: CharacterCluster = {
+          ...target,
+          scenes: mergedScenes,
+          sceneCount: mergedScenes.length,
+          totalDurationSec: mergedScenes.reduce((acc, s) => acc + s.durationSec, 0),
+        };
+        setResult({
+          ...result,
+          characters: result.characters
+            .filter((c) => !sourceSet.has(c.id))
+            .map((c) => (c.id === targetId ? mergedChar : c)),
+        });
+        setSelectedCharIds([]);
+        return;
+      }
+
+      setBusyAction("merge");
+      setLocalError(null);
+      try {
+        const updated = await invoke<CharacterScanResult>("merge_characters", {
+          dbPath: targetOrigin.dbPath,
+          targetId: targetOrigin.rawId,
+          sourceIds: sourceIds.map((id) => origins[id].rawId),
+        });
+        const updatedByRawId = new Map(updated.characters.map((c) => [c.id, c]));
+        const removedSet = new Set(sourceIds);
+        setResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                characters: prev.characters
+                  .filter((c) => !removedSet.has(c.id))
+                  .map((c) => {
+                    const orig = origins[c.id];
+                    if (orig?.dbPath !== targetOrigin.dbPath) return c;
+                    const next = updatedByRawId.get(orig.rawId);
+                    return next ? { ...next, id: c.id } : c;
+                  }),
+              }
+            : prev
+        );
+        setSelectedCharIds([]);
+      } catch (err) {
+        setLocalError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusyAction(null);
+      }
+      return;
+    }
+
     setBusyAction("merge");
     setLocalError(null);
     try {
@@ -402,11 +593,35 @@ export default function CharacterBuildModal() {
     setBusyAction(`delete:${characterIds[0]}`);
     setLocalError(null);
     try {
-      const updated = await invoke<CharacterScanResult>("delete_characters", {
-        dbPath: result.dbPath,
-        characterIds,
-      });
-      applyUpdatedResult(updated);
+      const origins = charOriginRef.current;
+      if (origins) {
+        const byDb = new Map<string, string[]>();
+        for (const uiId of characterIds) {
+          const orig = origins[uiId];
+          if (!orig) continue;
+          const list = byDb.get(orig.dbPath) ?? [];
+          list.push(orig.rawId);
+          byDb.set(orig.dbPath, list);
+        }
+        for (const [dbPath, rawIds] of byDb) {
+          await invoke<CharacterScanResult>("delete_characters", {
+            dbPath,
+            characterIds: rawIds,
+          });
+        }
+        const removed = new Set(characterIds);
+        setResult((prev) =>
+          prev
+            ? { ...prev, characters: prev.characters.filter((c) => !removed.has(c.id)) }
+            : prev
+        );
+      } else {
+        const updated = await invoke<CharacterScanResult>("delete_characters", {
+          dbPath: result.dbPath,
+          characterIds,
+        });
+        applyUpdatedResult(updated);
+      }
       const removed = new Set(characterIds);
       setSelectedCharIds((prev) => prev.filter((id) => !removed.has(id)));
       setSuggestionsByCharId((prev) => {
@@ -436,12 +651,31 @@ export default function CharacterBuildModal() {
     setBusyAction(`rename:${characterId}`);
     setLocalError(null);
     try {
-      const updated = await invoke<CharacterScanResult>("rename_character", {
-        dbPath: result.dbPath,
-        characterId,
-        name: trimmed,
-      });
-      applyUpdatedResult(updated);
+      const origin = charOriginRef.current?.[characterId];
+      if (origin) {
+        await invoke<CharacterScanResult>("rename_character", {
+          dbPath: origin.dbPath,
+          characterId: origin.rawId,
+          name: trimmed,
+        });
+        setResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                characters: prev.characters.map((c) =>
+                  c.id === characterId ? { ...c, name: trimmed } : c
+                ),
+              }
+            : prev
+        );
+      } else {
+        const updated = await invoke<CharacterScanResult>("rename_character", {
+          dbPath: result.dbPath,
+          characterId,
+          name: trimmed,
+        });
+        applyUpdatedResult(updated);
+      }
       setSuggestionsByCharId((prev) => {
         const next = { ...prev };
         delete next[characterId];
@@ -659,17 +893,37 @@ export default function CharacterBuildModal() {
     closeModal();
   };
 
-  if (!open) return null;
-
-  const displayError = localError || scanError;
-  const suggestionCount = Object.keys(suggestionsByCharId).length;
   const latestPreview =
     scanPreviews.length > 0 ? scanPreviews[scanPreviews.length - 1] : null;
   const sceneCurrent = latestPreview?.sceneIndex ?? scanProgress?.current ?? 0;
   const sceneTotal = latestPreview?.totalScenes ?? scanProgress?.total ?? 0;
   const facesFound = latestPreview?.facesFound ?? 0;
-  const tracksFound = latestPreview?.tracksFound ?? 0;
   const progressPct = Math.max(0, Math.min(100, scanProgress?.percent ?? 0));
+
+  if (!open) {
+    if (!scanning) return null;
+    return (
+      <BackgroundJobCard
+        id="characters"
+        title={scanProgress?.message || "Scanning characters..."}
+        done={false}
+        lines={scanLogs}
+        ariaLabel="Character scan progress"
+        onExpand={() => useCharacterStore.getState().openModal()}
+        onClose={() => void cancelScan()}
+      >
+        <div className="lm-progress">
+          <div className="progress-bar lm-progress-bar">
+            <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+          <span className="lm-pct">{progressPct}%</span>
+        </div>
+      </BackgroundJobCard>
+    );
+  }
+
+  const displayError = localError || scanError;
+  const suggestionCount = Object.keys(suggestionsByCharId).length;
 
   return (
     <div className="char-modal-overlay" onClick={handleClose}>
@@ -692,19 +946,17 @@ export default function CharacterBuildModal() {
                     : "Find Characters in Episodes"}
               </h2>
             </div>
-            <p className="char-modal-subtitle">
-              {step === 2
-                ? `${sortedCharacters.length} ${
-                    sortedCharacters.length === 1 ? "character" : "characters"
-                  } found across ${selectedEpisodes.length} ${
-                    selectedEpisodes.length === 1 ? "episode" : "episodes"
-                  }.`
-                : scanning
-                  ? `Analyzing ${selectedEpisodes.length} ${
+            {(!scanning || step === 2) && (
+              <p className="char-modal-subtitle">
+                {step === 2
+                  ? `${sortedCharacters.length} ${
+                      sortedCharacters.length === 1 ? "character" : "characters"
+                    } found across ${selectedEpisodes.length} ${
                       selectedEpisodes.length === 1 ? "episode" : "episodes"
-                    } in ${mode === "fast" ? "Fast" : "Full"} mode.`
+                    }.`
                   : "Select imported Library episodes to detect and group recurring anime characters."}
-            </p>
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -726,8 +978,8 @@ export default function CharacterBuildModal() {
                 <div className="char-scan-status-card">
                   <div className="char-scan-status-top">
                     <span className="char-stage-badge">
-                      <span className="char-stage-dot" aria-hidden="true" />
                       {formatStageLabel(scanProgress?.stage)}
+                      {".".repeat(scanDotCount)}
                     </span>
                     <span className="char-progress-pct">{progressPct}%</span>
                   </div>
@@ -745,21 +997,16 @@ export default function CharacterBuildModal() {
                         Scene <strong>{sceneCurrent}</strong> / {sceneTotal}
                       </span>
                     )}
-                    {(facesFound > 0 || tracksFound > 0) && (
+                    {facesFound > 0 && (
                       <>
                         {sceneTotal > 0 && <span className="char-counter-sep">·</span>}
                         <span>
                           <strong>{facesFound}</strong>{" "}
-                          {facesFound === 1 ? "head" : "heads"}
-                        </span>
-                        <span className="char-counter-sep">·</span>
-                        <span>
-                          <strong>{tracksFound}</strong>{" "}
-                          {tracksFound === 1 ? "track" : "tracks"}
+                          {facesFound === 1 ? "detection" : "detections"}
                         </span>
                       </>
                     )}
-                    {sceneTotal === 0 && facesFound === 0 && tracksFound === 0 && (
+                    {sceneTotal === 0 && facesFound === 0 && (
                       <span className="char-progress-msg">
                         {scanProgress?.message || "Preparing detection models..."}
                       </span>
@@ -767,7 +1014,7 @@ export default function CharacterBuildModal() {
                   </div>
 
                   {scanProgress?.message &&
-                    (sceneTotal > 0 || facesFound > 0 || tracksFound > 0) && (
+                    (sceneTotal > 0 || facesFound > 0) && (
                       <div className="char-progress-msg">{scanProgress.message}</div>
                     )}
                 </div>
@@ -847,7 +1094,7 @@ export default function CharacterBuildModal() {
 
                 <div className="char-section-head">
                   <span className="char-section-label">
-                    Episodes ({selectedEpIds.length} of {episodes.length} selected)
+                    Episodes ({selectedEpIds.length}/{episodes.length})
                   </span>
                   {episodes.length > 0 && (
                     <div className="char-section-links">
@@ -909,54 +1156,26 @@ export default function CharacterBuildModal() {
 
                 <div className="char-mode-row">
                   <span className="char-section-label">Scan mode</span>
-                  <div className="char-mode-pills" role="radiogroup" aria-label="Scan mode">
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={mode === "fast"}
-                      className={`char-mode-pill${mode === "fast" ? " is-active" : ""}`}
-                      onClick={() => setMode("fast")}
-                    >
-                      <span className="char-mode-pill-title">Fast</span>
-                      <span className="char-mode-pill-desc">2-3 frames/scene</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={mode === "full"}
-                      className={`char-mode-pill${mode === "full" ? " is-active" : ""}`}
-                      onClick={() => setMode("full")}
-                    >
-                      <span className="char-mode-pill-title">Full</span>
-                      <span className="char-mode-pill-desc">Dense sampling</span>
-                    </button>
-                  </div>
+                  <Dropdown
+                    className="char-dropdown"
+                    options={SCAN_MODE_OPTIONS}
+                    value={mode}
+                    onChange={setMode}
+                    showTriggerDescription={false}
+                    portal
+                  />
                 </div>
 
                 <div className="char-mode-row">
                   <span className="char-section-label">Model</span>
-                  <div className="char-mode-pills" role="radiogroup" aria-label="Embedding model">
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={embedder === "ccip"}
-                      className={`char-mode-pill${embedder === "ccip" ? " is-active" : ""}`}
-                      onClick={() => setEmbedder("ccip")}
-                    >
-                      <span className="char-mode-pill-title">Standard (CCIP)</span>
-                      <span className="char-mode-pill-desc">Fast, ONNX</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={embedder === "dinov2"}
-                      className={`char-mode-pill${embedder === "dinov2" ? " is-active" : ""}`}
-                      onClick={() => setEmbedder("dinov2")}
-                    >
-                      <span className="char-mode-pill-title">Best (DINOv2)</span>
-                      <span className="char-mode-pill-desc">AAR-AnimeReID</span>
-                    </button>
-                  </div>
+                  <Dropdown
+                    className="char-dropdown"
+                    options={EMBEDDER_OPTIONS}
+                    value={embedder}
+                    onChange={setEmbedder}
+                    showTriggerDescription={false}
+                    portal
+                  />
                 </div>
 
                 <div className="char-option-row">
@@ -1006,22 +1225,29 @@ export default function CharacterBuildModal() {
                   >
                     Close
                   </button>
-                  <button
-                    type="button"
-                    className="episode-modal-btn primary"
-                    disabled={selectedEpIds.length === 0 || checkingCache}
-                    onClick={() => void handleStartScan()}
-                  >
-                    {cachedResult ? (
+                  <div className="char-footer-right">
+                    {selectedEpIds.length === 1 && cachedResult && (
                       <>
-                        <FaRedo aria-hidden="true" /> Rescan
-                      </>
-                    ) : (
-                      <>
-                        <FaPlay aria-hidden="true" /> Scan Characters
+                        <span className="char-cache-note">Cached characters detected</span>
+                        <button
+                          type="button"
+                          className="episode-modal-btn"
+                          disabled={checkingCache}
+                          onClick={() => void handleStartScan(true)}
+                        >
+                          <FaRedo aria-hidden="true" /> Rescan
+                        </button>
                       </>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      className="episode-modal-btn primary"
+                      disabled={selectedEpIds.length === 0 || checkingCache}
+                      onClick={() => void handleStartScan(false)}
+                    >
+                      <FaPlay aria-hidden="true" /> Scan Characters
+                    </button>
+                  </div>
                 </>
               )}
             </div>
@@ -1415,7 +1641,6 @@ export default function CharacterBuildModal() {
                   type="button"
                   className="episode-modal-btn"
                   onClick={() => {
-                    autoOpenCacheRef.current = false;
                     setStep(1);
                   }}
                 >
@@ -1425,7 +1650,7 @@ export default function CharacterBuildModal() {
                   type="button"
                   className="episode-modal-btn"
                   disabled={selectedEpisodes.length === 0 || scanning}
-                  onClick={() => void handleStartScan()}
+                  onClick={() => void handleStartScan(true)}
                 >
                   <FaRedo aria-hidden="true" /> Rescan
                 </button>

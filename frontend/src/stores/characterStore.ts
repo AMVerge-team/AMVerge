@@ -12,8 +12,10 @@ import {
 } from "../types/characters";
 import type { EpisodeEntry } from "../types/domain";
 import { isFeatureEnabled } from "../features/featureToggles";
+import type { JobLine } from "../components/jobs/BackgroundJobCard";
 
 const MAX_LIVE_PREVIEWS = 24;
+const MAX_SCAN_LOGS = 200;
 
 function buildEpisodeInputs(episodes: EpisodeEntry[]): CharacterScanEpisodeInput[] {
   return episodes.map((ep) => ({
@@ -49,6 +51,7 @@ export type CharacterStore = {
   scanEmbedder: CharacterEmbedder;
   scanProgress: CharacterProgressPayload | null;
   scanPreviews: CharacterPreviewPayload[];
+  scanLogs: JobLine[];
   scanError: string | null;
   /** Set when a scan finishes so reopening the modal jumps directly to Review Cast */
   lastCompletedScanScopeKey: string | null;
@@ -83,6 +86,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   scanEmbedder: "ccip",
   scanProgress: null,
   scanPreviews: [],
+  scanLogs: [],
   scanError: null,
   lastCompletedScanScopeKey: null,
 
@@ -146,6 +150,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     const episodeIds = episodes.map((ep) => ep.id);
     const scopeKey = scopeKeyForEpisodeIds(episodeIds);
 
+    let nextLogId = 1;
     set({
       scanning: true,
       scanScopeKey: scopeKey,
@@ -154,6 +159,13 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       scanEmbedder: embedder,
       scanError: null,
       scanPreviews: [],
+      scanLogs: [
+        {
+          id: nextLogId++,
+          kind: "cmd",
+          text: `amverge characters scan (${episodes.length} ${episodes.length === 1 ? "episode" : "episodes"}, ${mode}, ${embedder})`,
+        },
+      ],
       lastCompletedScanScopeKey: null,
       scanProgress: {
         stage: "initializing",
@@ -167,7 +179,25 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     const unlistenProgress = await listen<CharacterProgressPayload>(
       "characters_progress",
       (event) => {
-        set({ scanProgress: event.payload });
+        const payload = event.payload;
+        set((s) => {
+          const msg = payload?.message?.trim();
+          const last = s.scanLogs[s.scanLogs.length - 1];
+          if (!msg || (last && last.text === msg)) {
+            return { scanProgress: payload };
+          }
+          const nextLogs = [
+            ...s.scanLogs,
+            { id: nextLogId++, kind: "log" as const, text: msg },
+          ];
+          return {
+            scanProgress: payload,
+            scanLogs:
+              nextLogs.length > MAX_SCAN_LOGS
+                ? nextLogs.slice(nextLogs.length - MAX_SCAN_LOGS)
+                : nextLogs,
+          };
+        });
       }
     );
 

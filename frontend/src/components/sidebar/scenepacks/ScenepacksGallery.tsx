@@ -75,9 +75,6 @@ export function ScenepacksGallery() {
   const removeScenepack = useScenepacksStore((s) => s.removeScenepack);
 
   const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
-  const charScanning = useCharacterStore((s) => s.scanning);
-  const charScanProgress = useCharacterStore((s) => s.scanProgress);
-  const charScanPreviews = useCharacterStore((s) => s.scanPreviews);
   const charReadyScope = useCharacterStore((s) => s.lastCompletedScanScopeKey);
   const charModalOpen = useCharacterStore((s) => s.modalOpen);
 
@@ -162,12 +159,7 @@ export function ScenepacksGallery() {
               className="episode-modal-btn sp-gallery-char-btn"
               onClick={() => useCharacterStore.getState().openModal()}
             >
-              {charScanning && !charModalOpen ? (
-                <>
-                  <span className="char-live-pill-dot" aria-hidden="true" />
-                  Scanning Characters ({charScanProgress?.percent ?? 0}%)
-                </>
-              ) : charReadyScope && !charModalOpen ? (
+              {charReadyScope && !charModalOpen ? (
                 <>
                   <CharacterScanIcon /> Review Detected Cast
                 </>
@@ -188,22 +180,6 @@ export function ScenepacksGallery() {
           </button>
         </div>
       </div>
-
-      {characterRecognitionEnabled && charScanning && !charModalOpen && (
-        <button
-          type="button"
-          className="char-bg-scan-banner"
-          onClick={() => useCharacterStore.getState().openModal()}
-        >
-          <span className="char-stage-dot" aria-hidden="true" />
-          <span className="char-bg-scan-label">
-            Scanning characters · {charScanProgress?.percent ?? 0}%
-            {charScanPreviews.length > 0 &&
-              ` · ${charScanPreviews[charScanPreviews.length - 1].facesFound} heads`}
-          </span>
-          <span className="char-bg-scan-action">View progress</span>
-        </button>
-      )}
 
       {folders.length > 0 && (
         <div className="sp-gallery-folders">
@@ -229,20 +205,22 @@ export function ScenepacksGallery() {
 
       {scenepacks.length === 0 ? (
         <div className="sp-gallery-empty">
-          <button
-            type="button"
-            className="sp-create-tile"
-            data-scenepacks-tour="hero-create-btn"
-            onClick={triggerCreateModal}
-          >
-            <span className="sp-create-tile-plus">
-              <FaPlus aria-hidden="true" />
+          <div className="sp-create-tile">
+            <span className="sp-create-tile-plus" aria-hidden="true">
+              <FaPlus />
             </span>
-            <span className="sp-create-tile-label">Create your first Scenepack</span>
+            <button
+              type="button"
+              className="sp-create-tile-label"
+              data-scenepacks-tour="hero-create-btn"
+              onClick={triggerCreateModal}
+            >
+              Create your first Scenepack
+            </button>
             <span className="sp-create-tile-hint">
               Collect scenes across episodes, reorder them, and export together.
             </span>
-          </button>
+          </div>
         </div>
       ) : filtered.length === 0 ? (
         <div className="sp-gallery-no-match">No Scenepacks match "{query}".</div>

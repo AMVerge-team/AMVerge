@@ -32,26 +32,38 @@
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  border: 1px solid rgb(255 255 255 / 0.13);
-  background: rgba(10, 10, 12, 0.94);
+  border: 1px solid rgb(255 255 255 / 0.15);
+  background: rgb(0 0 0 / 0.72);
   color: rgba(255, 255, 255, 0.92);
   font-family: var(--ui-font);
   font-size-adjust: none;
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.55);
   overflow: hidden;
-  transition: width 0.18s ease;
 }
 
 .char-modal.is-wide {
   width: min(940px, 94vw);
 }
 
+.char-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.char-cache-note {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.52);
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
 .char-modal-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px 14px;
+  padding: 14px 20px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
@@ -289,12 +301,31 @@
   flex-shrink: 0;
 }
 
-/* Compact segmented mode pills */
+/* Compact dropdown rows */
+.char-dropdown {
+  width: 340px;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.dropdown-menu-portal {
+  z-index: 10050;
+}
+
 .char-mode-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.char-mode-row .char-section-label {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  text-transform: none;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .char-option-row {
@@ -495,7 +526,7 @@
 .char-live-heads-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
@@ -507,7 +538,7 @@
 }
 
 .char-live-heads-empty {
-  padding: 2px 0;
+  padding: 0;
 }
 
 .char-live-heads-skeleton-row {
@@ -546,13 +577,6 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(0, 0, 0, 0.4);
   animation: charHeadPop 0.2s ease both;
-  transition: transform 0.14s ease, border-color 0.14s ease;
-}
-
-.char-live-head-tile:hover {
-  transform: scale(1.05);
-  border-color: rgba(255, 255, 255, 0.24);
-  z-index: 2;
 }
 
 .char-live-head-tile img {
