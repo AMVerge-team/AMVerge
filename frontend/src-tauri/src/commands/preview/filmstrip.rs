@@ -198,3 +198,61 @@ pub async fn extract_clip_thumbnail(
 
     Ok(out_path.to_string_lossy().to_string())
 }
+
+/// Exports a single full-resolution frame at `timestamp_sec` from `source_path` to `output_path`.
+#[tauri::command]
+pub async fn export_video_frame(
+    app: AppHandle,
+    source_path: String,
+    timestamp_sec: f64,
+    output_path: String,
+) -> Result<String, String> {
+    if !PathBuf::from(&source_path).is_file() {
+        return Err("Source video file not found".to_string());
+    }
+
+    let t = if timestamp_sec.is_finite() && timestamp_sec > 0.0 {
+        timestamp_sec
+    } else {
+        0.0
+    };
+
+    let ffmpeg = resolve_bundled_tool(&app, "ffmpeg")?;
+    let src = source_path.clone();
+    let out = output_path.clone();
+
+    let output = tokio::task::spawn_blocking(move || {
+        let mut cmd = Command::new(&ffmpeg);
+        apply_no_window(&mut cmd);
+        cmd.args([
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-ss",
+            &format!("{t:.3}"),
+            "-i",
+            &src,
+            "-frames:v",
+            "1",
+            "-q:v",
+            "1",
+            &out,
+        ]);
+        cmd.stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .map_err(|e| format!("Failed to run ffmpeg: {e}"))
+    })
+    .await
+    .map_err(|e| format!("export_video_frame task panicked: {e}"))??;
+
+    if !output.status.success() {
+        return Err(format!(
+            "Frame export failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+
+    Ok(output_path)
+}

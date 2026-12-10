@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FaBan, FaBars, FaCheck, FaChevronDown, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
 
 import ModalShell from "../common/ModalShell";
+import ContextMenu from "../common/ContextMenu";
 import Tooltip from "../common/Tooltip";
 import Dropdown, { type DropdownOption } from "../common/Dropdown";
 import LoadingSpinner from "../common/LoadingSpinner";
@@ -939,39 +940,38 @@ export function CollectionQueueModal() {
             </div>
 
             {/* Right-click context menu for queue rows */}
-            {ctxMenu &&
-              createPortal(
-                <div
-                  ref={ctxMenuRef}
-                  className="episode-context-menu scout-queue-ctx-menu"
-                  style={{ left: ctxMenu.x, top: ctxMenu.y }}
-                  role="menu"
-                >
-                  {(() => {
-                    const targetSet = new Set(ctxMenu.ids);
-                    const removableCount = activeItems.filter(
-                      (i) => targetSet.has(i.id) && i.status !== "processing"
-                    ).length;
-                    return (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="episode-context-menu-item is-danger"
-                        disabled={removableCount === 0}
-                        onClick={() => void handleDeleteSelected()}
-                      >
-                        <FaTrashAlt size={11} aria-hidden="true" />
-                        <span>
-                          {removableCount > 1
-                            ? `Remove ${removableCount} items from queue`
-                            : "Remove from queue"}
-                        </span>
-                      </button>
-                    );
-                  })()}
-                </div>,
-                document.body
-              )}
+            {ctxMenu && (
+              <ContextMenu
+                id="scene-scout-queue"
+                x={ctxMenu.x}
+                y={ctxMenu.y}
+                onClose={() => setCtxMenu(null)}
+                className="scout-queue-ctx-menu"
+              >
+                {(() => {
+                  const targetSet = new Set(ctxMenu.ids);
+                  const removableCount = activeItems.filter(
+                    (i) => targetSet.has(i.id) && i.status !== "processing"
+                  ).length;
+                  return (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="episode-context-menu-item danger"
+                      disabled={removableCount === 0}
+                      onClick={() => void handleDeleteSelected()}
+                    >
+                      <FaTrashAlt size={11} aria-hidden="true" />
+                      <span>
+                        {removableCount > 1
+                          ? `Remove ${removableCount} items from queue`
+                          : "Remove from queue"}
+                      </span>
+                    </button>
+                  );
+                })()}
+              </ContextMenu>
+            )}
 
             {/* Floating Ghost Row while dragging */}
             {dragGhost &&

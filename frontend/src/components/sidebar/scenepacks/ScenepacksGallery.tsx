@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { FaFolder, FaLayerGroup, FaPlus, FaSearch, FaThumbtack } from "react-icons/fa";
+import { FaEdit, FaFolder, FaImage, FaLayerGroup, FaPlus, FaSearch, FaThumbtack, FaTrash } from "react-icons/fa";
 
+import ContextMenu from "../../common/ContextMenu";
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { imageThumbnail } from "../../../utils/mediaSrc";
 import { formatPackDuration } from "./ScenepacksHero";
@@ -43,11 +44,13 @@ export function ScenepacksGallery() {
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
   const folders = useScenepacksStore((s) => s.scenepackFolders);
   const activeTargetId = useScenepacksStore((s) => s.activeTargetScenepackId);
+  const setActiveTargetScenepackId = useScenepacksStore((s) => s.setActiveTargetScenepackId);
   const setOpenedScenepackId = useScenepacksStore((s) => s.setOpenedScenepackId);
   const setSelectedScenepackId = useScenepacksStore((s) => s.setSelectedScenepackId);
 
   const [query, setQuery] = useState("");
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
+  const [cardMenu, setCardMenu] = useState<{ packId: string; x: number; y: number } | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -157,6 +160,11 @@ export function ScenepacksGallery() {
                 type="button"
                 className={`sp-card${isPinned ? " is-pinned" : ""}`}
                 onClick={() => openPack(pack.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setCardMenu({ packId: pack.id, x: e.clientX, y: e.clientY });
+                }}
               >
                 <div className="sp-card-cover">
                   <PackCoverCollage pack={pack} />
@@ -179,6 +187,75 @@ export function ScenepacksGallery() {
           })}
         </div>
       )}
+
+      {cardMenu && (() => {
+        const pack = scenepacks.find((p) => p.id === cardMenu.packId);
+        if (!pack) return null;
+        const isPinned = activeTargetId === pack.id;
+        const dispatchAction = (action: "rename" | "thumbnail" | "delete") => {
+          setCardMenu(null);
+          window.dispatchEvent(
+            new CustomEvent("amverge:scenepack-action", { detail: { action, id: pack.id } })
+          );
+        };
+        return (
+          <ContextMenu
+            id="scenepacks-gallery"
+            x={cardMenu.x}
+            y={cardMenu.y}
+            onClose={() => setCardMenu(null)}
+          >
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                setCardMenu(null);
+                openPack(pack.id);
+              }}
+            >
+              <FaLayerGroup aria-hidden="true" />
+              Open Scenepack
+            </button>
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                setActiveTargetScenepackId(isPinned ? null : pack.id);
+                setCardMenu(null);
+              }}
+            >
+              <FaThumbtack aria-hidden="true" />
+              {isPinned ? "Unpin as Quick Target" : "Pin as Quick Target"}
+            </button>
+            <div className="episode-context-menu-separator" />
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => dispatchAction("rename")}
+            >
+              <FaEdit aria-hidden="true" />
+              Rename
+            </button>
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => dispatchAction("thumbnail")}
+            >
+              <FaImage aria-hidden="true" />
+              Change Thumbnail
+            </button>
+            <div className="episode-context-menu-separator" />
+            <button
+              type="button"
+              className="episode-context-menu-item danger"
+              onClick={() => dispatchAction("delete")}
+            >
+              <FaTrash aria-hidden="true" />
+              Delete Scenepack
+            </button>
+          </ContextMenu>
+        );
+      })()}
     </div>
   );
 }

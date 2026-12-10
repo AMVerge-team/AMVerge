@@ -3,8 +3,19 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { useTranslation } from "react-i18next";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  FaFilm,
+  FaImage,
+  FaListOl,
+  FaObjectGroup,
+  FaObjectUngroup,
+  FaSearch,
+  FaTrash,
+  FaWrench,
+} from "react-icons/fa";
 import { LazyClip } from "./LazyClip.tsx"
 import { SelectionActionBar } from "./SelectionActionBar.tsx";
+import ContextMenu from "../common/ContextMenu";
 import { useStaggeredMountQueue } from "./staggeredMountQueue.ts";
 import useViewportAwareProxyQueue from "./proxyQueue.ts";
 import useViewportAwareWebpQueue from "./webpQueue.ts";
@@ -178,6 +189,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
           openTools(source);
         }}
       >
+        <FaWrench aria-hidden="true" />
         {t("clip.openInTools")}
       </button>
     );
@@ -808,10 +820,11 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
           <SelectionActionBar />
 
           {clipMenu && (
-            <div
-              className="episode-context-menu"
-              style={{ left: clipMenu.x, top: clipMenu.y }}
-              onClick={(e) => e.stopPropagation()}
+            <ContextMenu
+              id={clipMenu.kind === "flow" ? "clip-flow" : "scenepack-clip"}
+              x={clipMenu.x}
+              y={clipMenu.y}
+              onClose={() => setClipMenu(null)}
             >
               {clipMenu.kind === "flow" ? (
                 <>
@@ -827,6 +840,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                         openEpisodeById(match.episode.id, { showHome: true, focusClipId: match.clip.id });
                       }}
                     >
+                      <FaFilm aria-hidden="true" />
                       {t("release202:showInEpisode")}
                     </button>
                   );
@@ -840,6 +854,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       if (source) void useSceneScoutStore.getState().startFlowSearch(source, { pick: true });
                     }}
                   >
+                    <FaSearch aria-hidden="true" />
                     {t("picker.findMatching")}
                   </button>
                 )}
@@ -864,6 +879,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       }, 450);
                     }}
                   >
+                    <FaObjectGroup aria-hidden="true" />
                     Merge {clipMenu.targets.length} clips
                   </button>
                 )}
@@ -877,6 +893,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                       useMergeModeStore.getState().enter(initial);
                     }}
                   >
+                    <FaListOl aria-hidden="true" />
                     Merge clips in order…
                   </button>
                 )}
@@ -899,6 +916,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                         }
                       }}
                     >
+                      <FaObjectUngroup aria-hidden="true" />
                       Unmerge clip
                     </button>
                   )}
@@ -918,6 +936,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                     setClipMenu(null);
                   }}
                 >
+                  <FaImage aria-hidden="true" />
                   {t("picker.setThumbnail")}
                 </button>
               )}
@@ -926,11 +945,12 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
                 className="episode-context-menu-item danger"
                 onClick={() => void handleDeleteFromScenepack()}
               >
+                <FaTrash aria-hidden="true" />
                 {t("clip.deleteClips", { count: clipMenu.targets.length })}
               </button>
               </>
               )}
-            </div>
+            </ContextMenu>
           )}
         </>
       )}
