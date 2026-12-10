@@ -148,6 +148,10 @@
     "upscale": {
       "label": "超分辨率处理",
       "description": "为每个导出文件生成更高分辨率的副本。"
+    },
+    "vocals": {
+      "label": "",
+      "description": ""
     }
   },
   "aiDeps": {
