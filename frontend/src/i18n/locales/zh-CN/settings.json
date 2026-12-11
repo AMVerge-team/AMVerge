@@ -222,6 +222,10 @@
         "description": "移除所有片段集并删除其文件。",
         "button": "清除片段集存储"
       },
+      "autoCrashReporting": {
+        "label": "",
+        "description": ""
+      },
       "factoryReset": {
         "label": "恢复出厂设置",
         "description": "将所有常规设置恢复为默认值。"
