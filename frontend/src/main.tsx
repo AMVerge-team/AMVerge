@@ -1,9 +1,11 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import ErrorBoundary from "./components/ErrorBoundary";
 import "@fontsource-variable/noto-sans-sc";
 import "./styles/index.css";
 import { initConsoleCapture } from "./utils/appConsole";
+import { initCrashReporter } from "./utils/crashReporter";
 import { applyThemeSettings, useThemeSettingsStore } from "./stores/settingsStore";
 import { importFromV1 } from "./features/migration/importV1";
 import { waitForEpisodes } from "./stores/episodeStore";
@@ -13,6 +15,7 @@ import { askNotice, showNotice } from "./features/notice/notice";
 import { initI18n, t } from "./i18n";
 
 initConsoleCapture();
+initCrashReporter();
 // macos uses the native window frame and traffic lights
 if (navigator.userAgent.includes("Mac OS X")) document.documentElement.dataset.platform = "mac";
 initI18n();
@@ -104,7 +107,9 @@ async function bootstrap() {
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </React.StrictMode>,
   );
 }

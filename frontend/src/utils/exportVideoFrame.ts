@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { errorText, showNotice } from "../features/notice/notice";
+import { errorStack, reportCrashError } from "./crashReporter";
 
 function formatFrameTimestamp(seconds: number): string {
   const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
@@ -28,6 +29,13 @@ export async function exportVideoFrameDialog(sourcePath: string, timestampSec: n
     });
     await invoke("reveal_in_file_manager", { path: outputPath }).catch(() => {});
   } catch (err) {
-    showNotice("Export Frame Failed", errorText(err));
+    const message = errorText(err);
+    void reportCrashError({
+      category: "frame_export_error",
+      message,
+      stack: errorStack(err),
+      videoPath: sourcePath,
+    });
+    showNotice("Export Frame Failed", message);
   }
 }

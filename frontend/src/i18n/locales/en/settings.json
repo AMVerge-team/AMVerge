@@ -222,6 +222,10 @@
         "description": "Remove all Scenepacks and delete its files.",
         "button": "Clear Scenepack Storage"
       },
+      "autoCrashReporting": {
+        "label": "Anonymous Crash & Error Reporting",
+        "description": "Automatically send anonymous error reports when AMVerge crashes or hits an unexpected error. Sends: app version, OS/arch, sanitized logs, and technical video codec metadata. Never sends: file names, paths, usernames, or IP addresses."
+      },
       "factoryReset": {
         "label": "Factory Reset",
         "description": "Puts every General setting back to its default."

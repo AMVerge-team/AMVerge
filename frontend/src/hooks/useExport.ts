@@ -30,6 +30,7 @@ import {
 } from "../features/export/exportOptions";
 import { useAppStateStore, useAppPersistedStore } from "../stores/appStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
+import { errorStack, reportCrashError } from "../utils/crashReporter";
 
 const ERROR_MESSAGE_TIMEOUT_MS = 8000;
 // what export_clips rejects with after an abort (rust export.rs)
@@ -62,7 +63,7 @@ export function useExport({ onRPCUpdate }: Params) {
   }, [onRPCUpdate, generalSettings.rpcShowMiniIcons]);
 
   const reportFailure = useCallback(
-    (err: unknown, logLabel: string, notifyRPC: boolean) => {
+    (err: unknown, logLabel: string, notifyRPC: boolean, videoPath?: string) => {
       const message = errorMessage(err);
       // a stop the user asked for (✕, or the job conflict prompt) is not a failure to report
       if (message === EXPORT_CANCELED) {
@@ -70,6 +71,12 @@ export function useExport({ onRPCUpdate }: Params) {
         return;
       }
       console.error(logLabel, err);
+      void reportCrashError({
+        category: "export_error",
+        message,
+        stack: errorStack(err),
+        videoPath,
+      });
       useAppStateStore.getState().setProgressMsg(t("jobs:export.failedMsg", { message }));
       // the terminal closes in the caller's finally, so every failure gets a notice that stays
       void showNotice(t("jobs:export.failedTitle"), message);
@@ -206,7 +213,8 @@ export function useExport({ onRPCUpdate }: Params) {
         await deliverExportedFiles(mergedFiles);
         rpcFinished();
       } catch (err) {
-        reportFailure(err, "Export failed:", true);
+        const videoPath = selected[0]?.originalPath || selected[0]?.src;
+        reportFailure(err, "Export failed:", true, videoPath);
       } finally {
         setLoading(false);
         setActiveOperation(null);
@@ -332,7 +340,8 @@ export function useExport({ onRPCUpdate }: Params) {
         await deliverExportedFiles(producedFiles);
         rpcFinished();
       } catch (err) {
-        reportFailure(err, "Export failed:", true);
+        const videoPath = selected[0]?.originalPath || selected[0]?.src;
+        reportFailure(err, "Export failed:", true, videoPath);
       } finally {
         setLoading(false);
         setActiveOperation(null);
@@ -393,7 +402,8 @@ export function useExport({ onRPCUpdate }: Params) {
         const exportedFiles = await runExportClips(srcs, savePath, srcs.length > 1, exportOptions);
         await deliverExportedFiles(exportedFiles);
       } catch (err) {
-        reportFailure(err, "Single clip download failed:", false);
+        const videoPath = clip.originalPath || clip.src;
+        reportFailure(err, "Single clip download failed:", false, videoPath);
       } finally {
         setLoading(false);
         setActiveOperation(null);

@@ -422,6 +422,26 @@ export default function GeneralSettings({
 
         <SettingsSection id="general.maintenance" title={t("general.maintenance.title")}>
         <SettingRow
+          label={t("general.maintenance.autoCrashReporting.label")}
+          description={t("general.maintenance.autoCrashReporting.description")}
+          control={
+            <div className="settings-control">
+              <label className="custom-checkbox">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={generalSettings.autoCrashReporting}
+                  onChange={(e) =>
+                    setGeneralSettings({ autoCrashReporting: e.target.checked })
+                  }
+                />
+                <span className="checkmark"></span>
+              </label>
+            </div>
+          }
+        />
+
+        <SettingRow
           label={t("general.maintenance.factoryReset.label")}
           description={t("general.maintenance.factoryReset.description")}
           control={
