@@ -104,8 +104,13 @@ function sceneToClipItem(
         Math.abs(c.endSec - scene.endSec) < 0.05
     );
   if (existing) {
-    return existing;
+    return {
+      ...existing,
+      episodeId: scene.episodeId,
+    };
   }
+  const trailingIdx = scene.clipId.match(/_(\d+)$/);
+  const parsedSceneIndex = trailingIdx ? Number.parseInt(trailingIdx[1], 10) : index;
   return {
     id: scene.clipId,
     src: scene.clipPath || scene.sourcePath,
@@ -115,7 +120,7 @@ function sceneToClipItem(
     startSec: scene.startSec,
     endSec: scene.endSec,
     episodeId: scene.episodeId,
-    sceneIndex: index,
+    sceneIndex: Number.isFinite(parsedSceneIndex) ? parsedSceneIndex : index,
   };
 }
 
@@ -877,12 +882,17 @@ export default function CharacterBuildModal() {
   };
 
   const handleCreateSelectedPacks = async () => {
-    if (!result || selectedCharIds.length === 0) return;
-    const targets = sortedCharacters.filter((c) => selectedCharIds.includes(c.id));
-    for (const char of targets) {
-      await createPackForCharacter(char);
+    if (!result || selectedCharIds.length === 0 || busyAction) return;
+    setBusyAction("create-packs");
+    try {
+      const targets = sortedCharacters.filter((c) => selectedCharIds.includes(c.id));
+      for (const char of targets) {
+        await createPackForCharacter(char);
+      }
+      setSelectedCharIds([]);
+    } finally {
+      setBusyAction(null);
     }
-    setSelectedCharIds([]);
   };
 
   const handleOpenCreatedPack = (packId: string) => {
@@ -1412,6 +1422,7 @@ export default function CharacterBuildModal() {
                   <button
                     type="button"
                     className="episode-modal-btn primary"
+                    disabled={busyAction !== null}
                     onClick={() => void handleCreateSelectedPacks()}
                   >
                     <FaLayerGroup aria-hidden="true" /> Create Scenepacks ({selectedCharIds.length})
