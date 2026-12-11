@@ -222,6 +222,10 @@
         "description": "Supprime tous les Scenepacks et leurs fichiers.",
         "button": "Vider le stockage des Scenepacks"
       },
+      "autoCrashReporting": {
+        "label": "",
+        "description": ""
+      },
       "factoryReset": {
         "label": "Réinitialisation complète",
         "description": "Remet chaque paramètre Général à sa valeur par défaut."
