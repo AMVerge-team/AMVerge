@@ -69,6 +69,7 @@ import { useAppStateStore } from "./stores/appStore";
 import { useWebpLoadingStore } from "./stores/webpLoadingStore";
 import { useUIStateStore } from "./stores/UIStore";
 import { applyThemeSettings, useGeneralSettingsStore, useThemeSettingsStore } from "./stores/settingsStore";
+import { errorStack, reportCrashError } from "./utils/crashReporter";
 import { useEpisodePanelRuntimeStore } from "./stores/episodeStore";
 import { useScenePreviewStore } from "./stores/scenePreviewStore";
 import { useSceneScoutStore } from "./stores/sceneScoutStore";
@@ -596,6 +597,12 @@ function App() {
         }
       } catch (err) {
         console.error("codec probe failed:", err);
+        void reportCrashError({
+          category: "codec_probe_error",
+          message: err instanceof Error ? err.message : String(err),
+          stack: errorStack(err),
+          videoPath: importedVideoPath,
+        });
 
         if (!cancelled) {
           setVideoIsHEVC(false);

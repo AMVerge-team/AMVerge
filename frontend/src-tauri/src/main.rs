@@ -85,6 +85,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::bug_report::submit_bug_report,
             commands::bug_report::submit_crash_report,
+            commands::bug_report::take_pending_rust_panic,
             commands::github::fetch_github_contributors,
             commands::auth::begin_discord_login,
             commands::auth::cancel_discord_login,
@@ -233,6 +234,7 @@ fn main() {
             commands::discord::discord_rpc_app_info,
         ])
         .setup(|app| {
+            commands::bug_report::init_rust_panic_hook(app.handle());
             // the preview cache only grows while the app runs, so it is brought under its cap on launch
             commands::preview::cache::prune_in_background(app.handle());
             commands::migration::remove_v1_data_in_background(app.handle());

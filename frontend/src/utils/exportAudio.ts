@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { errorText, showNotice } from "../features/notice/notice";
 import { useAppStateStore } from "../stores/appStore";
+import { errorStack, reportCrashError } from "./crashReporter";
 
 type ProgressPayload = {
   percent: number;
@@ -93,6 +94,12 @@ export async function exportAudioDialog(
     return outputPath;
   } catch (err) {
     const msg = errorText(err);
+    void reportCrashError({
+      category: isolateVocals ? "vocals_export_error" : "audio_export_error",
+      message: msg,
+      stack: errorStack(err),
+      videoPath: sourcePath,
+    });
     setProgressMsg("");
     void showNotice(
       isolateVocals ? "Voiceline Isolation Failed" : "Audio Export Failed",

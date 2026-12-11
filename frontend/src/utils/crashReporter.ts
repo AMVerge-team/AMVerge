@@ -9,6 +9,16 @@ export type CrashErrorReportInput = {
   videoPath?: string;
 };
 
+type PendingRustPanic = {
+  category: string;
+  errorMessage: string;
+  stackTrace?: string | null;
+};
+
+export function errorStack(err: unknown): string | undefined {
+  return err instanceof Error && err.stack ? err.stack : undefined;
+}
+
 const MAX_REPORTS_PER_SESSION = 3;
 const COOLDOWN_MS = 60_000;
 const CONSOLE_TAIL_LINES = 80;
@@ -76,6 +86,25 @@ export function initCrashReporter(): void {
     return;
   }
   initialized = true;
+
+  if ("__TAURI_INTERNALS__" in window) {
+    window.setTimeout(() => {
+      void (async () => {
+        try {
+          const pending = await invoke<PendingRustPanic | null>("take_pending_rust_panic");
+          if (pending && useGeneralSettingsStore.getState().autoCrashReporting) {
+            await reportCrashError({
+              category: pending.category || "rust_panic",
+              message: pending.errorMessage,
+              stack: pending.stackTrace ?? undefined,
+            });
+          }
+        } catch {
+          // Ignore startup panic flush failures.
+        }
+      })();
+    }, 1500);
+  }
 
   window.addEventListener("error", (event: ErrorEvent) => {
     const err = event.error instanceof Error ? event.error : undefined;

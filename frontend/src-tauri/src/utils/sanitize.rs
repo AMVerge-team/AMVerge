@@ -144,12 +144,80 @@ fn is_path_terminator(c: char) -> bool {
     c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '|' | ')' | ']' | '}' | ',' | ';')
 }
 
+fn scrub_file_uris(input: &str) -> String {
+    let lower = input.to_ascii_lowercase();
+    if !lower.contains("file://") {
+        return input.to_string();
+    }
+
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+
+    while i < bytes.len() {
+        if lower[i..].starts_with("file://")
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+        {
+            let mut after = i + "file://".len();
+            if lower[after..].starts_with("localhost/") {
+                after += "localhost".len();
+            }
+            // Windows drive URI: `file:///C:/...` -> leave `C:/...` for `scrub_windows_paths`
+            if after + 3 < bytes.len()
+                && bytes[after] == b'/'
+                && bytes[after + 1].is_ascii_alphabetic()
+                && bytes[after + 2] == b':'
+                && (bytes[after + 3] == b'/' || bytes[after + 3] == b'\\')
+            {
+                i = after + 1;
+                continue;
+            }
+            // Unix URI: `file:///Users/...` -> leave `/Users/...` for `scrub_unix_paths`
+            if after < bytes.len() && bytes[after] == b'/' {
+                i = after;
+                continue;
+            }
+        }
+
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+
+    out
+}
+
 fn scrub_windows_paths(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
 
     while i < bytes.len() {
+        // Match UNC paths `\\Server\Share\...`
+        if i + 4 < bytes.len()
+            && bytes[i] == b'\\'
+            && bytes[i + 1] == b'\\'
+            && (bytes[i + 2].is_ascii_alphanumeric() || matches!(bytes[i + 2], b'_' | b'-' | b'.'))
+            && (i == 0 || (!bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'\\'))
+        {
+            let mut end = i + 2;
+            while end < bytes.len() {
+                let ch = input[end..].chars().next().unwrap();
+                if is_path_terminator(ch) {
+                    break;
+                }
+                end += ch.len_utf8();
+            }
+            let segment = &input[i + 2..end];
+            if let Some(sep) = segment.find('\\') {
+                if sep > 0 && sep + 1 < segment.len() {
+                    out.push_str("<UNC_PATH>");
+                    i = end;
+                    continue;
+                }
+            }
+        }
+
         // Match `<Drive>:\` or `<Drive>:/`
         if i + 2 < bytes.len()
             && bytes[i].is_ascii_alphabetic()
@@ -193,8 +261,9 @@ fn scrub_unix_paths(input: &str) -> String {
 
     while i < bytes.len() {
         if bytes[i] == b'/' {
-            // Skip URLs like http:// or https:// or file://
-            let is_url_scheme = i >= 2 && bytes[i - 1] == b'/' && bytes[i - 2] == b':';
+            // Skip URLs like http:// or https://
+            let is_url_scheme = (i >= 1 && bytes[i - 1] == b':' && bytes.get(i + 1) == Some(&b'/'))
+                || (i >= 2 && bytes[i - 1] == b'/' && bytes[i - 2] == b':');
             let prev_is_slash = i > 0 && bytes[i - 1] == b'/';
             let prev_ok = i == 0
                 || matches!(
@@ -497,6 +566,7 @@ fn scrub_env_identities(input: &str) -> String {
 /// and bearer/API secrets from crash report text and logs.
 pub fn sanitize_text(input: &str) -> String {
     let s = scrub_secrets(input);
+    let s = scrub_file_uris(&s);
     let s = scrub_windows_paths(&s);
     let s = scrub_unix_paths(&s);
     let s = scrub_emails(&s);
@@ -549,5 +619,18 @@ mod tests {
     fn scrubs_env_identity_helper() {
         let out = replace_case_insensitive("Host MY-PC-01 crashed for my-pc-01", "MY-PC-01", "<USER>");
         assert_eq!(out, "Host <USER> crashed for <USER>");
+    }
+
+    #[test]
+    fn scrubs_file_uris_and_unc_paths() {
+        let input = r#"Load file:///Users/alice/Movies/secret.mkv file:///C:/Users/Alice/Videos/clip.mp4 file:///mnt/nas/ep.mkv and \\NAS-01\Anime\ep01.mkv plus https://example.com/api/v1"#;
+        let out = sanitize_text(input);
+        assert_eq!(
+            out,
+            "Load <HOME_USER> <WIN_USER> <MEDIA_PATH> and <UNC_PATH> plus https://example.com/api/v1"
+        );
+        assert!(!out.contains("alice"));
+        assert!(!out.contains("Alice"));
+        assert!(!out.contains("NAS-01"));
     }
 }
