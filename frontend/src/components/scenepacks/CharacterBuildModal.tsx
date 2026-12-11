@@ -905,8 +905,8 @@ export default function CharacterBuildModal() {
 
   const latestPreview =
     scanPreviews.length > 0 ? scanPreviews[scanPreviews.length - 1] : null;
-  const sceneCurrent = latestPreview?.sceneIndex ?? scanProgress?.current ?? 0;
-  const sceneTotal = latestPreview?.totalScenes ?? scanProgress?.total ?? 0;
+  const sceneCurrent = scanProgress?.current ?? latestPreview?.sceneIndex ?? 0;
+  const sceneTotal = scanProgress?.total ?? latestPreview?.totalScenes ?? 0;
   const facesFound = latestPreview?.facesFound ?? 0;
   const progressPct = Math.max(0, Math.min(100, scanProgress?.percent ?? 0));
 
