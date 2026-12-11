@@ -222,6 +222,10 @@
         "description": "",
         "button": ""
       },
+      "autoCrashReporting": {
+        "label": "",
+        "description": ""
+      },
       "factoryReset": {
         "label": "",
         "description": ""
