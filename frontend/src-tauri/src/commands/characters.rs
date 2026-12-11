@@ -518,6 +518,9 @@ pub async fn scan_episode_characters(
 
     let mut reader = BufReader::new(stdout).lines();
     let mut current_stage = "initializing".to_string();
+    let mut last_current: usize = 0;
+    let mut last_total: usize = 0;
+    let mut last_percent: u8 = 0;
     let mut parsed_result: Option<CharacterScanResult> = None;
     let mut ipc_error: Option<String> = None;
 
@@ -534,9 +537,9 @@ pub async fn scan_episode_characters(
                 "characters_progress",
                 CharacterProgressPayload {
                     stage: current_stage.clone(),
-                    current: 0,
-                    total: 0,
-                    percent: 0,
+                    current: last_current,
+                    total: last_total,
+                    percent: last_percent,
                     message,
                 },
             );
@@ -556,6 +559,9 @@ pub async fn scan_episode_characters(
                 .map(|v| v.clamp(0.0, 100.0).round() as u8)
                 .unwrap_or(0);
             let message = parts.next().unwrap_or("").trim().to_string();
+            last_current = current;
+            last_total = total;
+            last_percent = percent;
             let _ = app.emit(
                 "characters_progress",
                 CharacterProgressPayload {
