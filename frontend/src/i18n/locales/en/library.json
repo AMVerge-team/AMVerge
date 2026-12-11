@@ -72,6 +72,8 @@
     }
   },
   "scenepacks": {
+    "scenepackCount_one": "{{count}} Scenepack",
+    "scenepackCount_other": "{{count}} Scenepacks",
     "searchPlaceholder": "Search Scenepacks...",
     "header": {
       "title": "Scenepacks",
@@ -93,7 +95,9 @@
       "open": "Open",
       "changeThumbnail": "Change Thumbnail",
       "moveTo": "Move to",
-      "noFolder": "No folder"
+      "noFolder": "No folder",
+      "deleteScenepacks_one": "Delete {{count}} Scenepack",
+      "deleteScenepacks_other": "Delete {{count}} Scenepacks"
     },
     "newItem": {
       "titleScenepack": "New Scenepack",
@@ -105,6 +109,8 @@
     "deleteConfirm": {
       "titleScenepack": "Delete Scenepack",
       "messageScenepack": "Are you sure you want to delete this Scenepack?",
+      "messageScenepacks_one": "Are you sure you want to delete {{count}} Scenepack?",
+      "messageScenepacks_other": "Are you sure you want to delete {{count}} Scenepacks?",
       "noteFolder": "All Scenepacks inside this folder will be moved to root."
     },
     "thumbnail": {
@@ -142,6 +148,7 @@
     "count_other": "{{count}} selected",
     "addSelectedTooltip": "Add selected clips to Scenepack",
     "deselectAll": "Deselect all",
+    "selectAll": "Select all",
     "clear": "Clear selection",
     "clearSelection": "Clear selection",
     "addingProgress_one": "Adding {{count}} clip...",
