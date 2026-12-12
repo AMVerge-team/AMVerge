@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { logScopedError } from "../utils/errorHandling";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
 import { useUIStateStore } from "../stores/UIStore";
 import { useAppStateStore } from "../stores/appStore";
@@ -177,7 +178,9 @@ export function useDiscordRPCStatus() {
             .then((s) => {
                 if (alive) setStatus(s);
             })
-            .catch(() => {});
+            .catch((err) => {
+                logScopedError("useDiscordRPC.ts:discord_rpc_status", err, { level: "warn" });
+            });
         const unlisten = listen<DiscordRPCStatus>(STATUS_EVENT, (event) => {
             if (alive) setStatus(event.payload);
         });
@@ -200,7 +203,9 @@ export function useDiscordAppInfo() {
             .then((i) => {
                 if (alive) setInfo(i);
             })
-            .catch(() => {});
+            .catch((err) => {
+                logScopedError("useDiscordRPC.ts:discord_rpc_app_info", err, { level: "warn" });
+            });
         return () => {
             alive = false;
         };

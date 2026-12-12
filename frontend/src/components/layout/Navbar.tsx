@@ -10,6 +10,7 @@ import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { open } from "@tauri-apps/plugin-shell";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyWindowSize, readWinSize, rememberWinSize } from "../../utils/windowSize";
+import { logScopedError } from "../../utils/errorHandling";
 
 type NavbarProps = {
     userHasHEVC: boolean
@@ -99,7 +100,9 @@ export default function Navbar({}: NavbarProps) {
 
     // the pin preference persists but the window state doesn't, so it is re-applied on mount and toggle
     useEffect(() => {
-        void getCurrentWindow().setAlwaysOnTop(pinned).catch(() => {});
+        void getCurrentWindow().setAlwaysOnTop(pinned).catch((err) =>
+            logScopedError("Navbar.tsx:setAlwaysOnTop", err, { level: "warn", context: { pinned } })
+        );
     }, [pinned]);
 
     // the zoom control stops at the events grid's lower column cap

@@ -1,6 +1,6 @@
 import { ClipItem } from "../../types/domain";
-import { errorStack, reportCrashError } from "../../utils/crashReporter";
 import { fileNameFromPath } from "../../utils/episodeUtils";
+import { logScopedError } from "../../utils/errorHandling";
 
 // grid clips from a manifest: its initialclips, else raw scene ranges over the source
 export function parseManifestInitialClips(manifest: any, episodeId: string): ClipItem[] {
@@ -53,21 +53,10 @@ export function buildEpisodeCacheId(file: string): string {
 }
 
 export function logImportError(phase: string, error: unknown, context?: Record<string, unknown>) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error("[import] failure", {
-    phase,
+  const videoPath = typeof context?.file === "string" ? context.file : undefined;
+  logScopedError(`import:${phase}`, error, {
+    reportCategory: "import_error",
+    videoPath,
     context: context ?? {},
-    message,
-    error,
   });
-
-  if (!/cancel(ed|led)/i.test(message)) {
-    const videoPath = typeof context?.file === "string" ? context.file : undefined;
-    void reportCrashError({
-      category: "import_error",
-      message: `[${phase}] ${message}`,
-      stack: errorStack(error),
-      videoPath,
-    });
-  }
 }

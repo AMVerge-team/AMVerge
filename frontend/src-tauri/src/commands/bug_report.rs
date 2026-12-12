@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
 use super::backend::{http_client, read_config_var};
+use crate::utils::logging::emit_rust_warn;
 use crate::utils::sanitize::{probe_video_error_meta, sanitize_text, VideoErrorMeta};
 
 type HmacSha256 = Hmac<Sha256>;
@@ -487,14 +488,20 @@ pub async fn submit_crash_report(
         arch: std::env::consts::ARCH.to_string(),
     };
 
-    let (status, parsed) =
-        post_signed_dashboard_json(&endpoint, &api_key, &payload, "crash report").await?;
+    let (status, parsed) = match post_signed_dashboard_json(&endpoint, &api_key, &payload, "crash report").await {
+        Ok(res) => res,
+        Err(err) => {
+            emit_rust_warn(&app, "commands/bug_report.rs:submit_crash_report", &err);
+            return Err(err);
+        }
+    };
 
     if !status.is_success() {
         let message = parsed
             .as_ref()
             .and_then(|b| b.message.clone())
             .unwrap_or_else(|| format!("Crash report endpoint returned HTTP {}.", status.as_u16()));
+        emit_rust_warn(&app, "commands/bug_report.rs:submit_crash_report", &message);
 
         return Ok(CrashReportResponse {
             ok: false,

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-shell";
 import { FaHeart, FaGithub, FaCodeBranch } from "../icons/animated";
+import { logScopedError } from "../../utils/errorHandling";
 
 type GithubContributor = {
   login: string;
@@ -45,7 +46,8 @@ export default function Credits() {
       .then((list) => {
         if (active) setContributors(list);
       })
-      .catch(() => {
+      .catch((err) => {
+        logScopedError("Credits.tsx:loadContributors", err, { level: "warn" });
         if (active) setError(true);
       });
     return () => {

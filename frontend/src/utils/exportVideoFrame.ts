@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { errorText, showNotice } from "../features/notice/notice";
-import { errorStack, reportCrashError } from "./crashReporter";
+import { showNotice } from "../features/notice/notice";
+import { formatUserError, logScopedError } from "./errorHandling";
 
 function formatFrameTimestamp(seconds: number): string {
   const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
@@ -27,15 +27,25 @@ export async function exportVideoFrameDialog(sourcePath: string, timestampSec: n
       timestampSec: safeTime,
       outputPath,
     });
-    await invoke("reveal_in_file_manager", { path: outputPath }).catch(() => {});
+    await invoke("reveal_in_file_manager", { path: outputPath }).catch((err) =>
+      logScopedError("exportVideoFrame.ts:reveal_in_file_manager", err, {
+        level: "warn",
+        context: { outputPath },
+      })
+    );
   } catch (err) {
-    const message = errorText(err);
-    void reportCrashError({
-      category: "frame_export_error",
-      message,
-      stack: errorStack(err),
+    logScopedError("exportVideoFrame.ts:export_video_frame", err, {
+      reportCategory: "frame_export_error",
       videoPath: sourcePath,
+      context: { timestampSec: safeTime, outputPath },
     });
-    showNotice("Export Frame Failed", message);
+    showNotice(
+      "Export Frame Failed",
+      formatUserError(
+        "Could not save frame image",
+        err,
+        "Check that the video file is readable and the destination folder allows writing."
+      )
+    );
   }
 }

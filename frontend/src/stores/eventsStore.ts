@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { logScopedError } from "../utils/errorHandling";
 import { persist } from "zustand/middleware";
 import { open } from "@tauri-apps/plugin-shell";
 
@@ -317,7 +318,9 @@ export const useEventsStore = create<EventsStore>()(
     set({ submitCooldownUntil: seconds > 0 ? Date.now() + seconds * 1000 : null }),
   closeHostForm: () => {
     if (useEventsStore.getState().loginPending) {
-      void cancelDiscordLogin().catch(() => {});
+      void cancelDiscordLogin().catch((err) =>
+        logScopedError("eventsStore.ts:cancelDiscordLogin", err, { level: "warn" })
+      );
     }
     set({ hostFormOpen: false, editingId: null, loginPending: false });
   },
@@ -374,7 +377,11 @@ export const useEventsStore = create<EventsStore>()(
       banNoticeOpen: false,
       ban: ban ? { ...ban, noticeSeen: true } : null,
     });
-    if (ban && !ban.noticeSeen) void acknowledgeBanNotice().catch(() => {});
+    if (ban && !ban.noticeSeen) {
+      void acknowledgeBanNotice().catch((err) =>
+        logScopedError("eventsStore.ts:acknowledgeBanNotice", err, { level: "warn" })
+      );
+    }
   },
 
   /** marks unseen denials seen, locally first so the notice can't reappear mid-request */
@@ -391,7 +398,9 @@ export const useEventsStore = create<EventsStore>()(
     });
 
     for (const event of unseen) {
-      void acknowledgeEventDenial(event.id).catch(() => {});
+      void acknowledgeEventDenial(event.id).catch((err) =>
+        logScopedError("eventsStore.ts:acknowledgeEventDenial", err, { level: "warn", context: { eventId: event.id } })
+      );
     }
   },
 
@@ -409,7 +418,9 @@ export const useEventsStore = create<EventsStore>()(
     });
 
     for (const event of unseen) {
-      void acknowledgeEventApproval(event.id).catch(() => {});
+      void acknowledgeEventApproval(event.id).catch((err) =>
+        logScopedError("eventsStore.ts:acknowledgeEventApproval", err, { level: "warn", context: { eventId: event.id } })
+      );
     }
   },
 

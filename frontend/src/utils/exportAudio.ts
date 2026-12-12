@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
-import { errorText, showNotice } from "../features/notice/notice";
+import { showNotice } from "../features/notice/notice";
 import { useAppStateStore } from "../stores/appStore";
-import { errorStack, reportCrashError } from "./crashReporter";
+import { formatUserError, logScopedError } from "./errorHandling";
 
 type ProgressPayload = {
   percent: number;
@@ -93,17 +93,22 @@ export async function exportAudioDialog(
 
     return outputPath;
   } catch (err) {
-    const msg = errorText(err);
-    void reportCrashError({
-      category: isolateVocals ? "vocals_export_error" : "audio_export_error",
-      message: msg,
-      stack: errorStack(err),
+    const scope = isolateVocals
+      ? "exportAudio.ts:export_vocals_clip"
+      : "exportAudio.ts:export_audio_clip";
+    logScopedError(scope, err, {
+      reportCategory: isolateVocals ? "vocals_export_error" : "audio_export_error",
       videoPath: sourcePath,
+      context: { format, savePath },
     });
     setProgressMsg("");
     void showNotice(
       isolateVocals ? "Voiceline Isolation Failed" : "Audio Export Failed",
-      msg
+      formatUserError(
+        isolateVocals ? "Could not isolate voicelines" : `Could not export ${format.toUpperCase()} audio`,
+        err,
+        "Verify the source video has an audio track and the destination folder is writable."
+      )
     );
     return null;
   } finally {

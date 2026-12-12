@@ -7,6 +7,7 @@ import { FaDatabase } from '../icons/animated';
 import ModalShell from "../common/ModalShell";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
+import { logScopedError } from "../../utils/errorHandling";
 
 /** 1-step database creation inside amverge's managed scene scout folder, with an optional custom file path picker */
 export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
@@ -37,7 +38,9 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
         const base = res.episodesRoot.replace(/[\\/]+$/, "");
         setDefaultDir(`${base}${sep}scene_scout`);
       })
-      .catch(() => {});
+      .catch((err) => {
+        logScopedError("useCreateScoutDatabase.tsx:get_storage_breakdown", err, { level: "warn" });
+      });
   };
 
   const pickCustomLocation = async () => {

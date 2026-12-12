@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { logScopedError } from "../../utils/errorHandling";
 
 export type DavinciDetection = { installed: boolean; path: string | null };
 
@@ -7,10 +8,13 @@ let detectionPromise: Promise<DavinciDetection> | null = null;
 
 export function detectDavinciResolve(): Promise<DavinciDetection> {
   if (!detectionPromise) {
-    detectionPromise = invoke<DavinciDetection>("detect_davinci_resolve").catch(() => ({
-      installed: false,
-      path: null,
-    }));
+    detectionPromise = invoke<DavinciDetection>("detect_davinci_resolve").catch((err) => {
+      logScopedError("resolveImport.ts:detect_davinci_resolve", err, { level: "warn" });
+      return {
+        installed: false,
+        path: null,
+      };
+    });
   }
   return detectionPromise;
 }

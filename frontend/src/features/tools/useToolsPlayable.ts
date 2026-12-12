@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { logScopedError } from "../../utils/errorHandling";
 
 import { useAppStateStore } from "../../stores/appStore";
 
@@ -34,7 +35,10 @@ export function useToolsPlayable(path: string | null, range: PlayableRange = nul
       const ext = path.split(".").pop()?.toLowerCase() ?? "";
       if (DIRECT_PLAY.includes(ext)) {
         const codec = await invoke<{ hevc: boolean; browserPlayable: boolean }>("check_video_codec", { videoPath: path })
-          .catch(() => ({ hevc: false, browserPlayable: true }));
+          .catch((err) => {
+            logScopedError("useToolsPlayable.ts:check_video_codec", err, { level: "warn", context: { path } });
+            return { hevc: false, browserPlayable: true };
+          });
         if (codec.browserPlayable && (!codec.hevc || userHasHEVC)) return path;
       }
       // the app's capped cache, never a file dropped beside the user's own video

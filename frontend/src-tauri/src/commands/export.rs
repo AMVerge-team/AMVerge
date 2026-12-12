@@ -7,7 +7,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::payloads::{PassLogPayload, PassPreviewPayload, PassProgressPayload, ProgressPayload};
 use crate::state::{ActiveFfmpegPids, ExportAbortState};
-use crate::utils::logging::{console_log, emit_console_log, sanitize_for_console};
+use crate::utils::logging::{
+    console_log, emit_console_log, emit_rust_error, sanitize_for_console,
+};
 use crate::utils::paths::file_name_only;
 use crate::utils::sidecar::{
     amverge_ai_command, amverge_command, amverge_exe_name, parse_progress_line, run_cli_process,
@@ -375,7 +377,7 @@ pub async fn export_clips(
     if let Ok(payload) = serde_json::from_str::<Value>(output.stdout.trim()) {
         if let Some(err) = payload.get("error").and_then(|e| e.as_object()) {
             let msg = cli_error_message(err);
-            console_log("ERROR|export_clips", &sanitize_for_console(&msg));
+            emit_rust_error(&app, "commands/export.rs:export_clips", &msg);
             return Err(msg);
         }
         let outputs: Vec<String> = payload

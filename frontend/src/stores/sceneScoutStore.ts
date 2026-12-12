@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { logScopedError } from "../utils/errorHandling";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -400,7 +401,11 @@ async function currentSearchSettings(): Promise<ScoutSearchSettings> {
 /** whether there is any ready v4 database to offer in the picker, loading the list once if it is still empty */
 async function hasDatabases(): Promise<boolean> {
   const store = useSceneScoutStore.getState();
-  if (store.databases.length === 0) await store.loadDatabases().catch(() => {});
+  if (store.databases.length === 0) {
+    await store.loadDatabases().catch((err) =>
+      logScopedError("sceneScoutStore.ts:hasDatabases:loadDatabases", err, { level: "warn" })
+    );
+  }
   return useSceneScoutStore.getState().databases.some(isScoutDatabaseReady);
 }
 
@@ -455,7 +460,13 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
           const external = await Promise.all(
             get().externalPaths.map((path) =>
-              scoutDatabaseInfo(path, customPath()).catch(() => null)
+              scoutDatabaseInfo(path, customPath()).catch((err) => {
+                logScopedError("sceneScoutStore.ts:loadDatabases:scoutDatabaseInfo", err, {
+                  level: "warn",
+                  context: { path },
+                });
+                return null;
+              })
             )
           );
           const alive = external.filter((d): d is NonNullable<typeof d> => d !== null);
@@ -1507,13 +1518,28 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 } catch (itemErr) {
                   await discardUnfinishedVideos(currentDb);
                   if (queueStopRequested || importAbortRef.current || isScoutCanceled(itemErr) || message(itemErr) === DETECT_CANCELED) {
-                    await scoutQueueMarkItem(currentDb, item.id, "pending", customPath()).catch(() => {});
+                    await scoutQueueMarkItem(currentDb, item.id, "pending", customPath()).catch((err) =>
+                      logScopedError("sceneScoutStore.ts:queueMarkPending", err, {
+                        level: "warn",
+                        context: { db: currentDb, itemId: item.id },
+                      })
+                    );
                     await get().loadQueue(currentDb);
                     stoppedByUser = true;
                     break;
                   }
                   const errMsg = message(itemErr);
-                  await scoutQueueMarkItem(currentDb, item.id, "failed", customPath(), errMsg).catch(() => {});
+                  logScopedError("sceneScoutStore.ts:processQueueItem", itemErr, {
+                    reportCategory: "scenescout_index_error",
+                    videoPath: item.path,
+                    context: { db: currentDb, itemId: item.id },
+                  });
+                  await scoutQueueMarkItem(currentDb, item.id, "failed", customPath(), errMsg).catch((err) =>
+                    logScopedError("sceneScoutStore.ts:queueMarkFailed", err, {
+                      level: "warn",
+                      context: { db: currentDb, itemId: item.id },
+                    })
+                  );
                   set((state) => ({
                     queueActiveItemId: null,
                     queueSession: {
@@ -1527,12 +1553,16 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
               if (pendingCut) {
                 appState.setProgressMsg("Finalizing library clips…");
-                await pendingCut.catch(() => {});
+                await pendingCut.catch((err) =>
+                  logScopedError("sceneScoutStore.ts:pendingCut", err, { level: "warn" })
+                );
                 pendingCut = null;
               }
             } finally {
               if (pendingCut) {
-                await pendingCut.catch(() => {});
+                await pendingCut.catch((err) =>
+                  logScopedError("sceneScoutStore.ts:pendingCutCleanup", err, { level: "warn" })
+                );
                 pendingCut = null;
               }
             }

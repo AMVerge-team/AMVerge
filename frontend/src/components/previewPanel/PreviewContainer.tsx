@@ -1,5 +1,6 @@
 import VideoPlayer from "./VideoPlayer.tsx"
 import React from "react";
+import { logScopedError } from "../../utils/errorHandling";
 import { useTranslation } from "react-i18next";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -473,8 +474,11 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         if (cancelled || !res?.path) return;
         useScenePreviewStore.getState().setAnimated(focusedClipId, res.path);
       })
-      .catch(() => {
-        // best-effort; poster (if any) remains shown
+      .catch((err) => {
+        logScopedError("PreviewContainer.tsx:generate_clip_webp_preview", err, {
+          level: "warn",
+          context: { focusedClipId },
+        });
       });
     return () => {
       cancelled = true;
@@ -521,7 +525,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
     Promise.all(
       sources.map((videoPath) =>
-        invoke<PreviewAudioStream[]>("get_audio_streams", { videoPath }).catch(() => [])
+        invoke<PreviewAudioStream[]>("get_audio_streams", { videoPath }).catch((err) => {
+          logScopedError("PreviewContainer.tsx:get_audio_streams", err, {
+            level: "warn",
+            context: { videoPath },
+          });
+          return [];
+        })
       )
     )
       .then((results) => {

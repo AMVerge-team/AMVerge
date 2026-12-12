@@ -3,6 +3,7 @@ import { isMergedClip } from "../clips/mergeClips";
 import { isSplitClip, isTrimmedClip } from "../clips/splitTrimClips";
 import { claimProcess } from "../processes/singleProcess";
 import { errorText, showNotice } from "../notice/notice";
+import { logScopedError } from "../../utils/errorHandling";
 import { useAppStateStore } from "../../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
@@ -67,7 +68,10 @@ export async function ensureScoutVideosLoaded(): Promise<void> {
   } catch {
     await Promise.all(
       missing.map(async (path) => {
-        loaded[path] = await scoutListVideos(path, customPath).catch(() => []);
+        loaded[path] = await scoutListVideos(path, customPath).catch((err) => {
+          logScopedError("clipSync.ts:scoutListVideos", err, { level: "warn", context: { path } });
+          return [];
+        });
       })
     );
   }

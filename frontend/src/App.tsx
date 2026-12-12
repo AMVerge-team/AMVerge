@@ -70,6 +70,7 @@ import { useWebpLoadingStore } from "./stores/webpLoadingStore";
 import { useUIStateStore } from "./stores/UIStore";
 import { applyThemeSettings, useGeneralSettingsStore, useThemeSettingsStore } from "./stores/settingsStore";
 import { errorStack, reportCrashError } from "./utils/crashReporter";
+import { logScopedError } from "./utils/errorHandling";
 import { useEpisodePanelRuntimeStore } from "./stores/episodeStore";
 import { useScenePreviewStore } from "./stores/scenePreviewStore";
 import { useSceneScoutStore } from "./stores/sceneScoutStore";
@@ -348,7 +349,9 @@ function App() {
   useEffect(() => {
     const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
     if (computeDevice && computeDevice !== "auto") {
-      void invoke("set_ai_compute_device", { device: computeDevice }).catch(() => {});
+      void invoke("set_ai_compute_device", { device: computeDevice }).catch((err) =>
+        logScopedError("App.tsx:set_ai_compute_device", err, { level: "warn", context: { computeDevice } })
+      );
     }
     void useAiDepsStore.getState().refresh();
     // scene scout's library cuts from earlier sessions go on in the background
@@ -433,7 +436,9 @@ function App() {
 
   useEffect(() => {
     applyThemeSettings(themeSettings);
-    void invoke("write_app_theme", { themeJson: JSON.stringify(themeSettings) }).catch(() => {});
+    void invoke("write_app_theme", { themeJson: JSON.stringify(themeSettings) }).catch((err) =>
+      logScopedError("App.tsx:write_app_theme", err, { level: "warn" })
+    );
   }, [themeSettings]);
 
   // synchronize the currently opened episode with the ae extension sync pointer
@@ -456,7 +461,9 @@ function App() {
 
   useEffect(() => {
     if (!openedEpisodeId || !openedEpisode) {
-      void invoke("clear_active_episode_sync").catch(() => {});
+      void invoke("clear_active_episode_sync").catch((err) =>
+        logScopedError("App.tsx:clear_active_episode_sync", err, { level: "warn" })
+      );
       return;
     }
 

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { logScopedError } from "../utils/errorHandling";
 
 import { t } from "../i18n";
 import {
@@ -202,9 +203,13 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
 
     set({ conflictCanceling: true, message: t("jobs:aiDeps.canceling"), indeterminate: true });
     const inFlight = activeInstallPromise;
-    await invoke("abort_ai_install").catch(() => {});
+    await invoke("abort_ai_install").catch((err) =>
+      logScopedError("aiDepsStore.ts:abort_ai_install", err, { level: "warn" })
+    );
     if (inFlight) {
-      await inFlight.catch(() => {});
+      await inFlight.catch((err) =>
+        logScopedError("aiDepsStore.ts:activeInstallPromise", err, { level: "warn" })
+      );
     }
     await get().refresh();
 
@@ -427,7 +432,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     if (wasMinimized) canceledMinimized = true;
     set({ message: t("jobs:aiDeps.canceling"), indeterminate: true });
     invoke("abort_ai_install")
-      .catch(() => {})
+      .catch((err) => logScopedError("aiDepsStore.ts:cancelInstall:abort_ai_install", err, { level: "warn" }))
       .finally(() => {
         if (wasMinimized) {
           settle(false);

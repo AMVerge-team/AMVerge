@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { DropdownOption } from "../components/common/Dropdown";
 import { useAiDepsStore } from "../stores/aiDepsStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
+import { logScopedError } from "../utils/errorHandling";
 
 export type AiComputeDeviceOption = {
   id: string;
@@ -51,7 +52,8 @@ export function useAiComputeDevices(selectedDevice: string): DropdownOption<stri
       .then((res) => {
         if (!cancelled) setPayload(res);
       })
-      .catch(() => {
+      .catch((err) => {
+        logScopedError("useAiComputeDevices.ts:list_ai_compute_devices", err, { level: "warn" });
         if (!cancelled) setPayload(null);
       });
     return () => {

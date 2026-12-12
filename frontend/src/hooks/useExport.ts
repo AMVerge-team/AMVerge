@@ -30,7 +30,7 @@ import {
 } from "../features/export/exportOptions";
 import { useAppStateStore, useAppPersistedStore } from "../stores/appStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
-import { errorStack, reportCrashError } from "../utils/crashReporter";
+import { formatUserError, logScopedError } from "../utils/errorHandling";
 
 const ERROR_MESSAGE_TIMEOUT_MS = 8000;
 // what export_clips rejects with after an abort (rust export.rs)
@@ -70,16 +70,19 @@ export function useExport({ onRPCUpdate }: Params) {
         console.info("Export canceled by the user");
         return;
       }
-      console.error(logLabel, err);
-      void reportCrashError({
-        category: "export_error",
-        message,
-        stack: errorStack(err),
+      logScopedError("useExport.ts:reportFailure", err, {
+        reportCategory: "export_error",
         videoPath,
+        context: { logLabel },
       });
+      const userMessage = formatUserError(
+        "Export could not complete",
+        err,
+        "Check Console for details, or verify source file access and output folder permissions."
+      );
       useAppStateStore.getState().setProgressMsg(t("jobs:export.failedMsg", { message }));
       // the terminal closes in the caller's finally, so every failure gets a notice that stays
-      void showNotice(t("jobs:export.failedTitle"), message);
+      void showNotice(t("jobs:export.failedTitle"), userMessage);
       if (notifyRPC) {
         onRPCUpdate?.({
           type: "update",
