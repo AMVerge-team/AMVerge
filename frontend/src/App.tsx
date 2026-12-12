@@ -57,6 +57,9 @@ import useDragDropImport from "./hooks/useDragDropImport";
 import useImportExport from "./hooks/useImportExport";
 import useStartupUpdateNotification from "./hooks/useStartupUpdateNotification";
 import useStartupPatchNotes from "./hooks/useStartupPatchNotes";
+import useRemoteStartupNotification, {
+  persistDismissedStartupNotification,
+} from "./hooks/useRemoteStartupNotification";
 import useExtensionSync from "./hooks/useExtensionSync";
 import useDiscordAuth from "./hooks/useDiscordAuth";
 import useEventsWatch from "./hooks/useEventsWatch";
@@ -214,11 +217,16 @@ function App() {
     useThemeSettingsStore.getState().resetThemeSettings();
   }
 
-  const [startupNotification, setStartupNotification] = useState<StartupNotification | null>(null);
-  const [showStartupNotification, setShowStartupNotification] = useState(false);
-  const dismissedStartupNotificationIdsRef = useRef<Set<string>>(new Set());
+  const [dismissedStartupIds, setDismissedStartupIds] = useState<string[]>([]);
   const startupUpdateNotification = useStartupUpdateNotification();
   const startupPatchNotes = useStartupPatchNotes();
+  const remoteStartupNotification = useRemoteStartupNotification();
+  // Show update notices first, then patch notes, then remote admin startup announcements.
+  const activeStartupNotification =
+    [startupUpdateNotification, startupPatchNotes, remoteStartupNotification].find(
+      (item): item is StartupNotification =>
+        Boolean(item && !dismissedStartupIds.includes(item.id))
+    ) ?? null;
   useExtensionSync();
   // app-level, since a login can finish after the events modal closed
   useDiscordAuth();
@@ -525,23 +533,13 @@ function App() {
     }
   }, [activePage, scenepacksEnabled, sceneScoutEnabled]);
 
-  useEffect(() => {
-    const nextNotification = startupPatchNotes ?? startupUpdateNotification;
-    if (!nextNotification || dismissedStartupNotificationIdsRef.current.has(nextNotification.id)) {
-      return;
+  const handleCloseStartupNotification = (doNotShowAgain: boolean) => {
+    if (!activeStartupNotification) return;
+    if (doNotShowAgain && activeStartupNotification.mode !== "update") {
+      persistDismissedStartupNotification(activeStartupNotification.id);
     }
-
-    setStartupNotification((current) =>
-      current?.id === nextNotification.id ? current : nextNotification
-    );
-    setShowStartupNotification(true);
-  }, [startupPatchNotes, startupUpdateNotification]);
-
-  const handleCloseStartupNotification = (_doNotShowAgain: boolean) => {
-    if (startupNotification) {
-      dismissedStartupNotificationIdsRef.current.add(startupNotification.id);
-    }
-    setShowStartupNotification(false);
+    const closedId = activeStartupNotification.id;
+    setDismissedStartupIds((prev) => (prev.includes(closedId) ? prev : [...prev, closedId]));
   };
 
   useEffect(() => {
@@ -693,9 +691,10 @@ function App() {
         />
       </Suspense>
       <Suspense fallback={null}>
-        {!splashVisible && showStartupNotification && startupNotification ? (
+        {!splashVisible && activeStartupNotification ? (
           <StartupNotificationModal
-            notification={startupNotification}
+            key={activeStartupNotification.id}
+            notification={activeStartupNotification}
             onClose={handleCloseStartupNotification}
           />
         ) : null}
@@ -706,7 +705,7 @@ function App() {
         <AiInstallModal />
         <StorageMoveModal />
         {splashVisible ? null : <V1ImportNotice />}
-        {!splashVisible && !showStartupNotification && !gettingStartedSeen && !menuOpen && !toolsOpen && (
+        {!splashVisible && !activeStartupNotification && !gettingStartedSeen && !menuOpen && !toolsOpen && (
           <GettingStartedTour />
         )}
       </Suspense>

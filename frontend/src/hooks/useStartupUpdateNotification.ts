@@ -3,12 +3,13 @@ import { getVersion } from "@tauri-apps/api/app";
 
 import { t } from "../i18n";
 import type { StartupNotification } from "../components/dialogs/StartupNotificationModal";
+import { logScopedError } from "../utils/errorHandling";
 
 type GitHubLatestRelease = {
   tag_name?: string;
 };
 
-const GITHUB_LATEST_RELEASE_ENDPOINT = "https://api.github.com/repos/crptk/AMVerge/releases/latest";
+const GITHUB_LATEST_RELEASE_ENDPOINT = "https://api.github.com/repos/AMVerge-team/AMVerge/releases/latest";
 const FORCE_UPDATE_NOTIFICATION_FOR_DEV = false;
 
 function normalizeVersion(rawVersion: string): string {
@@ -107,7 +108,7 @@ export default function useStartupUpdateNotification(): StartupNotification | nu
           createdAt: null,
         });
       } catch (error) {
-        console.error("[update-notification] startup version check failed:", error);
+        logScopedError("useStartupUpdateNotification.ts:checkForUpdate", error, { level: "warn" });
       }
     };
 
