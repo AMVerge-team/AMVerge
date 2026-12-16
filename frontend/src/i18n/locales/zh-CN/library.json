@@ -28,7 +28,11 @@
       "addSubfolder": "添加子文件夹",
       "showInExplorer": "在文件管理器中显示",
       "deleteEpisodes_one": "删除 {{count}} 个视频",
-      "deleteEpisodes_other": "删除 {{count}} 个视频"
+      "deleteEpisodes_other": "删除 {{count}} 个视频",
+      "redetectWithAi": "",
+      "redetectWithKeyframe": "",
+      "redetectMissingSourceTitle": "",
+      "redetectMissingSourceMsg": ""
     },
     "row": {
       "importedWebp": "以 WebP 预览导入",
