@@ -308,7 +308,7 @@ export default function GeneralSettings({
         {/* scenepacks and the other major features moved to Settings > Features */}
         {/* only Resolve lives here, so the section shows only where Resolve is installed */}
         {davinciInstalled && (
-        <SettingsSection id="general.integrations" title={t("general.integrations.title")}>
+        <SettingsSection id="general.integrations" title={t("general.integrations.title")} defaultOpen={false}>
         <SettingRow
           label={t("general.integrations.davinci.label")}
           description={t("general.integrations.davinci.description")}
@@ -334,7 +334,7 @@ export default function GeneralSettings({
         </SettingsSection>
         )}
 
-        <SettingsSection id="general.sceneScout" title={t("general.sceneScout.title")}>
+        <SettingsSection id="general.sceneScout" title={t("general.sceneScout.title")} defaultOpen={false}>
         <SettingRow
           label={t("general.sceneScout.computeDevice.label")}
           description={t("general.sceneScout.computeDevice.description", {
@@ -420,7 +420,7 @@ export default function GeneralSettings({
         />
         </SettingsSection>
 
-        <SettingsSection id="general.maintenance" title={t("general.maintenance.title")}>
+        <SettingsSection id="general.maintenance" title={t("general.maintenance.title")} defaultOpen={false}>
         <SettingRow
           label={t("general.maintenance.autoCrashReporting.label")}
           description={t("general.maintenance.autoCrashReporting.description")}

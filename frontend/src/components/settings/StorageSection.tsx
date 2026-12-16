@@ -423,7 +423,7 @@ export default function StorageSection() {
           />
         </SettingsSection>
 
-        <SettingsSection id="storage.ai" title={t("storage:ai")}>
+        <SettingsSection id="storage.ai" title={t("storage:ai")} defaultOpen={false}>
           <SettingRow
             label={t("storage:packages")}
             description={t("storage:packagesDescription")}
@@ -460,7 +460,7 @@ export default function StorageSection() {
           />
         </SettingsSection>
 
-        <SettingsSection id="storage.maintenance" title={t("storage:maintenance")}>
+        <SettingsSection id="storage.maintenance" title={t("storage:maintenance")} defaultOpen={false}>
           <SettingRow
             label={t("storage:clearPanel")}
             description={t("storage:clearPanelDescription")}

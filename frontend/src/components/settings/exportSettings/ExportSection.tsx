@@ -367,7 +367,7 @@ export default function ExportSection() {
         </SettingsSection>
 
         {(encodingWorkflow || showAudioSetting || showContainerSetting) && (
-          <SettingsSection id="export.advanced" title="Advanced Encoding">
+          <SettingsSection id="export.advanced" title="Advanced Encoding" defaultOpen={false}>
             {(encodingWorkflow || showAudioSetting) && (
               <ExportCodecSettings
                 activeProfile={activeProfile}
