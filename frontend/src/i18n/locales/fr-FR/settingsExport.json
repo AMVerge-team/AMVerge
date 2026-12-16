@@ -87,6 +87,11 @@
       "noGpu": "Aucun encodeur matériel trouvé, l'automatique passe donc par le processeur.",
       "nvidiaMatrix": "Tableau NVIDIA"
     },
+    "gpuDevice": {
+      "label": "",
+      "description": "",
+      "auto": ""
+    },
     "parallel": {
       "label": "Encodages en parallèle",
       "locked": "Disponible seulement sur les cartes qui savent encoder plusieurs flux à la fois.",
@@ -215,6 +220,8 @@
       "label": "Masquer les fonctionnalités désactivées",
       "description": "Retire les fonctionnalités désactivées de l'application au lieu de les griser."
     },
+    "workspaceSection": "",
+    "aiFeaturesSection": "",
     "state": {
       "offDownloaded": "Désactivé · téléchargé",
       "onDownload": "Activé · ~{{size}} à télécharger à la première utilisation",
