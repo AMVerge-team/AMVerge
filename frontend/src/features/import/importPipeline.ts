@@ -18,6 +18,10 @@ export type ImportOptions = {
   preserveSceneCache?: boolean;
   /** suppress global scene_progress events when overlapped behind another foreground job */
   quiet?: boolean;
+  /** optional override for the episode display name (used when re-detecting in place) */
+  displayName?: string;
+  /** when set, replaces this existing episode in place instead of prepending a new one */
+  replaceEpisodeId?: string;
   /** the preview phase ended with clips still uncut (ai re-encodes); the cli is already stopped */
   onUncut: () => void;
 };
@@ -32,7 +36,7 @@ export const DETECT_CANCELED = "Scene detection was canceled.";
 
 /** detects and cuts one episode */
 export async function runImportPipeline(file: string, episodeId: string, options: ImportOptions): Promise<ImportResult> {
-  const { focusGrid, folderId, importMethod, detection, preserveSceneCache, quiet, onUncut } = options;
+  const { focusGrid, folderId, importMethod, detection, preserveSceneCache, quiet, displayName, replaceEpisodeId, onUncut } = options;
   const episodesPath = useGeneralSettingsStore.getState().episodesPath;
 
   // the ml pack may be gone since it was chosen, so prompt now instead of failing mid-import
@@ -53,12 +57,13 @@ export async function runImportPipeline(file: string, episodeId: string, options
 
   const entry = (clips: EpisodeEntry["clips"], method: ImportOptions["importMethod"]): EpisodeEntry => ({
     id: episodeId,
-    displayName: clips[0]?.originalName || fileNameFromPath(file),
+    displayName: displayName || clips[0]?.originalName || fileNameFromPath(file),
     videoPath: file,
     folderId,
     importedAt: Date.now(),
     clips,
     importMethod: method,
+    sceneDetectionMethod: detection,
   });
 
   if (importMethod === "video_files") {
@@ -67,6 +72,9 @@ export async function runImportPipeline(file: string, episodeId: string, options
     const { stop, phase1Done, getClips } = await startVideoStreamingListeners(file, episodeId, focusGrid, {
       selectedFolderId: folderId,
       importMethod,
+      sceneDetectionMethod: detection,
+      displayName,
+      replaceEpisodeId,
       setEpisodes: episodes.setEpisodes,
       setSelectedEpisodeId: episodes.setSelectedEpisodeId,
       setOpenedEpisodeId: episodes.setOpenedEpisodeId,
