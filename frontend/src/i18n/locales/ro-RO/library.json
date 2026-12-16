@@ -28,7 +28,11 @@
       "addSubfolder": "Adauga subfolder",
       "showInExplorer": "Arata in File Explorer",
       "deleteEpisodes_one": "Sterge {{count}} episod selectat",
-      "deleteEpisodes_other": "Sterge {{count}} de episoade selectate"
+      "deleteEpisodes_other": "Sterge {{count}} de episoade selectate",
+      "redetectWithAi": "",
+      "redetectWithKeyframe": "",
+      "redetectMissingSourceTitle": "",
+      "redetectMissingSourceMsg": ""
     },
     "row": {
       "importedWebp": "Importat ca previzualizare WebP",
