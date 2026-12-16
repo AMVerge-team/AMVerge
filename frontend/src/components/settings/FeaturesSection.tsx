@@ -34,7 +34,9 @@ export default function FeaturesSection() {
   const settings = useGeneralSettingsStore();
   const status = useAiDepsStore((s) => s.status);
   const gpuPreference = useAiDepsStore((s) => s.gpuPreference);
-  const computeDeviceOptions = useAiComputeDevices(settings.scoutComputeDevice);
+  const { options: computeDeviceOptions, showDeviceSelector } = useAiComputeDevices(
+    settings.scoutComputeDevice,
+  );
   const scenepacksCount = useScenepacksStore((s) => s.scenepacks.length);
   const [busy, setBusy] = useState<FeatureId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -238,18 +240,20 @@ export default function FeaturesSection() {
                   : t("features.gpu.cpuInstalled")}
               </p>
             ) : null}
-            <SettingRow
-              label={t("features.gpu.deviceLabel")}
-              description={t("features.gpu.deviceDescription")}
-              control={
-                <Dropdown
-                  className="settings-wide-dropdown"
-                  options={computeDeviceOptions}
-                  value={settings.scoutComputeDevice}
-                  onChange={selectAiComputeDevice}
-                />
-              }
-            />
+            {showDeviceSelector ? (
+              <SettingRow
+                label={t("features.gpu.deviceLabel")}
+                description={t("features.gpu.deviceDescription")}
+                control={
+                  <Dropdown
+                    className="settings-wide-dropdown"
+                    options={computeDeviceOptions}
+                    value={settings.scoutComputeDevice}
+                    onChange={selectAiComputeDevice}
+                  />
+                }
+              />
+            ) : null}
           </SettingsSection>
         ) : null}
 

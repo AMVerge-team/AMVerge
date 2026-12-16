@@ -40,8 +40,14 @@ export function selectAiComputeDevice(device: string): void {
   });
 }
 
+export type AiComputeDevicesResult = {
+  options: DropdownOption<string>[];
+  gpuCount: number;
+  showDeviceSelector: boolean;
+};
+
 /** Enumerate detected GPUs and build user-friendly dropdown options for Settings. */
-export function useAiComputeDevices(selectedDevice: string): DropdownOption<string>[] {
+export function useAiComputeDevices(selectedDevice: string): AiComputeDevicesResult {
   const { t } = useTranslation("settings");
   const aiStatus = useAiDepsStore((s) => s.status);
   const [payload, setPayload] = useState<AiComputeDevicesPayload | null>(null);
@@ -116,6 +122,10 @@ export function useAiComputeDevices(selectedDevice: string): DropdownOption<stri
       description: t("options.scoutComputeDevice.cpu.description"),
     });
 
-    return options;
+    const gpuCount = devices.filter((d) => d.backend !== "cpu").length;
+    const showDeviceSelector =
+      gpuCount > 1 || (selectedDevice !== "" && selectedDevice !== "auto");
+
+    return { options, gpuCount, showDeviceSelector };
   }, [payload, selectedDevice, t]);
 }

@@ -292,6 +292,38 @@ export function getActiveExportProfile(
   return profiles.find((profile) => profile.id === activeProfileId) ?? profiles[0] ?? DEFAULT_EXPORT_PROFILE;
 }
 
+export function formatGpuBackendLabel(backend: string): string {
+  switch (backend) {
+    case "nvidia":
+      return "NVIDIA (NVENC)";
+    case "amd":
+      return "AMD (AMF)";
+    case "intel":
+      return "Intel (Quick Sync)";
+    case "videotoolbox":
+      return "Apple VideoToolbox";
+    case "vaapi":
+      return "VA-API";
+    default:
+      return backend;
+  }
+}
+
+export function resolveEffectiveGpuBackend(
+  selectedBackend: string | undefined,
+  preferredBackend: string,
+  availableBackends: string[]
+): string {
+  if (
+    selectedBackend &&
+    selectedBackend !== "auto" &&
+    availableBackends.includes(selectedBackend)
+  ) {
+    return selectedBackend;
+  }
+  return preferredBackend;
+}
+
 export function normalizeExportProfile(profile: ExportProfile): ExportProfile {
   const workflow: ExportWorkflow = coerceExportWorkflow(profile.workflow as string | undefined);
   const codec = coerceExportCodec(profile.codec);

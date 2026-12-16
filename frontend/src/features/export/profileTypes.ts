@@ -73,6 +73,7 @@ export type ExportProfile = {
   container: ExportContainer;
   mergeEnabled: boolean;
   hardwareMode: ExportHardwareMode;
+  gpuBackend?: string;
   nvidiaEncoderProfile: NvidiaEncoderProfile;
   parallelExports: number;
 };
