@@ -72,6 +72,8 @@
     }
   },
   "scenepacks": {
+    "scenepackCount_one": "",
+    "scenepackCount_other": "",
     "searchPlaceholder": "搜索片段集…",
     "header": {
       "title": "片段集",
@@ -93,7 +95,9 @@
       "open": "打开",
       "changeThumbnail": "更换缩略图",
       "moveTo": "移动到",
-      "noFolder": "不放入文件夹"
+      "noFolder": "不放入文件夹",
+      "deleteScenepacks_one": "",
+      "deleteScenepacks_other": ""
     },
     "newItem": {
       "titleScenepack": "新建片段集",
@@ -105,6 +109,8 @@
     "deleteConfirm": {
       "titleScenepack": "删除片段集",
       "messageScenepack": "确定要删除此片段集吗？",
+      "messageScenepacks_one": "",
+      "messageScenepacks_other": "",
       "noteFolder": "此文件夹中的所有片段集将移至根目录。"
     },
     "thumbnail": {
@@ -142,6 +148,7 @@
     "count_other": "已选择 {{count}} 个",
     "addSelectedTooltip": "将所选片段添加到片段集",
     "deselectAll": "取消全选",
+    "selectAll": "",
     "clear": "",
     "clearSelection": "清除选择",
     "addingProgress_one": "正在添加 {{count}} 个片段…",
