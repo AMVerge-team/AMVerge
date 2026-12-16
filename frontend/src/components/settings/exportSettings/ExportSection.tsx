@@ -13,6 +13,7 @@ import {
   getParallelExportLimit,
   isCodecGpuEligible,
   normalizeExportProfile,
+  resolveEffectiveGpuBackend,
   supportsAudioMode,
   supportsContainerSelection,
   usesEncoding,
@@ -93,13 +94,18 @@ export default function ExportSection() {
   const gpuReadyForCodec = Boolean(selectedGpuEncoder);
   const encoderLockedToCpu = encodingWorkflow && !codecGpuEligible;
 
+  const effectiveGpuBackend = resolveEffectiveGpuBackend(
+    activeProfile.gpuBackend,
+    gpuCapabilities.preferredBackend,
+    gpuCapabilities.availableBackends
+  );
   const nvidiaParallelLimit = getParallelExportLimit(activeProfile);
   const parallelLimit =
     !encodingWorkflow || activeProfile.hardwareMode === "cpu"
       ? 1
       : !codecGpuEligible || !gpuReadyForCodec
         ? 1
-        : gpuCapabilities.preferredBackend === "nvidia"
+        : effectiveGpuBackend === "nvidia"
           ? nvidiaParallelLimit
           : 1;
 
@@ -134,7 +140,7 @@ export default function ExportSection() {
 
     const nextParallelLimit =
       resolvedProfile !== "unsupported" &&
-      gpuCapabilities.preferredBackend === "nvidia" &&
+      effectiveGpuBackend === "nvidia" &&
       Boolean(detectedEncoderForCodec) &&
       codecGpuEligible
         ? getParallelExportLimit({
@@ -167,7 +173,7 @@ export default function ExportSection() {
     encodingWorkflow,
     gpuProbeComplete,
     gpuCapabilities,
-    gpuCapabilities.preferredBackend,
+    effectiveGpuBackend,
     nvidiaDetection.hasNvidiaGpu,
     nvidiaDetection.profile,
     updateExportProfile,
@@ -382,6 +388,7 @@ export default function ExportSection() {
                 activeProfile={activeProfile}
                 nvidiaDetection={nvidiaDetection}
                 gpuCapabilities={gpuCapabilities}
+                effectiveGpuBackend={effectiveGpuBackend}
                 gpuProbeComplete={gpuProbeComplete}
                 selectedGpuEncoder={selectedGpuEncoder}
                 gpuReadyForCodec={gpuReadyForCodec}

@@ -87,6 +87,11 @@
       "noGpu": "No GPU encoder found, so Auto uses the CPU.",
       "nvidiaMatrix": "NVIDIA matrix"
     },
+    "gpuDevice": {
+      "label": "GPU Device",
+      "description": "Choose which GPU to use for hardware video encoding.",
+      "auto": "Auto ({{backend}})"
+    },
     "parallel": {
       "label": "Parallel Encodes",
       "locked": "Only available on GPUs that can run more than one encode at a time.",
