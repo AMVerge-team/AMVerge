@@ -3,7 +3,7 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
-import { FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaTrash } from "react-icons/fa";
+import { FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaSyncAlt, FaTrash, FaUserPlus } from "react-icons/fa";
 import ContextMenu from "../../common/ContextMenu";
 import type {
   EpisodeContextMenuState,
@@ -104,6 +104,7 @@ export default function EpisodePanelContextMenus({
                     setContextMenu(null);
                   }}
                 >
+                  <FaUserPlus aria-hidden="true" />
                   Find Characters ({multiSelectedIds.size})
                 </button>
               )}
@@ -158,6 +159,7 @@ export default function EpisodePanelContextMenus({
                     setContextMenu(null);
                   }}
                 >
+                  <FaUserPlus aria-hidden="true" />
                   Find Characters
                 </button>
               )}
@@ -200,6 +202,7 @@ export default function EpisodePanelContextMenus({
                     void onRedetectEpisode(contextMenu.episodeId, targetMethod);
                   }}
                 >
+                  <FaSyncAlt aria-hidden="true" />
                   {contextMenuDetectionMethod === "keyframe_detection"
                     ? t("episodePanel.menu.redetectWithAi")
                     : t("episodePanel.menu.redetectWithKeyframe")}
