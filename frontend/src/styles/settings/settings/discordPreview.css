@@ -25,21 +25,19 @@
     line-clamp: none;
 }
 
-.discord-presence-dot {
+.discord-presence-icon {
     flex: 0 0 auto;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: rgb(255 255 255 / 0.25);
+    font-size: 16px;
+    color: rgb(255 255 255 / 0.35);
 }
 
-.discord-presence--live .discord-presence-dot {
-    background: var(--accent);
-    box-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.7);
+.discord-presence--live .discord-presence-icon {
+    color: var(--accent);
+    filter: drop-shadow(0 0 6px rgb(var(--accent-rgb) / 0.6));
 }
 
-.discord-presence--waiting .discord-presence-dot {
-    background: #d9a441;
+.discord-presence--waiting .discord-presence-icon {
+    color: #d9a441;
     animation: discord-presence-pulse 1.8s ease-in-out infinite;
 }
 
@@ -49,7 +47,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .discord-presence--waiting .discord-presence-dot {
+    .discord-presence--waiting .discord-presence-icon {
         animation: none;
     }
 }

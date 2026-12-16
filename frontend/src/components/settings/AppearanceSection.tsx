@@ -307,7 +307,7 @@ export default function AppearanceSection({
         />
         </SettingsSection>
 
-        <SettingsSection id="appearance.text" title={t("appearance.text.title")}>
+        <SettingsSection id="appearance.text" title={t("appearance.text.title")} defaultOpen={false}>
           <SettingRow
             label={t("appearance.text.font.label")}
             description={t("appearance.text.font.description")}
@@ -342,7 +342,7 @@ export default function AppearanceSection({
           />
         </SettingsSection>
 
-        <SettingsSection id="appearance.clipTiles" title={t("appearance.clipTiles.title")}>
+        <SettingsSection id="appearance.clipTiles" title={t("appearance.clipTiles.title")} defaultOpen={false}>
         <SettingRow
           label={t("appearance.clipTiles.previewSpeed.label")}
           description={t("appearance.clipTiles.previewSpeed.description")}
