@@ -278,13 +278,15 @@
     "categories": {
       "depth": "Modèles de depth",
       "upscale": "Modèles d'upscale",
-      "vocals": ""
+      "vocals": "",
+      "characters": ""
     },
     "description": "Les poids des modèles utilisés par cette fonctionnalité. Téléchargez-les à l'avance pour exporter vite et hors ligne.",
     "turnOn": {
       "depth": "Activez la passe depth ci-dessus pour gérer ses modèles.",
       "upscale": "Activez la passe upscale ci-dessus pour gérer ses modèles.",
-      "vocals": ""
+      "vocals": "",
+      "characters": ""
     },
     "loading": "Chargement des modèles…",
     "count_one": "{{count}} modèle",
