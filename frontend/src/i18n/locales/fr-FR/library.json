@@ -72,6 +72,8 @@
     }
   },
   "scenepacks": {
+    "scenepackCount_one": "",
+    "scenepackCount_other": "",
     "searchPlaceholder": "Rechercher un Scenepack…",
     "header": {
       "title": "",
@@ -93,7 +95,9 @@
       "open": "Ouvrir",
       "changeThumbnail": "Changer la vignette",
       "moveTo": "Déplacer vers",
-      "noFolder": "Aucun dossier"
+      "noFolder": "Aucun dossier",
+      "deleteScenepacks_one": "",
+      "deleteScenepacks_other": ""
     },
     "newItem": {
       "titleScenepack": "Nouveau Scenepack",
@@ -105,6 +109,8 @@
     "deleteConfirm": {
       "titleScenepack": "Supprimer le Scenepack",
       "messageScenepack": "Supprimer ce Scenepack ?",
+      "messageScenepacks_one": "",
+      "messageScenepacks_other": "",
       "noteFolder": "Tous les Scenepacks de ce dossier repartiront à la racine."
     },
     "thumbnail": {
@@ -142,6 +148,7 @@
     "count_other": "{{count}} sélectionnés",
     "addSelectedTooltip": "Ajouter les clips sélectionnés à un Scenepack",
     "deselectAll": "Tout désélectionner",
+    "selectAll": "",
     "clear": "",
     "clearSelection": "Effacer la sélection",
     "addingProgress_one": "Ajout de {{count}} clip…",
