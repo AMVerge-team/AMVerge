@@ -87,6 +87,11 @@
       "noGpu": "",
       "nvidiaMatrix": ""
     },
+    "gpuDevice": {
+      "label": "",
+      "description": "",
+      "auto": ""
+    },
     "parallel": {
       "label": "",
       "locked": "",
@@ -215,6 +220,8 @@
       "label": "",
       "description": ""
     },
+    "workspaceSection": "",
+    "aiFeaturesSection": "",
     "state": {
       "offDownloaded": "",
       "onDownload": "",
