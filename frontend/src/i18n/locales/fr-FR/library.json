@@ -28,7 +28,11 @@
       "addSubfolder": "Ajouter un sous-dossier",
       "showInExplorer": "Afficher dans l'Explorateur de fichiers",
       "deleteEpisodes_one": "Supprimer {{count}} épisode",
-      "deleteEpisodes_other": "Supprimer {{count}} épisodes"
+      "deleteEpisodes_other": "Supprimer {{count}} épisodes",
+      "redetectWithAi": "",
+      "redetectWithKeyframe": "",
+      "redetectMissingSourceTitle": "",
+      "redetectMissingSourceMsg": ""
     },
     "row": {
       "importedWebp": "Importé en aperçus WebP",
