@@ -28,7 +28,11 @@
       "addSubfolder": "",
       "showInExplorer": "",
       "deleteEpisodes_one": "",
-      "deleteEpisodes_other": ""
+      "deleteEpisodes_other": "",
+      "redetectWithAi": "",
+      "redetectWithKeyframe": "",
+      "redetectMissingSourceTitle": "",
+      "redetectMissingSourceMsg": ""
     },
     "row": {
       "importedWebp": "",
