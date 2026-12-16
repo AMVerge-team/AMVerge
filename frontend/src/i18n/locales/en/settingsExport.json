@@ -215,6 +215,8 @@
       "label": "Hide disabled features",
       "description": "Remove switched-off features from the app instead of greying them out."
     },
+    "workspaceSection": "Workspace",
+    "aiFeaturesSection": "AI Features",
     "state": {
       "offDownloaded": "Off · downloaded",
       "onDownload": "On · ~{{size}} download on first use",
