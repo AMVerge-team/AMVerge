@@ -19,6 +19,7 @@ export type ScenepacksStore = ScenepacksState & {
   /** pass null to fall back to the first clip's thumbnail */
   setScenepackThumbnail: (id: string, thumbnail: string | null) => void;
   addClipToScenepack: (scenepackId: string, clip: ScenepackClip) => void;
+  addClipsToScenepack: (scenepackId: string, clips: ScenepackClip[]) => void;
   removeClipFromScenepack: (scenepackId: string, episodeId: string, sceneIndex: number) => void;
   removeClipFromScenepackByIndex: (scenepackId: string, index: number) => void;
   /** batch form; removes all indexes in one pass since splicing one at a time shifts the rest */
@@ -101,6 +102,25 @@ export const useScenepacksStore = create<ScenepacksStore>()(
             return { ...sp, clips: [...sp.clips, clip] };
           }),
         })),
+
+      addClipsToScenepack: (scenepackId, clips) => {
+        if (clips.length === 0) return;
+        set((s) => ({
+          scenepacks: s.scenepacks.map((sp) => {
+            if (sp.id !== scenepackId) return sp;
+            const seen = new Set(sp.clips.map((c) => `${c.episodeId}\0${c.sceneIndex}`));
+            const toAdd: ScenepackClip[] = [];
+            for (const clip of clips) {
+              const key = `${clip.episodeId}\0${clip.sceneIndex}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              toAdd.push(clip);
+            }
+            if (toAdd.length === 0) return sp;
+            return { ...sp, clips: [...sp.clips, ...toAdd] };
+          }),
+        }));
+      },
 
       removeClipFromScenepack: (scenepackId, episodeId, sceneIndex) =>
         set((s) => ({
