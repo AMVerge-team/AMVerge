@@ -21,6 +21,7 @@ import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../..
 import { useCharacterStore } from "../../../stores/characterStore";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import { matchesShortcut } from "../../../features/shortcuts/matcher";
+import { loadEpisodeManifest } from "../../../utils/episodeUtils";
 import { invoke } from "@tauri-apps/api/core";
 import {
   findDatabaseLinks,
@@ -74,7 +75,7 @@ export default function EpisodePanel() {
   const isSearching = q.length > 0;
   const isLibraryEmpty = episodes.length === 0 && episodeFolders.length === 0;
 
-  const { onImportClick } = useImportExport();
+  const { onImportClick, handleRedetectEpisode } = useImportExport();
 
   const {
     folderById,
@@ -366,6 +367,45 @@ export default function EpisodePanel() {
     onRenameFolder: handleRenameFolder,
   });
 
+  const [contextMenuDetection, setContextMenuDetection] = useState<
+    "transnetv2_gpu" | "keyframe_detection" | "none" | null
+  >(null);
+
+  useEffect(() => {
+    if (!contextMenu) {
+      setContextMenuDetection(null);
+      return;
+    }
+    const ep = episodes.find((e) => e.id === contextMenu.episodeId);
+    if (!ep) {
+      setContextMenuDetection(null);
+      return;
+    }
+    if (ep.sceneDetectionMethod) {
+      setContextMenuDetection(ep.sceneDetectionMethod);
+      return;
+    }
+    let cancelled = false;
+    setContextMenuDetection(null);
+    const episodesPath = useGeneralSettingsStore.getState().episodesPath;
+    void loadEpisodeManifest(ep.id, episodesPath)
+      .then((manifest) => {
+        if (cancelled) return;
+        const method = manifest?.source?.sceneDetectionMethod;
+        if (method === "transnetv2_gpu" || method === "keyframe_detection" || method === "none") {
+          setContextMenuDetection(method);
+        } else {
+          setContextMenuDetection(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setContextMenuDetection(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contextMenu, episodes]);
+
   const menusOpen =
     Boolean(contextMenu) ||
     Boolean(folderContextMenu) ||
@@ -635,6 +675,8 @@ export default function EpisodePanel() {
           openRenameFolderModal={openRenameFolderModal}
           onRevealEpisode={handleRevealEpisode}
           onFindCharacters={(episodeIds) => useCharacterStore.getState().openModal(episodeIds)}
+          contextMenuDetectionMethod={contextMenuDetection}
+          onRedetectEpisode={handleRedetectEpisode}
           onDeleteEpisode={(id) => {
             if (multiSelectedIds.size > 1 && multiSelectedIds.has(id)) {
               confirmDeleteEpisodes([...multiSelectedIds]);

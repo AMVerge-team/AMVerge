@@ -28,7 +28,11 @@
       "addSubfolder": "Add Subfolder",
       "showInExplorer": "Show in File Explorer",
       "deleteEpisodes_one": "Delete {{count}} episode",
-      "deleteEpisodes_other": "Delete {{count}} episodes"
+      "deleteEpisodes_other": "Delete {{count}} episodes",
+      "redetectWithAi": "Re-detect with AI",
+      "redetectWithKeyframe": "Re-detect with Keyframe",
+      "redetectMissingSourceTitle": "Source video not found",
+      "redetectMissingSourceMsg": "The original video file for \"{{name}}\" could not be found on disk."
     },
     "row": {
       "importedWebp": "Imported as WebP previews",
