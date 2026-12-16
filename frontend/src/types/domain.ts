@@ -70,6 +70,7 @@ export type EpisodeEntry = {
   importedAt: number;
   clips: ClipItem[];
   importMethod?: "video_files" | "webp_files";
+  sceneDetectionMethod?: "transnetv2_gpu" | "keyframe_detection" | "none";
   /** cut into the library by a scene scout import: its re-encodes trickle in the background */
   cutsInBackground?: boolean;
   /** detected OP/ED/preview ranges (undefined = not probed yet, [] = probed, none found) */

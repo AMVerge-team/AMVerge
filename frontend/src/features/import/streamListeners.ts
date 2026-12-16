@@ -2,13 +2,16 @@ import { listen } from "@tauri-apps/api/event";
 import { ClipItem, EpisodeEntry } from "../../types/domain";
 import { fileNameFromPath } from "../../utils/episodeUtils";
 import { useAppStateStore } from "../../stores/appStore";
-import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
+import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { parseManifestInitialClips } from "./manifest";
 import { createClipPatchBuffer } from "./clipPatchBuffer";
 
 type Deps = {
   selectedFolderId: string | null;
   importMethod: EpisodeEntry["importMethod"];
+  sceneDetectionMethod?: EpisodeEntry["sceneDetectionMethod"];
+  displayName?: string;
+  replaceEpisodeId?: string;
   setEpisodes: (updater: (prev: EpisodeEntry[]) => EpisodeEntry[]) => void;
   setSelectedEpisodeId: (id: string) => void;
   setOpenedEpisodeId: (id: string) => void;
@@ -98,18 +101,49 @@ export async function startVideoStreamingListeners(
 
     const entry: EpisodeEntry = {
       id: episodeId,
-      displayName: clips[0]?.originalName || fileNameFromPath(file),
+      displayName: deps.displayName || clips[0]?.originalName || fileNameFromPath(file),
       videoPath: file,
       folderId: deps.selectedFolderId,
       importedAt: Date.now(),
       clips,
       importMethod: deps.importMethod,
+      sceneDetectionMethod: deps.sceneDetectionMethod,
     };
     sessionClips = clips;
     clipDone = 0;
     clipTotal = clips.length;
     // the episode joins the sidebar as soon as its scenes are known
-    deps.setEpisodes((prev) => [entry, ...prev.filter((ep) => ep.id !== episodeId)]);
+    deps.setEpisodes((prev) => {
+      if (deps.replaceEpisodeId) {
+        const withoutNew = prev.filter((ep) => ep.id !== episodeId);
+        const replaceIdx = withoutNew.findIndex((ep) => ep.id === deps.replaceEpisodeId);
+        if (replaceIdx !== -1) {
+          const existing = withoutNew[replaceIdx];
+          withoutNew[replaceIdx] = {
+            ...entry,
+            displayName: deps.displayName || existing.displayName,
+            folderId: existing.folderId,
+            skipRanges: existing.skipRanges,
+          };
+          return withoutNew;
+        }
+      }
+      return [entry, ...prev.filter((ep) => ep.id !== episodeId)];
+    });
+
+    if (deps.replaceEpisodeId) {
+      const runtime = useEpisodePanelRuntimeStore.getState();
+      const metadata = useEpisodePanelMetadataStore.getState();
+      if (runtime.selectedEpisodeId === deps.replaceEpisodeId) {
+        deps.setSelectedEpisodeId(episodeId);
+      }
+      if (runtime.openedEpisodeId === deps.replaceEpisodeId) {
+        deps.setOpenedEpisodeId(episodeId);
+      }
+      if (metadata.lastOpenedEpisodeId === deps.replaceEpisodeId) {
+        metadata.setLastOpenedEpisodeId(episodeId);
+      }
+    }
 
     if (!focusGrid) return;
 

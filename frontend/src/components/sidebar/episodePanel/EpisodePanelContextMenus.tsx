@@ -3,7 +3,7 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
-import { FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaTrash } from "react-icons/fa";
+import { FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaSyncAlt, FaTrash, FaUserPlus } from "react-icons/fa";
 import ContextMenu from "../../common/ContextMenu";
 import type {
   EpisodeContextMenuState,
@@ -30,6 +30,11 @@ type EpisodePanelContextMenusProps = {
 
   onRevealEpisode: (episodeId: string) => void | Promise<void>;
   onFindCharacters: (episodeIds: string[]) => void;
+  contextMenuDetectionMethod: "transnetv2_gpu" | "keyframe_detection" | "none" | null;
+  onRedetectEpisode: (
+    episodeId: string,
+    targetMethod: "keyframe_detection" | "transnetv2_gpu"
+  ) => void | Promise<void>;
   onDeleteEpisode: (episodeId: string) => void | Promise<void>;
   onDeleteFolder: (folderId: string) => void;
   onMoveEpisodeToFolder: (episodeId: string, folderId: string | null) => void;
@@ -50,6 +55,8 @@ export default function EpisodePanelContextMenus({
   openRenameFolderModal,
   onRevealEpisode,
   onFindCharacters,
+  contextMenuDetectionMethod,
+  onRedetectEpisode,
   onDeleteEpisode,
   onDeleteFolder,
   onMoveEpisodeToFolder,
@@ -97,6 +104,7 @@ export default function EpisodePanelContextMenus({
                     setContextMenu(null);
                   }}
                 >
+                  <FaUserPlus aria-hidden="true" />
                   Find Characters ({multiSelectedIds.size})
                 </button>
               )}
@@ -151,6 +159,7 @@ export default function EpisodePanelContextMenus({
                     setContextMenu(null);
                   }}
                 >
+                  <FaUserPlus aria-hidden="true" />
                   Find Characters
                 </button>
               )}
@@ -178,6 +187,27 @@ export default function EpisodePanelContextMenus({
                 <FaEdit aria-hidden="true" />
                 {t("common:rename")}
               </button>
+
+              {(contextMenuDetectionMethod === "keyframe_detection" ||
+                contextMenuDetectionMethod === "transnetv2_gpu") && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    const targetMethod =
+                      contextMenuDetectionMethod === "keyframe_detection"
+                        ? "transnetv2_gpu"
+                        : "keyframe_detection";
+                    setContextMenu(null);
+                    void onRedetectEpisode(contextMenu.episodeId, targetMethod);
+                  }}
+                >
+                  <FaSyncAlt aria-hidden="true" />
+                  {contextMenuDetectionMethod === "keyframe_detection"
+                    ? t("episodePanel.menu.redetectWithAi")
+                    : t("episodePanel.menu.redetectWithKeyframe")}
+                </button>
+              )}
 
               <button
                 type="button"

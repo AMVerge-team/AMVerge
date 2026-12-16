@@ -11,7 +11,7 @@ import {
   hasLanded,
   runImportPipeline as runEpisodeImport,
 } from "../features/import/importPipeline";
-import { queueReencode } from "../features/import/reencodeQueue";
+import { dropFromReencodeQueue, queueReencode } from "../features/import/reencodeQueue";
 import {
   decideSourceMove,
   PLAIN_IMPORT_CANCELED,
@@ -22,8 +22,9 @@ import {
 } from "../features/import/plainImport";
 import { askPlainSource } from "../features/import/plainImportPrompts";
 import { claimProcess } from "../features/processes/singleProcess";
+import { useAiDepsStore } from "../stores/aiDepsStore";
 import { useAppStateStore } from "../stores/appStore";
-import { useEpisodePanelRuntimeStore } from "../stores/episodeStore";
+import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../stores/episodeStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
 import { VIDEO_EXTENSIONS } from "../utils/videoExtensions";
 
@@ -378,5 +379,163 @@ export function useImportPipeline({ abortedRef }: Params) {
     }
   }, [handleImport, handleBatchImport, handlePlainImport]);
 
-  return { onImportClick, handleImport, handleBatchImport, handlePlainImport };
+  const handleRedetectEpisode = useCallback(
+    async (episodeId: string, targetMethod: "keyframe_detection" | "transnetv2_gpu") => {
+      const episode = useEpisodePanelRuntimeStore
+        .getState()
+        .episodes.find((ep) => ep.id === episodeId);
+      if (!episode || !episode.videoPath) return;
+
+      const exists = await invoke<boolean>("path_exists", { path: episode.videoPath }).catch(() => false);
+      if (!exists) {
+        await showNotice(
+          t("library:episodePanel.menu.redetectMissingSourceTitle"),
+          t("library:episodePanel.menu.redetectMissingSourceMsg", { name: episode.displayName })
+        );
+        return;
+      }
+
+      if (targetMethod === "transnetv2_gpu") {
+        if (!(await useAiDepsStore.getState().ensurePack("ml"))) return;
+        if (!useGeneralSettingsStore.getState().aiSceneDetectionEnabled) {
+          useGeneralSettingsStore.setState({ aiSceneDetectionEnabled: true });
+        }
+      }
+
+      if (!(await claimProcess("import"))) return;
+
+      await dropFromReencodeQueue(episodeId);
+
+      const newEpisodeId = buildEpisodeCacheId(episode.videoPath);
+      const gen = ++importGenRef.current;
+      abortedRef.current = false;
+      console.info("[import] start", {
+        mode: "redetect",
+        episodeId,
+        newEpisodeId,
+        targetMethod,
+        file: episode.videoPath,
+        episodePath: generalSettings.episodesPath,
+      });
+
+      try {
+        const app = useAppStateStore.getState();
+        app.setProgress(0);
+        app.setProgressMsg(t("jobs:import.starting"));
+        setActiveOperation("import");
+        setLoading(true);
+        app.setSelectedClips(new Set());
+        app.setFocusedClip(null);
+        app.setFocusedClipId(null);
+        app.setImportedVideoPath(episode.videoPath);
+        app.setVideoIsHEVC(null);
+        setImportToken(Date.now().toString());
+
+        const { episodeEntry, sceneCount } = await runEpisodeImport(episode.videoPath, newEpisodeId, {
+          focusGrid: true,
+          folderId: episode.folderId,
+          importMethod: episode.importMethod ?? generalSettings.importMethod,
+          detection: targetMethod,
+          displayName: episode.displayName,
+          replaceEpisodeId: episodeId,
+          onUncut: () => {
+            if (!abortedRef.current) queueReencode(newEpisodeId);
+          },
+        });
+
+        const mergedEntry: EpisodeEntry = {
+          ...episodeEntry,
+          displayName: episode.displayName,
+          folderId: episode.folderId,
+          skipRanges: episode.skipRanges,
+        };
+
+        episodeState.setEpisodes((prev) => {
+          const oldIdx = prev.findIndex((ep) => ep.id === episodeId);
+          if (oldIdx !== -1) {
+            const next = prev.filter((ep) => ep.id !== newEpisodeId);
+            const replaceIdx = next.findIndex((ep) => ep.id === episodeId);
+            if (replaceIdx !== -1) {
+              next[replaceIdx] = mergedEntry;
+              return next;
+            }
+          }
+          const newIdx = prev.findIndex((ep) => ep.id === newEpisodeId);
+          if (newIdx !== -1) {
+            const next = [...prev];
+            next[newIdx] = mergedEntry;
+            return next;
+          }
+          return [mergedEntry, ...prev];
+        });
+
+        episodeState.setSelectedEpisodeId(newEpisodeId);
+        episodeState.setOpenedEpisodeId(newEpisodeId);
+        useEpisodePanelMetadataStore.getState().setLastOpenedEpisodeId(newEpisodeId);
+        useAppStateStore.setState({ clips: mergedEntry.clips });
+
+        console.info("[import] redetect completed", {
+          episodeId,
+          newEpisodeId,
+          targetMethod,
+          clips: mergedEntry.clips.length,
+          scenes: sceneCount,
+        });
+
+        // delete the previous episode's cache folder to free disk space
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          try {
+            await invoke("delete_episode_cache", {
+              episodeCacheId: episodeId,
+              customPath: useGeneralSettingsStore.getState().episodesPath,
+            });
+            break;
+          } catch (err) {
+            if (attempt < 4) {
+              await new Promise((resolve) => setTimeout(resolve, 400));
+              continue;
+            }
+            console.error("[episode] failed to delete previous cache folder after redetect", {
+              episodeId,
+              err,
+            });
+          }
+        }
+      } catch (err) {
+        if (!hasLanded(newEpisodeId)) discardEpisodeCache(newEpisodeId);
+        if (importGenRef.current !== gen) return;
+        logImportError("redetect.detect_scenes", err, {
+          file: episode.videoPath,
+          episodeId,
+          newEpisodeId,
+          targetMethod,
+          episodePath: generalSettings.episodesPath,
+          importGeneration: gen,
+        });
+        useAppStateStore.setState({ bgProgress: null });
+      } finally {
+        if (importGenRef.current === gen) {
+          setLoading(false);
+          setActiveOperation(null);
+        }
+        console.info("[import] finished", {
+          mode: "redetect",
+          episodeId,
+          newEpisodeId,
+          importGeneration: gen,
+        });
+      }
+    },
+    [
+      episodeState,
+      generalSettings.episodesPath,
+      generalSettings.importMethod,
+      abortedRef,
+      setActiveOperation,
+      setLoading,
+      setImportToken,
+    ]
+  );
+
+  return { onImportClick, handleImport, handleBatchImport, handlePlainImport, handleRedetectEpisode };
 }
