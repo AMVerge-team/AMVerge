@@ -43,7 +43,9 @@ export default function GeneralSettings({
   const setPreviewTranscodeMode = useGeneralSettingsStore((s) => s.setPreviewTranscodeMode);
   const setPreviewTranscodeQuality = useGeneralSettingsStore((s) => s.setPreviewTranscodeQuality);
   const setScoutIndexingQuality = useGeneralSettingsStore((s) => s.setScoutIndexingQuality);
-  const computeDeviceOptions = useAiComputeDevices(generalSettings.scoutComputeDevice);
+  const { options: computeDeviceOptions, showDeviceSelector } = useAiComputeDevices(
+    generalSettings.scoutComputeDevice,
+  );
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
   const hevcForced = !userHasHEVC;
   const effectivePreviewTranscodeMode: PreviewTranscodeMode =
@@ -335,21 +337,23 @@ export default function GeneralSettings({
         )}
 
         <SettingsSection id="general.sceneScout" title={t("general.sceneScout.title")} defaultOpen={false}>
-        <SettingRow
-          label={t("general.sceneScout.computeDevice.label")}
-          description={t("general.sceneScout.computeDevice.description", {
-            backend: backendDisplay,
-            decode: decodeLabel,
-          })}
-          control={
-            <Dropdown
-              className="settings-wide-dropdown"
-              options={computeDeviceOptions}
-              value={generalSettings.scoutComputeDevice}
-              onChange={selectAiComputeDevice}
-            />
-          }
-        />
+        {showDeviceSelector ? (
+          <SettingRow
+            label={t("general.sceneScout.computeDevice.label")}
+            description={t("general.sceneScout.computeDevice.description", {
+              backend: backendDisplay,
+              decode: decodeLabel,
+            })}
+            control={
+              <Dropdown
+                className="settings-wide-dropdown"
+                options={computeDeviceOptions}
+                value={generalSettings.scoutComputeDevice}
+                onChange={selectAiComputeDevice}
+              />
+            }
+          />
+        ) : null}
 
         <SettingRow
           label={t("general.sceneScout.indexingQuality.label")}

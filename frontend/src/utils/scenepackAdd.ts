@@ -4,6 +4,13 @@ import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
 import { materializeClipsForScenepack } from "./scenepackMaterialize";
 import type { ClipItem } from "../types/domain";
 
+/** FIFO queue so multiple packs with uncut clips materialize one CLI job at a time */
+let materializeQueue: Promise<void> = Promise.resolve();
+
+function enqueueMaterialize(task: () => Promise<void>): void {
+  materializeQueue = materializeQueue.then(task, task);
+}
+
 /** adds clips to a pack; already-cut library clips are added immediately without re-cutting */
 export function addClipsToScenepack(
   clips: ClipItem[],
@@ -23,11 +30,11 @@ export function addClipsToScenepack(
     }
   }
 
-  // Library clips that already exist on disk are added immediately without spawning the CLI
+  // Library clips that already exist on disk are added immediately in one batch without spawning the CLI
   if (readyClips.length > 0) {
-    const addClip = useScenepacksStore.getState().addClipToScenepack;
-    for (const clip of readyClips) {
-      addClip(scenepackId, {
+    useScenepacksStore.getState().addClipsToScenepack(
+      scenepackId,
+      readyClips.map((clip) => ({
         episodeId: clip.episodeId ?? episodeId ?? "",
         sceneIndex: clip.sceneIndex ?? 0,
         input: clip.src,
@@ -37,8 +44,8 @@ export function addClipsToScenepack(
         clipPath: clip.clipPath,
         thumbnail: clip.thumbnail,
         sourceKind: "video",
-      });
-    }
+      }))
+    );
   }
 
   if (needsMaterialize.length === 0) return;
@@ -54,7 +61,7 @@ export function addClipsToScenepack(
   const keys = entries.map((e) => e.key);
   pendingStore.addPending(entries);
 
-  void (async () => {
+  enqueueMaterialize(async () => {
     try {
       const { clips: materialized, failedCount } = await materializeClipsForScenepack(
         needsMaterialize,
@@ -74,8 +81,7 @@ export function addClipsToScenepack(
         return;
       }
 
-      const addClip = useScenepacksStore.getState().addClipToScenepack;
-      for (const clip of materialized) addClip(scenepackId, clip);
+      useScenepacksStore.getState().addClipsToScenepack(scenepackId, materialized);
 
       // only returned clips resolve; the rest keep their placeholder and reason
       const resolvedKeys = keys.slice(0, materialized.length);
@@ -90,5 +96,5 @@ export function addClipsToScenepack(
       console.error("Failed to add clips to Scenepack:", err);
       useScenepackPendingStore.getState().failPending(keys, message);
     }
-  })();
+  });
 }

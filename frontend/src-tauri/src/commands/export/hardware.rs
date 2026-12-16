@@ -67,7 +67,7 @@ fn probe_encoder_available(ffmpeg_path: &Path, encoder: &str) -> bool {
             "-f",
             "lavfi",
             "-i",
-            "color=c=black:s=64x64:r=1",
+            "color=c=black:s=256x256:r=1",
             "-frames:v",
             "1",
             "-an",
@@ -235,20 +235,56 @@ pub(super) async fn detect_gpu_encoder_capabilities_inner(
     probe.map_err(|e| format!("Failed to probe ffmpeg encoders: {e}"))
 }
 
+fn nvidia_smi_candidates() -> Vec<std::path::PathBuf> {
+    #[allow(unused_mut)]
+    let mut out = vec![std::path::PathBuf::from("nvidia-smi")];
+
+    #[cfg(windows)]
+    {
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
+        out.push(
+            std::path::PathBuf::from(system_root)
+                .join("System32")
+                .join("nvidia-smi.exe"),
+        );
+        for var in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
+            if let Ok(dir) = std::env::var(var) {
+                out.push(
+                    std::path::PathBuf::from(dir)
+                        .join("NVIDIA Corporation")
+                        .join("NVSMI")
+                        .join("nvidia-smi.exe"),
+                );
+            }
+        }
+    }
+
+    out
+}
+
 pub(super) async fn detect_nvidia_encoder_profile_inner(
 ) -> Result<NvidiaEncoderDetectionPayload, String> {
     let probe = tokio::task::spawn_blocking(|| {
-        let mut cmd = Command::new("nvidia-smi");
-        apply_no_window(&mut cmd);
-        cmd.args(["--query-gpu=name", "--format=csv,noheader"])
-            .output()
+        for exe in nvidia_smi_candidates() {
+            let mut cmd = Command::new(&exe);
+            apply_no_window(&mut cmd);
+            if let Ok(output) = cmd
+                .args(["--query-gpu=name", "--format=csv,noheader"])
+                .output()
+            {
+                if output.status.success() {
+                    return Some(output);
+                }
+            }
+        }
+        None
     })
     .await
     .map_err(|e| format!("nvidia-smi task panicked: {e}"))?;
 
     let output = match probe {
-        Ok(output) => output,
-        Err(_) => {
+        Some(output) => output,
+        None => {
             return Ok(NvidiaEncoderDetectionPayload {
                 has_nvidia_gpu: false,
                 gpu_name: None,
@@ -256,14 +292,6 @@ pub(super) async fn detect_nvidia_encoder_profile_inner(
             });
         }
     };
-
-    if !output.status.success() {
-        return Ok(NvidiaEncoderDetectionPayload {
-            has_nvidia_gpu: false,
-            gpu_name: None,
-            profile: "unsupported".to_string(),
-        });
-    }
 
     let raw = String::from_utf8_lossy(&output.stdout);
     let gpu_name = raw

@@ -10,6 +10,9 @@ pub struct ExportOptionsPayload {
     pub(super) codec: String,
     pub(super) audio_mode: String,
     pub(super) hardware_mode: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub(super) gpu_backend: Option<String>,
     pub(super) parallel_exports: u8,
 }
 

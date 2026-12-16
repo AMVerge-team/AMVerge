@@ -34,7 +34,9 @@ export default function FeaturesSection() {
   const settings = useGeneralSettingsStore();
   const status = useAiDepsStore((s) => s.status);
   const gpuPreference = useAiDepsStore((s) => s.gpuPreference);
-  const computeDeviceOptions = useAiComputeDevices(settings.scoutComputeDevice);
+  const { options: computeDeviceOptions, showDeviceSelector } = useAiComputeDevices(
+    settings.scoutComputeDevice,
+  );
   const scenepacksCount = useScenepacksStore((s) => s.scenepacks.length);
   const [busy, setBusy] = useState<FeatureId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,12 +95,7 @@ export default function FeaturesSection() {
   const activeBackend = status?.torchVariant ?? status?.recommendedBackend ?? "cpu";
   const activeBackendLabel = TORCH_BACKEND_LABELS[activeBackend];
   const gpuRepairAvailable = Boolean(status?.envReady && status?.torchVariant === "cpu");
-  const gpuOptionCount = computeDeviceOptions.filter(
-    (option) => option.value !== "auto" && option.value !== "cpu" && option.value !== "gpu"
-  ).length;
-  const showGpuDeviceSelector =
-    gpuOptionCount > 1 || (settings.scoutComputeDevice !== "" && settings.scoutComputeDevice !== "auto");
-  const showGpuSection = Boolean(status) && (gpuRepairAvailable || showGpuDeviceSelector);
+  const showGpuSection = Boolean(status) && (gpuRepairAvailable || showDeviceSelector);
   const allAiInstalled = Boolean(status) && VISIBLE_PACK_IDS.every((id) => isPackInstalled(status, id));
   const workspaceFeatures = FEATURES.filter((feature) => !feature.pack);
   const aiFeatures = FEATURES.filter((feature) => Boolean(feature.pack));
@@ -251,7 +248,7 @@ export default function FeaturesSection() {
                   : t("features.gpu.cpuInstalled")}
               </p>
             ) : null}
-            {showGpuDeviceSelector ? (
+            {showDeviceSelector ? (
               <SettingRow
                 label={t("features.gpu.deviceLabel")}
                 description={t("features.gpu.deviceDescription")}
