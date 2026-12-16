@@ -10,10 +10,12 @@ use crate::utils::sidecar::{
     ai_env_dir, ai_env_python, ai_env_ready, bundled_cli_version, runtime_dir, uv_cache_dir,
 };
 
+#[cfg(not(target_os = "macos"))]
+use super::packs::TORCH_CPU_INDEX;
 use super::packs::{
     Pack, AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE, NELUX_PIN_GPU_DECODE, PACKS,
-    TORCH_CPU_INDEX, TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY,
-    TORCH_PIN_GPU_DECODE, TORCH_ROCM_INDEX, TORCH_XPU_INDEX,
+    TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY, TORCH_PIN_GPU_DECODE,
+    TORCH_ROCM_INDEX, TORCH_XPU_INDEX,
 };
 use super::progress::{emit_log, emit_progress, report_uv_progress, DiskWatcher, LiveStatus};
 use super::status::{
