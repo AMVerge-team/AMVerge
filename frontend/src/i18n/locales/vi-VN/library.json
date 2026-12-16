@@ -72,6 +72,8 @@
     }
   },
   "scenepacks": {
+    "scenepackCount_one": "",
+    "scenepackCount_other": "",
     "searchPlaceholder": "",
     "header": {
       "title": "",
@@ -93,7 +95,9 @@
       "open": "",
       "changeThumbnail": "",
       "moveTo": "",
-      "noFolder": ""
+      "noFolder": "",
+      "deleteScenepacks_one": "",
+      "deleteScenepacks_other": ""
     },
     "newItem": {
       "titleScenepack": "",
@@ -105,6 +109,8 @@
     "deleteConfirm": {
       "titleScenepack": "",
       "messageScenepack": "",
+      "messageScenepacks_one": "",
+      "messageScenepacks_other": "",
       "noteFolder": ""
     },
     "thumbnail": {
@@ -142,6 +148,7 @@
     "count_other": "",
     "addSelectedTooltip": "",
     "deselectAll": "",
+    "selectAll": "",
     "clear": "",
     "clearSelection": "",
     "addingProgress_one": "",
