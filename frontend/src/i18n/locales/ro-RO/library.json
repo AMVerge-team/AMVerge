@@ -72,6 +72,8 @@
     }
   },
   "scenepacks": {
+    "scenepackCount_one": "",
+    "scenepackCount_other": "",
     "searchPlaceholder": "Cauta Scenepack-uri...",
     "header": {
       "title": "Scenepack-uri",
@@ -93,7 +95,9 @@
       "open": "Deschide",
       "changeThumbnail": "Schimba thumbnail-ul",
       "moveTo": "Muta in",
-      "noFolder": "Niciun folder"
+      "noFolder": "Niciun folder",
+      "deleteScenepacks_one": "",
+      "deleteScenepacks_other": ""
     },
     "newItem": {
       "titleScenepack": "Scenepack nou",
@@ -105,6 +109,8 @@
     "deleteConfirm": {
       "titleScenepack": "Sterge Scenepack",
       "messageScenepack": "Esti sigur ca vrei sa stergi acest Scenepack?",
+      "messageScenepacks_one": "",
+      "messageScenepacks_other": "",
       "noteFolder": "Toate Scenepack-urile din interiorul acestui folder vor fi mutate pe root."
     },
     "thumbnail": {
@@ -142,6 +148,7 @@
     "count_other": "",
     "addSelectedTooltip": "",
     "deselectAll": "",
+    "selectAll": "",
     "clear": "",
     "clearSelection": "",
     "addingProgress_one": "Se adauga {{count}} clip...",
