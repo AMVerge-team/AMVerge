@@ -278,13 +278,15 @@
     "categories": {
       "depth": "深度模型",
       "upscale": "超分辨率模型",
-      "vocals": ""
+      "vocals": "",
+      "characters": ""
     },
     "description": "此功能使用的模型权重。提前下载可实现快速离线导出。",
     "turnOn": {
       "depth": "请先在上方开启深度图处理，以管理其模型。",
       "upscale": "请先在上方开启超分辨率处理，以管理其模型。",
-      "vocals": ""
+      "vocals": "",
+      "characters": ""
     },
     "loading": "正在加载模型…",
     "count_one": "{{count}} 个模型",
