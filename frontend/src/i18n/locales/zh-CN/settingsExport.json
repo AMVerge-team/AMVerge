@@ -87,6 +87,11 @@
       "noGpu": "未找到 GPU 编码器，“自动”将使用 CPU。",
       "nvidiaMatrix": "NVIDIA 支持列表"
     },
+    "gpuDevice": {
+      "label": "",
+      "description": "",
+      "auto": ""
+    },
     "parallel": {
       "label": "并行编码",
       "locked": "仅适用于可同时运行多个编码任务的 GPU。",
@@ -215,6 +220,8 @@
       "label": "隐藏已关闭的功能",
       "description": "从应用中移除已关闭的功能，而不是显示为灰色。"
     },
+    "workspaceSection": "",
+    "aiFeaturesSection": "",
     "state": {
       "offDownloaded": "关 · 已下载",
       "onDownload": "开 · 首次使用时需下载约 {{size}}",
