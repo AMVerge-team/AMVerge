@@ -278,13 +278,15 @@
     "categories": {
       "depth": "",
       "upscale": "",
-      "vocals": ""
+      "vocals": "",
+      "characters": ""
     },
     "description": "",
     "turnOn": {
       "depth": "",
       "upscale": "",
-      "vocals": ""
+      "vocals": "",
+      "characters": ""
     },
     "loading": "",
     "count_one": "",
