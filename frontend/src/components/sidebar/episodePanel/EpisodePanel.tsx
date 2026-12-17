@@ -370,6 +370,63 @@ export default function EpisodePanel() {
   const [contextMenuDetection, setContextMenuDetection] = useState<
     "transnetv2_gpu" | "keyframe_detection" | "none" | null
   >(null);
+  const probedDetectionIdsRef = useRef<Set<string>>(new Set());
+
+  const contextMenuEpisode = contextMenu
+    ? episodes.find((e) => e.id === contextMenu.episodeId) ?? null
+    : null;
+  const resolvedContextMenuDetection =
+    contextMenuEpisode?.sceneDetectionMethod ?? contextMenuDetection;
+
+  useEffect(() => {
+    const missing = episodes.filter(
+      (ep) => !ep.sceneDetectionMethod && !probedDetectionIdsRef.current.has(ep.id)
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    const episodesPath = useGeneralSettingsStore.getState().episodesPath;
+    for (const ep of missing) {
+      probedDetectionIdsRef.current.add(ep.id);
+    }
+    void Promise.all(
+      missing.map(async (ep) => {
+        try {
+          const manifest = await loadEpisodeManifest(ep.id, episodesPath);
+          const method = manifest?.source?.sceneDetectionMethod;
+          if (
+            method === "transnetv2_gpu" ||
+            method === "keyframe_detection" ||
+            method === "none"
+          ) {
+            return { id: ep.id, method } as const;
+          }
+        } catch {
+          // episode manifest may not exist on disk yet
+        }
+        return null;
+      })
+    ).then((resolved) => {
+      if (cancelled) return;
+      const byId = new Map<string, "transnetv2_gpu" | "keyframe_detection" | "none">();
+      for (const item of resolved) {
+        if (item) byId.set(item.id, item.method);
+      }
+      if (byId.size === 0) return;
+      episodeRuntimeState.setEpisodes((prev) => {
+        let changed = false;
+        const next = prev.map((ep) => {
+          const method = byId.get(ep.id);
+          if (!method || ep.sceneDetectionMethod === method) return ep;
+          changed = true;
+          return { ...ep, sceneDetectionMethod: method };
+        });
+        return changed ? next : prev;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [episodes, episodeRuntimeState.setEpisodes]);
 
   useEffect(() => {
     if (!contextMenu) {
@@ -377,12 +434,8 @@ export default function EpisodePanel() {
       return;
     }
     const ep = episodes.find((e) => e.id === contextMenu.episodeId);
-    if (!ep) {
+    if (!ep || ep.sceneDetectionMethod) {
       setContextMenuDetection(null);
-      return;
-    }
-    if (ep.sceneDetectionMethod) {
-      setContextMenuDetection(ep.sceneDetectionMethod);
       return;
     }
     let cancelled = false;
@@ -394,6 +447,13 @@ export default function EpisodePanel() {
         const method = manifest?.source?.sceneDetectionMethod;
         if (method === "transnetv2_gpu" || method === "keyframe_detection" || method === "none") {
           setContextMenuDetection(method);
+          episodeRuntimeState.setEpisodes((prev) =>
+            prev.map((item) =>
+              item.id === ep.id && item.sceneDetectionMethod !== method
+                ? { ...item, sceneDetectionMethod: method }
+                : item
+            )
+          );
         } else {
           setContextMenuDetection(null);
         }
@@ -404,7 +464,7 @@ export default function EpisodePanel() {
     return () => {
       cancelled = true;
     };
-  }, [contextMenu, episodes]);
+  }, [contextMenu, episodes, episodeRuntimeState.setEpisodes]);
 
   const menusOpen =
     Boolean(contextMenu) ||
@@ -675,7 +735,7 @@ export default function EpisodePanel() {
           openRenameFolderModal={openRenameFolderModal}
           onRevealEpisode={handleRevealEpisode}
           onFindCharacters={(episodeIds) => useCharacterStore.getState().openModal(episodeIds)}
-          contextMenuDetectionMethod={contextMenuDetection}
+          contextMenuDetectionMethod={resolvedContextMenuDetection}
           onRedetectEpisode={handleRedetectEpisode}
           onDeleteEpisode={(id) => {
             if (multiSelectedIds.size > 1 && multiSelectedIds.has(id)) {
