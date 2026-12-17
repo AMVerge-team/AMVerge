@@ -40,6 +40,9 @@ export type AppState = {
   batchCurrentFile: string | null;
   /** whether the running export merges, for the terminal's command line */
   exportMerges: boolean;
+  /** overrides global settings in ImportTerminal while an explicit import/redetect runs */
+  activeDetectionMethod: string | null;
+  activeImportMethod: string | null;
   showLoaderCancel: boolean;
   loaderCancelLabel: string;
 };
@@ -93,6 +96,8 @@ export const DEFAULT_APP_STATE: AppState = {
   batchDone: 0,
   batchCurrentFile: null,
   exportMerges: false,
+  activeDetectionMethod: null,
+  activeImportMethod: null,
   showLoaderCancel: false,
   loaderCancelLabel: "Cancel",
 };

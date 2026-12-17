@@ -103,6 +103,8 @@ function App() {
 
   const sceneDetectionMethod = useGeneralSettingsStore((s) => s.sceneDetectionMethod);
   const importMethodSetting = useGeneralSettingsStore((s) => s.importMethod);
+  const activeDetectionMethod = useAppStateStore((s) => s.activeDetectionMethod);
+  const activeImportMethod = useAppStateStore((s) => s.activeImportMethod);
   const activeOperation = useAppStateStore((s) => s.activeOperation);
   const clearBgProgress = () => {
     useAppStateStore.setState((s) => ({ ...s, bgProgress: null, bgImportProgress: null, reencodeProgress: null }));
@@ -636,8 +638,8 @@ function App() {
             onAbort={previewsOnly ? handleAbortAndCloseBgProgress : handleAbort}
             commandLabel={batchCurrentFile || resumingEpisodeName || (previewsOnly ? openedEpisodeName : undefined) || undefined}
             operation={activeOperation ?? (resumingEpisodeId ? "resume" : previewsOnly ? "previews" : "import")}
-            detectionMethod={sceneDetectionMethod}
-            importMethod={importMethodSetting}
+            detectionMethod={activeDetectionMethod ?? sceneDetectionMethod}
+            importMethod={activeImportMethod ?? importMethodSetting}
             exportMerges={exportMerges}
             minimized={overlayMinimized}
             onToggleMinimize={() =>

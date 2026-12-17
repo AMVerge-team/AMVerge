@@ -95,6 +95,11 @@ export function useImportPipeline({ abortedRef }: Params) {
         const app = useAppStateStore.getState();
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
+        useAppStateStore.setState({
+          activeDetectionMethod: "none",
+          activeImportMethod: null,
+          batchCurrentFile: truncateFileName(name),
+        });
         setActiveOperation("import");
         setLoading(true);
         app.setSelectedClips(new Set());
@@ -127,6 +132,11 @@ export function useImportPipeline({ abortedRef }: Params) {
         }
       } finally {
         if (importGenRef.current === gen) {
+          useAppStateStore.setState({
+            activeDetectionMethod: null,
+            activeImportMethod: null,
+            batchCurrentFile: null,
+          });
           setLoading(false);
           setActiveOperation(null);
         }
@@ -159,6 +169,11 @@ export function useImportPipeline({ abortedRef }: Params) {
         const app = useAppStateStore.getState();
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
+        useAppStateStore.setState({
+          activeDetectionMethod: generalSettings.sceneDetectionMethod,
+          activeImportMethod: generalSettings.importMethod,
+          batchCurrentFile: truncateFileName(fileNameFromPath(file)),
+        });
         setActiveOperation("import");
         setLoading(true);
         app.setSelectedClips(new Set());
@@ -196,6 +211,11 @@ export function useImportPipeline({ abortedRef }: Params) {
         useAppStateStore.setState({ bgProgress: null });
       } finally {
         if (importGenRef.current === gen) {
+          useAppStateStore.setState({
+            activeDetectionMethod: null,
+            activeImportMethod: null,
+            batchCurrentFile: null,
+          });
           setLoading(false);
           setActiveOperation(null);
         }
@@ -227,6 +247,10 @@ export function useImportPipeline({ abortedRef }: Params) {
         const app = useAppStateStore.getState();
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
+        useAppStateStore.setState({
+          activeDetectionMethod: generalSettings.sceneDetectionMethod,
+          activeImportMethod: generalSettings.importMethod,
+        });
         setActiveOperation("import");
         // batch shows the minimizable full loader; bgimportprogress lets closing the card abort the rest
         setLoading(true);
@@ -320,6 +344,10 @@ export function useImportPipeline({ abortedRef }: Params) {
         }
       } finally {
         if (importGenRef.current === gen) {
+          useAppStateStore.setState({
+            activeDetectionMethod: null,
+            activeImportMethod: null,
+          });
           setLoading(false);
           setActiveOperation(null);
           setBgImportProgress(null);
@@ -419,9 +447,15 @@ export function useImportPipeline({ abortedRef }: Params) {
       });
 
       try {
+        const redetectImportMethod = episode.importMethod ?? generalSettings.importMethod;
         const app = useAppStateStore.getState();
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
+        useAppStateStore.setState({
+          activeDetectionMethod: targetMethod,
+          activeImportMethod: redetectImportMethod,
+          batchCurrentFile: truncateFileName(fileNameFromPath(episode.videoPath)),
+        });
         setActiveOperation("import");
         setLoading(true);
         app.setSelectedClips(new Set());
@@ -434,7 +468,7 @@ export function useImportPipeline({ abortedRef }: Params) {
         const { episodeEntry, sceneCount } = await runEpisodeImport(episode.videoPath, newEpisodeId, {
           focusGrid: true,
           folderId: episode.folderId,
-          importMethod: episode.importMethod ?? generalSettings.importMethod,
+          importMethod: redetectImportMethod,
           detection: targetMethod,
           displayName: episode.displayName,
           replaceEpisodeId: episodeId,
@@ -515,6 +549,11 @@ export function useImportPipeline({ abortedRef }: Params) {
         useAppStateStore.setState({ bgProgress: null });
       } finally {
         if (importGenRef.current === gen) {
+          useAppStateStore.setState({
+            activeDetectionMethod: null,
+            activeImportMethod: null,
+            batchCurrentFile: null,
+          });
           setLoading(false);
           setActiveOperation(null);
         }
