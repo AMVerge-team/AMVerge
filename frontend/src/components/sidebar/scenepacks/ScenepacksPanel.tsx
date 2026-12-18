@@ -2,7 +2,7 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import type React from "react";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { FaLayerGroup, FaFolderPlus, FaSortAlphaDown, FaSortAlphaUp, FaTrashAlt, FaSearch, FaTimes, FaSpinner, FaFolderOpen } from '../../icons/animated';
+import { FaChevronRight, FaLayerGroup, FaFolderPlus, FaSortAlphaDown, FaSortAlphaUp, FaTrashAlt, FaSearch, FaTimes, FaSpinner, FaFolderOpen } from '../../icons/animated';
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import Tooltip from "../../common/Tooltip";
 import HoverMarqueeText from "../../common/HoverMarqueeText";
@@ -417,7 +417,7 @@ export function ScenepacksPanel() {
             }}
           />
         ) : (
-          <FaLayerGroup className="episode-panel-import-icon" aria-hidden="true" />
+          <FaLayerGroup className="episode-panel-import-icon scenepack-row-icon" aria-hidden="true" />
         )}
         <HoverMarqueeText
           text={sp.name}
@@ -494,7 +494,7 @@ export function ScenepacksPanel() {
               aria-label={isExpanded ? t("episodePanel.row.collapseFolder") : t("episodePanel.row.expandFolder")}
               tabIndex={-1}
             >
-              ▸
+              <FaChevronRight className="episode-panel-caret-icon" aria-hidden="true" />
             </button>
           </Tooltip>
           <HoverMarqueeText
