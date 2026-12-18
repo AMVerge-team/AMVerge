@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
 import { showNotice } from "../features/notice/notice";
-import { EpisodeEntry } from "../types/domain";
+import { ClipItem, EpisodeEntry } from "../types/domain";
 import { fileNameFromPath, truncateFileName } from "../utils/episodeUtils";
 import { buildEpisodeCacheId, logImportError } from "../features/import/manifest";
 import {
@@ -33,6 +33,22 @@ import { VIDEO_EXTENSIONS } from "../utils/videoExtensions";
 type Params = {
   abortedRef: React.RefObject<boolean>;
 };
+
+// preserves any clip_ready/thumbnail_ready patches that landed once reencode started before import resolved
+function mergeLiveClipPatches(snapshot: ClipItem[], liveClips?: ClipItem[]): ClipItem[] {
+  if (!liveClips || liveClips.length === 0) return snapshot;
+  const byId = new Map(liveClips.map((c) => [c.id, c]));
+  return snapshot.map((clip) => {
+    const live = byId.get(clip.id);
+    if (!live) return clip;
+    return {
+      ...clip,
+      clipPath: clip.clipPath ?? live.clipPath,
+      clipMode: clip.clipMode ?? live.clipMode,
+      thumbnailReady: clip.thumbnailReady || live.thumbnailReady,
+    };
+  });
+}
 
 export function useImportPipeline({ abortedRef }: Params) {
   const episodeState = useEpisodePanelRuntimeStore();
@@ -187,13 +203,18 @@ export function useImportPipeline({ abortedRef }: Params) {
         const { episodeEntry, sceneCount } = await runImportPipeline(file, episodeId);
 
         // replace, not duplicate, the entry the streaming listener may have added
-        episodeState.setEpisodes((prev) => [
-          episodeEntry,
-          ...prev.filter((ep) => ep.id !== episodeId),
-        ]);
+        let finalClips = episodeEntry.clips;
+        episodeState.setEpisodes((prev) => {
+          const live = prev.find((ep) => ep.id === episodeId);
+          finalClips = mergeLiveClipPatches(episodeEntry.clips, live?.clips);
+          return [
+            { ...episodeEntry, clips: finalClips },
+            ...prev.filter((ep) => ep.id !== episodeId),
+          ];
+        });
         episodeState.setSelectedEpisodeId(episodeId);
         episodeState.setOpenedEpisodeId(episodeId);
-        useAppStateStore.setState({ clips: episodeEntry.clips });
+        useAppStateStore.setState({ clips: finalClips });
 
         console.info("[import] detect_scenes completed", {
           mode: "single",
@@ -487,29 +508,33 @@ export function useImportPipeline({ abortedRef }: Params) {
         };
         redetectedEntry = mergedEntry;
 
+        let finalClips = mergedEntry.clips;
         episodeState.setEpisodes((prev) => {
+          const live = prev.find((ep) => ep.id === newEpisodeId);
+          finalClips = mergeLiveClipPatches(mergedEntry.clips, live?.clips);
+          const entryWithLiveClips: EpisodeEntry = { ...mergedEntry, clips: finalClips };
           const oldIdx = prev.findIndex((ep) => ep.id === episodeId);
           if (oldIdx !== -1) {
             const next = prev.filter((ep) => ep.id !== newEpisodeId);
             const replaceIdx = next.findIndex((ep) => ep.id === episodeId);
             if (replaceIdx !== -1) {
-              next[replaceIdx] = mergedEntry;
+              next[replaceIdx] = entryWithLiveClips;
               return next;
             }
           }
           const newIdx = prev.findIndex((ep) => ep.id === newEpisodeId);
           if (newIdx !== -1) {
             const next = [...prev];
-            next[newIdx] = mergedEntry;
+            next[newIdx] = entryWithLiveClips;
             return next;
           }
-          return [mergedEntry, ...prev];
+          return [entryWithLiveClips, ...prev];
         });
 
         episodeState.setSelectedEpisodeId(newEpisodeId);
         episodeState.setOpenedEpisodeId(newEpisodeId);
         useEpisodePanelMetadataStore.getState().setLastOpenedEpisodeId(newEpisodeId);
-        useAppStateStore.setState({ clips: mergedEntry.clips });
+        useAppStateStore.setState({ clips: finalClips });
 
         console.info("[import] redetect completed", {
           episodeId,

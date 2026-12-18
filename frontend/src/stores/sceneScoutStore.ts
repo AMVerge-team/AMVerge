@@ -1204,10 +1204,19 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
       stopQueue: async () => {
         const state = get();
-        if (state.queueRunState === "idle" || state.queueRunState === "paused") return;
+        if (state.queueRunState === "idle") return;
         queueStopRequested = true;
         queuePauseRequested = false;
         importAbortRef.current = true;
+        if (state.queueRunState === "paused") {
+          set({
+            queueRunState: "idle",
+            queueActiveItemId: null,
+            queueActiveDatabase: null,
+            queueSession: EMPTY_QUEUE_SESSION,
+          });
+          return;
+        }
         await Promise.allSettled([
           invoke("abort_scout_index"),
           invoke("abort_detect_scenes"),

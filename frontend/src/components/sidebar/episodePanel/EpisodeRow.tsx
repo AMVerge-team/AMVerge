@@ -2,7 +2,7 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import type React from "react";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { FaFolderOpen, FaImage, FaPlay, FaVideo } from '../../icons/animated';
+import { FaFolderOpen, FaImage, FaPlay, FaTrashAlt, FaVideo } from '../../icons/animated';
 import Tooltip from "../../common/Tooltip";
 import HoverMarqueeText from "../../common/HoverMarqueeText";
 import { useAppStateStore } from "../../../stores/appStore";
@@ -31,6 +31,7 @@ type EpisodeRowProps = {
   openContextMenu: (episodeId: string, e: React.MouseEvent) => void;
   onOpenEpisode: (episodeId: string) => void;
   onRevealEpisode?: (episodeId: string) => void;
+  onDeleteEpisode?: (episodeId: string) => void;
 };
 
 // memoized: a big library re-rendered every row on each selection and each frame of an import
@@ -47,6 +48,7 @@ export default memo(function EpisodeRow({
   openContextMenu,
   onOpenEpisode,
   onRevealEpisode,
+  onDeleteEpisode,
 }: EpisodeRowProps) {
   const { t } = useTranslation("library");
 
@@ -129,16 +131,34 @@ export default memo(function EpisodeRow({
           </span>
         </Tooltip>
       )}
+      <span className="episode-panel-count">{episode.clips.length}</span>
       <Tooltip content={getRevealInFileManagerLabel()} side="right">
         <button
           type="button"
-          className="episode-panel-import-icon episode-folder-btn"
+          className="episode-panel-import-icon episode-folder-btn episode-row-hover-action"
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
           onClick={handleReveal}
           aria-label={getRevealInFileManagerLabel()}
         >
-          <FaFolderOpen />
+          <FaFolderOpen aria-hidden="true" />
+        </button>
+      </Tooltip>
+      <Tooltip content={t("common:delete")} side="right">
+        <button
+          type="button"
+          className="episode-panel-import-icon episode-folder-btn episode-delete-btn episode-row-hover-action"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDeleteEpisode?.(episode.id);
+          }}
+          aria-label={t("common:delete")}
+        >
+          <FaTrashAlt aria-hidden="true" />
         </button>
       </Tooltip>
     </div>

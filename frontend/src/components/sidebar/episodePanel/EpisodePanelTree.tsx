@@ -35,8 +35,10 @@ type EpisodePanelTreeProps = {
 
   onOpenEpisode: (episodeId: string) => void;
   onRevealEpisode?: (episodeId: string) => void;
+  onDeleteEpisode?: (episodeId: string) => void;
   onSelectFolder: (folderId: string | null) => void;
   onToggleFolderExpanded: (folderId: string) => void;
+  onDeleteFolder?: (folderId: string) => void;
   forceExpanded?: boolean;
 };
 
@@ -56,13 +58,15 @@ export default function EpisodePanelTree({
   openFolderContextMenu,
   onOpenEpisode,
   onRevealEpisode,
+  onDeleteEpisode,
   onSelectFolder,
   onToggleFolderExpanded,
+  onDeleteFolder,
   forceExpanded = false,
 }: EpisodePanelTreeProps) {
   // stable handlers that call the newest ones, so memoized rows skip renders they don't need
-  const latest = useRef({ beginPointerDrag, handleEpisodeClick, openContextMenu, onOpenEpisode, onRevealEpisode });
-  latest.current = { beginPointerDrag, handleEpisodeClick, openContextMenu, onOpenEpisode, onRevealEpisode };
+  const latest = useRef({ beginPointerDrag, handleEpisodeClick, openContextMenu, onOpenEpisode, onRevealEpisode, onDeleteEpisode });
+  latest.current = { beginPointerDrag, handleEpisodeClick, openContextMenu, onOpenEpisode, onRevealEpisode, onDeleteEpisode };
   const rowHandlers = useMemo(
     () => ({
       beginPointerDrag: (source: PointerDragSource) => (e: React.PointerEvent) =>
@@ -73,9 +77,40 @@ export default function EpisodePanelTree({
         latest.current.openContextMenu(episodeId, e),
       onOpenEpisode: (episodeId: string) => latest.current.onOpenEpisode(episodeId),
       onRevealEpisode: (episodeId: string) => latest.current.onRevealEpisode?.(episodeId),
+      onDeleteEpisode: (episodeId: string) => latest.current.onDeleteEpisode?.(episodeId),
     }),
     []
   );
+
+  const folderClipCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const compute = (folderId: string, visited: Set<string>): number => {
+      const cached = counts.get(folderId);
+      if (cached !== undefined) return cached;
+      if (visited.has(folderId)) return 0;
+      visited.add(folderId);
+
+      let total = 0;
+      for (const ep of episodesByFolderId.get(folderId) ?? []) {
+        total += ep.clips.length;
+      }
+      for (const child of foldersByParentId.get(folderId) ?? []) {
+        total += compute(child.id, visited);
+      }
+      counts.set(folderId, total);
+      return total;
+    };
+
+    for (const folderId of episodesByFolderId.keys()) {
+      compute(folderId, new Set());
+    }
+    for (const children of foldersByParentId.values()) {
+      for (const folder of children) {
+        compute(folder.id, new Set());
+      }
+    }
+    return counts;
+  }, [episodesByFolderId, foldersByParentId]);
 
   const renderEpisodeRow = (
     episode: Episode,
@@ -116,6 +151,7 @@ export default function EpisodePanelTree({
         <FolderRow
           folder={folder}
           depth={depth}
+          clipCount={folderClipCounts.get(folder.id) ?? 0}
           isSelected={selectedFolderId === folder.id}
           isDropTarget={isDropFolder}
           beginPointerDrag={beginPointerDrag}
@@ -123,6 +159,7 @@ export default function EpisodePanelTree({
           openFolderContextMenu={openFolderContextMenu}
           onSelectFolder={onSelectFolder}
           onToggleFolderExpanded={onToggleFolderExpanded}
+          onDeleteFolder={onDeleteFolder}
         />
 
         {isExpanded && (childFolders.length > 0 || folderEpisodes.length > 0) && (

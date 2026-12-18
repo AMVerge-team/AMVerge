@@ -241,6 +241,7 @@ body.is-resizing-sidebar {
     margin-bottom: 1px;
     border: 1px solid transparent;
     box-sizing: border-box;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .episode-panel-row:hover {
@@ -310,7 +311,7 @@ body.is-resizing-sidebar {
     opacity: 0.75;
 }
 
-.episode-panel-import-icon:hover {
+.episode-panel-import-icon:hover:not(:disabled) {
     background: var(--accent);
     border-color: var(--accent);
     color: #000000;
@@ -319,15 +320,55 @@ body.is-resizing-sidebar {
     transform: translateY(-1px);
 }
 
-.episode-panel-import-icon:active {
+.episode-panel-import-icon:active:not(:disabled) {
     transform: translateY(0);
 }
 
-.episode-panel-row:hover .episode-panel-import-icon,
-.episode-panel-row.is-open .episode-panel-import-icon,
-.episode-panel-row.is-focused .episode-panel-import-icon,
-.episode-panel-row.is-multi-selected .episode-panel-import-icon {
+.episode-panel-import-icon:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.episode-panel-row:hover .episode-panel-import-icon:not(.episode-row-hover-action),
+.episode-panel-row.is-open .episode-panel-import-icon:not(.episode-row-hover-action),
+.episode-panel-row.is-focused .episode-panel-import-icon:not(.episode-row-hover-action),
+.episode-panel-row.is-multi-selected .episode-panel-import-icon:not(.episode-row-hover-action) {
     opacity: 1;
+}
+
+/* row action buttons slide open on hover/focus next to the clip count */
+.episode-panel-row .episode-row-hover-action {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    margin-left: -8px;
+    transition: width 0.16s ease, margin-left 0.16s ease, opacity 0.16s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.episode-panel-row .tooltip-anchor.episode-row-hover-action {
+    height: 28px;
+    margin-top: -2px;
+    margin-bottom: -2px;
+    border: none;
+}
+
+.episode-panel-row:hover .episode-row-hover-action,
+.episode-panel-row:focus-within .episode-row-hover-action,
+.episode-panel-row .episode-row-hover-action.has-hidden {
+    width: 24px;
+    margin-left: 0;
+    border-width: 1px;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.episode-panel-row:hover .tooltip-anchor.episode-row-hover-action,
+.episode-panel-row:focus-within .tooltip-anchor.episode-row-hover-action {
+    border-width: 0;
 }
 
 /* a paused import stays visible without hovering, so it is never forgotten */

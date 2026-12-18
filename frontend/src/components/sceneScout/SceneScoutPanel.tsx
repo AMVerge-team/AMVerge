@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
-import { FaCheck, FaChevronRight, FaDatabase, FaEye, FaEyeSlash, FaPlus, FaSearch, FaSpinner, FaTimes, FaTrashAlt, FaVideo } from '../icons/animated';
+import { FaCheck, FaChevronRight, FaDatabase, FaEdit, FaEye, FaEyeSlash, FaFolderOpen, FaPlus, FaRedo, FaSearch, FaSpinner, FaSyncAlt, FaTimes, FaTrashAlt, FaVideo } from '../icons/animated';
 import { FiDatabase } from '../icons/animated';
-import { FaEdit, FaFolderOpen, FaRedo, FaSyncAlt } from "react-icons/fa";
 import { DatabaseImportIcon } from "../icons/ToolbarIcons";
 
 import ModalShell from "../common/ModalShell";
@@ -178,13 +177,13 @@ export function SceneScoutPanel() {
     void loadDatabases();
   }, [loadDatabases]);
 
-  // the eye on a searched database shows whether any of its episodes are hidden, which needs its episode list
+  // the eye on a database shows whether any of its episodes are hidden, which needs its episode list
   useEffect(() => {
     if (hiddenVideos.length === 0) return;
-    for (const path of selectedDatabases) {
-      if (!useSceneScoutStore.getState().videosByDatabase[path]) void loadVideos(path);
+    for (const db of databases) {
+      if (!useSceneScoutStore.getState().videosByDatabase[db.path]) void loadVideos(db.path);
     }
-  }, [hiddenVideos.length, selectedDatabases, loadVideos]);
+  }, [hiddenVideos.length, databases, loadVideos]);
 
   // another menu took the slot, so this one is stale
   useEffect(() => {
@@ -352,6 +351,22 @@ export function SceneScoutPanel() {
           <span className="episode-panel-count">
             {video.status === "indexing" ? "..." : video.sceneCount}
           </span>
+          <Tooltip content={getRevealInFileManagerLabel()} side="right">
+            <button
+              type="button"
+              className="episode-panel-import-icon episode-folder-btn episode-row-hover-action"
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                revealPath(video.filepath);
+              }}
+              aria-label={getRevealInFileManagerLabel()}
+            >
+              <FaFolderOpen aria-hidden="true" />
+            </button>
+          </Tooltip>
           <Tooltip
             content={
               isVideoIndexing
@@ -363,8 +378,9 @@ export function SceneScoutPanel() {
           >
             <button
               type="button"
-              className="episode-panel-import-icon episode-folder-btn episode-delete-btn"
+              className="episode-panel-import-icon episode-folder-btn episode-delete-btn episode-row-hover-action"
               disabled={isVideoIndexing}
+              onDoubleClick={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 setVideosToDelete({ videos: deleteTargets, database });
@@ -395,9 +411,9 @@ export function SceneScoutPanel() {
     if (isExpanded) rowClass += " is-open";
     if (searched) rowClass += " is-search-active";
 
-    const hiddenHere = searched
-      ? (videosByDatabase[path] ?? []).filter((v) => hiddenVideos.some((h) => samePath(h, v.filepath))).length
-      : 0;
+    const hiddenHere = (videosByDatabase[path] ?? []).filter((v) =>
+      hiddenVideos.some((h) => samePath(h, v.filepath))
+    ).length;
 
     return (
       <div key={path} className="episode-panel-folder">
@@ -471,29 +487,43 @@ export function SceneScoutPanel() {
             </Tooltip>
           )}
           <span className="episode-panel-count">{database.sceneCount}</span>
-          {searched && (
-            <Tooltip content={hiddenHere > 0 ? `${hiddenHere} episodes hidden from searches` : "Choose which episodes are searched"}>
-              <button
-                type="button"
-                className={`episode-panel-import-icon episode-folder-btn scout-visibility-btn scout-row-hover-action${hiddenHere > 0 ? " has-hidden" : ""}`}
-                onDoubleClick={stop}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const anchor = e.currentTarget;
-                  setVisibilityFor((current) =>
-                    current && samePath(current.database.path, path) ? null : { database, anchor }
-                  );
-                }}
-                aria-label={`Episodes searched in ${database.name}`}
-              >
-                {hiddenHere > 0 ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
-              </button>
-            </Tooltip>
-          )}
+          <Tooltip content={hiddenHere > 0 ? `${hiddenHere} episodes hidden from searches` : "Choose which episodes are searched"}>
+            <button
+              type="button"
+              className={`episode-panel-import-icon episode-folder-btn scout-visibility-btn scout-row-hover-action episode-row-hover-action${hiddenHere > 0 ? " has-hidden" : ""}`}
+              onDoubleClick={stop}
+              onClick={(e) => {
+                e.stopPropagation();
+                const anchor = e.currentTarget;
+                setVisibilityFor((current) =>
+                  current && samePath(current.database.path, path) ? null : { database, anchor }
+                );
+              }}
+              aria-label={`Episodes searched in ${database.name}`}
+            >
+              {hiddenHere > 0 ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
+            </button>
+          </Tooltip>
+          <Tooltip content={getRevealInFileManagerLabel()} side="right">
+            <button
+              type="button"
+              className="episode-panel-import-icon episode-folder-btn scout-row-hover-action episode-row-hover-action"
+              onPointerDown={stop}
+              onMouseDown={stop}
+              onDoubleClick={stop}
+              onClick={(e) => {
+                e.stopPropagation();
+                revealPath(path);
+              }}
+              aria-label={getRevealInFileManagerLabel()}
+            >
+              <FaFolderOpen aria-hidden="true" />
+            </button>
+          </Tooltip>
           <Tooltip content="Delete collection from disk">
             <button
               type="button"
-              className="episode-panel-import-icon episode-folder-btn episode-delete-btn scout-row-hover-action"
+              className="episode-panel-import-icon episode-folder-btn episode-delete-btn scout-row-hover-action episode-row-hover-action"
               onDoubleClick={stop}
               onClick={(e) => {
                 e.stopPropagation();
@@ -630,7 +660,7 @@ export function SceneScoutPanel() {
         )}
       </div>
 
-      {visibilityFor && inSearch(visibilityFor.database.path) && (
+      {visibilityFor && (
         <EpisodeVisibilityPopover
           database={visibilityFor.database}
           anchor={visibilityFor.anchor}

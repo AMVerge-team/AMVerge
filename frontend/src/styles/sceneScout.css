@@ -1558,7 +1558,6 @@ body.scene-scout-resizing {
 .scene-scout-db-row {
     gap: 5px;
     user-select: none;
-    transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .scene-scout-db-row.is-search-active .scene-scout-row-icon {
@@ -1593,36 +1592,8 @@ body.scene-scout-resizing {
     color: var(--accent);
 }
 
-.scene-scout-db-row .scout-row-hover-action,
-.scout-video-row .episode-delete-btn {
-    width: 0;
-    min-width: 0;
-    padding: 0;
-    border-width: 0;
-    overflow: hidden;
-    opacity: 0;
-    pointer-events: none;
-    transition: width 0.16s ease, margin-left 0.16s ease, opacity 0.16s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.scene-scout-db-row .scout-row-hover-action {
+.scene-scout-db-row .episode-row-hover-action {
     margin-left: -5px;
-}
-
-.scout-video-row .episode-delete-btn {
-    margin-left: -8px;
-}
-
-.scene-scout-db-row:hover .scout-row-hover-action,
-.scene-scout-db-row:focus-within .scout-row-hover-action,
-.scene-scout-db-row .scout-row-hover-action.has-hidden,
-.scout-video-row:hover .episode-delete-btn,
-.scout-video-row:focus-within .episode-delete-btn {
-    width: 24px;
-    margin-left: 0;
-    border-width: 1px;
-    opacity: 1;
-    pointer-events: auto;
 }
 
 .info-modal.scout-guide-modal {
@@ -1825,7 +1796,7 @@ body.scene-scout-resizing {
     box-shadow: none;
 }
 
-.episode-panel-import-icon.episode-delete-btn:hover {
+.episode-panel-import-icon.episode-delete-btn:hover:not(:disabled) {
     background: #ef4444;
     border-color: #ef4444;
     color: #ffffff;
@@ -1992,48 +1963,6 @@ body.scene-scout-resizing {
     font-family: var(--app-font);
     font-size: 1.25rem;
     font-weight: 500;
-}
-
-/* quiet status indicator (dot + label), no pill box */
-.scout-queue-run-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 2px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: rgba(255, 255, 255, 0.65);
-}
-
-.scout-queue-run-pill::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.45);
-}
-
-.scout-queue-run-pill.is-running {
-    color: var(--accent);
-}
-
-.scout-queue-run-pill.is-running::before {
-    background: var(--accent);
-    box-shadow: 0 0 6px var(--accent);
-}
-
-.scout-queue-run-pill.is-pausing {
-    color: #fbbf24;
-}
-
-.scout-queue-run-pill.is-pausing::before {
-    background: #fbbf24;
-}
-
-.scout-queue-run-pill.is-paused {
-    color: rgba(255, 255, 255, 0.65);
 }
 
 /* setup block: single compact row */

@@ -500,10 +500,11 @@ export function CollectionQueueModal() {
     return true;
   };
 
-  const handleStart = async (scope: "single" | "all") => {
-    if (!activeTab) return;
+  const handleStart = async (scope: "single" | "all", dbOverride?: string | null) => {
+    const targetDb = dbOverride ?? activeTab;
+    if (!targetDb) return;
     setLocalError("");
-    const res = await startQueue(activeTab, scope);
+    const res = await startQueue(targetDb, scope);
     if (!res.ok && res.message) {
       setLocalError(res.message);
     }
@@ -1205,9 +1206,19 @@ export function CollectionQueueModal() {
                       <span>{t("queue.stop")}</span>
                     </button>
                   </>
-                ) : queueRunState === "pausing" ? (
+                ) : queueRunState === "pausing" || queueRunState === "paused" ? (
                   <>
-                    <button type="button" className="scout-queue-footer-btn" onClick={cancelPause}>
+                    <button
+                      type="button"
+                      className="scout-queue-footer-btn"
+                      onClick={() => {
+                        if (queueRunState === "pausing") {
+                          cancelPause();
+                        } else {
+                          void handleStart(queueRunScope, queueActiveDatabase || activeTab);
+                        }
+                      }}
+                    >
                       <FaPlay size={11} aria-hidden="true" />
                       <span>{t("queue.resume")}</span>
                     </button>
@@ -1235,9 +1246,7 @@ export function CollectionQueueModal() {
                       onClick={() => void handleStart("single")}
                     >
                       <FaPlay size={11} aria-hidden="true" />
-                      <span>
-                        {queueRunState === "paused" ? t("queue.resumeQueue") : t("queue.startQueue")}
-                      </span>
+                      <span>{t("queue.startQueue")}</span>
                     </button>
                   </>
                 )}

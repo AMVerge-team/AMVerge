@@ -107,6 +107,36 @@ export function ScenepacksPanel() {
   const displayRootFolders = displayFolders.get(null) ?? [];
   const flatScenepackOrder = filteredStructure.flatScenepackOrder;
 
+  const folderClipCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const compute = (folderId: string, visited: Set<string>): number => {
+      const cached = counts.get(folderId);
+      if (cached !== undefined) return cached;
+      if (visited.has(folderId)) return 0;
+      visited.add(folderId);
+
+      let total = 0;
+      for (const sp of displayScenepacksByFolder.get(folderId) ?? []) {
+        total += sp.clips.length;
+      }
+      for (const child of displayFolders.get(folderId) ?? []) {
+        total += compute(child.id, visited);
+      }
+      counts.set(folderId, total);
+      return total;
+    };
+
+    for (const folderId of displayScenepacksByFolder.keys()) {
+      compute(folderId, new Set());
+    }
+    for (const children of displayFolders.values()) {
+      for (const folder of children) {
+        compute(folder.id, new Set());
+      }
+    }
+    return counts;
+  }, [displayFolders, displayScenepacksByFolder]);
+
   const clearClickGesture = useCallback(() => {
     clickGestureRef.current = { key: null, ts: 0 };
   }, []);
@@ -434,21 +464,74 @@ export function ScenepacksPanel() {
           content={sp.clips.length === 0 ? t("scenepacks.row.nothingStored") : getRevealInFileManagerLabel()}
           side="right"
         >
-          <span className="tooltip-anchor">
+          {sp.clips.length === 0 ? (
+            <span className="tooltip-anchor episode-row-hover-action">
+              <button
+                type="button"
+                className="episode-panel-import-icon episode-folder-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                disabled
+                aria-label={getRevealInFileManagerLabel()}
+              >
+                <FaFolderOpen aria-hidden="true" />
+              </button>
+            </span>
+          ) : (
             <button
               type="button"
-              className="episode-panel-import-icon episode-folder-btn"
+              className="episode-panel-import-icon episode-folder-btn episode-row-hover-action"
               onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 void revealScenepackStorage(sp);
               }}
-              disabled={sp.clips.length === 0}
               aria-label={getRevealInFileManagerLabel()}
             >
-              <FaFolderOpen />
+              <FaFolderOpen aria-hidden="true" />
             </button>
-          </span>
+          )}
+        </Tooltip>
+        <Tooltip
+          content={
+            isMulti && multiSelectedIds.size > 1
+              ? t("scenepacks.menu.deleteScenepacks", {
+                  count: multiSelectedIds.size,
+                  defaultValue: "Delete {{count}} scenepacks",
+                })
+              : t("common:delete")
+          }
+          side="right"
+        >
+          <button
+            type="button"
+            className="episode-panel-import-icon episode-folder-btn episode-delete-btn episode-row-hover-action"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isMulti && multiSelectedIds.size > 1) {
+                const ids = [...multiSelectedIds];
+                setConfirmDelete({
+                  kind: "scenepacks",
+                  ids,
+                  name: t("scenepacks.scenepackCount", {
+                    count: ids.length,
+                    defaultValue: "{{count}} scenepacks",
+                  }),
+                });
+              } else {
+                setConfirmDelete({ kind: "scenepack", id: sp.id, name: sp.name });
+              }
+            }}
+            aria-label={t("common:delete")}
+          >
+            <FaTrashAlt aria-hidden="true" />
+          </button>
         </Tooltip>
       </div>
     );
@@ -502,6 +585,23 @@ export function ScenepacksPanel() {
             className="episode-panel-folder-name"
             hoverTargetSelector=".episode-panel-row"
           />
+          <span className="episode-panel-count">{folderClipCounts.get(folder.id) ?? 0}</span>
+          <Tooltip content={t("common:delete")} side="right">
+            <button
+              type="button"
+              className="episode-panel-import-icon episode-folder-btn episode-delete-btn episode-row-hover-action"
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmDelete({ kind: "folder", id: folder.id, name: folder.name });
+              }}
+              aria-label={t("common:delete")}
+            >
+              <FaTrashAlt aria-hidden="true" />
+            </button>
+          </Tooltip>
         </div>
         {isExpanded && (children.length > 0 || items.length > 0) && (
           <div className="episode-panel-folder-children">

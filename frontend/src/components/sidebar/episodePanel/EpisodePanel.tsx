@@ -609,8 +609,16 @@ export default function EpisodePanel() {
             openFolderContextMenu={openFolderContextMenu}
             onOpenEpisode={handleOpenEpisode}
             onRevealEpisode={handleRevealEpisode}
+            onDeleteEpisode={(id) => {
+              if (multiSelectedIds.size > 1 && multiSelectedIds.has(id)) {
+                confirmDeleteEpisodes([...multiSelectedIds]);
+              } else {
+                confirmDeleteEpisode(id);
+              }
+            }}
             onSelectFolder={handleSelectFolder}
             onToggleFolderExpanded={handleToggleFolderExpanded}
+            onDeleteFolder={(id) => confirmDeleteFolder(id)}
             forceExpanded={isSearching}
           />
 

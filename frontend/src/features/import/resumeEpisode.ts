@@ -77,9 +77,14 @@ export async function finishEpisodeClips(episodeId: string, options: FinishOptio
   const specs = buildResumeSpecs(episode, scenes);
   if (specs.length === 0) return;
 
-  const total = episode.clips.length;
-  let done = total - episode.clips.filter(isResumable).length;
+  const queuedSceneIndices = new Set(
+    specs.map((s) => s.scene_index).filter((idx): idx is number => typeof idx === "number")
+  );
+  const completedSceneIndices = new Set<number>();
+  const total = specs.length;
+  let done = 0;
   const label = t("jobs:import.finishingClips", { name: episode.displayName });
+  const percent = () => (done >= total ? 100 : Math.min(99, Math.floor((done / total) * 100)));
   // a running import owns the mini window's main bar, so this reports on the bar under it
   const progressUpdate = () =>
     quiet
@@ -87,10 +92,19 @@ export async function finishEpisodeClips(episodeId: string, options: FinishOptio
       : {
           reencodeProgress: { done, total },
           ...(useAppStateStore.getState().activeOperation !== "import"
-            ? { progress: Math.round((done / total) * 100), progressMsg: label }
+            ? { progress: percent(), progressMsg: label }
             : {}),
         };
   if (!quiet) useAppStateStore.setState({ resumingEpisodeId: episodeId, ...progressUpdate() });
+
+  // if import was still tearing down when resume began, sync the bar the moment import finishes
+  const unsubOperation = quiet
+    ? null
+    : useAppStateStore.subscribe((state, prev) => {
+        if (prev.activeOperation === "import" && state.activeOperation !== "import") {
+          useAppStateStore.setState(progressUpdate());
+        }
+      });
 
   console.info("[resume] finishing episode clips", { episodeId, clips: specs.length, quiet, lowPriority });
 
@@ -115,7 +129,10 @@ export async function finishEpisodeClips(episodeId: string, options: FinishOptio
     episode_cache_id?: string | null;
   }>("clip_ready", (e) => {
     if (!isMine(e.payload)) return;
-    done = Math.min(total, done + 1);
+    if (queuedSceneIndices.has(e.payload.scene_index) && !completedSceneIndices.has(e.payload.scene_index)) {
+      completedSceneIndices.add(e.payload.scene_index);
+      done = Math.min(total, completedSceneIndices.size);
+    }
     patch(e.payload.scene_index, {
       clipPath: e.payload.clip_path ?? undefined,
       clipMode: e.payload.clip_mode || undefined,
@@ -135,6 +152,7 @@ export async function finishEpisodeClips(episodeId: string, options: FinishOptio
     console.error("[resume] failed:", err);
   } finally {
     patches.flushNow();
+    unsubOperation?.();
     unlistenClip();
     unlistenThumb();
     if (!quiet) useAppStateStore.setState({ resumingEpisodeId: null, reencodeProgress: null });
