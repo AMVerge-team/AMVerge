@@ -6,7 +6,7 @@ import { errorText, showNotice } from "../notice/notice";
 import { logScopedError } from "../../utils/errorHandling";
 import { useAppStateStore } from "../../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
-import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
+import { samePath, useSceneScoutStore, isScoutDatabaseReady } from "../../stores/sceneScoutStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import type { ClipItem, EpisodeEntry } from "../../types/domain";
 import { scoutAddVideo, scoutListVideos, scoutListVideosBatch } from "./api";
@@ -218,4 +218,92 @@ export async function syncDatabaseNewClips(sync: PendingDatabaseSync): Promise<v
 
 export function useEpisodeListForSync() {
   return useEpisodePanelRuntimeStore((s) => s.episodes);
+}
+
+/** returns ready Scene Scout collections that already index `videoPath` */
+export async function findDatabasesForVideo(videoPath: string): Promise<ScoutDatabase[]> {
+  await ensureScoutVideosLoaded();
+  const { databases, videosByDatabase } = useSceneScoutStore.getState();
+  return databases.filter((db) => {
+    if (!isScoutDatabaseReady(db)) return false;
+    const list = videosByDatabase[db.path] ?? [];
+    return list.some((v) => samePath(v.filepath, videoPath));
+  });
+}
+
+/** re-embeds a library episode in every Scene Scout collection using its updated scenes */
+export async function syncRedetectedEpisodeToDatabases(
+  databases: ScoutDatabase[],
+  videoPath: string,
+  episodeName: string,
+  method: "keyframe_detection" | "transnetv2_gpu",
+  ranges: SceneRange[]
+): Promise<void> {
+  if (!databases.length || !ranges.length) return;
+  if (!(await claimProcess("scout_add"))) return;
+
+  const appState = useAppStateStore.getState();
+  const { episodesPath: customPath, scoutComputeDevice: computeDevice, scoutIndexingQuality: indexingQuality } =
+    useGeneralSettingsStore.getState();
+  const { displayNames } = useSceneScoutStore.getState();
+
+  appState.setActiveOperation("scout_add");
+  appState.setLoading(true);
+  appState.setProgress(0);
+  appState.setBatchTotal(databases.length);
+  appState.setBatchDone(0);
+  appState.setBatchCurrentFile(episodeName);
+  appState.setProgressMsg(`Updating ${episodeName} in Scene Scout…`);
+
+  const unlisten = await listen<ScoutIndexProgress>("scout_progress", (e) => {
+    const { stage, done, total } = e.payload;
+    if (stage === "loading_model" || stage === "downloading_model") {
+      const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+      appState.setProgress(pct);
+      appState.setProgressMsg(stage === "downloading_model" ? "Downloading AI model..." : "Loading AI model...");
+    } else if (stage === "sampling") {
+      const pct = total > 0 ? Math.round((done / total) * 80) : 0;
+      appState.setProgress(pct);
+      appState.setProgressMsg(`Reading updated scene frames ${done}/${total}...`);
+      useAppStateStore.setState({ bgProgress: { done, total } });
+    } else if (stage === "embedding") {
+      const pct = total > 0 ? 80 + Math.round((done / total) * 20) : 80;
+      appState.setProgress(pct);
+      appState.setProgressMsg(`Embedding updated scenes ${done}/${total}...`);
+      useAppStateStore.setState({ bgProgress: { done, total } });
+    } else if (stage === "done") {
+      appState.setProgress(100);
+      appState.setProgressMsg("Collection scenes updated");
+    }
+  });
+
+  try {
+    for (let i = 0; i < databases.length; i++) {
+      const db = databases[i];
+      appState.setBatchDone(i);
+      appState.setBatchCurrentFile(displayNames[db.path] ?? db.name);
+      await scoutAddVideo(db.path, videoPath, method, customPath, ranges, {
+        indexingQuality,
+        computeDevice,
+        append: false,
+      });
+      await useSceneScoutStore.getState().loadVideos(db.path);
+    }
+    appState.setBatchDone(databases.length);
+    await useSceneScoutStore.getState().loadDatabases();
+  } catch (err) {
+    void showNotice("Failed to Update Collection", errorText(err));
+  } finally {
+    unlisten();
+    useAppStateStore.setState({
+      loading: false,
+      activeOperation: null,
+      progress: 0,
+      progressMsg: "",
+      batchTotal: 0,
+      batchDone: 0,
+      batchCurrentFile: "",
+      bgProgress: null,
+    });
+  }
 }
