@@ -238,12 +238,12 @@ for raw in sys.argv[2:]:
         pv_cols = {r[1] for r in conn.execute('PRAGMA table_info(processed_videos)').fetchall()}
         if 'scene_count' in pv_cols:
             rows = conn.execute(
-                'SELECT id, filepath, status, modified_at, scene_count '
+                "SELECT id, filepath, COALESCE(NULLIF(TRIM(status), ''), 'completed'), modified_at, scene_count "
                 'FROM processed_videos ORDER BY id DESC'
             ).fetchall()
         else:
             rows = conn.execute(
-                'SELECT v.id, v.filepath, v.status, v.modified_at, COUNT(s.id) '
+                "SELECT v.id, v.filepath, COALESCE(NULLIF(TRIM(v.status), ''), 'completed'), v.modified_at, COUNT(s.id) "
                 'FROM processed_videos v LEFT JOIN scene_embeddings s ON s.video_id = v.id '
                 'GROUP BY v.id ORDER BY v.id DESC'
             ).fetchall()
