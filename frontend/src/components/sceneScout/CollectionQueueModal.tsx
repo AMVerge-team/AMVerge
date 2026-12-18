@@ -107,8 +107,14 @@ export function CollectionQueueModal() {
     if (saved === "transnetv2_gpu" || saved === "keyframe_detection" || saved === "single_scene") {
       return saved;
     }
-    return "transnetv2_gpu";
+    return aiAvailable ? "transnetv2_gpu" : "keyframe_detection";
   });
+  useEffect(() => {
+    const saved = settings.lastIndexDetection;
+    if (saved === "transnetv2_gpu" || saved === "keyframe_detection" || saved === "single_scene") {
+      setDefaultDetector(saved);
+    }
+  }, [settings.lastIndexDetection]);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [showImportMenu, setShowImportMenu] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
@@ -653,7 +659,7 @@ export function CollectionQueueModal() {
     queueRunState === "paused" &&
     !!activeTab &&
     (!queueActiveDatabase || samePath(activeTab, queueActiveDatabase));
-  const fallbackUi = (defaultDetector ?? "transnetv2_gpu") as UiIndexDetector;
+  const fallbackUi = (defaultDetector ?? (aiAvailable ? "transnetv2_gpu" : "keyframe_detection")) as UiIndexDetector;
   const errorBanner = localError || storeError;
 
   const rowDetectorOptions: DropdownOption<QueueDetector>[] = [

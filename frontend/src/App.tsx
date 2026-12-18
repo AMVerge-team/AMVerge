@@ -82,6 +82,7 @@ import { useSceneScoutStore } from "./stores/sceneScoutStore";
 
 /** dragging the sidebar divider past this folds the sidebar away, well under its 220px minimum */
 const SIDEBAR_COLLAPSE_BELOW_PX = 140;
+let startupDetectionInitialized = false;
 
 
 function App() {
@@ -372,6 +373,13 @@ function App() {
       .refresh()
       .then((status) => {
         const current = useGeneralSettingsStore.getState();
+        if (!startupDetectionInitialized) {
+          startupDetectionInitialized = true;
+          const aiReady = current.aiSceneDetectionEnabled && isPackInstalled(status, "ml");
+          const startupMethod = aiReady ? "transnetv2_gpu" : "keyframe_detection";
+          current.setSceneDetectionMethod(startupMethod);
+          useSceneScoutStore.getState().updateSettings({ lastIndexDetection: startupMethod });
+        }
         if (!current.sceneScoutEnabled || !isPackInstalled(status, "scout")) return;
         prewarmTimer = window.setTimeout(() => {
           void scoutPrewarm(current.episodesPath ?? null, current.scoutComputeDevice ?? null, true).catch(() => {});

@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import { logScopedError } from "../utils/errorHandling";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { isPackInstalled } from "../features/aiDeps/packs";
 
 import {
   scoutAddVideo,
@@ -1010,7 +1011,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
         try {
           const recursive = options?.recursive ?? get().settings.queueRecursive ?? true;
-          const canonDet = toCanonicalDetector(options?.detector ?? get().settings.lastIndexDetection ?? "transnetv2_gpu");
+          const aiReady =
+            useGeneralSettingsStore.getState().aiSceneDetectionEnabled &&
+            isPackInstalled(useAiDepsStore.getState().status, "ml");
+          const fallbackDet: UiIndexDetector = aiReady ? "transnetv2_gpu" : "keyframe_detection";
+          const canonDet = toCanonicalDetector(options?.detector ?? get().settings.lastIndexDetection ?? fallbackDet);
           const res = await scoutQueueEnqueue(dbPath, paths, customPath(), {
             recursive,
             detector: canonDet,
@@ -1880,8 +1885,10 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
       // results and status are re-read on open; a stale copy would be worse than none
       partialize: (state) => {
         const live = state.tutorialStep !== null && tutorialSnapshot ? tutorialSnapshot : state;
+        // detection choice is session-scoped so Skip Detection never persists as default across launches
+        const { lastIndexDetection: _sessionOnly, ...persistedSettings } = state.settings;
         return {
-          settings: state.settings,
+          settings: persistedSettings,
           openedDatabase: live.openedDatabase,
           // drawn on mount instead of waiting on a cli spawn, then re-read from disk
           databases: live.databases,

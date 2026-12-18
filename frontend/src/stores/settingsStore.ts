@@ -416,8 +416,7 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                     exportFormat,
                     sceneDetectionMethod:
                         persisted.sceneDetectionMethod === "keyframe_detection" ||
-                        persisted.sceneDetectionMethod === "transnetv2_gpu" ||
-                        persisted.sceneDetectionMethod === "none"
+                        persisted.sceneDetectionMethod === "transnetv2_gpu"
                             ? persisted.sceneDetectionMethod
                             : currentState.sceneDetectionMethod,
                     importMethod:
