@@ -152,10 +152,10 @@ export function SceneScoutHero() {
                   type="button"
                   data-scout-tour="hero-create-btn"
                   className="event-host-btn"
-                  style={{ fontSize: 12, padding: "8px 16px", marginTop: 2 }}
+                  style={{ fontSize: 12, gap: 6, padding: "7px 12px", marginTop: 2 }}
                   onClick={() => void startCreate()}
                 >
-                  <FaPlus aria-hidden="true" style={{ marginRight: 6 }} />
+                  <FaPlus aria-hidden="true" />
                   Create Collection
                 </button>
               )}
@@ -180,14 +180,14 @@ export function SceneScoutHero() {
                   type="button"
                   data-scout-tour="hero-add-btn"
                   className="event-host-btn"
-                  style={{ fontSize: 12, padding: "8px 16px", marginTop: 2 }}
+                  style={{ fontSize: 12, gap: 6, padding: "7px 12px", marginTop: 2 }}
                   onClick={onAddEpisodes}
                   disabled={searching && queueRunState === "idle"}
                 >
                   {addTarget ? (
-                    <QueueAddIcon aria-hidden="true" style={{ marginRight: 6 }} />
+                    <QueueAddIcon aria-hidden="true" />
                   ) : (
-                    <FaPlus aria-hidden="true" style={{ marginRight: 6 }} />
+                    <FaPlus aria-hidden="true" />
                   )}
                   {addTarget ? "Add Videos" : "Create Collection"}
                 </button>
