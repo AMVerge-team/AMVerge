@@ -676,9 +676,19 @@ body.is-resizing-sidebar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    margin-right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
     color: var(--accent);
-    font-size: 0.8rem;
+    font-size: 24px;
     opacity: 0.75;
+    transition: opacity 0.15s ease;
+}
+
+.episode-panel-row:hover .episode-panel-media-icon,
+.episode-panel-row.is-open .episode-panel-media-icon,
+.episode-panel-row.is-focused .episode-panel-media-icon,
+.episode-panel-row.is-multi-selected .episode-panel-media-icon {
+    opacity: 1;
 }
