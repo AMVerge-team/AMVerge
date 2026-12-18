@@ -2,7 +2,7 @@ import { useCallback, useRef, startTransition } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
-import { askNotice, showNotice } from "../features/notice/notice";
+import { showNotice } from "../features/notice/notice";
 import { EpisodeEntry } from "../types/domain";
 import { fileNameFromPath, truncateFileName } from "../utils/episodeUtils";
 import { buildEpisodeCacheId, logImportError } from "../features/import/manifest";
@@ -26,9 +26,7 @@ import { useAiDepsStore } from "../stores/aiDepsStore";
 import { useAppStateStore } from "../stores/appStore";
 import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../stores/episodeStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
-import { useSceneScoutStore } from "../stores/sceneScoutStore";
-import { findDatabasesForVideo, syncRedetectedEpisodeToDatabases } from "../features/sceneScout/clipSync";
-import { episodeSceneRanges } from "../features/sceneScout/precutEpisodes";
+import { ensureScoutVideosLoaded, markVideoRedetected } from "../features/sceneScout/clipSync";
 import { VIDEO_EXTENSIONS } from "../utils/videoExtensions";
 
 
@@ -571,27 +569,8 @@ export function useImportPipeline({ abortedRef }: Params) {
       }
 
       if (redetectedEntry && !abortedRef.current && importGenRef.current === gen) {
-        const matchingDbs = await findDatabasesForVideo(episode.videoPath);
-        if (matchingDbs.length > 0) {
-          const ranges = episodeSceneRanges(redetectedEntry);
-          const { displayNames } = useSceneScoutStore.getState();
-          const dbNames = matchingDbs.map((d) => displayNames[d.path] ?? d.name).join(", ");
-          const methodLabel = targetMethod === "transnetv2_gpu" ? "AI Detection" : "Keyframe Detection";
-          const shouldUpdate = await askNotice(
-            "Update Scene Scout collections?",
-            `"${redetectedEntry.displayName}" was re-detected with ${methodLabel} (${ranges.length} scenes) and is already indexed in ${dbNames}. Update ${matchingDbs.length === 1 ? "this collection" : "those collections"} with the new scenes now?`,
-            "Update"
-          );
-          if (shouldUpdate && ranges.length > 0) {
-            await syncRedetectedEpisodeToDatabases(
-              matchingDbs,
-              episode.videoPath,
-              redetectedEntry.displayName,
-              targetMethod,
-              ranges
-            );
-          }
-        }
+        markVideoRedetected(episode.videoPath, targetMethod);
+        void ensureScoutVideosLoaded();
       }
     },
     [

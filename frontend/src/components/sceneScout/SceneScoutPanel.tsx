@@ -24,6 +24,7 @@ import {
   redetectScoutVideos,
   syncDatabaseNewClips,
   useEpisodeListForSync,
+  useRedetectedSyncStore,
   type PendingDatabaseSync,
 } from "../../features/sceneScout/clipSync";
 import type { ScoutDatabase, ScoutVideo } from "../../features/sceneScout/types";
@@ -95,7 +96,11 @@ export function SceneScoutPanel() {
   const [syncPrompt, setSyncPrompt] = useState<PendingDatabaseSync | null>(null);
   const [dismissedSyncSigs, setDismissedSyncSigs] = useState<Record<string, string>>({});
   const episodes = useEpisodeListForSync();
-  const hasAnyModifiedClips = useMemo(() => hasMergedOrSplitClips(episodes), [episodes]);
+  const redetectedByPath = useRedetectedSyncStore((s) => s.redetectedByPath);
+  const hasAnyModifiedClips = useMemo(
+    () => hasMergedOrSplitClips(episodes) || Object.keys(redetectedByPath).length > 0,
+    [episodes, redetectedByPath]
+  );
 
   useEffect(() => {
     if (!hasAnyModifiedClips) return;
@@ -103,8 +108,8 @@ export function SceneScoutPanel() {
   }, [hasAnyModifiedClips, databases.length]);
 
   const pendingSyncs = useMemo(
-    () => computePendingDatabaseSyncs(databases, displayNames, videosByDatabase, episodes),
-    [databases, displayNames, videosByDatabase, episodes]
+    () => computePendingDatabaseSyncs(databases, displayNames, videosByDatabase, episodes, redetectedByPath),
+    [databases, displayNames, videosByDatabase, episodes, redetectedByPath]
   );
   // explorer-style highlight for click, ctrl and shift; separate from which databases are searched.
   // lives in the store so the hero's Add Videos button can follow it
@@ -441,9 +446,15 @@ export function SceneScoutPanel() {
           />
           {pendingSyncs[path] && (
             <Tooltip
-              content={`${pendingSyncs[path].totalNewClips} new merged/split ${
-                pendingSyncs[path].totalNewClips === 1 ? "clip" : "clips"
-              } to embed`}
+              content={
+                pendingSyncs[path].hasReplace && !pendingSyncs[path].hasAppend
+                  ? `${pendingSyncs[path].totalNewClips} updated ${
+                      pendingSyncs[path].totalNewClips === 1 ? "clip" : "clips"
+                    } from re-detection to embed`
+                  : `${pendingSyncs[path].totalNewClips} new ${
+                      pendingSyncs[path].totalNewClips === 1 ? "clip" : "clips"
+                    } to embed`
+              }
             >
               <button
                 type="button"
@@ -1068,15 +1079,35 @@ export function SceneScoutPanel() {
                 <strong>{syncPrompt.databaseName}</strong> includes{" "}
                 {syncPrompt.episodes.length === 1 ? "an episode" : `${syncPrompt.episodes.length} episodes`} with{" "}
                 <strong>
-                  {syncPrompt.totalNewClips} newly merged or split{" "}
-                  {syncPrompt.totalNewClips === 1 ? "clip" : "clips"}
+                  {syncPrompt.totalNewClips}{" "}
+                  {syncPrompt.hasReplace && !syncPrompt.hasAppend
+                    ? syncPrompt.totalNewClips === 1
+                      ? "re-detected clip"
+                      : "re-detected clips"
+                    : syncPrompt.hasReplace && syncPrompt.hasAppend
+                      ? syncPrompt.totalNewClips === 1
+                        ? "new or re-detected clip"
+                        : "new or re-detected clips"
+                      : syncPrompt.totalNewClips === 1
+                        ? "newly merged or split clip"
+                        : "newly merged or split clips"}
                 </strong>
-                . Only those new clips will be embedded using this collection&apos;s original method.
+                .{" "}
+                {syncPrompt.hasReplace && !syncPrompt.hasAppend
+                  ? "The updated scenes will replace this episode's previous clips in this collection."
+                  : syncPrompt.hasReplace && syncPrompt.hasAppend
+                    ? "New merged/split clips and updated re-detected scenes will be embedded into this collection."
+                    : "Only those new clips will be embedded using this collection's original method."}
               </p>
               <ul style={{ margin: 0, paddingLeft: 18, color: "rgba(255,255,255,0.72)", fontSize: 12.5 }}>
                 {syncPrompt.episodes.map((ep) => (
-                  <li key={ep.videoPath}>
-                    {ep.episodeName} · {ep.ranges.length} new {ep.ranges.length === 1 ? "clip" : "clips"}
+                  <li key={`${ep.videoPath}-${ep.mode}`}>
+                    {ep.episodeName} · {ep.ranges.length}{" "}
+                    {ep.mode === "replace"
+                      ? `re-detected ${ep.ranges.length === 1 ? "clip" : "clips"} (${
+                          ep.method === "transnetv2_gpu" ? "AI" : "Keyframe"
+                        })`
+                      : `new ${ep.ranges.length === 1 ? "clip" : "clips"}`}
                   </li>
                 ))}
               </ul>
