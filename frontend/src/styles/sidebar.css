@@ -652,39 +652,22 @@ body.is-resizing-sidebar {
     border-color: rgba(220, 53, 69, 0.85);
 }
 
-.episode-panel-list:has(> .episode-panel-empty-cta) {
-    display: flex;
-    flex-direction: column;
-}
-
 .episode-panel-empty-cta {
     display: flex;
-    flex: 1;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 32px 12px 64px;
+    gap: 4px;
+    padding: 32px 16px;
     color: white;
     text-align: center;
-}
-
-.episode-panel-empty-title {
-    font-size: 15px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
 }
 
 .episode-empty-import-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 36px;
     margin-top: 8px;
-    padding: 8px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 20px;
+    font-size: 14px;
     text-align: center;
 }
 

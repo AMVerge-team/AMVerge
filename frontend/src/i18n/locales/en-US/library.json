@@ -8,7 +8,7 @@
     "clearSearch": "Clear search",
     "empty": {
       "title": "No episodes yet",
-      "description": "Import a video to cut it into clips",
+      "description": "Split episodes into clip libraries",
       "importFirst": "Import your first episode"
     },
     "header": {
