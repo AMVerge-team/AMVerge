@@ -946,9 +946,11 @@ export function SceneScoutPanel() {
             <p className="events-subtitle ban-notice-note scene-scout-delete-question" style={{ color: "rgba(255,255,255,0.85)" }}>
               Are you sure you want to remove{" "}
               <strong>
-                {videosToDelete.videos.length > 1 ? `${videosToDelete.videos.length} videos` : videosToDelete.videos[0].name}
+                {videosToDelete.videos.length > 1
+                  ? `${videosToDelete.videos.length} videos`
+                  : (videosToDelete.videos[0].name.split(/[/\\]/).pop() || videosToDelete.videos[0].name).replace(/\.[^./\\]+$/, "")}
               </strong>{" "}
-              from <strong>{videosToDelete.database.name}</strong>?
+              from <strong>{labelFor(videosToDelete.database.path, videosToDelete.database.name)}</strong>?
             </p>
 
             <div className="scene-scout-delete-details">
