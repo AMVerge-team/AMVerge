@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { FaCheck, FaFilm, FaFolderOpen, FaPlus, FaSearch, FaTimes } from "react-icons/fa";
 
@@ -25,13 +25,13 @@ function SpAddClipTile({
   index,
   inPack,
   checked,
-  onToggle,
+  onSelect,
 }: {
   clip: ClipItem;
   index: number;
   inPack: boolean;
   checked: boolean;
-  onToggle: () => void;
+  onSelect: (e: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [hovered, setHovered] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
@@ -47,7 +47,10 @@ function SpAddClipTile({
     <button
       type="button"
       className={`sp-add-clip-tile${checked ? " is-selected" : ""}${inPack ? " is-in-pack" : ""}`}
-      onClick={() => !inPack && onToggle()}
+      onMouseDown={(e) => {
+        if (e.shiftKey) e.preventDefault();
+      }}
+      onClick={(e) => !inPack && onSelect(e)}
       disabled={inPack}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -107,6 +110,7 @@ export function AddClipsToPackModal({
   const [epQuery, setEpQuery] = useState("");
   const [selectedEpId, setSelectedEpId] = useState<string | null>(episodes[0]?.id ?? null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const selectionAnchorIdRef = useRef<string | null>(null);
 
   useEscapeToClose(onClose);
 
@@ -131,17 +135,75 @@ export function AddClipsToPackModal({
 
   const clips = activeEpisode?.clips ?? [];
 
-  const isClipInPack = (epId: string, clip: ClipItem, idx: number) =>
-    alreadyInPack.has(`${epId}:${clip.sceneIndex ?? idx}`);
+  const isClipInPack = useCallback(
+    (epId: string, clip: ClipItem, idx: number) =>
+      alreadyInPack.has(`${epId}:${clip.sceneIndex ?? idx}`),
+    [alreadyInPack]
+  );
 
-  const toggleClip = (clipId: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(clipId)) next.delete(clipId);
-      else next.add(clipId);
-      return next;
-    });
-  };
+  useEffect(() => {
+    selectionAnchorIdRef.current = null;
+  }, [activeEpisode?.id]);
+
+  useEffect(() => {
+    if (selectedIds.size === 0) selectionAnchorIdRef.current = null;
+  }, [selectedIds.size]);
+
+  const extendSelectionRange = useCallback(
+    (targetId: string, targetIndex: number) => {
+      if (!activeEpisode) return;
+      const anchorId = selectionAnchorIdRef.current;
+      const anchorIndex = anchorId ? clips.findIndex((c) => c.id === anchorId) : -1;
+      const startIndex = anchorIndex !== -1 ? anchorIndex : targetIndex;
+      const [start, end] = [startIndex, targetIndex].sort((a, b) => a - b);
+      const rangeIds = clips
+        .slice(start, end + 1)
+        .filter((c, offset) => !isClipInPack(activeEpisode.id, c, start + offset))
+        .map((c) => c.id);
+      if (anchorIndex === -1) {
+        selectionAnchorIdRef.current = targetId;
+      }
+
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        const allInRangeSelected = rangeIds.length > 0 && rangeIds.every((id) => prev.has(id));
+        if (allInRangeSelected) {
+          for (const id of rangeIds) next.delete(id);
+        } else {
+          for (const id of rangeIds) next.add(id);
+        }
+        return next;
+      });
+    },
+    [activeEpisode, clips, isClipInPack]
+  );
+
+  const handleTileClick = useCallback(
+    (clipId: string, index: number, e: MouseEvent<HTMLButtonElement>) => {
+      if (e.shiftKey) {
+        extendSelectionRange(clipId, index);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        selectionAnchorIdRef.current = clipId;
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(clipId)) next.delete(clipId);
+          else next.add(clipId);
+          return next;
+        });
+        return;
+      }
+      selectionAnchorIdRef.current = clipId;
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(clipId)) next.delete(clipId);
+        else next.add(clipId);
+        return next;
+      });
+    },
+    [extendSelectionRange]
+  );
 
   const selectAllInEpisode = () => {
     if (!activeEpisode) return;
@@ -154,7 +216,10 @@ export function AddClipsToPackModal({
     });
   };
 
-  const clearSelection = () => setSelectedIds(new Set());
+  const clearSelection = () => {
+    selectionAnchorIdRef.current = null;
+    setSelectedIds(new Set());
+  };
 
   const handleAddSelected = () => {
     if (selectedIds.size === 0) return;
@@ -279,7 +344,7 @@ export function AddClipsToPackModal({
                       index={idx}
                       inPack={activeEpisode ? isClipInPack(activeEpisode.id, clip, idx) : false}
                       checked={selectedIds.has(clip.id)}
-                      onToggle={() => toggleClip(clip.id)}
+                      onSelect={(e) => handleTileClick(clip.id, idx, e)}
                     />
                   ))}
                 </div>
