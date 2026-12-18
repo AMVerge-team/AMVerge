@@ -3,7 +3,9 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
-import { FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaSyncAlt, FaTrash, FaUserPlus } from "react-icons/fa";
+import { useAppStateStore } from "../../../stores/appStore";
+import { useEpisodePanelMetadataStore } from "../../../stores/episodeStore";
+import { FaCheck, FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaSyncAlt, FaTimes, FaTrash, FaUserPlus } from "react-icons/fa";
 import ContextMenu from "../../common/ContextMenu";
 import type {
   EpisodeContextMenuState,
@@ -63,6 +65,12 @@ export default function EpisodePanelContextMenus({
 }: EpisodePanelContextMenusProps) {
   const { t } = useTranslation("library");
   const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
+  const contextSelectedCount = useAppStateStore((s) =>
+    contextMenu ? (s.selectedClipsByEpisode[contextMenu.episodeId]?.length ?? 0) : 0
+  );
+  const contextIsExported = useEpisodePanelMetadataStore((s) =>
+    contextMenu ? Boolean(s.exportedEpisodeIds[contextMenu.episodeId]) : false
+  );
   return (
     <>
       {panelContextMenu && (
@@ -206,6 +214,34 @@ export default function EpisodePanelContextMenus({
                   {contextMenuDetectionMethod === "keyframe_detection"
                     ? t("episodePanel.menu.redetectWithAi")
                     : t("episodePanel.menu.redetectWithKeyframe")}
+                </button>
+              )}
+
+              {contextSelectedCount > 0 && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    useAppStateStore.getState().clearEpisodeSelection(contextMenu.episodeId);
+                    setContextMenu(null);
+                  }}
+                >
+                  <FaTimes aria-hidden="true" />
+                  {t("episodePanel.menu.clearSelectedClips")}
+                </button>
+              )}
+
+              {contextIsExported && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    useEpisodePanelMetadataStore.getState().clearEpisodeExported(contextMenu.episodeId);
+                    setContextMenu(null);
+                  }}
+                >
+                  <FaCheck aria-hidden="true" />
+                  {t("episodePanel.menu.clearExportedMark")}
                 </button>
               )}
 

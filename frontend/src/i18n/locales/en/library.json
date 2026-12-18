@@ -32,7 +32,9 @@
       "redetectWithAi": "Re-detect with AI",
       "redetectWithKeyframe": "Re-detect with Keyframe",
       "redetectMissingSourceTitle": "Source video not found",
-      "redetectMissingSourceMsg": "The original video file for \"{{name}}\" could not be found on disk."
+      "redetectMissingSourceMsg": "The original video file for \"{{name}}\" could not be found on disk.",
+      "clearSelectedClips": "Clear selected clips",
+      "clearExportedMark": "Clear exported mark"
     },
     "row": {
       "importedWebp": "Imported as WebP previews",
@@ -42,7 +44,12 @@
       "pausedResume": "Processing paused · resume",
       "resume": "Resume processing",
       "collapseFolder": "Collapse folder",
-      "expandFolder": "Expand folder"
+      "expandFolder": "Expand folder",
+      "selectedClips_one": "{{count}} clip selected",
+      "selectedClips_other": "{{count}} clips selected",
+      "clipCount_one": "{{count}} clip",
+      "clipCount_other": "{{count}} clips",
+      "exported": "Exported"
     },
     "rename": {
       "episodeTitle": "Rename Episode",
@@ -155,6 +162,8 @@
     "selectAll": "Select all",
     "clear": "Clear selection",
     "clearSelection": "Clear selection",
+    "clearAll": "Clear All",
+    "clearAllTooltip": "Clear selected clips across all episodes",
     "addingProgress_one": "Adding {{count}} clip...",
     "addingProgress_other": "Adding {{count}} clips...",
     "addFailed": "Failed to add clips to Scenepack.",

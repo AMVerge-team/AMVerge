@@ -37,6 +37,7 @@
     "selectAtLeastOne": "Select at least one clip to export",
     "exportSelected": "Export selected clips",
     "exportNow": "Export Now",
+    "exportAll": "Export All ({{clips}} clips · {{episodes}} eps)",
     "unknownError": "Unknown error"
   },
   "mergeModal": {
