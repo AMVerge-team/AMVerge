@@ -8,7 +8,7 @@
     "clearSearch": "Effacer la recherche",
     "empty": {
       "title": "Aucun épisode pour l'instant",
-      "description": "Importez une vidéo pour la découper en clips",
+      "description": "",
       "importFirst": "Importer votre premier épisode"
     },
     "header": {
@@ -32,7 +32,9 @@
       "redetectWithAi": "",
       "redetectWithKeyframe": "",
       "redetectMissingSourceTitle": "",
-      "redetectMissingSourceMsg": ""
+      "redetectMissingSourceMsg": "",
+      "clearSelectedClips": "",
+      "clearExportedMark": ""
     },
     "row": {
       "importedWebp": "Importé en aperçus WebP",
@@ -42,7 +44,12 @@
       "pausedResume": "Traitement en pause · reprendre",
       "resume": "Reprendre le traitement",
       "collapseFolder": "Replier le dossier",
-      "expandFolder": "Déplier le dossier"
+      "expandFolder": "Déplier le dossier",
+      "selectedClips_one": "",
+      "selectedClips_other": "",
+      "clipCount_one": "",
+      "clipCount_other": "",
+      "exported": ""
     },
     "rename": {
       "episodeTitle": "Renommer l'épisode",
@@ -155,6 +162,8 @@
     "selectAll": "",
     "clear": "",
     "clearSelection": "Effacer la sélection",
+    "clearAll": "",
+    "clearAllTooltip": "",
     "addingProgress_one": "Ajout de {{count}} clip…",
     "addingProgress_other": "Ajout de {{count}} clips…",
     "addFailed": "Impossible d'ajouter les clips au Scenepack.",
