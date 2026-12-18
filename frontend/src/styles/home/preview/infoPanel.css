@@ -30,7 +30,7 @@
     width: 100%;
     max-width: 650px;
     margin-top: 16px;
-    background: rgba(0, 0, 0, 0.4);
+    background: rgb(var(--side-panel-rgb, 0 0 0) / 0.4);
     backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 14px;
@@ -44,7 +44,7 @@
 }
 
 .info-panel.expanded {
-    background: rgba(0, 0, 0, 0.55);
+    background: rgb(var(--side-panel-rgb, 0 0 0) / 0.55);
 }
 
 .info-header {

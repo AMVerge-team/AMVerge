@@ -2,7 +2,7 @@
     width: 100%;
     max-width: 650px;
     margin-top: 10px;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgb(var(--side-panel-rgb, 0 0 0) / 0.45);
     backdrop-filter: blur(8px);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 14px;

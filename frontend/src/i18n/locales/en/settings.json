@@ -248,8 +248,8 @@
         "description": "The second color in the background gradient."
       },
       "episodePanel": {
-        "label": "Episode Panel",
-        "description": "The tint behind the episode list on the left."
+        "label": "Side Panel",
+        "description": "The tint behind the side panels on the left and right."
       }
     },
     "background": {

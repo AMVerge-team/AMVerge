@@ -164,6 +164,8 @@ export function applyThemeSettings(settings: ThemeSettings) {
 
   const panelRgb = hexToRgbTriplet(settings.episodePanelColor ?? DEFAULT_THEME_SETTINGS.episodePanelColor);
   if (panelRgb) {
+    root.style.setProperty("--side-panel-rgb", panelRgb);
+    body.style.setProperty("--side-panel-rgb", panelRgb);
     root.style.setProperty("--episode-panel-rgb", panelRgb);
     body.style.setProperty("--episode-panel-rgb", panelRgb);
   }
