@@ -8,7 +8,7 @@
     "clearSearch": "清除搜索",
     "empty": {
       "title": "还没有视频",
-      "description": "导入视频，将其切分为片段",
+      "description": "",
       "importFirst": "导入第一个视频"
     },
     "header": {
@@ -32,7 +32,9 @@
       "redetectWithAi": "",
       "redetectWithKeyframe": "",
       "redetectMissingSourceTitle": "",
-      "redetectMissingSourceMsg": ""
+      "redetectMissingSourceMsg": "",
+      "clearSelectedClips": "",
+      "clearExportedMark": ""
     },
     "row": {
       "importedWebp": "以 WebP 预览导入",
@@ -42,7 +44,12 @@
       "pausedResume": "处理已暂停 · 继续",
       "resume": "继续处理",
       "collapseFolder": "折叠文件夹",
-      "expandFolder": "展开文件夹"
+      "expandFolder": "展开文件夹",
+      "selectedClips_one": "",
+      "selectedClips_other": "",
+      "clipCount_one": "",
+      "clipCount_other": "",
+      "exported": ""
     },
     "rename": {
       "episodeTitle": "重命名视频",
@@ -155,6 +162,8 @@
     "selectAll": "",
     "clear": "",
     "clearSelection": "清除选择",
+    "clearAll": "",
+    "clearAllTooltip": "",
     "addingProgress_one": "正在添加 {{count}} 个片段…",
     "addingProgress_other": "正在添加 {{count}} 个片段…",
     "addFailed": "无法将片段添加到片段集。",
