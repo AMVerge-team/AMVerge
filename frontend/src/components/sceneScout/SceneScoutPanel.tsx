@@ -337,7 +337,7 @@ export function SceneScoutPanel() {
           }}
           onContextMenu={openVideoMenu(database, deleteTargets)}
         >
-          <FaVideo className="episode-panel-import-icon scene-scout-row-icon" aria-hidden="true" />
+          <FaVideo className="episode-panel-import-icon scene-scout-row-icon" data-static-icon="true" aria-hidden="true" />
           <HoverMarqueeText
             text={video.name}
             className="episode-panel-episode-name"

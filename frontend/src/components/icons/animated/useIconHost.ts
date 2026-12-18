@@ -68,7 +68,7 @@ export function useIconHost(ref: RefObject<SVGSVGElement | null>) {
 
   useEffect(() => {
     const svg = ref.current;
-    if (!svg) return;
+    if (!svg || svg.dataset.staticIcon === "true") return;
     const control = findControl(svg);
 
     const enter = () => setHovered(true);
