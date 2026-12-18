@@ -391,6 +391,8 @@
 
 /* the row's database and episode icons are labels, not buttons, so they skip the shared button hover */
 .episode-panel-import-icon.scene-scout-row-icon {
+    box-sizing: border-box;
+    padding: 4.5px;
     cursor: inherit;
 }
 

@@ -678,10 +678,12 @@ body.is-resizing-sidebar {
     justify-content: center;
     width: 24px;
     height: 24px;
+    box-sizing: border-box;
+    border: 1px solid transparent;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.04);
     color: var(--accent);
-    font-size: 24px;
+    font-size: 13px;
     opacity: 0.75;
     transition: opacity 0.15s ease;
 }
