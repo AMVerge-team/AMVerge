@@ -47,7 +47,6 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
   const runSearch = useSceneScoutStore((s) => s.runSearch);
   const clearResults = useSceneScoutStore((s) => s.clearResults);
   const searching = useSceneScoutStore((s) => s.searching);
-  const indexing = useSceneScoutStore((s) => s.indexing);
   const databases = useSceneScoutStore((s) => s.databases);
   const selectedDatabases = useSceneScoutStore((s) => s.selectedDatabases);
   const displayNames = useSceneScoutStore((s) => s.displayNames);
@@ -90,7 +89,7 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
   }, [blocked, placeholder, selectedDatabases, databases, displayNames, t]);
 
   // a search while one is loading replaces it (the newest wins in the store)
-  const canSubmit = !blocked && !indexing && (Boolean(query.trim()) || Boolean(queryImage));
+  const canSubmit = !blocked && (Boolean(query.trim()) || Boolean(queryImage));
   const hasBothQueries = !blocked && Boolean(query.trim()) && Boolean(queryImage);
   const hasActiveResults = results.length > 0 || Boolean(lastQuery) || Boolean(lastQueryImage);
 
@@ -115,7 +114,7 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
   };
 
   const handlePickImage = async () => {
-    if (blocked || indexing) return;
+    if (blocked) return;
     try {
       const picked = await pickReferenceImage();
       if (picked) setQueryImage(picked);
@@ -125,7 +124,7 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
   };
 
   const handlePaste = async (e: ClipboardEvent<HTMLDivElement>) => {
-    if (blocked || indexing) return;
+    if (blocked) return;
     const items = Array.from(e.clipboardData?.items ?? []);
     const imageItem = items.find((item) => item.kind === "file" && item.type.startsWith("image/"));
     if (!imageItem) return;
@@ -177,7 +176,6 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
                 onClick={clearQueryImage}
                 aria-label={t("searchField.removeImage")}
                 title={t("searchField.removeImage")}
-                disabled={Boolean(indexing)}
               >
                 <FaTimes aria-hidden="true" />
               </button>
@@ -187,7 +185,7 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
           <input
             type="text"
             value={query}
-            disabled={blocked || Boolean(indexing)}
+            disabled={blocked}
             placeholder={placeholder}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -200,7 +198,7 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
                 data-scout-tour="search-image-btn"
                 className={`scene-scout-search-image-btn${showLabel ? " has-label" : ""}${queryImage ? " is-active" : ""}`}
                 onClick={() => void handlePickImage()}
-                disabled={blocked || Boolean(indexing)}
+                disabled={blocked}
                 aria-label={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
                 title={queryImage ? t("searchField.changeImage") : t("searchField.attachImage")}
               >
@@ -248,7 +246,6 @@ export function ScoutSearchField({ fieldRef, onSubmit, blockedHint = null, showI
             max={100}
             step={5}
             value={textPct}
-            disabled={Boolean(indexing)}
             aria-label={t("searchField.balanceAria")}
             onChange={(e) => setHybridTextWeight(Number(e.target.value) / 100)}
             onPointerUp={(e) => scheduleHybridRerun(Number(e.currentTarget.value) / 100)}

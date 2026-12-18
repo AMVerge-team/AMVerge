@@ -294,18 +294,21 @@ pub async fn scout_search(
     let requested_device = normalize_compute_device(args.compute_device.as_deref());
 
     if args.keep_model_in_memory.unwrap_or(true) {
-        let mut worker_guard = worker_state.inner.lock().await;
         let gpu_standby = args.gpu_standby.unwrap_or(true);
-        if let Some(session) = ensure_worker(
-            &app,
-            &mut worker_guard,
-            &root,
-            gpu_standby,
-            requested_device.as_deref(),
-            true,
-        )
-        .await
-        {
+        let session = {
+            let mut worker_guard = worker_state.inner.lock().await;
+            ensure_worker(
+                &app,
+                &mut worker_guard,
+                &root,
+                gpu_standby,
+                requested_device.as_deref(),
+                true,
+                false,
+            )
+            .await
+        };
+        if let Some(session) = session {
             let req = serde_json::json!({
                 "action": "search",
                 "query": args.query,
@@ -347,8 +350,11 @@ pub async fn scout_search(
                 }
                 Err(e) => {
                     console_log("SCOUT|daemon", &format!("daemon request failed: {e}, falling back to CLI"));
-                    if let Some(mut old) = worker_guard.take() {
-                        let _ = old.child.kill().await;
+                    let mut worker_guard = worker_state.inner.lock().await;
+                    if worker_guard.as_ref().is_some_and(|s| s.handle.pid == session.pid && !s.handle.is_alive()) {
+                        if let Some(mut old) = worker_guard.take() {
+                            let _ = old.child.kill().await;
+                        }
                     }
                 }
             }
@@ -526,19 +532,22 @@ pub async fn scout_add_video(
     };
 
     if keep_model_in_memory.unwrap_or(true) {
-        let mut worker_guard = worker_state.inner.lock().await;
         let gpu_standby = gpu_standby.unwrap_or(true);
-        if let Some(session) = ensure_worker(
-            &app,
-            &mut worker_guard,
-            &root,
-            gpu_standby,
-            requested_device.as_deref(),
-            false,
-        )
-        .await
-        {
-            let child_pid = session.child.id().unwrap_or_default();
+        let session = {
+            let mut worker_guard = worker_state.inner.lock().await;
+            ensure_worker(
+                &app,
+                &mut worker_guard,
+                &root,
+                gpu_standby,
+                requested_device.as_deref(),
+                false,
+                false,
+            )
+            .await
+        };
+        if let Some(session) = session {
+            let child_pid = session.pid;
             console_log("SCOUT|pid", &format!("pid={child_pid}"));
             active_index.start(child_pid);
 
@@ -570,8 +579,11 @@ pub async fn scout_add_video(
                     return Ok(scenes);
                 }
                 Err(e) => {
-                    if let Some(mut old) = worker_guard.take() {
-                        let _ = old.child.kill().await;
+                    let mut worker_guard = worker_state.inner.lock().await;
+                    if worker_guard.as_ref().is_some_and(|s| s.handle.pid == session.pid) {
+                        if let Some(mut old) = worker_guard.take() {
+                            let _ = old.child.kill().await;
+                        }
                     }
                     // an abort kills the daemon too; that is a stop, not a reason to index again on the cli
                     if active_index.was_canceled() {
