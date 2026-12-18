@@ -48,6 +48,7 @@
     "libraryHint": "",
     "addLibraryOne": "",
     "addLibraryMany": "",
+    "alreadyInCollection": "",
     "enqueueSummary": "",
     "pausedBanner": "",
     "sessionComplete": "",
@@ -66,7 +67,6 @@
     "stopNow": "",
     "minimize": "",
     "startQueue": "",
-    "resumeQueue": "",
     "runAllQueues": "",
     "state": {
       "running": "",
@@ -112,7 +112,8 @@
   },
   "toolbar": {
     "gateHint": "",
-    "refreshDatabases": ""
+    "refreshDatabases": "",
+    "searchAgain": ""
   },
   "panels": {
     "hideDatabasePanel": "",
