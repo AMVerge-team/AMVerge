@@ -437,7 +437,7 @@ fn enqueue_sync(
     let mut completed_paths: HashSet<String> = HashSet::new();
     {
         let mut stmt = tx
-            .prepare("SELECT filepath FROM processed_videos WHERE status = 'completed'")
+            .prepare("SELECT filepath FROM processed_videos WHERE COALESCE(NULLIF(TRIM(status), ''), 'completed') = 'completed'")
             .map_err(|e| e.to_string())?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
         for fp in rows.flatten() {
@@ -994,5 +994,52 @@ mod tests {
             items[0].path.to_lowercase(),
             normalize_path_str(ep.to_str().unwrap()).to_lowercase()
         );
+    }
+
+    #[test]
+    fn enqueue_skips_videos_with_null_or_blank_status() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("null_status_queue.scoutdb");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE db_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE media_roots (root_path TEXT PRIMARY KEY, added_at TEXT NOT NULL);
+                 CREATE TABLE preprocessing_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, model_id TEXT NOT NULL, detector TEXT NOT NULL, sampling_strategy TEXT NOT NULL, sampling_config TEXT NOT NULL);
+                 CREATE TABLE processed_videos (id INTEGER PRIMARY KEY AUTOINCREMENT, filepath TEXT UNIQUE NOT NULL, modified_at REAL NOT NULL, status TEXT, scene_count INTEGER NOT NULL DEFAULT 0);
+                 CREATE TABLE index_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE NOT NULL, is_directory BOOLEAN NOT NULL DEFAULT 0, recursive BOOLEAN NOT NULL DEFAULT 1, added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+                 PRAGMA user_version = 4;",
+            )
+            .unwrap();
+        }
+        let dir = tmp.path().join("media");
+        fs::create_dir_all(&dir).unwrap();
+        let ep1 = dir.join("01.mkv");
+        let ep2 = dir.join("02.mkv");
+        fs::write(&ep1, b"a").unwrap();
+        fs::write(&ep2, b"b").unwrap();
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute(
+                "INSERT INTO processed_videos (filepath, modified_at, status, scene_count) VALUES (?, 1.0, NULL, 5)",
+                params![normalize_path_str(ep1.to_str().unwrap())],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO processed_videos (filepath, modified_at, status, scene_count) VALUES (?, 1.0, ' ', 5)",
+                params![normalize_path_str(ep2.to_str().unwrap())],
+            )
+            .unwrap();
+        }
+        let res = enqueue_sync(
+            &db,
+            vec![dir.to_string_lossy().to_string()],
+            false,
+            Some("keyframe_detection".into()),
+            false,
+        )
+        .unwrap();
+        assert_eq!(res.added, 0);
+        assert_eq!(res.skipped_already_indexed, 2);
     }
 }

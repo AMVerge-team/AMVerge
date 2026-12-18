@@ -347,7 +347,7 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
     }
     let mut stmt = conn
         .prepare(
-            "SELECT v.id, v.filepath, v.status, v.modified_at, v.scene_count,
+            "SELECT v.id, v.filepath, COALESCE(NULLIF(TRIM(v.status), ''), 'completed'), v.modified_at, v.scene_count,
                     pc.model_id, pc.detector, pc.sampling_strategy, pc.sampling_config,
                     v.file_size, v.content_fingerprint, v.duration_ms, v.fps, v.width, v.height
              FROM processed_videos v
@@ -544,5 +544,40 @@ mod tests {
 
         assert!(try_read_videos_v4(db3.to_str().unwrap(), &root).is_none());
         assert!(try_read_videos_v4(db5.to_str().unwrap(), &root).is_none());
+    }
+
+    #[test]
+    fn treats_null_or_blank_video_status_as_completed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("null_status.scoutdb");
+        create_v4_fixture(&db);
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "ALTER TABLE processed_videos RENAME TO pv_old;
+                 CREATE TABLE processed_videos (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     filepath TEXT UNIQUE NOT NULL,
+                     modified_at REAL NOT NULL,
+                     status TEXT,
+                     scene_count INTEGER NOT NULL,
+                     config_id INTEGER,
+                     file_size INTEGER,
+                     content_fingerprint TEXT,
+                     duration_ms INTEGER,
+                     fps REAL,
+                     width INTEGER,
+                     height INTEGER
+                 );
+                 INSERT INTO processed_videos VALUES (1, 'D:/Anime/Frieren/ep01.mkv', 100.0, NULL, 420, 1, NULL, NULL, NULL, NULL, NULL, NULL);
+                 INSERT INTO processed_videos VALUES (2, 'D:/Anime/Frieren/ep02.mkv', 101.0, '  ', 300, 1, NULL, NULL, NULL, NULL, NULL, NULL);
+                 DROP TABLE pv_old;",
+            )
+            .unwrap();
+        }
+        let root = tmp.path().to_string_lossy().to_string();
+        let videos = try_read_videos_v4(db.to_str().unwrap(), &root).expect("v4 videos should read");
+        assert_eq!(videos.len(), 2);
+        assert!(videos.iter().all(|v| v.status == "completed"));
     }
 }
