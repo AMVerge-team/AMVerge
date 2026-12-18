@@ -32,7 +32,9 @@
       "redetectWithAi": "",
       "redetectWithKeyframe": "",
       "redetectMissingSourceTitle": "",
-      "redetectMissingSourceMsg": ""
+      "redetectMissingSourceMsg": "",
+      "clearSelectedClips": "",
+      "clearExportedMark": ""
     },
     "row": {
       "importedWebp": "",
@@ -42,7 +44,12 @@
       "pausedResume": "",
       "resume": "",
       "collapseFolder": "",
-      "expandFolder": ""
+      "expandFolder": "",
+      "selectedClips_one": "",
+      "selectedClips_other": "",
+      "clipCount_one": "",
+      "clipCount_other": "",
+      "exported": ""
     },
     "rename": {
       "episodeTitle": "",
@@ -155,6 +162,8 @@
     "selectAll": "",
     "clear": "",
     "clearSelection": "",
+    "clearAll": "",
+    "clearAllTooltip": "",
     "addingProgress_one": "",
     "addingProgress_other": "",
     "addFailed": "",
