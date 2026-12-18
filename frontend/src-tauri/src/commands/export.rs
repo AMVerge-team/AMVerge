@@ -333,6 +333,9 @@ pub async fn export_clips(
     }
     if merge_enabled {
         cmd.arg("--merge");
+    } else if clips.len() == 1 && !stem.contains("####") {
+        // solo-clip save dialogs pass an exact target filename, never a #### pattern
+        cmd.arg("--exact-name");
     }
     if codec == "copy" {
         // neighbouring scenes in one keyframe interval would otherwise export the same frames

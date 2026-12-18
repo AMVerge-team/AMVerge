@@ -337,6 +337,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
 
       if (!savePath) return;
 
+      useAppStateStore.setState({ exportMerges: srcs.length > 1, activeOperation: "export" });
       setLoading(true);
 
       const exportOptions = {
@@ -360,6 +361,8 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
         savePath,
         mergeEnabled: srcs.length > 1,
         exportOptions,
+        audioTrack: settings.previewAudioStreamIndex,
+        audioLanguage: settings.previewAudioLanguage,
       });
 
       await deliverExportedFiles(exportedFiles);
@@ -367,6 +370,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       console.error("Single clip download failed:", err);
     } finally {
       setLoading(false);
+      useAppStateStore.getState().setActiveOperation(null);
     }
   }, [setLoading]);
 

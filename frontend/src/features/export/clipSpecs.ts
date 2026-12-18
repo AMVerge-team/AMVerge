@@ -12,11 +12,12 @@ export type ClipExportSpec = {
 /** the save dialog's default name for one clip: the episode name without its extension, then _####, the clip's scene number */
 export function singleClipBaseName(c: ClipItem): string {
   const named = c.originalName || c.src.split(/[\\/]/).pop() || "clip";
-  const stem = named.replace(/\.[^./\\]+$/, "");
+  const rawStem = named.replace(/\.[^./\\]+$/, "");
+  const stem = c.originalName ? rawStem : rawStem.replace(/_\d{4}$/, "");
   const n = c.sceneIndex;
   // an imported video is its own file, so it keeps its own name
-  if (c.clipMode === "source" || c.mergedClips?.length || c.mergedSrcs?.length) return stem;
-  if (n === undefined || !Number.isInteger(n) || n < 0) return stem;
+  if (c.clipMode === "source" || c.mergedClips?.length || c.mergedSrcs?.length) return rawStem;
+  if (n === undefined || !Number.isInteger(n) || n < 0) return rawStem;
   return `${stem}_${String(n).padStart(4, "0")}`;
 }
 

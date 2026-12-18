@@ -13,7 +13,7 @@ export function parseManifestInitialClips(manifest: any, episodeId: string): Cli
     thumbnailReady: s.thumbnail_ready !== false,
     originalName: s.original_file,
     originalPath: s.original_path,
-    sceneIndex: typeof s.scene_index === "number" ? s.scene_index : undefined,
+    sceneIndex: typeof s.scene_index === "number" ? s.scene_index : index,
     startSec: typeof s.start_sec === "number" ? s.start_sec : undefined,
     endSec: typeof s.end_sec === "number" ? s.end_sec : undefined,
     clipPath: typeof s.clip_path === "string" ? s.clip_path : undefined,
