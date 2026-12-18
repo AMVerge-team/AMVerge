@@ -575,6 +575,13 @@ function App() {
       const stop = await listen<{ percent: number; message: string }>(
         "scene_progress",
         (event: Event<{ percent: number; message: string }>) => {
+          // background library cuts/re-encodes must not clobber Scene Scout indexing progress
+          if (
+            useAppStateStore.getState().activeOperation === "scout_add" &&
+            useSceneScoutStore.getState().indexing?.stage !== "cutting"
+          ) {
+            return;
+          }
           setProgress(event.payload.percent);
           setProgressMsg(event.payload.message);
 

@@ -1492,9 +1492,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                     }
                     let scenes = existingScenes;
                     if (!scenes && cutToLibrary && detector !== "single_scene") {
+                      set({ indexing: { video: item.path, stage: "cutting", done: 0, total: 1 } });
                       appState.setProgressMsg(`Cutting ${name} into the library…`);
                       scenes = await cutIntoLibrary(item.path, folderName, detector);
                       if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
+                      set({ indexing: { video: item.path, stage: "starting", done: 0, total: 1 } });
                       appState.setProgress(0);
                     }
                     runsDetection = detector === "transnetv2_gpu" && !scenes;
