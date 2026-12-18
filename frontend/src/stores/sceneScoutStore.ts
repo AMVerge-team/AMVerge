@@ -1514,7 +1514,21 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                       ].slice(0, 20),
                     },
                   }));
-                  await Promise.all([get().loadQueue(currentDb), get().loadVideos(currentDb)]);
+                  const [, , dbInfo] = await Promise.all([
+                    get().loadQueue(currentDb),
+                    get().loadVideos(currentDb),
+                    scoutDatabaseInfo(currentDb, customPath()).catch(() => null),
+                  ]);
+                  if (dbInfo) {
+                    const targetDb = currentDb;
+                    set((state) => ({
+                      databases: state.databases.map((d) =>
+                        samePath(d.path, targetDb)
+                          ? { ...dbInfo, queuePendingCount: d.queuePendingCount, queueFailedCount: d.queueFailedCount }
+                          : d
+                      ),
+                    }));
+                  }
                 } catch (itemErr) {
                   await discardUnfinishedVideos(currentDb);
                   if (queueStopRequested || importAbortRef.current || isScoutCanceled(itemErr) || message(itemErr) === DETECT_CANCELED) {
