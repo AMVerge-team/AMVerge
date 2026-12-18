@@ -1196,7 +1196,7 @@ export function CollectionQueueModal() {
               <div className="scout-queue-footer-right">
                 {queueRunState === "running" ? (
                   <>
-                    <button type="button" className="scout-queue-footer-btn" onClick={pauseQueue}>
+                    <button type="button" className="scout-queue-footer-btn" onClick={() => void pauseQueue()}>
                       <FaPause size={11} aria-hidden="true" />
                       <span>{t("queue.pause")}</span>
                     </button>

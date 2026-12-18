@@ -340,7 +340,7 @@ export default function ImportTerminal({
         headerActions={scoutHeaderActions}
         title={
           operation === "scout_add" && queueRunState === "pausing"
-            ? "Pausing queue after current video…"
+            ? "Pausing queue…"
             : isBatch
               ? (operation === "scout_add" ? t("terminal.embeddingVideos") : t("terminal.importingVideos"))
               : progressMsg || (operation === "scout_add" ? t("terminal.minTitle.scoutAdd") : operation === "scout_open" ? t("terminal.minTitle.scoutOpen") : operation === "scout_search" ? t("terminal.minTitle.scoutSearch") : operation === "scout_thumbnails" ? t("terminal.minTitle.scoutThumbnails") : operation === "previews" ? t("terminal.minTitle.previews") : t("terminal.minTitle.import"))

@@ -252,7 +252,7 @@ type SceneScoutActions = {
   retryFailedQueueItems: (dbPath: string, itemIds?: number[]) => Promise<void>;
   clearQueue: (dbPath: string, failedOnly?: boolean) => Promise<void>;
   startQueue: (dbPath?: string | null, scope?: QueueRunScope) => Promise<{ ok: boolean; message: string | null }>;
-  pauseQueue: () => void;
+  pauseQueue: () => Promise<void>;
   cancelPause: () => void;
   stopQueue: () => Promise<void>;
 };
@@ -1183,16 +1183,22 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      pauseQueue: () => {
+      pauseQueue: async () => {
         if (get().queueRunState !== "running") return;
         queuePauseRequested = true;
+        importAbortRef.current = true;
         set({ queueRunState: "pausing" });
-        useAppStateStore.getState().setProgressMsg("Pausing after current video finishes…");
+        useAppStateStore.getState().setProgressMsg("Pausing queue…");
+        await Promise.allSettled([
+          invoke("abort_scout_index"),
+          invoke("abort_detect_scenes"),
+        ]);
       },
 
       cancelPause: () => {
         if (get().queueRunState !== "pausing") return;
         queuePauseRequested = false;
+        importAbortRef.current = false;
         set({ queueRunState: "running" });
       },
 
@@ -1538,7 +1544,13 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                   }
                 } catch (itemErr) {
                   await discardUnfinishedVideos(currentDb);
-                  if (queueStopRequested || importAbortRef.current || isScoutCanceled(itemErr) || message(itemErr) === DETECT_CANCELED) {
+                  if (
+                    queueStopRequested ||
+                    queuePauseRequested ||
+                    importAbortRef.current ||
+                    isScoutCanceled(itemErr) ||
+                    message(itemErr) === DETECT_CANCELED
+                  ) {
                     await scoutQueueMarkItem(currentDb, item.id, "pending", customPath()).catch((err) =>
                       logScopedError("sceneScoutStore.ts:queueMarkPending", err, {
                         level: "warn",
@@ -1546,7 +1558,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                       })
                     );
                     await get().loadQueue(currentDb);
-                    stoppedByUser = true;
+                    if (queuePauseRequested && !queueStopRequested) {
+                      pausedByUser = true;
+                    } else {
+                      stoppedByUser = true;
+                    }
                     break;
                   }
                   const errMsg = message(itemErr);
@@ -1605,7 +1621,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
               (d.queuePendingCount ?? 0) > 0
           );
           set({
-            queueRunState: (pausedByUser || stoppedByUser) && stillHasPending ? "paused" : "idle",
+            queueRunState: pausedByUser && stillHasPending ? "paused" : "idle",
             queueActiveItemId: null,
           });
           return { ok: !stoppedByUser, message: null };
