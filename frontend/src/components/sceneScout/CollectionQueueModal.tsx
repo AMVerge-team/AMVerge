@@ -473,6 +473,7 @@ export function CollectionQueueModal() {
     const target = e.target as HTMLElement;
     if (
       target.closest(".scout-queue-row-det") ||
+      target.closest(".scout-queue-row-det-wrap") ||
       target.closest(".scout-queue-row-det-lock") ||
       target.closest(".scout-queue-row-btn")
     ) {
@@ -568,6 +569,7 @@ export function CollectionQueueModal() {
     if (
       target.closest(".scout-queue-status-icon") ||
       target.closest(".scout-queue-row-det") ||
+      target.closest(".scout-queue-row-det-wrap") ||
       target.closest(".scout-queue-row-det-lock") ||
       target.closest(".scout-queue-row-btn")
     ) {
@@ -946,13 +948,19 @@ export function CollectionQueueModal() {
                           </div>
                         )}
                       </div>
-                      {isFromLibrary ? (
-                        <Tooltip content={t("queue.librarySkipTooltip")}>
-                          <span className="scout-queue-row-det-lock">{rowDetDropdown}</span>
-                        </Tooltip>
-                      ) : (
-                        rowDetDropdown
-                      )}
+                      <div
+                        className="scout-queue-row-det-wrap"
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        {isFromLibrary ? (
+                          <Tooltip content={t("queue.librarySkipTooltip")}>
+                            <span className="scout-queue-row-det-lock">{rowDetDropdown}</span>
+                          </Tooltip>
+                        ) : (
+                          rowDetDropdown
+                        )}
+                      </div>
                       {isFailed && (
                         <Tooltip content={t("queue.retryItem")}>
                           <button
