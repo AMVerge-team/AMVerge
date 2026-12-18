@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { FaBan, FaBars, FaCheck, FaChevronDown, FaDatabase, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
+import { FaBan, FaBars, FaCheck, FaChevronDown, FaDatabase, FaFolderOpen, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
 
 import ModalShell from "../common/ModalShell";
 import ContextMenu from "../common/ContextMenu";
@@ -128,6 +128,7 @@ export function CollectionQueueModal() {
   const [libraryPopoverStyle, setLibraryPopoverStyle] = useState<CSSProperties | undefined>(undefined);
   const [confirmClear, setConfirmClear] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [skipNote, setSkipNote] = useState("");
   const [elapsedMs, setElapsedMs] = useState(0);
   const [dragId, setDragId] = useState<number | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -371,9 +372,48 @@ export function CollectionQueueModal() {
   const alreadyIndexed = (videoPath: string) =>
     (indexedVideos ?? []).some((v) => samePath(v.filepath, videoPath));
 
+  useEffect(() => {
+    if (!skipNote) return;
+    const id = window.setTimeout(() => setSkipNote(""), 5000);
+    return () => window.clearTimeout(id);
+  }, [skipNote]);
+
+  const reportEnqueueOutcome = (res: Awaited<ReturnType<typeof enqueuePaths>>) => {
+    if (!res) return;
+    const skippedPresent = res.skippedAlreadyIndexed + res.skippedDuplicates;
+    if (skippedPresent === 0 && res.skippedUnsupported === 0) {
+      setSkipNote("");
+      return;
+    }
+    if (res.added === 0) {
+      if (res.skippedAlreadyIndexed > 0 && res.skippedDuplicates === 0) {
+        setSkipNote(
+          res.skippedAlreadyIndexed === 1
+            ? "Already in collection (enable Re-index existing to re-add)"
+            : `${res.skippedAlreadyIndexed} already in collection (enable Re-index existing)`
+        );
+      } else if (res.skippedDuplicates > 0 && res.skippedAlreadyIndexed === 0) {
+        setSkipNote(
+          res.skippedDuplicates === 1
+            ? "Already in queue"
+            : `${res.skippedDuplicates} already in queue`
+        );
+      } else if (skippedPresent > 0) {
+        setSkipNote("Already in queue or collection");
+      } else {
+        setSkipNote(
+          `Skipped ${res.skippedUnsupported} unsupported file${res.skippedUnsupported === 1 ? "" : "s"}`
+        );
+      }
+    } else if (skippedPresent > 0) {
+      setSkipNote(`Added ${res.added} · ${skippedPresent} already present`);
+    }
+  };
+
   const pickFiles = async () => {
     if (!activeTab) return;
     setLocalError("");
+    setSkipNote("");
     const selected = await open({
       multiple: true,
       filters: [{ name: "Video", extensions: QUEUE_PICKER_EXTENSIONS }],
@@ -381,16 +421,18 @@ export function CollectionQueueModal() {
     if (!selected) return;
     const paths = Array.isArray(selected) ? (selected as string[]) : [selected as string];
     if (!paths.length) return;
-    await enqueuePaths(activeTab, paths, {
+    const res = await enqueuePaths(activeTab, paths, {
       recursive: false,
       detector: defaultDetector,
       forceReprocess,
     });
+    reportEnqueueOutcome(res);
   };
 
   const pickFolder = async () => {
     if (!activeTab) return;
     setLocalError("");
+    setSkipNote("");
     const selected = await open({
       directory: true,
       multiple: true,
@@ -398,11 +440,12 @@ export function CollectionQueueModal() {
     if (!selected) return;
     const paths = Array.isArray(selected) ? (selected as string[]) : [selected as string];
     if (!paths.length) return;
-    await enqueuePaths(activeTab, paths, {
+    const res = await enqueuePaths(activeTab, paths, {
       recursive,
       detector: defaultDetector,
       forceReprocess,
     });
+    reportEnqueueOutcome(res);
   };
 
   const pickLibraryEpisode = (id: string, shift: boolean) => {
@@ -428,7 +471,9 @@ export function CollectionQueueModal() {
     const chosen = offeredLibrary.filter((e) => pickedLibrary.has(e.id));
     if (!chosen.length) return;
     setLocalError("");
-    await enqueueLibraryEpisodes(activeTab, chosen);
+    setSkipNote("");
+    const res = await enqueueLibraryEpisodes(activeTab, chosen);
+    reportEnqueueOutcome(res);
     setPickedLibrary(new Set());
     if (tutorialStep === null) {
       setShowLibrary(false);
@@ -685,6 +730,11 @@ export function CollectionQueueModal() {
             </div>
             <p className="scout-queue-subtitle">{t("queue.subtitle")}</p>
           </div>
+          {skipNote && (
+            <p className="scout-queue-skip-note" role="status" aria-live="polite">
+              {skipNote}
+            </p>
+          )}
         </div>
 
         {!activeTab ? (
@@ -760,7 +810,10 @@ export function CollectionQueueModal() {
                       void pickFiles();
                     }}
                   >
-                    <span>{t("queue.addFiles")}</span>
+                    <span className="scout-queue-import-label">
+                      <FaFolderOpen size={13} aria-hidden="true" />
+                      <span>{t("queue.addFiles")}</span>
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -771,7 +824,10 @@ export function CollectionQueueModal() {
                       void pickFolder();
                     }}
                   >
-                    <span>{t("queue.addFolder")}</span>
+                    <span className="scout-queue-import-label">
+                      <FaFolderOpen size={13} aria-hidden="true" />
+                      <span>{t("queue.addFolder")}</span>
+                    </span>
                   </button>
                   {offeredLibrary.length > 0 && (
                     <button
