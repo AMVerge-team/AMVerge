@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
 import { FaCheck, FaChevronRight, FaDatabase, FaEye, FaEyeSlash, FaPlus, FaSearch, FaSpinner, FaTimes, FaTrashAlt, FaVideo } from '../icons/animated';
 import { FiDatabase } from '../icons/animated';
-import { FaEdit, FaFolderOpen, FaRedo } from "react-icons/fa";
+import { FaEdit, FaFolderOpen, FaRedo, FaSyncAlt } from "react-icons/fa";
 import { DatabaseImportIcon } from "../icons/ToolbarIcons";
 
 import ModalShell from "../common/ModalShell";
@@ -21,6 +21,7 @@ import {
   ensureScoutVideosLoaded,
   hasMergedOrSplitClips,
   pendingSyncSignature,
+  redetectScoutVideos,
   syncDatabaseNewClips,
   useEpisodeListForSync,
   type PendingDatabaseSync,
@@ -680,6 +681,11 @@ export function SceneScoutPanel() {
           const paths = menu.videos.map((v) => v.filepath);
           const allHidden = paths.every((p) => hiddenVideos.some((h) => samePath(h, p)));
           const singleVideo = menu.videos.length === 1 ? menu.videos[0] : null;
+          const detectors = menu.videos.map((v) => v.detector ?? "");
+          const allKeyframe = detectors.every((d) => d === "keyframe" || d === "keyframe_detection");
+          const allAi = detectors.every((d) => d === "transnetv2" || d === "transnetv2_gpu");
+          const showRedetectAi = !allAi;
+          const showRedetectKeyframe = !allKeyframe;
           return (
             <ContextMenu
               id="scene-scout-database"
@@ -710,6 +716,36 @@ export function SceneScoutPanel() {
                 >
                   <FaFolderOpen aria-hidden="true" />
                   {getRevealInFileManagerLabel()}
+                </button>
+              )}
+              {showRedetectAi && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    const targetDb = menu.database;
+                    const targetVideos = menu.videos;
+                    close();
+                    void redetectScoutVideos(targetDb, targetVideos, "transnetv2_gpu");
+                  }}
+                >
+                  <FaSyncAlt aria-hidden="true" />
+                  Re-detect with AI
+                </button>
+              )}
+              {showRedetectKeyframe && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    const targetDb = menu.database;
+                    const targetVideos = menu.videos;
+                    close();
+                    void redetectScoutVideos(targetDb, targetVideos, "keyframe_detection");
+                  }}
+                >
+                  <FaSyncAlt aria-hidden="true" />
+                  Re-detect with Keyframe
                 </button>
               )}
               <div className="episode-context-menu-separator" />

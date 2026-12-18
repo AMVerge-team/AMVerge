@@ -1,9 +1,11 @@
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isMergedClip } from "../clips/mergeClips";
 import { isSplitClip, isTrimmedClip } from "../clips/splitTrimClips";
 import { claimProcess } from "../processes/singleProcess";
 import { errorText, showNotice } from "../notice/notice";
 import { logScopedError } from "../../utils/errorHandling";
+import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { useAppStateStore } from "../../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { samePath, useSceneScoutStore, isScoutDatabaseReady } from "../../stores/sceneScoutStore";
@@ -293,6 +295,131 @@ export async function syncRedetectedEpisodeToDatabases(
     await useSceneScoutStore.getState().loadDatabases();
   } catch (err) {
     void showNotice("Failed to Update Collection", errorText(err));
+  } finally {
+    unlisten();
+    useAppStateStore.setState({
+      loading: false,
+      activeOperation: null,
+      progress: 0,
+      progressMsg: "",
+      batchTotal: 0,
+      batchDone: 0,
+      batchCurrentFile: "",
+      bgProgress: null,
+    });
+  }
+}
+
+/** re-detects and re-indexes one or more Scene Scout video entries using AI or keyframe detection */
+export async function redetectScoutVideos(
+  database: ScoutDatabase,
+  videos: ScoutVideo[],
+  targetMethod: "keyframe_detection" | "transnetv2_gpu"
+): Promise<void> {
+  if (!videos.length) return;
+
+  if (targetMethod === "transnetv2_gpu") {
+    if (!(await useAiDepsStore.getState().ensurePack("ml"))) return;
+    if (!useGeneralSettingsStore.getState().aiSceneDetectionEnabled) {
+      useGeneralSettingsStore.setState({ aiSceneDetectionEnabled: true });
+    }
+  }
+
+  const missing: ScoutVideo[] = [];
+  const existing: ScoutVideo[] = [];
+  for (const v of videos) {
+    const exists = await invoke<boolean>("path_exists", { path: v.filepath }).catch(() => false);
+    if (exists) existing.push(v);
+    else missing.push(v);
+  }
+  if (existing.length === 0) {
+    await showNotice(
+      "Source file missing",
+      missing.length === 1
+        ? `"${missing[0].name}" is no longer at ${missing[0].filepath}.`
+        : "The selected video files are no longer on disk."
+    );
+    return;
+  }
+  if (missing.length > 0) {
+    void showNotice(
+      "Some source files missing",
+      `Skipping ${missing.length} missing ${missing.length === 1 ? "file" : "files"} and re-detecting ${existing.length}.`
+    );
+  }
+
+  if (!(await claimProcess("scout_add"))) return;
+
+  const appState = useAppStateStore.getState();
+  const { episodesPath: customPath, scoutComputeDevice: computeDevice, scoutIndexingQuality: indexingQuality } =
+    useGeneralSettingsStore.getState();
+  const runsAi = targetMethod === "transnetv2_gpu";
+  const detectShare = runsAi ? 65 : 25;
+
+  appState.setActiveOperation("scout_add");
+  appState.setLoading(true);
+  appState.setProgress(0);
+  appState.setBatchTotal(existing.length);
+  appState.setBatchDone(0);
+  appState.setBatchCurrentFile(existing[0].name);
+  appState.setProgressMsg(
+    runsAi ? `Re-detecting ${existing[0].name} with AI…` : `Re-detecting ${existing[0].name} with Keyframe…`
+  );
+
+  let highest = 0;
+  const advance = (pct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (clamped > highest) {
+      highest = clamped;
+      appState.setProgress(clamped);
+    }
+  };
+
+  const unlisten = await listen<ScoutIndexProgress>("scout_progress", (e) => {
+    const { stage, done, total } = e.payload;
+    if (stage === "downloading_model" || stage === "loading_model") {
+      const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+      appState.setProgress(pct);
+      appState.setProgressMsg(stage === "downloading_model" ? "Downloading AI model…" : "Loading AI model…");
+      useAppStateStore.setState({ bgProgress: null });
+    } else if (stage === "detecting") {
+      appState.setProgressMsg(runsAi ? "Detecting scenes with AI…" : "Detecting scenes with Keyframe…");
+      const frac = total > 0 ? Math.min(1, done / total) : 0;
+      advance(frac * detectShare);
+    } else if (stage === "sampling") {
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      advance(detectShare + (total > 0 ? (done / total) * (95 - detectShare) : 0));
+      appState.setProgressMsg(done > 0 ? `Reading scene frames ${done}/${total} (${pct}%)` : `Reading scene frames…`);
+      useAppStateStore.setState({ bgProgress: { done, total } });
+    } else if (stage === "embedding") {
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      advance(95 + (total > 0 ? (done / total) * 5 : 0));
+      appState.setProgressMsg(`Scanning scenes ${done}/${total} (${pct}%)`);
+      useAppStateStore.setState({ bgProgress: { done, total } });
+    } else if (stage === "done") {
+      appState.setProgress(100);
+      appState.setProgressMsg("Scenes ready to search");
+    }
+  });
+
+  try {
+    for (let i = 0; i < existing.length; i++) {
+      const video = existing[i];
+      highest = 0;
+      appState.setProgress(0);
+      appState.setBatchDone(i);
+      appState.setBatchCurrentFile(video.name);
+      await scoutAddVideo(database.path, video.filepath, targetMethod, customPath, null, {
+        indexingQuality,
+        computeDevice,
+        append: false,
+      });
+    }
+    appState.setBatchDone(existing.length);
+    const scout = useSceneScoutStore.getState();
+    await Promise.all([scout.loadVideos(database.path), scout.loadDatabases()]);
+  } catch (err) {
+    void showNotice("Failed to Re-detect Video", errorText(err));
   } finally {
     unlisten();
     useAppStateStore.setState({
