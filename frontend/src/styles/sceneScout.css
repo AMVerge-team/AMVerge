@@ -389,16 +389,20 @@
     margin-left: auto;
 }
 
-/* the row's database and episode icons are labels, not buttons, so they skip the shared button hover */
+/* the row's database and episode icons are labels, not buttons, so they render as bare icons */
 .episode-panel-import-icon.scene-scout-row-icon {
-    box-sizing: border-box;
-    padding: 4.5px;
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
     cursor: inherit;
 }
 
 .episode-panel-import-icon.scene-scout-row-icon:hover {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: transparent;
+    background: transparent;
+    border: none;
     color: var(--accent);
     box-shadow: none;
     transform: none;
