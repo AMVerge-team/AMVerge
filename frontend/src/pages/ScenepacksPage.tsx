@@ -7,6 +7,7 @@ import ScenepacksGallery from "../components/sidebar/scenepacks/ScenepacksGaller
 import { ScenepackEmptyDropZone, ScenepackHeader } from "../components/sidebar/scenepacks/ScenepackHeader";
 import { formatPackDuration } from "../components/sidebar/scenepacks/ScenepacksHero";
 import { useAppStateStore } from "../stores/appStore";
+import { useEpisodePanelRuntimeStore } from "../stores/episodeStore";
 import { useScenepacksStore } from "../stores/scenepackStore";
 import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
 import { selectOverlayOpen, useUIStateStore } from "../stores/UIStore";
@@ -61,8 +62,18 @@ export default function ScenepacksPage() {
       s.setImportedVideoPath(prevVideoPathRef.current);
       s.setImportToken(Date.now().toString());
       s.setFocusedClip(null);
-      // clip ids differ per page, so a leftover selection would inflate home's count
-      s.setSelectedClips(new Set());
+      // restore the opened episode's saved selection when returning to home
+      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
+      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
+      const saved = openedEpisodeId ? s.selectedClipsByEpisode[openedEpisodeId] : undefined;
+      if (openedEp && saved && saved.length > 0) {
+        const validIds = new Set(openedEp.clips.map((c) => c.id));
+        useAppStateStore.setState({
+          selectedClips: new Set(saved.filter((id) => validIds.has(id))),
+        });
+      } else {
+        useAppStateStore.setState({ selectedClips: new Set() });
+      }
     };
   }, []);
 

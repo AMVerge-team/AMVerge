@@ -65,6 +65,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const clips = useAppStateStore(s => s.clips);
   const selectedClips = useAppStateStore(s => s.selectedClips);
+  const selectedClipsByEpisode = useAppStateStore(s => s.selectedClipsByEpisode);
   const importedVideoPath = useAppStateStore(s => s.importedVideoPath);
   const focusedClipId = useAppStateStore(s => s.focusedClipId);
 
@@ -88,7 +89,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const setPreviewAudioStreamIndex = useGeneralSettingsStore(s => s.setPreviewAudioStreamIndex);
   const importMethod = useGeneralSettingsStore(s => s.importMethod);
   const davinciAvailable = useDavinciAvailable();
-  const { handleExport, handlePickExportDir } = useImportExport();
+  const { handleExport, handleBatchExport, handlePickExportDir } = useImportExport();
   const [audioStreams, setAudioStreams] = React.useState<PreviewAudioStream[]>([]);
   const openedEpisodeId = useEpisodePanelRuntimeStore(s => s.openedEpisodeId);
   const episodes = useEpisodePanelRuntimeStore(s => s.episodes);
@@ -131,7 +132,35 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     [audioStreams]
   );
 
-  const hasSelectedClips = selectedClips.size > 0;
+  const { totalSelectedAcrossEpisodes, selectedEpisodeCount } = React.useMemo(() => {
+    if (activePageForPreview !== "home") {
+      return { totalSelectedAcrossEpisodes: 0, selectedEpisodeCount: 0 };
+    }
+    let total = 0;
+    let epCount = 0;
+    for (const ep of episodes) {
+      const ids = selectedClipsByEpisode[ep.id];
+      if (!ids || ids.length === 0) continue;
+      const validIds = new Set(ep.clips.map((c) => c.id));
+      let count = 0;
+      for (const id of ids) {
+        if (validIds.has(id)) count++;
+      }
+      if (count > 0) {
+        total += count;
+        epCount++;
+      }
+    }
+    return { totalSelectedAcrossEpisodes: total, selectedEpisodeCount: epCount };
+  }, [activePageForPreview, episodes, selectedClipsByEpisode]);
+
+  const isMultiEpisodeExport = activePageForPreview === "home" && selectedEpisodeCount > 1;
+  const isOtherEpisodeOnlyExport =
+    activePageForPreview === "home" && selectedClips.size === 0 && totalSelectedAcrossEpisodes > 0;
+  const hasSelectedClips =
+    activePageForPreview === "home"
+      ? selectedClips.size > 0 || totalSelectedAcrossEpisodes > 0
+      : selectedClips.size > 0;
 
   // only the focused clip's preview, so grid webp results don't re-render the panel
   const previewImageSrc = useScenePreviewStore(s =>
@@ -578,6 +607,10 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const onExportClick = () => {
     if (!hasSelectedClips) return;
+    if (isMultiEpisodeExport || isOtherEpisodeOnlyExport) {
+      void handleBatchExport(mergeClipsEnabled);
+      return;
+    }
     const targetClips = selectedClips;
     if (mergeClipsEnabled) {
       setShowMergeNameModal(true);
@@ -861,7 +894,12 @@ export default function PreviewContainer(props: PreviewContainerProps) {
               disabled={!hasSelectedClips}
               onClick={onExportClick}
             >
-              {t("export.exportNow")}
+              {isMultiEpisodeExport
+                ? t("export.exportAll", {
+                    clips: totalSelectedAcrossEpisodes,
+                    episodes: selectedEpisodeCount,
+                  })
+                : t("export.exportNow")}
             </button>
           </span>
         </Tooltip>

@@ -24,20 +24,24 @@ export function openEpisodeById(
 		? selectedEpisode.clips.find((c) => c.id === focusClipId) ?? null
 		: null;
 
+	const validClipIds = new Set(selectedEpisode.clips.map((c) => c.id));
+	const savedIds = (appState.selectedClipsByEpisode[episodeId] ?? []).filter((id) => validClipIds.has(id));
+	const restoredSelection = new Set(savedIds);
+	if (targetClip) restoredSelection.add(targetClip.id);
+
 	uiState.setPendingEpisodeJump(targetClip ? { episodeId, clipId: targetClip.id } : null);
-	appState.setSelectedClips(targetClip ? new Set([targetClip.id]) : new Set());
-	appState.setFocusedClip(targetClip ? (targetClip.clipPath || targetClip.src) : null);
-	appState.setFocusedClipId(targetClip ? targetClip.id : null);
 	episodeRuntimeState.setSelectedEpisodeId(episodeId);
 	episodeRuntimeState.setOpenedEpisodeId(episodeId);
 	episodeRuntimeState.setSelectedFolderId(null);
 	episodeMetadataState.setLastOpenedEpisodeId(episodeId);
+	// opening from events would load it behind a page with no clips, so switch to home (like handleopenscenepack)
+	if (showHome) uiState.setActivePage("home");
+	appState.setSelectedClips(restoredSelection);
+	appState.setFocusedClip(targetClip ? (targetClip.clipPath || targetClip.src) : null);
+	appState.setFocusedClipId(targetClip ? targetClip.id : null);
 	appState.setImportedVideoPath(selectedEpisode.videoPath);
 	// fixed per episode import, not per open
 	appState.setImportToken(`${episodeId}:${selectedEpisode.importedAt ?? 0}`);
-
-	// opening from events would load it behind a page with no clips, so switch to home (like handleopenscenepack)
-	if (showHome) uiState.setActivePage("home");
 
 	startTransition(() => {
 		appState.setClips(selectedEpisode.clips);
@@ -261,8 +265,9 @@ export default function useEpisodePanelState() {
 		if (episodeMetadataState.lastOpenedEpisodeId === episodeId) {
 			episodeMetadataState.setLastOpenedEpisodeId(null);
 		}
-		// drop its persisted name and folder assignment too
+		// drop its persisted name, folder assignment, and any cross-episode clip selection
 		episodeMetadataState.removeEpisodeMetadata(episodeId);
+		appState.clearEpisodeSelection(episodeId);
 
 		if (wasOpenedEpisode) {
 			appState.setClips([]);

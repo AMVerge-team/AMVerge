@@ -505,6 +505,8 @@ export function useImportPipeline({ abortedRef }: Params) {
 
         episodeState.setSelectedEpisodeId(newEpisodeId);
         episodeState.setOpenedEpisodeId(newEpisodeId);
+        useAppStateStore.getState().clearEpisodeSelection(episodeId);
+        useEpisodePanelMetadataStore.getState().clearEpisodeExported(episodeId);
         useEpisodePanelMetadataStore.getState().setLastOpenedEpisodeId(newEpisodeId);
         useAppStateStore.setState({ clips: mergedEntry.clips });
 

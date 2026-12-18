@@ -3,9 +3,11 @@ import type React from "react";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { FaFolderOpen, FaImage, FaPlay, FaVideo } from '../../icons/animated';
+import { FaCheck } from "react-icons/fa";
 import Tooltip from "../../common/Tooltip";
 import HoverMarqueeText from "../../common/HoverMarqueeText";
 import { useAppStateStore } from "../../../stores/appStore";
+import { useEpisodePanelMetadataStore } from "../../../stores/episodeStore";
 import { isEpisodePaused } from "../../../features/import/resumeEpisode";
 import { resumeEpisode } from "../../../features/import/reencodeQueue";
 import { useWebpLoadingStore } from "../../../stores/webpLoadingStore";
@@ -73,6 +75,8 @@ export default memo(function EpisodeRow({
   // paused: its import stopped early (mini window or app closed) with clips left to cut
   const liveImportEpisodeIds = useAppStateStore((s) => s.liveImportEpisodeIds);
   const reencodeQueue = useAppStateStore((s) => s.reencodeQueue);
+  const selectedCount = useAppStateStore((s) => s.selectedClipsByEpisode[episode.id]?.length ?? 0);
+  const isExported = useEpisodePanelMetadataStore((s) => Boolean(s.exportedEpisodeIds[episode.id]));
   // a webp episode pauses its preview encodes instead, when its progress card is closed
   const webpPaused = useWebpLoadingStore((s) => s.pausedEpisodeId === episode.id);
   const isPaused = webpPaused || isEpisodePaused(episode, liveImportEpisodeIds, reencodeQueue);
@@ -111,6 +115,18 @@ export default memo(function EpisodeRow({
         className="episode-panel-episode-name"
         hoverTargetSelector=".episode-panel-row"
       />
+      {selectedCount > 0 && (
+        <Tooltip content={t("episodePanel.row.selectedClips", { count: selectedCount })} side="right">
+          <span className="episode-panel-selected-badge">{selectedCount}</span>
+        </Tooltip>
+      )}
+      {isExported && (
+        <Tooltip content={t("episodePanel.row.exported")} side="right">
+          <span className="episode-panel-exported-icon" aria-label={t("episodePanel.row.exported")}>
+            <FaCheck />
+          </span>
+        </Tooltip>
+      )}
       {isPaused && (
         // stays enabled while something else runs: resuming then asks whether to stop it
         <Tooltip content={t("episodePanel.row.pausedResume")} side="right">

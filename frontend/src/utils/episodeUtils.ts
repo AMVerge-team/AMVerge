@@ -18,6 +18,7 @@ export async function clearEpisodePanelCache(): Promise<void> {
   episodeRuntime.setSelectedFolderId(null);
   episodeRuntime.setSelectedEpisodeId(null);
   episodeRuntime.setOpenedEpisodeId(null);
+  appState.clearAllEpisodeSelections();
   appState.setSelectedClips(new Set());
   appState.setFocusedClip(null);
   appState.setFocusedClipId(null);

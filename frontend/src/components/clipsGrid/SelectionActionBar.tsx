@@ -16,7 +16,9 @@ import { mergeClipsInList, syncEpisodeClips } from "../../features/clips/mergeCl
 export function SelectionActionBar() {
   const { t } = useTranslation("library");
   const selectedClips = useAppStateStore((s) => s.selectedClips);
+  const selectedClipsByEpisode = useAppStateStore((s) => s.selectedClipsByEpisode);
   const setSelectedClips = useAppStateStore((s) => s.setSelectedClips);
+  const clearAllEpisodeSelections = useAppStateStore((s) => s.clearAllEpisodeSelections);
   const setFocusedClip = useAppStateStore((s) => s.setFocusedClip);
   const setFocusedClipId = useAppStateStore((s) => s.setFocusedClipId);
   const allClips = useAppStateStore((s) => s.clips);
@@ -97,6 +99,11 @@ export function SelectionActionBar() {
     );
   }
 
+  const selectedEpisodeCount =
+    activePage === "home"
+      ? Object.values(selectedClipsByEpisode).filter((ids) => ids.length > 0).length
+      : 0;
+
   if (selectedClips.size === 0 || (!showAddToScenepack && !canMergeInGrid)) return null;
 
   const quickAddToPinned = () => {
@@ -155,6 +162,17 @@ export function SelectionActionBar() {
             <span>{t("selection.clear")}</span>
           </button>
         </Tooltip>
+        {selectedEpisodeCount > 1 && (
+          <Tooltip content={t("selection.clearAllTooltip")}>
+            <button
+              className="selection-action-bar-btn"
+              onClick={clearAllEpisodeSelections}
+            >
+              <FaTimes />
+              <span>{t("selection.clearAll")}</span>
+            </button>
+          </Tooltip>
+        )}
       </div>
 
       {showModal && (

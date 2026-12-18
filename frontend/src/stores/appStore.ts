@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { ClipItem } from "../types/domain";
+import { useUIStateStore } from "./UIStore";
+import { useEpisodePanelRuntimeStore } from "./episodeStore";
 
 type SetterValue<T> = T | ((prev: T) => T);
 
@@ -12,6 +14,7 @@ export type AppState = {
   focusedClip: string | null;
   focusedClipId: string | null;
   selectedClips: Set<string>;
+  selectedClipsByEpisode: Record<string, string[]>;
   clips: ClipItem[];
   videoIsHEVC: boolean | null;
   /** the episode's codec is one no webview decodes (xvid, mpeg-2...), so previews always go through a proxy */
@@ -51,6 +54,9 @@ export type AppStateStore = AppState & {
   setFocusedClip: (clip: SetterValue<string | null>) => void;
   setFocusedClipId: (clipId: SetterValue<string | null>) => void;
   setSelectedClips: (clips: SetterValue<Set<string>>) => void;
+  setEpisodeSelection: (episodeId: string, clipIds: string[]) => void;
+  clearEpisodeSelection: (episodeId: string) => void;
+  clearAllEpisodeSelections: () => void;
   setClips: (clips: SetterValue<ClipItem[]>) => void;
   setVideoIsHEVC: (isHEVC: SetterValue<boolean | null>) => void;
   setVideoNeedsProxy: (needsProxy: boolean) => void;
@@ -75,6 +81,7 @@ export const DEFAULT_APP_STATE: AppState = {
   focusedClip: null,
   focusedClipId: null,
   selectedClips: new Set(),
+  selectedClipsByEpisode: {},
   clips: [],
   videoIsHEVC: null,
   videoNeedsProxy: false,
@@ -107,7 +114,55 @@ export const useAppStateStore = create<AppStateStore>()((set) => ({
 
   setFocusedClip: (val) => set((s) => ({ focusedClip: resolveSetterValue(s.focusedClip, val) })),
   setFocusedClipId: (val) => set((s) => ({ focusedClipId: resolveSetterValue(s.focusedClipId, val) })),
-  setSelectedClips: (val) => set((s) => ({ selectedClips: resolveSetterValue(s.selectedClips, val) })),
+  setSelectedClips: (val) =>
+    set((s) => {
+      const nextSelected = resolveSetterValue(s.selectedClips, val);
+      const activePage = useUIStateStore.getState().activePage;
+      const openedEpisodeId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+      if (activePage !== "home" || !openedEpisodeId) {
+        return { selectedClips: nextSelected };
+      }
+      const nextByEp = { ...s.selectedClipsByEpisode };
+      if (nextSelected.size === 0) {
+        delete nextByEp[openedEpisodeId];
+      } else {
+        nextByEp[openedEpisodeId] = [...nextSelected];
+      }
+      return { selectedClips: nextSelected, selectedClipsByEpisode: nextByEp };
+    }),
+  setEpisodeSelection: (episodeId, clipIds) =>
+    set((s) => {
+      const nextByEp = { ...s.selectedClipsByEpisode };
+      if (clipIds.length === 0) {
+        delete nextByEp[episodeId];
+      } else {
+        nextByEp[episodeId] = [...clipIds];
+      }
+      const isOpenedOnHome =
+        useUIStateStore.getState().activePage === "home" &&
+        useEpisodePanelRuntimeStore.getState().openedEpisodeId === episodeId;
+      return isOpenedOnHome
+        ? { selectedClipsByEpisode: nextByEp, selectedClips: new Set(clipIds) }
+        : { selectedClipsByEpisode: nextByEp };
+    }),
+  clearEpisodeSelection: (episodeId) =>
+    set((s) => {
+      const nextByEp = { ...s.selectedClipsByEpisode };
+      delete nextByEp[episodeId];
+      const isOpenedOnHome =
+        useUIStateStore.getState().activePage === "home" &&
+        useEpisodePanelRuntimeStore.getState().openedEpisodeId === episodeId;
+      return isOpenedOnHome
+        ? { selectedClipsByEpisode: nextByEp, selectedClips: new Set() }
+        : { selectedClipsByEpisode: nextByEp };
+    }),
+  clearAllEpisodeSelections: () =>
+    set(() => {
+      const isHome = useUIStateStore.getState().activePage === "home";
+      return isHome
+        ? { selectedClipsByEpisode: {}, selectedClips: new Set() }
+        : { selectedClipsByEpisode: {} };
+    }),
   setClips: (val) => set((s) => ({ clips: resolveSetterValue(s.clips, val) })),
   setVideoIsHEVC: (val) => set((s) => ({ videoIsHEVC: resolveSetterValue(s.videoIsHEVC, val) })),
   setVideoNeedsProxy: (videoNeedsProxy) => set({ videoNeedsProxy }),
