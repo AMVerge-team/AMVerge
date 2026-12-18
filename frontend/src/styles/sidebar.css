@@ -621,41 +621,36 @@ body.is-resizing-sidebar {
     white-space: pre-line;
 }
 
-/* episodes a delete would also remove from scene scout databases */
+/* the episodes being deleted, one name per row. quiet: hairline separators and a
+   thin accent left-rule stand in for a card, so the list reads as a list */
 .episode-modal-link-list {
     list-style: none;
-    margin: -4px 0 14px;
-    padding: 6px 10px;
-    max-height: 140px;
+    margin: -2px 0 12px;
+    padding: 0 2px;
+    max-height: 160px;
     overflow-y: auto;
-    border: 1px solid rgb(var(--accent-rgb) / 0.3);
-    border-radius: 8px;
-    background: rgb(var(--accent-rgb) / 0.06);
+    scrollbar-gutter: stable;
+    border-left: 2px solid rgb(var(--accent-rgb) / 0.35);
     font-family: var(--ui-font);
     font-size-adjust: none;
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .episode-modal-link-list li {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 4px 0;
+    padding: 5px 0 5px 10px;
+    min-width: 0;
 }
 
 .episode-modal-link-list li + li {
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .episode-modal-link-name {
+    color: rgba(255, 255, 255, 0.9);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.episode-modal-link-dbs {
-    color: var(--accent);
-    opacity: 0.85;
+    display: block;
 }
 
 .episode-modal-link-list::-webkit-scrollbar {
@@ -665,6 +660,28 @@ body.is-resizing-sidebar {
 .episode-modal-link-list::-webkit-scrollbar-thumb {
     background: rgb(var(--accent-rgb) / 0.35);
     border-radius: 999px;
+}
+
+/* the scene scout consequence sits under the list as a footnote. red, matching the
+   danger button's text tone: losing indexed episodes is the real cost here */
+.episode-modal-scout-note {
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    font-size: 12px;
+    line-height: 1.35;
+    color: rgb(255, 120, 130);
+    margin: -6px 0 12px;
+    padding-left: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* the subject line: what is being deleted, with the count baked into the verb */
+.episode-modal-subject-line {
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    opacity: 1;
+    margin-bottom: 10px;
 }
 
 .episode-modal-btn:disabled {

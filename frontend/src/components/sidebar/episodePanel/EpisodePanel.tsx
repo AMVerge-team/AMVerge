@@ -669,9 +669,13 @@ export default function EpisodePanel() {
                   ? linkedEpisodes.length > 0
                     ? t("episodePanel.deleteConfirm.noteFolderLinked")
                     : t("episodePanel.deleteConfirm.noteFolderWithEpisodes")
-                  : linkedEpisodes.length > 0
-                    ? t("episodePanel.deleteConfirm.noteLinked")
-                    : t("episodePanel.deleteConfirm.note");
+                  : t("episodePanel.deleteConfirm.note");
+          // one line that introduces the list, with the count when it is many
+          const subjectLine = isFolder
+            ? confirmDelete.label
+            : confirmDelete.kind === "episodes"
+              ? t("episodePanel.deleteConfirm.subjectEpisodes", { count: confirmDelete.ids.length })
+              : t("episodePanel.deleteConfirm.subjectEpisode");
 
           return (
             <div className="episode-modal-overlay" onClick={() => setConfirmDelete(null)}>
@@ -681,31 +685,34 @@ export default function EpisodePanel() {
                     ? t("episodePanel.deleteConfirm.titleFolder")
                     : t("episodePanel.deleteConfirm.titleEpisode")}
                 </div>
-                {linkedEpisodes.length > 0 && (
-                  <div className="episode-modal-links">
-                    <div className="episode-modal-message">{t("episodePanel.deleteConfirm.linkedIntro")}</div>
-                    <ul className="episode-modal-link-list">
-                      {linkedEpisodes.map((entry) => (
-                        <li key={entry.episodeName} title={entry.episodeName}>
-                          <span className="episode-modal-link-name">{entry.episodeName}</span>
-                          <span className="episode-modal-link-dbs">{entry.databases.join(", ")}</span>
+                <div className="episode-modal-message episode-modal-subject-line">
+                  {subjectLine}
+                </div>
+                {/* every episode being deleted, one per row; the scene scout consequence is a footnote below */}
+                {!isFolder && (
+                  <ul className="episode-modal-link-list">
+                    {confirmDelete.ids.map((id) => {
+                      const name = episodes.find((e) => e.id === id)?.displayName ?? id;
+                      return (
+                        <li key={id} title={name}>
+                          <span className="episode-modal-link-name">{name}</span>
                         </li>
-                      ))}
-                    </ul>
+                      );
+                    })}
+                  </ul>
+                )}
+                {linkedEpisodes.length > 0 && (
+                  <div className="episode-modal-scout-note">
+                    {t("episodePanel.deleteConfirm.scoutFootnote", { count: linkedEpisodes.length })}
                   </div>
                 )}
-                <div className="episode-modal-message">
-                  {isFolder
-                    ? hasFolderEpisodes
+                {isFolder && (
+                  <div className="episode-modal-message">
+                    {hasFolderEpisodes
                       ? t("episodePanel.deleteConfirm.messageFolderWithEpisodes", { count: folderEpisodeCount })
-                      : t("episodePanel.deleteConfirm.messageFolder")
-                    : confirmDelete.kind === "episodes"
-                      ? t("episodePanel.deleteConfirm.messageEpisodes")
-                      : t("episodePanel.deleteConfirm.messageEpisode")}
-                </div>
-                <div className="episode-modal-subject" title={confirmDelete.label}>
-                  {confirmDelete.label}
-                </div>
+                      : t("episodePanel.deleteConfirm.messageFolder")}
+                  </div>
+                )}
                 {deleteNote && <div className="episode-modal-note">{deleteNote}</div>}
                 <div className="episode-modal-actions">
                   <button className="episode-modal-btn" onClick={() => setConfirmDelete(null)}>{t("common:cancel")}</button>

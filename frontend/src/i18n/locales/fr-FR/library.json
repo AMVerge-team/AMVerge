@@ -56,13 +56,14 @@
     "deleteConfirm": {
       "titleFolder": "Supprimer le dossier",
       "titleEpisode": "Supprimer l'épisode",
-      "linkedIntro": "Ces épisodes sont rattachés à des bases :",
+      "scoutFootnote_one": "{{count}} episode will also be removed from Scene Scout.",
+      "scoutFootnote_other": "{{count}} episodes will also be removed from Scene Scout.",
       "messageFolder": "Supprimer ce dossier ?",
-      "messageEpisodes": "Supprimer ces épisodes ?",
-      "messageEpisode": "Supprimer cet épisode ?",
       "checkingDatabases": "Vérification des bases Scene Scout…",
-      "noteLinked": "Les fichiers de clips en cache seront supprimés et les épisodes retirés de ces bases.",
-      "note": "Tous les fichiers de clips en cache seront aussi supprimés du disque."
+      "note": "Tous les fichiers de clips en cache seront aussi supprimés du disque.",
+      "subjectEpisodes_one": "The following episode will be deleted:",
+      "subjectEpisodes_other": "The following {{count}} episodes will be deleted:",
+      "subjectEpisode": "The following episode will be deleted:"
     }
   },
   "scenepacks": {
