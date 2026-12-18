@@ -43,8 +43,11 @@ export function SceneScoutToolbar() {
     : null;
   const gateHint = t("toolbar.gateHint");
 
-  const rerunSearch = () => {
-    if (query.trim() || queryImage) void runSearch();
+  // the refresh button re-runs the current prompt (text and/or image); nothing typed yet -> refresh the collection list instead
+  const hasQuery = query.trim().length > 0 || queryImage !== null;
+  const handleRefresh = () => {
+    if (hasQuery) void runSearch();
+    else void refresh();
   };
 
   // coming from the first-visit layout, fade in its hidden controls
@@ -74,19 +77,19 @@ export function SceneScoutToolbar() {
           <ScoutModeTabs />
           <ScoutInfoButton />
 
-          <Tooltip content={t("toolbar.refreshDatabases")}>
+          <Tooltip content={hasQuery ? t("toolbar.searchAgain") : t("toolbar.refreshDatabases")}>
             <button
               type="button"
               className={`import-button refresh-button scene-scout-refresh-btn${revealed ? " scene-scout-reveal" : ""}`}
-              onClick={() => void refresh()}
-              disabled={loading}
-              aria-label={t("toolbar.refreshDatabases")}
+              onClick={handleRefresh}
+              disabled={hasQuery ? searching : loading}
+              aria-label={hasQuery ? t("toolbar.searchAgain") : t("toolbar.refreshDatabases")}
             >
               <FaSyncAlt aria-hidden="true" />
             </button>
           </Tooltip>
 
-          <ScoutSettingsButton rerun={rerunSearch} className={revealed ? "scene-scout-reveal" : ""} />
+          <ScoutSettingsButton rerun={() => void runSearch()} className={revealed ? "scene-scout-reveal" : ""} />
 
           <PreviewAllToggle />
           <SelectionCount />

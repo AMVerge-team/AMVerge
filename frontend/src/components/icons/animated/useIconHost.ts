@@ -70,10 +70,16 @@ export function useIconHost(ref: RefObject<SVGSVGElement | null>) {
     const svg = ref.current;
     if (!svg || svg.dataset.staticIcon === "true") return;
     const control = findControl(svg);
+    let lastTap = 0;
 
     const enter = () => setHovered(true);
     const leave = () => setHovered(false);
-    const tap = () => setTapped((n) => n + 1);
+    const tap = (e: Event) => {
+      // the svg listener already counted this press (same timeStamp): no double fire
+      if (e.timeStamp === lastTap) return;
+      lastTap = e.timeStamp;
+      setTapped((n) => n + 1);
+    };
 
     let host: Element | null = null;
     const unbind = () => {
@@ -94,6 +100,16 @@ export function useIconHost(ref: RefObject<SVGSVGElement | null>) {
     };
 
     bind();
+    // the icon itself is the guaranteed tap source: a disabled button fires no pointer
+    // events at all, and a disabled -> enabled flicker (refresh while loading) used to
+    // rebind the host listener mid-press and swallow the tap. the svg never disables.
+    // host and svg both see the same press, so dedupe on the event's timeStamp.
+    const tapOnce = (e: Event) => {
+      if (e.timeStamp === lastTap) return;
+      lastTap = e.timeStamp;
+      setTapped((n) => n + 1);
+    };
+    svg.addEventListener("pointerdown", tapOnce);
     // a button disabled only for a moment (refresh while loading) must get its own events back
     const observer = new MutationObserver(() => {
       setHovered(false);
@@ -102,6 +118,7 @@ export function useIconHost(ref: RefObject<SVGSVGElement | null>) {
     if (control) observer.observe(control, { attributes: true, attributeFilter: ["disabled"] });
     return () => {
       observer.disconnect();
+      svg.removeEventListener("pointerdown", tapOnce);
       unbind();
     };
   }, [ref]);

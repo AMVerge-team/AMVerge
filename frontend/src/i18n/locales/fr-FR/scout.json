@@ -37,7 +37,8 @@
   },
   "toolbar": {
     "gateHint": "Sélectionnez d'abord une base dans le panneau de gauche, ou créez-en une.",
-    "refreshDatabases": "Actualiser les bases"
+    "refreshDatabases": "Actualiser les bases",
+    "searchAgain": "Search again"
   },
   "panels": {
     "hideDatabasePanel": "Masquer le panneau des bases",

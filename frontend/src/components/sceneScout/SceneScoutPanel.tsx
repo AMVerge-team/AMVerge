@@ -722,11 +722,12 @@ export function SceneScoutPanel() {
           const paths = menu.videos.map((v) => v.filepath);
           const allHidden = paths.every((p) => hiddenVideos.some((h) => samePath(h, p)));
           const singleVideo = menu.videos.length === 1 ? menu.videos[0] : null;
+          // each video only offers the detection method it was not indexed with
           const detectors = menu.videos.map((v) => v.detector ?? "");
           const allKeyframe = detectors.every((d) => d === "keyframe" || d === "keyframe_detection");
           const allAi = detectors.every((d) => d === "transnetv2" || d === "transnetv2_gpu");
-          const showRedetectAi = !allAi;
-          const showRedetectKeyframe = !allKeyframe;
+          const showRedetectAi = allKeyframe;
+          const showRedetectKeyframe = allAi;
           return (
             <ContextMenu
               id="scene-scout-database"

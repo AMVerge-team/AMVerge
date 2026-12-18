@@ -37,7 +37,8 @@
   },
   "toolbar": {
     "gateHint": "请先在左侧面板中选择或创建数据库。",
-    "refreshDatabases": "刷新数据库"
+    "refreshDatabases": "刷新数据库",
+    "searchAgain": "Search again"
   },
   "panels": {
     "hideDatabasePanel": "隐藏数据库面板",

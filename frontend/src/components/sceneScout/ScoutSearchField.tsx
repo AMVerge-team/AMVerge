@@ -26,7 +26,7 @@ type Props = {
   onSubmit?: () => void;
   /** a reason searching is not possible yet; shown as the placeholder and blocks submit */
   blockedHint?: string | null;
-  /** shows "Add reference image" label beside the icon (used on the hero page) */
+  /** shows "Search with image" label beside the icon (used on the hero page) */
   showImageLabel?: boolean;
 };
 
