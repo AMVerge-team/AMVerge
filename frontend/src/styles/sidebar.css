@@ -357,8 +357,12 @@ body.is-resizing-sidebar {
     justify-content: center;
     min-width: 18px;
     height: 18px;
-    padding: 0 5px;
-    border-radius: 999px;
+    padding: 0 4px;
+    border-radius: 5px;
+    font-variant-numeric: tabular-nums;
+    /* Segoe digits carry a wider left sidebearing, so the ink sits right of the
+       advance box flex centers; pull it back to optically center */
+    text-indent: -0.5px;
     background: color-mix(in srgb, var(--accent) 24%, transparent);
     border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
     color: var(--accent);
