@@ -37,6 +37,7 @@
     "selectAtLeastOne": "",
     "exportSelected": "",
     "exportNow": "",
+    "exportAll": "",
     "unknownError": ""
   },
   "mergeModal": {
