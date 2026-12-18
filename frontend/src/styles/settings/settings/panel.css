@@ -568,11 +568,15 @@
   padding-bottom: 0;
 }
 
-/* Seamless right pane: remove inner panel card chrome and let .settings-main-scroll own scrolling */
+/* Seamless right pane: remove inner panel card chrome and let .settings-main-scroll own scrolling.
+   the backdrop-filter must go too: a blurred layer with no background tint renders the
+   black app body as a black rectangle the exact shape of the content pane */
 .settings-main-scroll .panel.settings-panel,
 .settings-main-scroll .settings-card,
 .settings-main-scroll .about-card {
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   border: none;
   border-radius: 0;
   box-shadow: none;
