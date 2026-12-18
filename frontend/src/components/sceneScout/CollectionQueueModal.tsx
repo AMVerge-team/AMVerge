@@ -448,6 +448,11 @@ export function CollectionQueueModal() {
     reportEnqueueOutcome(res);
   };
 
+  const isIndexedEpisode = (id: string) => {
+    const ep = offeredLibrary.find((e) => e.id === id);
+    return Boolean(ep) && alreadyIndexed(ep!.videoPath);
+  };
+
   const pickLibraryEpisode = (id: string, shift: boolean) => {
     const anchor = libraryAnchorRef.current;
     libraryAnchorRef.current = id;
@@ -456,7 +461,10 @@ export function CollectionQueueModal() {
       const from = anchor ? offeredLibrary.findIndex((e) => e.id === anchor) : -1;
       const to = offeredLibrary.findIndex((e) => e.id === id);
       if (shift && from >= 0 && to >= 0) {
-        for (const ep of offeredLibrary.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(ep.id);
+        // a shift-range sweeps over indexed episodes too; they stay unpickable
+        for (const ep of offeredLibrary.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+          if (!isIndexedEpisode(ep.id)) next.add(ep.id);
+        }
       } else if (next.has(id)) {
         next.delete(id);
       } else {
@@ -879,29 +887,40 @@ export function CollectionQueueModal() {
                   <div className="scout-add-list" role="listbox" aria-multiselectable="true" aria-label="Library episodes">
                     {offeredLibrary.map((episode) => {
                       const isPicked = pickedLibrary.has(episode.id);
+                      const isIndexed = alreadyIndexed(episode.videoPath);
                       const sceneCount = episodeSceneRanges(episode).length;
                       return (
-                        <button
+                        <Tooltip
                           key={episode.id}
-                          type="button"
-                          role="option"
-                          aria-selected={isPicked}
-                          className={`scout-add-row${isPicked ? " is-picked" : ""}`}
-                          onClick={(e) => pickLibraryEpisode(episode.id, e.shiftKey)}
-                          onMouseDown={(e) => {
-                            if (e.shiftKey) e.preventDefault();
-                          }}
-                          title={episode.videoPath}
+                          content={isIndexed ? t("queue.alreadyInCollection") : null}
+                          side="right"
                         >
-                          <span className="scout-add-check" aria-hidden="true">
-                            {isPicked && <FaCheck />}
-                          </span>
-                          <span className="scout-add-name">{episode.displayName}</span>
-                          <span className="scout-add-meta">
-                            {alreadyIndexed(episode.videoPath) ? "in collection · " : ""}
-                            {sceneCount} {sceneCount === 1 ? "scene" : "scenes"}
-                          </span>
-                        </button>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={isPicked}
+                            aria-disabled={isIndexed || undefined}
+                            className={`scout-add-row${isPicked ? " is-picked" : ""}${isIndexed ? " is-indexed" : ""}`}
+                            onClick={(e) => {
+                              // already in the collection: nothing to add, so the row is inert
+                              if (isIndexed) return;
+                              pickLibraryEpisode(episode.id, e.shiftKey);
+                            }}
+                            onMouseDown={(e) => {
+                              if (e.shiftKey) e.preventDefault();
+                            }}
+                            title={isIndexed ? undefined : episode.videoPath}
+                          >
+                            <span className="scout-add-check" aria-hidden="true">
+                              {isPicked && <FaCheck />}
+                            </span>
+                            <span className="scout-add-name">{episode.displayName}</span>
+                            <span className="scout-add-meta">
+                              {isIndexed ? "in collection · " : ""}
+                              {sceneCount} {sceneCount === 1 ? "scene" : "scenes"}
+                            </span>
+                          </button>
+                        </Tooltip>
                       );
                     })}
                   </div>

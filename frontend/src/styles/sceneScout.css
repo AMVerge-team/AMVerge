@@ -2312,6 +2312,18 @@ body.scene-scout-resizing {
     background: rgb(var(--accent-rgb) / 0.12);
 }
 
+/* episode already indexed in this collection: inert, greyed, tooltip explains why */
+.scout-queue-library-popover .scout-add-row.is-indexed,
+.scout-queue-library-popover .scout-add-row.is-indexed:hover {
+    background: transparent;
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.scout-queue-library-popover .scout-add-row.is-indexed .scout-add-check {
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
 .scout-queue-library-head {
     display: flex;
     align-items: center;

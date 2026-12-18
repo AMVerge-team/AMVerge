@@ -48,6 +48,7 @@
     "libraryHint": "Pick episodes already cut in your Library.",
     "addLibraryOne": "Add to queue",
     "addLibraryMany": "Add {{count}} to queue",
+    "alreadyInCollection": "Already in collection",
     "enqueueSummary": "Added {{added}} video(s) · {{indexed}} already indexed skipped · {{duplicates}} duplicate(s) · {{unsupported}} unsupported",
     "pausedBanner": "Queue paused - remaining videos are saved",
     "sessionComplete": "Queue run finished",
