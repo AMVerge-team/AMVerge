@@ -212,6 +212,7 @@ fn main() {
             commands::scene_scout::scout_add_video,
             commands::scene_scout::abort_scout_index,
             commands::scene_scout::scout_unload_model,
+            commands::scene_scout::scout_prewarm,
             commands::scene_scout::extract_scout_thumbnail_memory,
             commands::scene_scout::scout_generate_thumbnails,
             commands::scene_scout::scout_relink_database,

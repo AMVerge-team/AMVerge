@@ -68,6 +68,8 @@ import useContextMenuCloseOnScroll from "./hooks/useContextMenuCloseOnScroll";
 import { rebaseStoragePaths, restoreOpenedEpisodeGrid } from "./features/storage/rebaseStoragePaths";
 
 import { useAiDepsStore } from "./stores/aiDepsStore";
+import { isPackInstalled } from "./features/aiDeps/packs";
+import { scoutPrewarm } from "./features/sceneScout/api";
 import { useAppStateStore } from "./stores/appStore";
 import { useWebpLoadingStore } from "./stores/webpLoadingStore";
 import { useUIStateStore } from "./stores/UIStore";
@@ -357,15 +359,29 @@ function App() {
   const [minimizeOverride, setMinimizeOverride] = useState<boolean | null>(null);
 
   useEffect(() => {
-    const computeDevice = useGeneralSettingsStore.getState().scoutComputeDevice;
+    const settings = useGeneralSettingsStore.getState();
+    const computeDevice = settings.scoutComputeDevice;
     if (computeDevice && computeDevice !== "auto") {
       void invoke("set_ai_compute_device", { device: computeDevice }).catch((err) =>
         logScopedError("App.tsx:set_ai_compute_device", err, { level: "warn", context: { computeDevice } })
       );
     }
-    void useAiDepsStore.getState().refresh();
+    let prewarmTimer: number | null = null;
+    void useAiDepsStore
+      .getState()
+      .refresh()
+      .then((status) => {
+        const current = useGeneralSettingsStore.getState();
+        if (!current.sceneScoutEnabled || !isPackInstalled(status, "scout")) return;
+        prewarmTimer = window.setTimeout(() => {
+          void scoutPrewarm(current.episodesPath ?? null, current.scoutComputeDevice ?? null, true).catch(() => {});
+        }, 2500);
+      });
     // scene scout's library cuts from earlier sessions go on in the background
     resumeBackgroundCuts();
+    return () => {
+      if (prewarmTimer !== null) window.clearTimeout(prewarmTimer);
+    };
   }, []);
 
   const resumingEpisodeId = useAppStateStore((s) => s.resumingEpisodeId);

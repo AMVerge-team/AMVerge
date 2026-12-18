@@ -141,6 +141,14 @@ export function scoutUnloadModel(customPath: string | null): Promise<boolean> {
   return invoke<boolean>("scout_unload_model", { customPath });
 }
 
+export function scoutPrewarm(
+  customPath: string | null,
+  computeDevice: string | null = null,
+  gpuStandby = true
+): Promise<boolean> {
+  return invoke<boolean>("scout_prewarm", { customPath, computeDevice, gpuStandby });
+}
+
 export function scoutOpenDatabase(
   path: string,
   customPath: string | null

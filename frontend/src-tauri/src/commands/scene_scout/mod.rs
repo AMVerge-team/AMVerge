@@ -440,6 +440,31 @@ pub async fn scout_unload_model(
     Ok(true)
 }
 
+#[tauri::command]
+pub async fn scout_prewarm(
+    app: AppHandle,
+    custom_path: Option<String>,
+    compute_device: Option<String>,
+    gpu_standby: Option<bool>,
+    worker_state: State<'_, SceneScoutWorkerState>,
+) -> Result<bool, String> {
+    let root = scout_root(&app, custom_path.as_deref())?;
+    let requested_device = normalize_compute_device(compute_device.as_deref());
+    let standby = gpu_standby.unwrap_or(true);
+    let mut worker_guard = worker_state.inner.lock().await;
+    let handle = ensure_worker(
+        &app,
+        &mut worker_guard,
+        &root,
+        standby,
+        requested_device.as_deref(),
+        false,
+        standby,
+    )
+    .await;
+    Ok(handle.is_some())
+}
+
 /// probes a clip's duration in milliseconds via ffprobe for pre-cut single-scene indexing
 async fn probe_duration_ms(app: &AppHandle, video_path: &str) -> u64 {
     let Ok(ffprobe) = resolve_bundled_tool(app, "ffprobe") else {
