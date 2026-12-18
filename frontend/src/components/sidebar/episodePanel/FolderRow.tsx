@@ -1,5 +1,6 @@
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import { FaChevronRight } from "../../icons/animated";
 import Tooltip from "../../common/Tooltip";
 import HoverMarqueeText from "../../common/HoverMarqueeText";
 import type { EpisodePanelProps, PointerDragSource } from "../types";
@@ -85,7 +86,7 @@ export default function FolderRow({
           }}
           aria-label={folder.isExpanded ? t("episodePanel.row.collapseFolder") : t("episodePanel.row.expandFolder")}
         >
-          ▸
+          <FaChevronRight className="episode-panel-caret-icon" aria-hidden="true" />
         </button>
       </Tooltip>
 

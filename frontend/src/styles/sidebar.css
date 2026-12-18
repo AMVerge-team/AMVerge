@@ -369,6 +369,11 @@ body.is-resizing-sidebar {
     transform: rotate(90deg);
 }
 
+.episode-panel-caret-icon {
+    font-size: 10px;
+    display: block;
+}
+
 .episode-panel-folder-children {
     padding-left: 0;
 }

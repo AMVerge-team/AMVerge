@@ -409,9 +409,8 @@ export function SceneScoutPanel() {
               void toggleDatabaseExpanded(path);
             }}
             aria-label={isExpanded ? "Collapse collection" : "Expand collection"}
-            style={{ marginRight: "6px" }}
           >
-            <FaChevronRight className="episode-panel-caret-icon" />
+            <FaChevronRight className="episode-panel-caret-icon" aria-hidden="true" />
           </button>
           <Tooltip content={searched ? "Included in search" : "Excluded from search"}>
             <button
