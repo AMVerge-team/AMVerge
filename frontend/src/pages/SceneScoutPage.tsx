@@ -53,8 +53,18 @@ export default function SceneScoutPage() {
       state.setImportToken(Date.now().toString());
       state.setFocusedClip(null);
       state.setFocusedClipId(null);
-      // clip ids differ per page, so a leftover selection would inflate home's count
-      state.setSelectedClips(new Set());
+      // restore the opened episode's saved selection when returning to home
+      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
+      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
+      const saved = openedEpisodeId ? state.selectedClipsByEpisode[openedEpisodeId] : undefined;
+      if (openedEp && saved && saved.length > 0) {
+        const validIds = new Set(openedEp.clips.map((c) => c.id));
+        useAppStateStore.setState({
+          selectedClips: new Set(saved.filter((id) => validIds.has(id))),
+        });
+      } else {
+        useAppStateStore.setState({ selectedClips: new Set() });
+      }
     };
   }, []);
 

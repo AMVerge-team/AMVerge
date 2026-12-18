@@ -67,6 +67,7 @@ export type EpisodePanelMetadataState = {
     episodeFolders: EpisodeFolder[];
     episodeNamesById: Record<string, string>;
     episodeFolderById: Record<string, string | null>;
+    exportedEpisodeIds: Record<string, number>;
     lastOpenedEpisodeId: string | null;
 };
 
@@ -83,6 +84,9 @@ export type EpisodePanelMetadataStore = EpisodePanelMetadataState & {
     setEpisodeFolderId: (episodeId: string, folderId: string | null) => void;
     removeEpisodeFolderId: (episodeId: string) => void;
 
+    markEpisodeExported: (episodeId: string) => void;
+    clearEpisodeExported: (episodeId: string) => void;
+
     removeEpisodeMetadata: (episodeId: string) => void;
     resetEpisodePanelMetadata: () => void;
 
@@ -93,6 +97,7 @@ export const DEFAULT_EPISODE_PANEL_METADATA_STATE: EpisodePanelMetadataState = {
     episodeFolders: [],
     episodeNamesById: {},
     episodeFolderById: {},
+    exportedEpisodeIds: {},
     lastOpenedEpisodeId: null,
 };
 
@@ -139,17 +144,36 @@ export const useEpisodePanelMetadataStore = create<EpisodePanelMetadataStore>()(
                     return { episodeFolderById: next };
                 }),
 
+            markEpisodeExported: (episodeId) =>
+                set((state) => ({
+                    exportedEpisodeIds: {
+                        ...state.exportedEpisodeIds,
+                        [episodeId]: Date.now(),
+                    },
+                })),
+
+            clearEpisodeExported: (episodeId) =>
+                set((state) => {
+                    if (!(episodeId in state.exportedEpisodeIds)) return state;
+                    const next = { ...state.exportedEpisodeIds };
+                    delete next[episodeId];
+                    return { exportedEpisodeIds: next };
+                }),
+
             removeEpisodeMetadata: (episodeId) =>
                 set((state) => {
                     const nextNames = { ...state.episodeNamesById };
                     const nextFolders = { ...state.episodeFolderById };
+                    const nextExported = { ...state.exportedEpisodeIds };
 
                     delete nextNames[episodeId];
                     delete nextFolders[episodeId];
+                    delete nextExported[episodeId];
 
                     return {
                         episodeNamesById: nextNames,
                         episodeFolderById: nextFolders,
+                        exportedEpisodeIds: nextExported,
                     };
                 }),
 
