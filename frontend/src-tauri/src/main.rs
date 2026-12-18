@@ -199,6 +199,7 @@ fn main() {
             commands::migration::v1_migration_source,
             commands::migration::import_v1_files,
             commands::scene_scout::scout_list_databases,
+            commands::scene_scout::scout_default_dir,
             commands::scene_scout::scout_database_info,
             commands::scene_scout::scout_open_database,
             commands::scene_scout::scout_create_database,

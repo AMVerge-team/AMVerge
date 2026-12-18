@@ -63,6 +63,12 @@ impl ActiveScoutIndex {
 
 /// stats for one database by path
 #[tauri::command]
+pub fn scout_default_dir(app: AppHandle, custom_path: Option<String>) -> Result<String, String> {
+    let dir = crate::utils::paths::resolve_scene_scout_storage_dir(&app, custom_path.as_deref())?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub async fn scout_database_info(
     app: AppHandle,
     path: String,

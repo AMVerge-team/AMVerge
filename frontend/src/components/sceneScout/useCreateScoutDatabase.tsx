@@ -30,24 +30,30 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
     setCustomPath(null);
     setCreating(false);
     creatingRef.current = false;
-    setNaming(true);
     const customEpisodesPath = useGeneralSettingsStore.getState().episodesPath || null;
-    void invoke<{ episodesRoot: string }>("get_storage_breakdown", { customEpisodesPath })
-      .then((res) => {
-        const sep = res.episodesRoot.includes("\\") ? "\\" : "/";
-        const base = res.episodesRoot.replace(/[\\/]+$/, "");
-        setDefaultDir(`${base}${sep}scene_scout`);
-      })
-      .catch((err) => {
-        logScopedError("useCreateScoutDatabase.tsx:get_storage_breakdown", err, { level: "warn" });
-      });
+    const cachedRoot = useSceneScoutStore.getState().status?.root;
+    if (cachedRoot) {
+      setDefaultDir(cachedRoot);
+    } else if (customEpisodesPath) {
+      const sep = customEpisodesPath.includes("\\") ? "\\" : "/";
+      const base = customEpisodesPath.replace(/[\\/]+$/, "");
+      setDefaultDir(`${base}${sep}amverge-scene-scout`);
+    }
+    try {
+      const dir = await invoke<string>("scout_default_dir", { customPath: customEpisodesPath });
+      if (dir) setDefaultDir(dir);
+    } catch (err) {
+      logScopedError("useCreateScoutDatabase.tsx:scout_default_dir", err, { level: "warn" });
+    }
+    setNaming(true);
   };
 
   const pickCustomLocation = async () => {
     const suggested = (draftName.trim() || "My Series") + ".scoutdb";
+    const sep = defaultDir.includes("\\") ? "\\" : "/";
     const picked = await save({
       title: t("createDb.dialogTitle"),
-      defaultPath: suggested,
+      defaultPath: defaultDir ? `${defaultDir}${sep}${suggested}` : suggested,
       filters: [{ name: t("createDb.filter"), extensions: ["scoutdb"] }],
     });
     if (!picked) return;
@@ -101,7 +107,13 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
 
         {(() => {
           const sep = defaultDir.includes("\\") ? "\\" : "/";
-          const fileStem = (draftName.trim() || "collection").replace(/\s+/g, "_");
+          const rawName = draftName.trim();
+          const fileStem = rawName
+            ? rawName
+                .replace(/[^A-Za-z0-9._-]+/g, "_")
+                .replace(/^[._-]+|[._-]+$/g, "")
+                .slice(0, 64) || "database"
+            : "collection";
           const shownPath = customPath || (defaultDir ? `${defaultDir}${sep}${fileStem}.scoutdb` : `${fileStem}.scoutdb`);
           return (
             <div className="scene-scout-name-group">
