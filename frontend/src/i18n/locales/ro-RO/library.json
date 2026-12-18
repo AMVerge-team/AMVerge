@@ -8,7 +8,7 @@
     "clearSearch": "Sterge cautarea",
     "empty": {
       "title": "Niciun episod inca",
-      "description": "Importa un videoclip pentru a-l taia in scene",
+      "description": "",
       "importFirst": "Importa primul tau episod"
     },
     "header": {
@@ -32,7 +32,9 @@
       "redetectWithAi": "",
       "redetectWithKeyframe": "",
       "redetectMissingSourceTitle": "",
-      "redetectMissingSourceMsg": ""
+      "redetectMissingSourceMsg": "",
+      "clearSelectedClips": "",
+      "clearExportedMark": ""
     },
     "row": {
       "importedWebp": "Importat ca previzualizare WebP",
@@ -42,7 +44,12 @@
       "pausedResume": "Procesare intrerupta · reluare",
       "resume": "Reia procesarea",
       "collapseFolder": "Restrange folderul",
-      "expandFolder": "Extinde folderul"
+      "expandFolder": "Extinde folderul",
+      "selectedClips_one": "",
+      "selectedClips_other": "",
+      "clipCount_one": "",
+      "clipCount_other": "",
+      "exported": ""
     },
     "rename": {
       "episodeTitle": "Redenumeste episod",
@@ -155,6 +162,8 @@
     "selectAll": "",
     "clear": "",
     "clearSelection": "",
+    "clearAll": "",
+    "clearAllTooltip": "",
     "addingProgress_one": "Se adauga {{count}} clip...",
     "addingProgress_other": "Se adauga {{count}} de clip-uri...",
     "addFailed": "Adaugarea clipurilor la Scenepack a esuat.",
