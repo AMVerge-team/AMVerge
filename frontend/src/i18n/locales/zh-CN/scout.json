@@ -298,5 +298,8 @@
     "placeholder": "",
     "failed": "",
     "done": ""
+  },
+  "error": {
+    "more": ""
   }
 }
