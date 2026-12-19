@@ -1,84 +1,86 @@
 {
   "preview": {
-    "sceneLoadFailed": "Couldn't load this scene. Its episode may have moved.",
-    "loading": "Loading preview",
-    "noClip": "No clip selected"
+    "sceneLoadFailed": "Nu s-a putut incarca aceasta scena. Episodul ei ar fi putut fi mutat.",
+    "loading": "Se incarca previzualizarea",
+    "noClip": "Niciun clip selectat"
   },
   "player": {
-    "play": "Play",
-    "pause": "Pause",
-    "mute": "Mute",
-    "unmute": "Unmute",
-    "volume": "Volume",
-    "speed": "Playback speed",
-    "fullscreen": "Fullscreen"
+    "play": "Redare",
+    "pause": "Pauza",
+    "mute": "Fara sunet",
+    "unmute": "Activeaza sunetul",
+    "volume": "Volum",
+    "speed": "Viteza redare",
+    "fullscreen": "Ecran complet"
   },
   "export": {
-    "title": "Export settings",
-    "untitledProfile": "Untitled Profile",
-    "editSettings": "Edit export settings",
-    "destinationPlaceholder": "Select destination...",
-    "browseFolder": "Browse for output folder",
-    "mergeLabelLine1": "MERGE",
-    "mergeLabelLine2": "CLIPS",
-    "mergeClips": "Merge clips",
-    "davinciOn": "Exported clips go to the DaVinci Resolve timeline",
-    "davinciOff": "Send exported clips to the DaVinci Resolve timeline (Studio only)",
-    "davinciAria": "Send exported clips to DaVinci Resolve",
-    "previewLanguageAria": "Preview language selector",
-    "previewLanguage": "Language",
+    "title": "Setari export",
+    "untitledProfile": "Profil fara nume",
+    "editSettings": "Editeaza setarile de export",
+    "destinationPlaceholder": "Selecteaza destinatia...",
+    "browseFolder": "Alege folderul de export",
+    "mergeLabelLine1": "IMBINA",
+    "mergeLabelLine2": "CLIPURI",
+    "mergeClips": "Imbina clipurile",
+    "davinciOn": "Clipurile exportate ajung direct pe timeline-ul DaVinci Resolve",
+    "davinciOff": "Trimite clipurile exportate pe timeline-ul DaVinci Resolve (doar Studio)",
+    "davinciAria": "Trimite clipurile exportate in DaVinci Resolve",
+    "previewLanguageAria": "Selector limba previzualizare",
+    "previewLanguage": "Limba",
     "postPasses": "Post-export",
-    "postPassesToggle": "Enable post-export passes",
-    "postPassesHint": "Choose depth map and upscaling options before exporting",
-    "postPassesDisabledHint": "Enable Depth map or Upscaling in Settings > Features first",
-    "configurePostPasses": "Configure post-export passes in export settings. Turning this off keeps your configuration.",
-    "previewLanguageLine1": "PREVIEW",
-    "previewLanguageLine2": "LANGUAGE",
-    "selectAtLeastOne": "Select at least one clip to export",
-    "exportSelected": "Export selected clips",
-    "exportNow": "Export Now",
-    "unknownError": "Unknown error"
+    "postPassesToggle": "Activeaza pasele post-export",
+    "postPassesHint": "Alege optiunile de depth map si upscaling inainte de export",
+    "postPassesDisabledHint": "Activeaza mai intai Depth map sau Upscaling in Setari > Caracteristici",
+    "configurePostPasses": "Configureaza pasele post-export din setarile de export. Dezactivarea pastreaza configuratia.",
+    "previewLanguageLine1": "LIMBA",
+    "previewLanguageLine2": "PREVIEW",
+    "selectAtLeastOne": "Selecteaza cel putin un clip pentru export",
+    "exportSelected": "Exporta clipurile selectate",
+    "exportNow": "Exporta acum",
+    "exportAll": "Exporta tot ({{clips}} clipuri · {{episodes}} ep.)",
+    "unknownError": "Eroare necunoscuta"
   },
   "mergeModal": {
-    "title": "Merged file name",
-    "placeholder": "Enter file name...",
-    "export": "Export"
+    "title": "Nume fisier imbinat",
+    "placeholder": "Introdu numele fisierului...",
+    "export": "Exporta"
   },
   "howToUse": {
     "titles": {
-      "library": "How to use",
-      "scenepacks": "How to use Scenepacks",
-      "sceneScoutSearch": "How to use Scene Scout",
-      "sceneScoutFlow": "How to use Match"
+      "library": "Cum sa folosesti Libraria",
+      "scenepacks": "Cum sa folosesti Scenepack-urile",
+      "sceneScoutSearch": "Cum sa folosesti Scene Scout",
+      "sceneScoutFlow": "Cum sa folosesti Match"
     },
-    "hide": "Hide the guide",
-    "show": "Show the guide",
-    "showTour": "Show the walkthrough again",
+    "hide": "Ascunde ghidul",
+    "show": "Arata ghidul",
+    "showTour": "Arata turul din nou",
     "steps": {
-      "select": "Select clips with <b>{{mod}} + Click</b>, <b>Shift + Click</b>, or <b>Double Click</b>",
-      "exportNow": "Click <b>Export Now</b> to export what you picked",
+      "select": "Selecteaza clipuri cu <b>{{mod}} + Clic</b>, <b>Shift + Clic</b> sau <b>Dublu clic</b>",
+      "exportNow": "Apasa pe <b>Exporta acum</b> ca sa exporti ce ai ales",
       "scenepacks": {
-        "create": "Create a Scenepack in the left panel",
-        "add": "In the <b>Library</b>, select clips and click <b>Add to Scenepack</b>",
-        "open": "Open a Scenepack to see its clips"
+        "create": "Creeaza un Scenepack din panoul din stanga",
+        "add": "In <b>Librarie</b>, selecteaza clipuri si apasa pe <b>Adauga la Scenepack</b>",
+        "characters": "Sau apasa pe <b>Creeaza dupa personaje</b> ca sa scanezi episoadele si sa grupezi scenele automat",
+        "open": "Deschide un Scenepack ca sa ii vezi clipurile"
       },
       "sceneScoutSearch": {
-        "database": "Create or open a <b>Database</b> in the left panel",
-        "searching": "Move it into <b>Searching</b>: <b>Double Click</b> it, drag it up, or right click it. Only databases in Searching are searched",
-        "addEpisode": "Click <b>Add Episode</b> to index episodes into it",
-        "describe": "Describe a scene in the search bar and press <b>Enter</b>",
-        "preview": "Single click a result to <b>Preview</b> it"
+        "database": "Apasa pe <b>Creeaza colectie</b> pentru un anime sau un pachet de clipuri",
+        "searching": "Colectiile noi sunt cautate automat. Bifeaza <b>casuta</b> unei colectii (sau clic dreapta) ca sa o activezi/dezactivezi",
+        "addEpisode": "Apasa pe <b>Adauga videoclipuri</b> ca sa scanezi episoade, sau sari peste detectare pentru clipuri deja taiate",
+        "describe": "Descrie ce se intampla in scena si apasa <b>Enter</b>",
+        "preview": "Un singur clic pe un rezultat pentru <b>Previzualizare</b>"
       },
       "sceneScoutFlow": {
-        "import": "Click <b>Import</b>, or right-click a clip and pick <b>Find matching clips</b>",
-        "matches": "Matches are scenes that look like they continue from your clip's last frame",
-        "resize": "Drag the line between your clip and the matches to resize them",
-        "preview": "Single click a match to <b>Preview</b> it"
+        "import": "Apasa pe <b>Importa</b>, sau clic dreapta pe un clip si alege <b>Gaseste clipuri potrivite</b>",
+        "matches": "Potrivirile sunt scene care par sa continue din ultimul cadru al clipului tau",
+        "resize": "Trage linia dintre clipul tau si potriviri ca sa le redimensionezi",
+        "preview": "Un singur clic pe o potrivire pentru <b>Previzualizare</b>"
       },
       "library": {
-        "focus": "Single click to <b>Focus</b> a clip",
-        "profile": "Select <b>Export Profile</b> for export settings",
-        "start": "Click <b>Export Now</b> to start the process"
+        "focus": "Un singur clic pentru a <b>Focaliza</b> un clip",
+        "profile": "Alege un <b>Profil de export</b> pentru setarile de export",
+        "start": "Apasa pe <b>Exporta acum</b> ca sa pornesti procesul"
       }
     }
   }
