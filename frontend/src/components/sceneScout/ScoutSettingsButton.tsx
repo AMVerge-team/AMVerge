@@ -114,6 +114,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
           <button
             type="button"
             className={`import-button icon-action-button scene-scout-settings-toggle${settingsOpen ? " is-open" : ""}`}
+            data-scout-tour="settings-btn"
             onClick={() => setSettingsOpen((prev) => !prev)}
             aria-expanded={settingsOpen}
             aria-label="Search settings"
@@ -168,20 +169,6 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
                 />
               )}
             </div>
-
-            <Tooltip content="Leaves out scenes in each episode's first and last 2 minutes 30 seconds, where openings and endings usually sit">
-              <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">
-                <input
-                  type="checkbox"
-                  checked={Boolean(settings.skipEpisodeEdges)}
-                  onChange={(e) => {
-                    updateSettings({ skipEpisodeEdges: e.target.checked });
-                    rerun();
-                  }}
-                />
-                Skip openings and endings
-              </label>
-            </Tooltip>
 
             <Tooltip content="Hides repeated duplicate scenes (such as openings or endings across episodes) and fills the results with the next unique scenes">
               <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">

@@ -774,7 +774,7 @@ export function CollectionQueueModal() {
                     });
                   }}
                 >
-                  <span>Import Videos</span>
+                  <span>Add Videos</span>
                   <FaChevronDown size={10} aria-hidden="true" />
                 </button>
                 <div className="scout-queue-target-checks">

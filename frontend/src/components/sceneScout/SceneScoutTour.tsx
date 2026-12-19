@@ -16,17 +16,18 @@ export function SceneScoutTour() {
   const startTutorial = useSceneScoutStore((s) => s.startTutorial);
   const endTutorial = useSceneScoutStore((s) => s.endTutorial);
   const setQuery = useSceneScoutStore((s) => s.setQuery);
+  const showHero = useSceneScoutStore((s) => s.showHero);
 
   const focusedClipId = useAppStateStore((s) => s.focusedClipId);
 
-  // post-preview info steps: 0 = preview & export, 1 = persistent collection queue, 2 = manage collections, 3 = reference image search, 4 = match & toolbar
+  // post-preview info steps: 0 = collection settings, 1 = manage collections, 2 = reference image search, 3 = match & toolbar
   const [infoOffset, setInfoOffset] = useState(0);
   // the tour opens on a centered welcome card (like getting started); the spotlight steps follow
   const [introDone, setIntroDone] = useState(false);
 
   const step = tutorialStep ?? 0;
   const previewDone = step === 3 && focusedClipId !== null;
-  const displayStep = introDone ? 1 + (previewDone ? 4 + infoOffset : step) : 0;
+  const displayStep = introDone ? 1 + (previewDone ? 3 + infoOffset : step) : 0;
 
   const finish = useCallback(() => {
     endTutorial();
@@ -113,8 +114,8 @@ export function SceneScoutTour() {
         body: (
           <>
             <p style={{ margin: 0 }}>
-              Click <b>Add Videos</b> to open the <b>Collection Queue</b>, add the sample clips from{" "}
-              <b>From Library</b>, and click <b>Start Queue</b>.
+              Click <b>Add Videos</b> to open the <b>Collection Queue</b>, add the sample clips under <b>Library</b>, and
+              click <b>Start Queue</b>.
             </p>
             <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
               When adding files or folders from your computer, you can pick <b>AI Scene Detection</b> (accurate cuts),{" "}
@@ -137,7 +138,7 @@ export function SceneScoutTour() {
               suggestion to fill it):
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-              {TUTORIAL_CLIPS.map((clip) => (
+              {TUTORIAL_CLIPS.filter((clip) => clip.id !== "crying-rain").map((clip) => (
                 <button
                   key={clip.id}
                   type="button"
@@ -179,19 +180,15 @@ export function SceneScoutTour() {
         ),
       },
       {
-        id: "collection-queue",
-        targets: ["add-episode", "hero-add-btn"],
-        title: "6. Persistent Collection Queue",
+        id: "collection-settings",
+        targets: ["settings-btn"],
+        title: "6. Collection Settings",
         body: (
           <>
             <p style={{ margin: 0 }}>
-              Add individual videos or whole folders with <b>Include subfolders</b> enabled, switch between collections
-              using the tabs, and edit the queue live while it runs.
-            </p>
-            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
-              Queues are saved inside each <code>.scoutdb</code> file, so you can <b>Pause</b>, <b>Stop</b>, or recover
-              after a crash and resume right where you left off. Click the <b>queue icon</b> on the floating progress card
-              from any page to monitor live progress, elapsed time, and ETA.
+              Click the <b>gear icon</b> next to the search bar to see what you can adjust. Result count, hiding
+              duplicate scenes, and <b>Cut episodes into Library</b>, which adds every episode you import to the Library
+              as well, so they play as pre-cut clips.
             </p>
           </>
         ),
@@ -212,16 +209,20 @@ export function SceneScoutTour() {
       {
         id: "search-reference-image",
         targets: ["search-image-btn"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
         title: "8. Search by Reference Image",
         body: (
           <>
             <p style={{ margin: 0 }}>
-              Click the <b>image icon</b> (or drag &amp; drop an image or press <b>Ctrl+V</b> to paste a screenshot) to
-              search your collections by visual reference instead of—or alongside—text.
+              Click the <b>image icon</b> and search with any <b>PNG</b> or <b>JPG</b> (a screenshot or a frame from another
+              episode works great). Scene Scout matches your collections by what the image looks like, so try it with
+              anything you have on hand.
             </p>
             <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
               Leave the text box empty to match the image on its own, or add a description and use the{" "}
-              <b>Image ↔ Text</b> slider to balance both.
+              <b>Image + Text</b> slider to balance both.
             </p>
           </>
         ),
@@ -238,6 +239,19 @@ export function SceneScoutTour() {
           </>
         ),
       },
+      {
+        id: "wrap-up",
+        targets: [],
+        title: "That's Scene Scout",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              You're back on the home screen. Click <b>Show walkthrough</b> in the How to Use panel anytime to run this
+              tour again.
+            </p>
+          </>
+        ),
+      },
     ],
     [fillRealSearch]
   );
@@ -250,11 +264,16 @@ export function SceneScoutTour() {
       }
       setIntroDone(true);
       // spotlight steps sit one behind the welcome card
-      if (nextIndex >= 5) {
-        setInfoOffset(nextIndex - 5);
+      if (nextIndex >= 4) {
+        setInfoOffset(nextIndex - 4);
+      }
+      // the last step is the centered wrap-up card: send them home so they see Show walkthrough
+      if (nextIndex === steps.length - 1) {
+        setQuery("");
+        showHero();
       }
     },
-    []
+    [setQuery, showHero, steps.length]
   );
 
   return (

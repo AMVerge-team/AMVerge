@@ -40,7 +40,7 @@
     "noCollection": "Create or select a ready v4 collection first.",
     "addFiles": "Add Files",
     "addFolder": "Add Folder",
-    "fromLibrary": "From Library ({{count}})",
+    "fromLibrary": "Library ({{count}})",
     "defaultDetection": "Default detection",
     "skipDetection": "Skip detection",
     "recursive": "Include subfolders",
