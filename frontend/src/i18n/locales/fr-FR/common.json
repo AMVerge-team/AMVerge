@@ -21,7 +21,8 @@
     "systemResolved": "Système ({{language}})",
     "en": "",
     "zh-CN": "",
-    "fr-FR": ""
+    "fr-FR": "",
+    "ro-RO": ""
   },
   "showInFileManager": "Afficher dans {{manager}}",
   "fileManagers": {
