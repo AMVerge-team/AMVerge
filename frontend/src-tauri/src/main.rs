@@ -87,6 +87,7 @@ fn main() {
             commands::bug_report::submit_crash_report,
             commands::bug_report::take_pending_rust_panic,
             commands::github::fetch_github_contributors,
+            commands::github::fetch_translation_credits,
             commands::auth::begin_discord_login,
             commands::auth::cancel_discord_login,
             commands::auth::discord_session,
