@@ -11,17 +11,8 @@
     align-items: center;
 }
 
-/* the toolbar row has a fixed height, so its error is one line with an ellipsis rather
-   than the shared four-line clamp (the tooltip holds the full text) */
-.events-error.scene-scout-toolbar-error {
-    display: block;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
+/* the toolbar row has a fixed height, so its error clamps to one line. ScoutError.css owns
+   the clamp and the More link that opens the console with the full text */
 /* search field */
 
 .scene-scout-search-row {

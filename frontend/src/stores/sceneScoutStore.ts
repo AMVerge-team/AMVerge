@@ -86,6 +86,12 @@ export { isScoutDatabaseReady, samePath };
 
 // cli progress percent when ai detection finishes reading the video
 const AI_DETECTION_DONE_PERCENT = 50;
+// every scout error goes through here so the full text always lands in Menu > Console
+function scoutError(err: unknown): string {
+  logScopedError("sceneScoutStore", err, { level: "warn" });
+  return message(err);
+}
+
 // share of an episode's progress bar covered by ai detection
 const AI_DETECTION_SHARE = 80;
 
@@ -447,7 +453,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           set({ status: await scoutStatus(customPath()) });
         } catch (err) {
           // not fatal: databases still list, and the page explains a missing model
-          set({ status: null, error: message(err) });
+          set({ status: null, error: scoutError(err) });
         }
       },
 
@@ -544,7 +550,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                       get().backfillThumbnails([upgraded.path]);
                     } catch (err) {
                       failedAutoUpgrades.add(key);
-                      set({ error: `Auto-upgrade failed for ${candidate.name}: ${message(err)}` });
+                      set({ error: `Auto-upgrade failed for ${candidate.name}: ${scoutError(err)}` });
                     } finally {
                       inFlightAutoUpgrades.delete(key);
                       set((s) => ({
@@ -559,7 +565,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             }
           }
         } catch (err) {
-          set({ loading: false, error: message(err) });
+          set({ loading: false, error: scoutError(err) });
         }
       },
 
@@ -581,7 +587,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           void get().loadDatabases();
           return { ok: true, message: null, path: created.path };
         } catch (err) {
-          return { ok: false, message: message(err), path: null };
+          return { ok: false, message: scoutError(err), path: null };
         }
       },
 
@@ -648,7 +654,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           await new Promise((r) => setTimeout(r, 600));
           return { ok: true, message: null, database: db };
         } catch (err) {
-          return { ok: false, reason: "error", message: message(err) };
+          return { ok: false, reason: "error", message: scoutError(err) };
         } finally {
           appState.setActiveOperation(null);
           appState.setLoading(false);
@@ -683,7 +689,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           get().backfillThumbnails([db.path]);
           return { ok: true, message: null, database: db, backupPath: res.backupPath };
         } catch (err) {
-          return { ok: false, message: message(err) };
+          return { ok: false, message: scoutError(err) };
         } finally {
           appState.setActiveOperation(null);
           appState.setLoading(false);
@@ -721,7 +727,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           }));
           await get().loadDatabases();
         } catch (err) {
-          set({ error: message(err) });
+          set({ error: scoutError(err) });
         }
       },
 
@@ -803,7 +809,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           set((state) => ({
             videos: [],
             videosByDatabase: { ...state.videosByDatabase, [name]: [] },
-            error: message(err),
+            error: scoutError(err),
           }));
         }
       },
@@ -861,7 +867,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           // the lists above are already right; this only re-syncs counts, so the caller never waits on it
           void get().loadDatabases();
         } catch (err) {
-          set({ error: message(err) });
+          set({ error: scoutError(err) });
         }
       },
 
@@ -875,7 +881,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             const video = videos.find((v) => samePath(v.filepath, videoPath));
             if (video) await get().deleteVideo(databasePath, video.id);
           } catch (err) {
-            set({ error: message(err) });
+            set({ error: scoutError(err) });
           }
         }
       },
@@ -973,7 +979,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           }));
           return items;
         } catch (err) {
-          set({ error: message(err) });
+          set({ error: scoutError(err) });
           return get().queueByDatabase[dbPath] ?? [];
         }
       },
@@ -1029,7 +1035,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           }));
           return res;
         } catch (err) {
-          set({ error: message(err) });
+          set({ error: scoutError(err) });
           return null;
         }
       },
@@ -1636,8 +1642,8 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           return { ok: !stoppedByUser, message: null };
         } catch (err) {
           console.error("SCOUT|queue fatal error", err);
-          set({ queueRunState: "paused", queueActiveItemId: null, error: message(err) });
-          return { ok: false, message: message(err) };
+          set({ queueRunState: "paused", queueActiveItemId: null, error: scoutError(err) });
+          return { ok: false, message: scoutError(err) };
         } finally {
           queuePauseRequested = false;
           queueStopRequested = false;
@@ -1722,7 +1728,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             get().backfillThumbnails(get().selectedDatabases.filter((p) => missing.has(fileStem(p))));
           }
         } catch (err) {
-          if (gen === searchGen) set({ results: [], error: message(err) });
+          if (gen === searchGen) set({ results: [], error: scoutError(err) });
         } finally {
           if (gen === searchGen) set({ searching: false });
         }
@@ -1805,7 +1811,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             prioritizeHits(flowResults);
           }
         } catch (err) {
-          if (get().flowFrom === source) set({ flowResults: [], flowError: message(err) });
+          if (get().flowFrom === source) set({ flowResults: [], flowError: scoutError(err) });
         } finally {
           set({ flowSearching: false });
         }

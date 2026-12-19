@@ -223,5 +223,8 @@
     "placeholder": "Nom de la base",
     "failed": "Impossible de créer la base.",
     "done": "Terminé"
+  },
+  "error": {
+    "more": "More"
   }
 }

@@ -7,6 +7,7 @@ import PreviewAllToggle from "../common/PreviewAllToggle";
 import { SelectionCount } from "../clipsGrid/SelectionCount";
 import { isScoutDatabaseReady, samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { AddEpisodeButton } from "./AddEpisodeButton";
+import { ScoutError } from "./ScoutError";
 import { heroFlipPending } from "../../features/sceneScout/heroTransition";
 import { ScoutInfoButton } from "./ScoutInfoButton";
 import { ScoutModeTabs } from "./ScoutModeTabs";
@@ -96,9 +97,7 @@ export function SceneScoutToolbar() {
 
           {/* inline, so the row keeps home's height and the preview pane never shifts */}
           {storeError && (
-            <Tooltip content={storeError}>
-              <p className="events-error scene-scout-toolbar-error">{storeError}</p>
-            </Tooltip>
+            <ScoutError message={storeError} className="events-error scene-scout-toolbar-error" />
           )}
         </div>
       </div>

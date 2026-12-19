@@ -298,5 +298,8 @@
     "placeholder": "Collection name",
     "failed": "Could not create the collection.",
     "done": "Create"
+  },
+  "error": {
+    "more": "More"
   }
 }

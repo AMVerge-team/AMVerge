@@ -260,7 +260,7 @@ export function SceneScoutTour() {
       {
         id: "wrap-up",
         targets: [],
-        title: "That's Scene Scout",
+        title: "Scene Scout Walkthrough Finished!",
         body: (
           <>
             <p style={{ margin: 0 }}>

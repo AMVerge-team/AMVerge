@@ -223,5 +223,8 @@
     "placeholder": "Database name",
     "failed": "Could not create the database.",
     "done": "Done"
+  },
+  "error": {
+    "more": "More"
   }
 }

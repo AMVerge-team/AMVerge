@@ -12,6 +12,7 @@ import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 import { SceneScoutLogo } from "./SceneScoutLogo";
 import { ScoutModeTabs } from "./ScoutModeTabs";
 import { AddEpisodeButton } from "./AddEpisodeButton";
+import { ScoutError } from "./ScoutError";
 import { FlowHeroClip } from "./flow/FlowHeroClip";
 
 const MIWO_URL = "https://4miwo.carrd.co/";
@@ -262,9 +263,7 @@ export function SceneScoutHero() {
         )}
 
         {error && (
-          <p className="events-error scene-scout-hero-error" style={{ textAlign: "center", width: "100%" }}>
-            {error}
-          </p>
+          <ScoutError message={error} className="scene-scout-hero-error" />
         )}
 
         {(needsFirstCollection || needsFirstVideos) && (
