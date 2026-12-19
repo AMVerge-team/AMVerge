@@ -9,7 +9,11 @@ const LAST_SEEN_VERSION_KEY = "amverge.lastSeenAppVersion";
 const FORCE_PATCH_NOTES_FOR_DEV = import.meta.env.DEV;
 
 function sectionForVersion(version: string): string | null {
-  const wanted = `v${version.trim().replace(/^v/i, "")}`;
+  const clean = version.trim().replace(/^v/i, "");
+  const wanted = `v${clean}`;
+  // "v2.5" and "v2.5.0" are the same release: compare with trailing .0 segments stripped
+  const normalizeHeading = (h: string) => `v${h.replace(/^v/i, "").replace(/(\.0)+$/, "")}`;
+  const wantedNormalized = normalizeHeading(clean);
   const lines = changelog.split("\n");
   let collecting = false;
   const body: string[] = [];
@@ -18,7 +22,7 @@ function sectionForVersion(version: string): string | null {
     if (line.startsWith("# ") || line.startsWith("## ")) {
       if (collecting) break;
       const heading = line.replace(/^#+\s*/, "").trim();
-      if (heading === wanted) {
+      if (heading === wanted || normalizeHeading(heading) === wantedNormalized) {
         collecting = true;
       }
       continue;
