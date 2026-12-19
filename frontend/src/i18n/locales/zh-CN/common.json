@@ -21,7 +21,8 @@
     "systemResolved": "跟随系统（{{language}}）",
     "en": "",
     "zh-CN": "",
-    "fr-FR": ""
+    "fr-FR": "",
+    "ro-RO": ""
   },
   "showInFileManager": "在{{manager}}中显示",
   "fileManagers": {
