@@ -422,6 +422,22 @@ pub(crate) fn install_ai_pack_inner(
                 }
             }
         }
+
+        // reinstalling a pack over an older install: uv sees the pack's compiled deps as already
+        // satisfied and leaves them at whatever build was there before. a wheel compiled against the
+        // numpy 1.x abi keeps importing (numpy only warns) until a later pack bumps numpy to 2.x, and
+        // then the user sees "a module that was compiled using NumPy 1.x cannot be run in NumPy 2.x".
+        // --upgrade scoped to the pack's own deps refreshes those stale wheels; torch stays out of
+        // this set so the pinned index build is the one that resolves.
+        let reinstalling = pack.requires.iter().all(|d| installed.contains_key(&d.to_lowercase()));
+        if reinstalling {
+            // only the pack's own compiled deps; --upgrade alone would also move torch off its index
+            for dist in pack.requires {
+                if !TORCH_FAMILY.contains(dist) {
+                    cmd.arg("--upgrade-package").arg(dist);
+                }
+            }
+        }
         Ok(cmd)
     };
 
