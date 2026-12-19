@@ -22,7 +22,7 @@
     "doNotShowAgain": "Nu mai afisa din nou in viitor"
   },
   "patchNotesNotice": {
-    "title": "What's new in AMVerge v{{version}}"
+    "title": "Ce e nou in AMVerge v{{version}}"
   },
   "updateNotice": {
     "title": "Un nou update este valabil",
@@ -63,6 +63,8 @@
     "keyframeClipsReady": "keyframe-urile clipului sunt gata",
     "scenesDetected": "scene detectate · se pregatesc previzualizarile",
     "loadingSiglip": "se incarca modelele SigLIP 2...",
+    "downloadingSiglip": "se descarca modelul AI (~3.5 GB) pentru prima configurare; poate dura cateva minute…",
+    "downloadingSiglipProgress": "se descarca modelul AI",
     "detectingScenes": "se detecteaza scenele...",
     "sampling_one": "esantionare {{count}} cadrul reprezentativ…",
     "sampling_other": "esantionare {{count}} cadrul reprezentativ…",
@@ -102,12 +104,31 @@
     "batchCutting": "Se taie {{current}}/{{total}} din fisierul {{file}}",
     "abort": "Anuleaza"
   },
+  "plainImport": {
+    "defaultName": "Videoclipuri importate",
+    "noVideosTitle": "Niciun videoclip gasit",
+    "noVideosMsg": "Nu exista niciun videoclip pe care AMVerge sa il poata importa. Se cauta in foldere, inclusiv in subfoldere.",
+    "failedTitle": "Importul a esuat",
+    "sourceTitle": "Adauga videoclipuri",
+    "sourceMsg": "Alege videoclipuri individuale sau un folder intreg. Se cauta videoclipuri si in subfoldere, iar totul ajunge intr-o singura intrare din librarie.",
+    "chooseFiles": "Alege fisiere",
+    "chooseFolder": "Alege folder",
+    "moveTitle": "Muti videoclipurile in AMVerge?",
+    "moveIntro": "Detectarea scenelor este oprita, asa ca aceste videoclipuri intra in aplicatie exact asa cum sunt.",
+    "moveQuestion_one": "Muti {{count}} videoclip in folderul de stocare AMVerge la:",
+    "moveQuestion_other": "Muti {{count}} videoclipuri in folderul de stocare AMVerge la:",
+    "moveKeepNote": "Daca le pastrezi unde sunt, AMVerge le reda de acolo, iar clipurile nu vor mai merge daca muti sau stergi fisierele.",
+    "alwaysMove": "Muta mereu fisierele sursa (nu mai intreba)",
+    "move": "Muta in stocare",
+    "keep": "Pastreaza unde sunt"
+  },
   "importButtons": {
     "hideEpisodePanel": "Ascunde panoul de episoade",
     "showEpisodePanel": "Arata panoul de episoade",
     "importEpisode": "Importa un episod",
     "import": "Importa",
     "refreshEpisode": "Reincarca episodul",
+    "noDetectionActive": "Fara detectare: videoclipurile sunt adaugate asa cum sunt, inclusiv folderele. Clic pentru a trece la Detectarea prin Keyframe-uri.",
     "showPreviewPanel": "Arata panoul de previzualizare",
     "hidePreviewPanel": "Ascunde panoul de previzualizare"
   },
@@ -127,6 +148,10 @@
     "upscale": {
       "label": "Upscale",
       "description": "Creeaza o copie cu rezolutie mai mare a fiecarui fisier exportat."
+    },
+    "vocals": {
+      "label": "Izolare voci prin AI",
+      "description": "Izoleaza vocile si replicile din clipuri folosind AI local."
     }
   },
   "aiDeps": {
@@ -188,7 +213,7 @@
     "upscale": "Upscale"
   },
   "passTargets": {
-    "title": "Post-Export Passes",
+    "title": "Pase post-export",
     "mergedHint": "Clipurile alese pentru un pasaj sunt imbinate in propriul fisier",
     "separateHint": "Fiecare clip ales primeste propriul fisier de iesire pentru acel pasaj",
     "all": "Toate",
@@ -199,8 +224,8 @@
     },
     "disabled": "Dezactivat",
     "export": "Exporta",
-    "modelSettings": "Model settings",
-    "subtitle": "Select the clips you'd like to upscale or apply depth maps to."
+    "modelSettings": "Setari model",
+    "subtitle": "Selecteaza clipurile pe care vrei sa le faci upscale sau sa aplici depth map."
   },
   "passes": {
     "title": "Pase post-export",
@@ -223,12 +248,14 @@
   },
   "passErrors": {
     "outdated": "Uneltele AMVerge AI instalate sunt prea vechi pentru acest lucru. AMVerge le actualizeaza de una singura data viitoare cand incepe dupa ce actualizarea este lansata.",
-    "outdatedFlag": "Uneltele instalate AMVerge AI sunt prea vechi pentru asta (nu știu {{flag}}). AMVerge le actualizează prin el însuși când începe după ce actualizarea este lansată."
+    "outdatedFlag": "Uneltele instalate AMVerge AI sunt prea vechi pentru asta (nu stiu {{flag}}). AMVerge le actualizeaza prin el insusi cand incepe dupa ce actualizarea este lansata."
   },
   "export": {
     "failedTitle": "Exportul a esuat",
     "failedMsg": "Export esuat: {{message}}",
-    "noFiles": "Exportul nu a produs fisiere."
+    "noFiles": "Exportul nu a produs fisiere.",
+    "mixedCutsTitle": "Alege un profil cu re-encodare",
+    "mixedCutsMsg": "Unele dintre aceste clipuri au fost taiate prin stream-copy, iar altele au fost re-encodate, asa ca o imbinare stream-copy nu le poate uni curat. Alege un profil de export care re-encodeaza, apoi exporta din nou."
   },
   "dialog": {
     "videoFilter": "Video"

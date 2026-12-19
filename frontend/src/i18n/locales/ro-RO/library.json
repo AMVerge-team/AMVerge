@@ -28,7 +28,13 @@
       "addSubfolder": "Adauga subfolder",
       "showInExplorer": "Arata in File Explorer",
       "deleteEpisodes_one": "Sterge {{count}} episod selectat",
-      "deleteEpisodes_other": "Sterge {{count}} de episoade selectate"
+      "deleteEpisodes_other": "Sterge {{count}} de episoade selectate",
+      "redetectWithAi": "Re-detecteaza cu AI",
+      "redetectWithKeyframe": "Re-detecteaza prin Keyframe",
+      "redetectMissingSourceTitle": "Videoclipul sursa nu a fost gasit",
+      "redetectMissingSourceMsg": "Fisierul video original pentru \"{{name}}\" nu a fost gasit pe disc.",
+      "clearSelectedClips": "Deselecteaza clipurile",
+      "clearExportedMark": "Sterge marcajul de exportat"
     },
     "row": {
       "importedWebp": "Importat ca previzualizare WebP",
@@ -38,7 +44,12 @@
       "pausedResume": "Procesare intrerupta · reluare",
       "resume": "Reia procesarea",
       "collapseFolder": "Restrange folderul",
-      "expandFolder": "Extinde folderul"
+      "expandFolder": "Extinde folderul",
+      "selectedClips_one": "{{count}} clip selectat",
+      "selectedClips_other": "{{count}} clipuri selectate",
+      "clipCount_one": "{{count}} clip",
+      "clipCount_other": "{{count}} clipuri",
+      "exported": "Exportat"
     },
     "rename": {
       "episodeTitle": "Redenumeste episod",
@@ -56,17 +67,25 @@
     "deleteConfirm": {
       "titleFolder": "Sterge folder-ul",
       "titleEpisode": "Sterge episodul",
-      "scoutFootnote_one": "{{count}} episode will also be removed from Scene Scout.",
-      "scoutFootnote_other": "{{count}} episodes will also be removed from Scene Scout.",
+      "subjectEpisodes_one": "Urmatorul episod va fi sters:",
+      "subjectEpisodes_other": "Urmatoarele {{count}} episoade vor fi sterse:",
+      "subjectEpisode": "Urmatorul episod va fi sters:",
+      "scoutFootnote_one": "{{count}} episod va fi eliminat si din Scene Scout.",
+      "scoutFootnote_other": "{{count}} episoade vor fi eliminate si din Scene Scout.",
       "messageFolder": "Esti sigur ca vrei sa stergi acest dosar?",
+      "messageFolderWithEpisodes_one": "Acest folder contine {{count}} episod. Alege daca vrei sa stergi doar folderul sau folderul si episodul din el.",
+      "messageFolderWithEpisodes_other": "Acest folder contine {{count}} episoade. Alege daca vrei sa stergi doar folderul sau folderul si episoadele din el.",
       "checkingDatabases": "Se verifica bazele de date ale Scene Scout-ului...",
-      "note": "Aceasta va sterge si toate fisierele clipului din cache de pe disc.",
-      "subjectEpisodes_one": "The following episode will be deleted:",
-      "subjectEpisodes_other": "The following {{count}} episodes will be deleted:",
-      "subjectEpisode": "The following episode will be deleted:"
+      "noteFolderWithEpisodes": "Stergerea doar a folderului muta continutul afara si pastreaza toate clipurile din cache. Stergerea folderului si a episoadelor elimina fisierele clipurilor din cache de pe disc.",
+      "noteFolderLinked": "Stergerea doar a folderului muta continutul afara si pastreaza clipurile din cache si intrarile din Scene Scout. Stergerea folderului si a episoadelor elimina fisierele din cache si sterge acele episoade din bazele de date Scene Scout.",
+      "deleteFolderOnly": "Sterge doar folderul",
+      "deleteFolderAndEpisodes": "Sterge folderul si episoadele",
+      "note": "Aceasta va sterge si toate fisierele clipului din cache de pe disc."
     }
   },
   "scenepacks": {
+    "scenepackCount_one": "{{count}} Scenepack",
+    "scenepackCount_other": "{{count}} Scenepack-uri",
     "searchPlaceholder": "Cauta Scenepack-uri...",
     "header": {
       "title": "Scenepack-uri",
@@ -88,7 +107,9 @@
       "open": "Deschide",
       "changeThumbnail": "Schimba thumbnail-ul",
       "moveTo": "Muta in",
-      "noFolder": "Niciun folder"
+      "noFolder": "Niciun folder",
+      "deleteScenepacks_one": "Sterge {{count}} Scenepack",
+      "deleteScenepacks_other": "Sterge {{count}} Scenepack-uri"
     },
     "newItem": {
       "titleScenepack": "Scenepack nou",
@@ -100,6 +121,8 @@
     "deleteConfirm": {
       "titleScenepack": "Sterge Scenepack",
       "messageScenepack": "Esti sigur ca vrei sa stergi acest Scenepack?",
+      "messageScenepacks_one": "Esti sigur ca vrei sa stergi {{count}} Scenepack?",
+      "messageScenepacks_other": "Esti sigur ca vrei sa stergi {{count}} Scenepack-uri?",
       "noteFolder": "Toate Scenepack-urile din interiorul acestui folder vor fi mutate pe root."
     },
     "thumbnail": {
@@ -112,33 +135,36 @@
   },
   "addToScenepack": {
     "title": "Adauga la Scenepack",
-    "titleCount_one": "Add {{count}} clip to Scenepack",
-    "titleCount_other": "Add {{count}} clips to Scenepack",
-    "existing": "Existing",
-    "createNew": "Create New",
-    "noScenepacks": "No Scenepacks yet. Switch to \"Create New\" to make one.",
-    "alreadyAdded": "already added",
-    "adding": "Adding...",
-    "createAndAdd": "Create & Add",
-    "addClips_one": "Add Clip",
-    "addClips_other": "Add {{count}} Clips",
-    "failed_one": "Failed to add clip to Scenepack.",
-    "failed_other": "Failed to add {{count}} clips to Scenepack.",
-    "nothingToAdd": "Nothing to add."
+    "titleCount_one": "Adauga {{count}} clip in Scenepack",
+    "titleCount_other": "Adauga {{count}} clipuri in Scenepack",
+    "existing": "Existent",
+    "createNew": "Creeaza nou",
+    "noScenepacks": "Niciun Scenepack inca. Treci pe \"Creeaza nou\" ca sa faci unul.",
+    "alreadyAdded": "deja adaugat",
+    "adding": "Se adauga...",
+    "createAndAdd": "Creeaza si adauga",
+    "addClips_one": "Adauga clip",
+    "addClips_other": "Adauga {{count}} clipuri",
+    "failed_one": "Nu s-a putut adauga clipul in Scenepack.",
+    "failed_other": "Nu s-au putut adauga {{count}} clipuri in Scenepack.",
+    "nothingToAdd": "Nimic de adaugat."
   },
   "picker": {
-    "findMatching": "Find matching clips",
-    "setThumbnail": "Set as Scenepack thumbnail",
-    "added": "added",
-    "newScenepack": "New Scenepack…"
+    "findMatching": "Gaseste clipuri potrivite",
+    "setThumbnail": "Seteaza ca thumbnail Scenepack",
+    "added": "adaugat",
+    "newScenepack": "Scenepack nou…"
   },
   "selection": {
-    "count_one": "{{count}} selected",
-    "count_other": "{{count}} selected",
-    "addSelectedTooltip": "Add selected clips to Scenepack",
-    "deselectAll": "Deselect all",
-    "clear": "Clear",
-    "clearSelection": "Clear selection",
+    "count_one": "{{count}} selectat",
+    "count_other": "{{count}} selectate",
+    "addSelectedTooltip": "Adauga clipurile selectate in Scenepack",
+    "deselectAll": "Deselecteaza tot",
+    "selectAll": "Selecteaza tot",
+    "clear": "Sterge selectia",
+    "clearSelection": "Sterge selectia",
+    "clearAll": "Sterge tot",
+    "clearAllTooltip": "Deselecteaza clipurile din toate episoadele",
     "addingProgress_one": "Se adauga {{count}} clip...",
     "addingProgress_other": "Se adauga {{count}} de clip-uri...",
     "addFailed": "Adaugarea clipurilor la Scenepack a esuat.",
@@ -172,7 +198,8 @@
     "fair": "Nivel echilibrat de incredere",
     "low": "Nivel prost de incredere",
     "match": "Potrivire: {{pct}}%",
-    "matchWithLabel": "Potrivire: {{pct}}% ({{label}})"
+    "matchWithLabel": "Potrivire: {{pct}}% ({{label}})",
+    "hybridBreakdown": "Text: {{textPct}}% · Imagine: {{imagePct}}%"
   },
   "emptyGrid": {
     "noScenepack": {
