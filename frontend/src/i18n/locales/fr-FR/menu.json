@@ -118,7 +118,14 @@
     },
     "contribute": "Contribuer et communauté",
     "contributeText": "Envie d'aider à améliorer AMVerge ? Nouvelles fonctionnalités, correction de bugs, tests sur d'autres machines : tout apport est bienvenu.",
-    "contributeGithub": "Contribuer sur GitHub"
+    "contributeGithub": "Contribuer sur GitHub",
+    "translators": "",
+    "helpTranslate": "",
+    "translatorLines_one": "",
+    "translatorLines_other": "",
+    "translatorLinesCompact": "",
+    "translatorsMore": "",
+    "translatorsLess": ""
   },
   "resources": {
     "title": "Ressources",
