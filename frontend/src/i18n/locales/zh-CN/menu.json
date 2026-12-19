@@ -118,7 +118,14 @@
     },
     "contribute": "参与贡献与社区",
     "contributeText": "想帮助改进 AMVerge？无论是添加新功能、修复错误，还是在不同硬件上测试，我们都欢迎你的贡献。",
-    "contributeGithub": "在 GitHub 上参与贡献"
+    "contributeGithub": "在 GitHub 上参与贡献",
+    "translators": "",
+    "helpTranslate": "",
+    "translatorLines_one": "",
+    "translatorLines_other": "",
+    "translatorLinesCompact": "",
+    "translatorsMore": "",
+    "translatorsLess": ""
   },
   "resources": {
     "title": "资源",
