@@ -126,20 +126,19 @@
 .language-dropdown .dropdown-item-icon,
 .language-dropdown .dropdown-item.active .dropdown-item-icon {
   width: 18px;
-  height: 18px;
+  height: 12px;
   flex: 0 0 18px;
   background: transparent;
   border: none;
-  border-radius: 50%;
-  overflow: hidden;
+  border-radius: 0;
+  overflow: visible;
 }
 
 .language-flag-icon {
   width: 18px;
-  height: 18px;
+  height: 12px;
   display: block;
-  object-fit: cover;
-  border-radius: 50%;
+  object-fit: contain;
 }
 
 /* the icon turns itself when the dropdown opens; a transform here would add a second turn */

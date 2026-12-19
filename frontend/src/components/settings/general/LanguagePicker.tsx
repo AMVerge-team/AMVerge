@@ -13,7 +13,7 @@ function renderFlagIcon(locale: string) {
       aria-hidden="true"
       className="language-flag-icon"
       width={18}
-      height={18}
+      height={12}
       draggable={false}
     />
   );

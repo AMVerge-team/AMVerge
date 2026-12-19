@@ -1,39 +1,42 @@
 /**
- * Maps Crowdin / BCP-47 locale codes to bundled PNG flag icons under `public/flags/`.
+ * Maps Crowdin / BCP-47 locale codes to flag PNGs hosted on amverge.app.
  */
+const FLAGS_BASE_URL = "https://www.amverge.app/flags";
+
 export const LOCALE_FLAGS: Readonly<Record<string, string>> = {
-  "af-ZA": "/flags/south-africa.png",
-  "ar-SA": "/flags/saudi-arabia.png",
-  "ca-ES": "/flags/spain.png",
-  "cs-CZ": "/flags/czechia.png",
-  "da-DK": "/flags/denmark.png",
-  "de-DE": "/flags/germany.png",
-  "el-GR": "/flags/greece.png",
-  en: "/flags/uk.png",
-  "en-US": "/flags/uk.png",
-  "es-ES": "/flags/spain.png",
-  "fi-FI": "/flags/finland.png",
-  "fr-FR": "/flags/france.png",
-  "he-IL": "/flags/israel.png",
-  "hu-HU": "/flags/hungary.png",
-  "it-IT": "/flags/italy.png",
-  "ja-JP": "/flags/japan.png",
-  "ko-KR": "/flags/south-korea.png",
-  "no-NO": "/flags/norway.png",
-  "pl-PL": "/flags/poland.png",
-  "pt-BR": "/flags/brazil.png",
-  "pt-PT": "/flags/portugal.png",
-  "ro-RO": "/flags/romania.png",
-  "ru-RU": "/flags/russia.png",
-  "sr-SP": "/flags/serbia.png",
-  "sv-SE": "/flags/sweden.png",
-  "tr-TR": "/flags/turkey.png",
-  "uk-UA": "/flags/ukraine.png",
-  "vi-VN": "/flags/vietnam.png",
-  "zh-CN": "/flags/china.png",
-  "zh-TW": "/flags/taiwan.png",
+  "af-ZA": "south-africa.png",
+  "ar-SA": "saudi-arabia.png",
+  "ca-ES": "spain.png",
+  "cs-CZ": "czechia.png",
+  "da-DK": "denmark.png",
+  "de-DE": "germany.png",
+  "el-GR": "greece.png",
+  en: "uk.png",
+  "en-US": "uk.png",
+  "es-ES": "spain.png",
+  "fi-FI": "finland.png",
+  "fr-FR": "france.png",
+  "he-IL": "israel.png",
+  "hu-HU": "hungary.png",
+  "it-IT": "italy.png",
+  "ja-JP": "japan.png",
+  "ko-KR": "south-korea.png",
+  "no-NO": "norway.png",
+  "pl-PL": "poland.png",
+  "pt-BR": "brazil.png",
+  "pt-PT": "portugal.png",
+  "ro-RO": "romania.png",
+  "ru-RU": "russia.png",
+  "sr-SP": "serbia.png",
+  "sv-SE": "sweden.png",
+  "tr-TR": "turkey.png",
+  "uk-UA": "ukraine.png",
+  "vi-VN": "vietnam.png",
+  "zh-CN": "china.png",
+  "zh-TW": "taiwan.png",
 };
 
 export function getLocaleFlag(locale: string): string | undefined {
-  return LOCALE_FLAGS[locale];
+  const file = LOCALE_FLAGS[locale];
+  return file ? `${FLAGS_BASE_URL}/${file}` : undefined;
 }
