@@ -21,6 +21,7 @@ export const LOCALE_FLAGS: Readonly<Record<string, string>> = {
   "it-IT": "italy.png",
   "ja-JP": "japan.png",
   "ko-KR": "south-korea.png",
+  "nl-NL": "netherlands.png",
   "no-NO": "norway.png",
   "pl-PL": "poland.png",
   "pt-BR": "brazil.png",
