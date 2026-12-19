@@ -18,6 +18,7 @@ export default function LanguagePicker() {
     { value: "en", label: t("language.en") },
     { value: "zh-CN", label: t("language.zh-CN") },
     { value: "fr-FR", label: t("language.fr-FR") },
+    { value: "ro-RO", label: t("language.ro-RO") },
   ];
 
   return (
