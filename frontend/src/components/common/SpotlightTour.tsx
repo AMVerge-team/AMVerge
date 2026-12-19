@@ -19,6 +19,8 @@ export type TourStep = {
   scrollIntoView?: boolean;
   /** Optional hook to prepare UI state (open sidebar, modal, tab, etc.) before measuring */
   onEnter?: () => void;
+  /** Optional: run the step's action when Next is clicked (for interactive steps that advance via UI state) */
+  onNext?: () => void;
 };
 
 export type SpotlightTourLabels = {
@@ -122,7 +124,18 @@ export function SpotlightTour({
     setIndex(clamped);
   };
 
-  const next = () => (last ? onFinish() : goTo(clampedIndex + 1));
+  const next = () => {
+    if (last) {
+      onFinish();
+      return;
+    }
+    // an interactive step with an onNext runs its action (which advances the tour via UI state)
+    if (step?.onNext) {
+      step.onNext();
+      return;
+    }
+    goTo(clampedIndex + 1);
+  };
   const back = () => goTo(clampedIndex - 1);
 
   // Run initial step's onEnter once on mount
@@ -218,7 +231,7 @@ export function SpotlightTour({
       if (e.key === "Escape") {
         onFinish();
       } else if (!disableArrowKeys && (e.key === "ArrowRight" || e.key === "Enter")) {
-        if (!step?.hideNext) next();
+        if (!step?.hideNext || step?.onNext) next();
         else return;
       } else if (!disableArrowKeys && e.key === "ArrowLeft") {
         if (!step?.hideBack && clampedIndex > 0) back();
@@ -294,7 +307,7 @@ export function SpotlightTour({
                 {labels?.back ?? "Back"}
               </button>
             )}
-            {!step.hideNext && (
+            {(!step.hideNext || step.onNext) && (
               <button type="button" className="spotlight-tour-btn is-primary" onClick={next}>
                 {last ? (labels?.finish ?? "Got it") : (labels?.next ?? "Next")}
               </button>

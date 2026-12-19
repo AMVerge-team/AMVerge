@@ -2256,17 +2256,17 @@ body.scene-scout-resizing {
     transform: rotate(45deg) translateY(-1px) translateX(-0.5px);
 }
 
-.scout-queue-library-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+/* shared disclosure chevron for the queue's Add Videos + Library dropdowns.
+   same motion in and out of the tour: pivots from its center, down = closed, up = open */
+.scout-queue-chevron {
+    flex-shrink: 0;
+    transform: rotate(0deg);
+    transform-origin: 50% 50%;
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
 }
 
-.scout-queue-library-trigger svg {
-    transition: transform 140ms ease;
-}
-
-.scout-queue-library-trigger.is-open svg {
+.scout-queue-chevron.is-open {
     transform: rotate(180deg);
 }
 

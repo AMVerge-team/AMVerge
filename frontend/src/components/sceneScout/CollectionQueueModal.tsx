@@ -775,7 +775,7 @@ export function CollectionQueueModal() {
                   }}
                 >
                   <span>Add Videos</span>
-                  <FaChevronDown size={10} aria-hidden="true" />
+                  <FaChevronDown size={10} aria-hidden="true" className={`scout-queue-chevron${showImportMenu ? " is-open" : ""}`} />
                 </button>
                 <div className="scout-queue-target-checks">
                   <label className="scout-queue-check">
@@ -850,10 +850,7 @@ export function CollectionQueueModal() {
                       <FaChevronDown
                         size={9}
                         aria-hidden="true"
-                        style={{
-                          transform: showLibrary ? "rotate(180deg)" : undefined,
-                          transition: "transform 0.14s ease",
-                        }}
+                        className={`scout-queue-chevron${showLibrary ? " is-open" : ""}`}
                       />
                     </button>
                   )}

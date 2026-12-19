@@ -4,6 +4,7 @@ import { useUIStateStore } from "../../stores/UIStore";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useAppStateStore } from "../../stores/appStore";
 import { TUTORIAL_CLIPS } from "../../features/sceneScout/tutorialDemo";
+import { hitToClipItem } from "../../features/sceneScout/hitToClip";
 import { SpotlightTour, type TourStep } from "../common/SpotlightTour";
 
 /** interactive in-ui walkthrough: centered welcome card, then hands-on core loop + spotlighted feature tour */
@@ -17,6 +18,10 @@ export function SceneScoutTour() {
   const endTutorial = useSceneScoutStore((s) => s.endTutorial);
   const setQuery = useSceneScoutStore((s) => s.setQuery);
   const showHero = useSceneScoutStore((s) => s.showHero);
+  const tutorialCreateCollection = useSceneScoutStore((s) => s.tutorialCreateCollection);
+  const tutorialAddSampleVideos = useSceneScoutStore((s) => s.tutorialAddSampleVideos);
+  const runSearch = useSceneScoutStore((s) => s.runSearch);
+  const setFocusedClipId = useAppStateStore((s) => s.setFocusedClipId);
 
   const focusedClipId = useAppStateStore((s) => s.focusedClipId);
 
@@ -27,7 +32,7 @@ export function SceneScoutTour() {
 
   const step = tutorialStep ?? 0;
   const previewDone = step === 3 && focusedClipId !== null;
-  const displayStep = introDone ? 1 + (previewDone ? 3 + infoOffset : step) : 0;
+  const displayStep = introDone ? 1 + (previewDone ? 4 + infoOffset : step) : 0;
 
   const finish = useCallback(() => {
     endTutorial();
@@ -97,6 +102,8 @@ export function SceneScoutTour() {
         hideNext: true,
         hideBack: true,
         title: "1. Create a Collection",
+        // Next performs the action so the user still sees the result
+        onNext: () => tutorialCreateCollection("Demo Anime"),
         body: (
           <>
             Click <b>Create Collection</b> and name it for an anime series or clip pack. Everything runs{" "}
@@ -111,6 +118,7 @@ export function SceneScoutTour() {
         hideNext: true,
         hideBack: true,
         title: "2. Add Videos & Collection Queue",
+        onNext: () => tutorialAddSampleVideos(),
         body: (
           <>
             <p style={{ margin: 0 }}>
@@ -131,6 +139,10 @@ export function SceneScoutTour() {
         hideNext: true,
         hideBack: true,
         title: "3. Search by Description",
+        onNext: () => {
+          fillRealSearch("sword fight");
+          void runSearch();
+        },
         body: (
           <>
             <p style={{ margin: 0 }}>
@@ -160,6 +172,10 @@ export function SceneScoutTour() {
         hideNext: true,
         hideBack: true,
         title: "4. Hover & Click to Preview",
+        onNext: () => {
+          const first = useSceneScoutStore.getState().results[0];
+          if (first) setFocusedClipId(hitToClipItem(first, 0).id);
+        },
         body: (
           <>
             Hover over any tile to watch it in the grid, or <b>click a scene</b> to open it in the Preview panel on
@@ -213,6 +229,8 @@ export function SceneScoutTour() {
         hideNext: true,
         hideBack: true,
         title: "8. Search by Reference Image",
+        // no bundled image to search with, so Next just moves on
+        onNext: () => setInfoOffset((o) => o + 1),
         body: (
           <>
             <p style={{ margin: 0 }}>
@@ -264,8 +282,8 @@ export function SceneScoutTour() {
       }
       setIntroDone(true);
       // spotlight steps sit one behind the welcome card
-      if (nextIndex >= 4) {
-        setInfoOffset(nextIndex - 4);
+      if (nextIndex >= 5) {
+        setInfoOffset(nextIndex - 5);
       }
       // the last step is the centered wrap-up card: send them home so they see Show walkthrough
       if (nextIndex === steps.length - 1) {
