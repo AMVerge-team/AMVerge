@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-shell";
-import { FaHeart, FaGithub, FaCodeBranch } from "../icons/animated";
+import { FaHeart, FaGithub, FaCodeBranch, FaGlobe } from "../icons/animated";
 import { logScopedError } from "../../utils/errorHandling";
 
 type GithubContributor = {
@@ -12,9 +12,19 @@ type GithubContributor = {
   contributions: number;
 };
 
+type TranslatorCredit = {
+  name: string;
+  avatarUrl: string | null;
+  linesTranslated: number;
+  locales: string[];
+};
+
 const EXCLUDED_LOGINS = new Set(["0xkhaosoccured"]);
+const MAX_VISIBLE_TRANSLATORS = 8;
+const KEEP_REGION_LOCALES = new Set(["pt-br", "zh-cn", "zh-tw"]);
 
 let contributorsCache: Promise<GithubContributor[]> | null = null;
+let translatorsCache: Promise<TranslatorCredit[]> | null = null;
 
 function loadContributors(): Promise<GithubContributor[]> {
   if (!contributorsCache) {
@@ -35,10 +45,41 @@ function loadContributors(): Promise<GithubContributor[]> {
   return contributorsCache;
 }
 
+function loadTranslators(): Promise<TranslatorCredit[]> {
+  if (!translatorsCache) {
+    translatorsCache = invoke<TranslatorCredit[]>("fetch_translation_credits").catch((err) => {
+      translatorsCache = null;
+      throw err;
+    });
+  }
+  return translatorsCache;
+}
+
+function formatLocaleCode(locale: string): string {
+  const trimmed = locale.trim();
+  const lower = trimmed.toLowerCase();
+  if (KEEP_REGION_LOCALES.has(lower)) {
+    const [lang, region] = lower.split("-");
+    return `${lang}-${region.toUpperCase()}`;
+  }
+  const [lang] = trimmed.split(/[-_]/);
+  return (lang || trimmed).toUpperCase();
+}
+
+function formatLinesCount(count: number): string {
+  if (count >= 1000) {
+    const k = count / 1000;
+    return `${k >= 10 ? Math.round(k) : Number(k.toFixed(1))}k`;
+  }
+  return String(count);
+}
+
 export default function Credits() {
   const { t } = useTranslation("menu");
   const [contributors, setContributors] = useState<GithubContributor[] | null>(null);
   const [error, setError] = useState(false);
+  const [translators, setTranslators] = useState<TranslatorCredit[]>([]);
+  const [showAllTranslators, setShowAllTranslators] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +95,25 @@ export default function Credits() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    loadTranslators()
+      .then((list) => {
+        if (active) setTranslators(list);
+      })
+      .catch((err) => {
+        logScopedError("Credits.tsx:loadTranslators", err, { level: "warn" });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const visibleTranslators = showAllTranslators
+    ? translators
+    : translators.slice(0, MAX_VISIBLE_TRANSLATORS);
+  const hiddenTranslatorCount = Math.max(0, translators.length - MAX_VISIBLE_TRANSLATORS);
 
   return (
     <div className="panel menu-panel credits-panel">
@@ -140,6 +200,66 @@ export default function Credits() {
           </div>
         </div>
       </div>
+
+      {translators.length > 0 && (
+        <div className="about-card credits-card credits-translators-card">
+          <div className="about-card-header credits-translators-header">
+            <span className="about-card-icon"><FaGlobe /></span>
+            <h4>{t("credits.translators")}</h4>
+            <button
+              type="button"
+              className="credits-translators-link"
+              onClick={() => void open("https://amverge.app/translate")}
+            >
+              {t("credits.helpTranslate")}
+            </button>
+          </div>
+          <div className="credits-translators-list">
+            {visibleTranslators.map((translator) => {
+              const localeLabel = Array.from(
+                new Set(translator.locales.map(formatLocaleCode)),
+              ).join(", ");
+              const linesLabel =
+                translator.linesTranslated >= 1000
+                  ? t("credits.translatorLinesCompact", {
+                      count: formatLinesCount(translator.linesTranslated),
+                    })
+                  : t("credits.translatorLines", {
+                      count: translator.linesTranslated,
+                    });
+              const meta = localeLabel ? `${localeLabel} · ${linesLabel}` : linesLabel;
+
+              return (
+                <div key={translator.name} className="credits-translator-pill">
+                  {translator.avatarUrl && (
+                    <img
+                      className="translator-avatar"
+                      src={translator.avatarUrl}
+                      alt={translator.name}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
+                  <span className="translator-name">{translator.name}</span>
+                  <span className="translator-meta">{meta}</span>
+                </div>
+              );
+            })}
+            {hiddenTranslatorCount > 0 && (
+              <button
+                type="button"
+                className="credits-translator-pill credits-translator-toggle"
+                onClick={() => setShowAllTranslators((prev) => !prev)}
+              >
+                {showAllTranslators
+                  ? t("credits.translatorsLess")
+                  : t("credits.translatorsMore", { count: hiddenTranslatorCount })}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

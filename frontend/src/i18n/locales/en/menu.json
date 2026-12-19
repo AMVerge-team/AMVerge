@@ -118,7 +118,14 @@
     },
     "contribute": "Contribute & Community",
     "contributeText": "Want to help improve AMVerge? Whether it's adding new features, fixing bugs, or testing on different hardware, all contributions are welcome.",
-    "contributeGithub": "Contribute on GitHub"
+    "contributeGithub": "Contribute on GitHub",
+    "translators": "Translators",
+    "helpTranslate": "Help translate",
+    "translatorLines_one": "{{count}} line",
+    "translatorLines_other": "{{count}} lines",
+    "translatorLinesCompact": "{{count}} lines",
+    "translatorsMore": "+{{count}} more",
+    "translatorsLess": "Show less"
   },
   "resources": {
     "title": "Resources",
