@@ -131,6 +131,10 @@
   background: rgba(239, 68, 68, 0.1);
   color: rgb(254, 202, 202);
   font-size: 12.5px;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .char-step-body {

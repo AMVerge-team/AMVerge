@@ -229,6 +229,26 @@ fn forward_stderr(
     (handle, accum)
 }
 
+fn clean_stderr_line(line: &str) -> String {
+    line.trim()
+        .trim_matches(|c: char| matches!(c, '│' | '┃' | '║') || c.is_whitespace())
+        .to_string()
+}
+
+fn is_box_border_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    trimmed.chars().all(|c| {
+        matches!(
+            c,
+            '┌' | '─' | '┬' | '┐' | '│' | '└' | '┴' | '┘' | '├' | '┼' | '┤'
+                | '╭' | '╮' | '╰' | '╯' | '━' | '═' | '┃' | '║'
+        ) || c.is_whitespace()
+    })
+}
+
 fn last_stderr_line(accum: &Arc<Mutex<String>>) -> String {
     accum
         .lock()
@@ -236,8 +256,9 @@ fn last_stderr_line(accum: &Arc<Mutex<String>>) -> String {
         .and_then(|s| {
             s.lines()
                 .rev()
-                .find(|l| !l.trim().is_empty())
-                .map(|l| l.trim().to_string())
+                .filter(|l| !is_box_border_line(l))
+                .map(clean_stderr_line)
+                .find(|l| !l.is_empty())
         })
         .unwrap_or_default()
 }

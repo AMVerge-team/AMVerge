@@ -525,17 +525,18 @@
 .selection-action-bar {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   gap: 8px;
   padding: 8px 14px;
   margin: 14px auto 0;
   width: fit-content;
-  max-width: min(92vw, 760px);
+  max-width: calc(100% - 16px);
   border-radius: 14px;
   border: 1px solid rgb(var(--accent-rgb) / 0.4);
   background: rgba(14, 14, 18, 0.9);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   position: sticky;
   bottom: 14px;
   z-index: 30;
@@ -545,11 +546,17 @@
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
 }
 
+.selection-action-bar.is-compact {
+  gap: 6px;
+  padding: 6px 10px;
+}
+
 .selection-action-bar-count {
   font-size: 14px;
   font-weight: 500;
   color: var(--accent);
-  flex: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .selection-action-bar-btn {
@@ -562,9 +569,17 @@
   background: rgba(0, 0, 0, 0.25);
   color: white;
   font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   font-family: var(--app-font);
   transition: background 0.2s ease, border 0.2s ease;
+}
+
+.selection-action-bar.is-compact .selection-action-bar-btn {
+  padding: 5px 8px;
+  font-size: 12.5px;
 }
 
 .selection-action-bar-btn:hover:not(:disabled) {
@@ -581,6 +596,7 @@
 .selection-action-bar-btn svg {
   width: 12px;
   height: 12px;
+  flex-shrink: 0;
 }
 
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FaLayerGroup, FaSpinner, FaTimes, MergeClipsIcon } from '../icons/animated';
 import Tooltip from "../common/Tooltip";
@@ -33,14 +33,46 @@ export function SelectionActionBar() {
   const clearMergeOrder = useMergeModeStore((s) => s.clear);
   const setJustMergedId = useMergeModeStore((s) => s.setJustMergedId);
   const [showModal, setShowModal] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const fullWidthRef = useRef(0);
 
   useEscapeToClose(exitMergeMode, mergeActive && !showModal);
+
+  const selectedEpisodeCount =
+    activePage === "home"
+      ? Object.values(selectedClipsByEpisode).filter((ids) => (ids?.length ?? 0) > 0).length
+      : 0;
 
   const pinnedPack = activeTargetId ? scenepacks.find((p) => p.id === activeTargetId) ?? null : null;
 
   // home and sceneScout both let you collect clips into a scenepack
   const showAddToScenepack = (activePage === "home" || activePage === "sceneScout") && scenepacksFeature.enabled;
   const canMergeInGrid = activePage === "home";
+
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const parent = bar?.parentElement;
+    if (!bar || !parent) return;
+
+    const checkFit = () => {
+      const avail = parent.clientWidth - 16;
+      if (avail <= 0) return;
+      if (!compact) {
+        const needed = bar.scrollWidth;
+        fullWidthRef.current = needed;
+        if (needed > avail) setCompact(true);
+      } else if (fullWidthRef.current > 0 && avail >= fullWidthRef.current + 12) {
+        setCompact(false);
+      }
+    };
+
+    checkFit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(checkFit);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [compact, selectedClips.size, selectedEpisodeCount, pinnedPack?.name, canMergeInGrid, showAddToScenepack]);
 
   const commitMerge = (orderedIds: string[]) => {
     const res = mergeClipsInList(allClips, orderedIds);
@@ -99,11 +131,6 @@ export function SelectionActionBar() {
     );
   }
 
-  const selectedEpisodeCount =
-    activePage === "home"
-      ? Object.values(selectedClipsByEpisode).filter((ids) => ids.length > 0).length
-      : 0;
-
   if (selectedClips.size === 0 || (!showAddToScenepack && !canMergeInGrid)) return null;
 
   const quickAddToPinned = () => {
@@ -116,7 +143,7 @@ export function SelectionActionBar() {
 
   return (
     <>
-      <div className="selection-action-bar">
+      <div ref={barRef} className={`selection-action-bar${compact ? " is-compact" : ""}`}>
         <span className="selection-action-bar-count">
           {t("selection.count", { count: selectedClips.size })}
         </span>
@@ -127,7 +154,7 @@ export function SelectionActionBar() {
               onClick={() => commitMerge([...selectedClips])}
             >
               <MergeClipsIcon />
-              <span>Merge {selectedClips.size} clips</span>
+              <span>{compact ? "Merge" : `Merge ${selectedClips.size} clips`}</span>
             </button>
           </Tooltip>
         )}
@@ -138,7 +165,7 @@ export function SelectionActionBar() {
               onClick={quickAddToPinned}
             >
               <FaLayerGroup />
-              <span>Add to {pinnedPack.name}</span>
+              <span>{compact ? "Add" : `Add to ${pinnedPack.name}`}</span>
             </button>
           </Tooltip>
         )}
@@ -149,7 +176,7 @@ export function SelectionActionBar() {
               onClick={() => setShowModal(true)}
             >
               <FaLayerGroup />
-              <span>{pinnedPack ? "Other pack..." : t("addToScenepack.title")}</span>
+              <span>{compact ? "Add" : pinnedPack ? "Other pack..." : t("addToScenepack.title")}</span>
             </button>
           </Tooltip>
         )}
@@ -159,7 +186,7 @@ export function SelectionActionBar() {
             onClick={() => setSelectedClips(new Set())}
           >
             <FaTimes />
-            <span>{t("selection.clear")}</span>
+            <span>{compact ? "Selection" : t("selection.clear")}</span>
           </button>
         </Tooltip>
         {selectedEpisodeCount > 1 && (
@@ -169,7 +196,7 @@ export function SelectionActionBar() {
               onClick={clearAllEpisodeSelections}
             >
               <FaTimes />
-              <span>{t("selection.clearAll")}</span>
+              <span>{compact ? "All" : t("selection.clearAll")}</span>
             </button>
           </Tooltip>
         )}

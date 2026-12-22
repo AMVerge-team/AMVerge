@@ -122,7 +122,7 @@ export function SceneScoutTour() {
         body: (
           <>
             <p style={{ margin: 0 }}>
-              Click <b>Add Content to Collection Queue</b> to open the queue. Use <b>+ Add Content</b> (or the center
+              Click <b>Add to Collection Queue</b> to open the queue. Use <b>+ Add Content</b> (or the center
               buttons when it's empty) to add videos, folders, or the sample clips under <b>Library</b>, then click{" "}
               <b>Start Queue</b>.
             </p>

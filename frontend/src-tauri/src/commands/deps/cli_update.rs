@@ -9,6 +9,8 @@ use crate::utils::logging::console_log;
 use crate::utils::sidecar::{ai_env_python, ai_env_ready, bundled_cli_version, uv_cache_dir};
 
 use super::install::run_uv_step_with_lock_retry;
+#[cfg(windows)]
+use super::packs::TORCH_ROCM_WIN_INDEX;
 use super::packs::{NELUX_PIN_GPU_DECODE, PACKS, TORCH_PIN_GPU_DECODE};
 use super::status::{installed_distributions, uv_command};
 
@@ -155,6 +157,10 @@ pub async fn update_ai_cli(
     if has_nelux {
         extras.push("nelux");
     }
+    let has_win_rocm = cfg!(windows)
+        && installed_dists
+            .get("torch")
+            .is_some_and(|v| v.contains("+rocm"));
     let spec = if extras.is_empty() {
         format!("amverge=={latest}")
     } else {
@@ -172,6 +178,12 @@ pub async fn update_ai_cli(
             if has_nelux {
                 cmd.arg(TORCH_PIN_GPU_DECODE).arg(NELUX_PIN_GPU_DECODE);
             }
+            #[cfg(windows)]
+            if has_win_rocm {
+                cmd.arg("--extra-index-url").arg(TORCH_ROCM_WIN_INDEX);
+            }
+            #[cfg(not(windows))]
+            let _ = has_win_rocm;
             Ok(cmd)
         };
         let result = run_uv_step_with_lock_retry(&app_for_task, &state_for_task, "cli", build, "CLI update");

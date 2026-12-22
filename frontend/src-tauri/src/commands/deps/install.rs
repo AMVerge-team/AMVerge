@@ -12,15 +12,19 @@ use crate::utils::sidecar::{
 
 #[cfg(not(target_os = "macos"))]
 use super::packs::TORCH_CPU_INDEX;
+#[cfg(not(windows))]
+use super::packs::TORCH_ROCM_INDEX;
+#[cfg(windows)]
+use super::packs::TORCH_ROCM_WIN_INDEX;
 use super::packs::{
     Pack, AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE, NELUX_PIN_GPU_DECODE, PACKS,
-    TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY, TORCH_PIN_GPU_DECODE,
-    TORCH_ROCM_INDEX, TORCH_XPU_INDEX,
+    TORCHVISION_PIN_ROCM_WIN, TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY,
+    TORCH_PIN_GPU_DECODE, TORCH_PIN_ROCM_WIN, TORCH_XPU_INDEX,
 };
 use super::progress::{emit_log, emit_progress, report_uv_progress, DiskWatcher, LiveStatus};
 use super::status::{
     detect_recommended_backend, env_python_version_of, installed_distributions, mps_available,
-    parse_torch_variant, uv_command,
+    parse_torch_variant, uv_command, windows_amd_rocm_probe,
 };
 
 pub(crate) fn torch_index_for_backend(
@@ -34,12 +38,19 @@ pub(crate) fn torch_index_for_backend(
         } else {
             TORCH_CUDA_INDEX
         }),
+        #[cfg(windows)]
+        "rocm" => Some(TORCH_ROCM_WIN_INDEX),
+        #[cfg(not(windows))]
         "rocm" => Some(TORCH_ROCM_INDEX),
         "xpu" => Some(TORCH_XPU_INDEX),
         #[cfg(not(target_os = "macos"))]
         "cpu" => Some(TORCH_CPU_INDEX),
         _ => None,
     }
+}
+
+pub(crate) fn rocm_win_torch_spec(package: &str, version_pin: &str, gfx_extra: &str) -> String {
+    format!("{package}[{gfx_extra}]=={version_pin}")
 }
 
 pub(crate) fn resolve_install_backend(
@@ -388,6 +399,16 @@ pub(crate) fn install_ai_pack_inner(
         ),
     );
 
+    let rocm_win_extra = if cfg!(windows) && target_backend == "rocm" {
+        Some(
+            windows_amd_rocm_probe()
+                .map(|(_, extra)| extra)
+                .unwrap_or("device-all"),
+        )
+    } else {
+        None
+    };
+
     let build_install = || -> Result<Command, String> {
         let mut cmd = uv_command(app)?;
         cmd.arg("pip")
@@ -396,10 +417,17 @@ pub(crate) fn install_ai_pack_inner(
             .arg(&python)
             .arg(&spec);
 
-        // always pin torch to the selected index; include torchvision only when depth is in the active extras
-        cmd.arg("torch");
-        if extras.contains(&"depth") {
-            cmd.arg("torchvision");
+        // always pin torch to the selected index; on windows rocm use TheRock's [device-gfx*] extra
+        if let Some(gfx_extra) = rocm_win_extra {
+            cmd.arg(rocm_win_torch_spec("torch", TORCH_PIN_ROCM_WIN, gfx_extra));
+            if extras.contains(&"depth") {
+                cmd.arg(rocm_win_torch_spec("torchvision", TORCHVISION_PIN_ROCM_WIN, gfx_extra));
+            }
+        } else {
+            cmd.arg("torch");
+            if extras.contains(&"depth") {
+                cmd.arg("torchvision");
+            }
         }
 
         if want_nelux {
@@ -524,7 +552,7 @@ error: Failed to download `colorama==0.4.6`
 
     #[test]
     fn selects_wheel_index_by_backend() {
-        use super::{resolve_install_backend, torch_index_for_backend, torch_variant_matches};
+        use super::{resolve_install_backend, rocm_win_torch_spec, torch_index_for_backend, torch_variant_matches};
 
         assert_eq!(resolve_install_backend(true, false, None, "rocm"), "rocm");
         assert_eq!(resolve_install_backend(true, false, None, "xpu"), "xpu");
@@ -535,6 +563,8 @@ error: Failed to download `colorama==0.4.6`
         assert!(torch_index_for_backend("cuda", false, false).unwrap().contains("cu128"));
         assert!(torch_index_for_backend("cuda", true, false).unwrap().contains("cu130"));
         assert!(torch_index_for_backend("rocm", false, false).unwrap().contains("rocm"));
+        #[cfg(windows)]
+        assert!(torch_index_for_backend("rocm", false, false).unwrap().contains("whl-next"));
         assert!(torch_index_for_backend("xpu", false, false).unwrap().contains("xpu"));
         assert!(torch_index_for_backend("mps", false, false).is_none());
         #[cfg(not(target_os = "macos"))]
@@ -542,8 +572,13 @@ error: Failed to download `colorama==0.4.6`
         #[cfg(target_os = "macos")]
         assert!(torch_index_for_backend("cpu", false, false).is_none());
 
+        assert_eq!(
+            rocm_win_torch_spec("torch", "2.15.0+rocm10.2.0", "device-gfx1200"),
+            "torch[device-gfx1200]==2.15.0+rocm10.2.0"
+        );
         assert!(torch_variant_matches("2.11.0+xpu", "xpu", false));
         assert!(torch_variant_matches("2.6.0+rocm6.2", "rocm", false));
+        assert!(torch_variant_matches("2.15.0+rocm10.2.0", "rocm", false));
         assert!(!torch_variant_matches("2.11.0+cpu", "xpu", false));
     }
 }

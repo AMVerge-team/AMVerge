@@ -12,6 +12,7 @@ import {
 import { useUIStateStore } from "../stores/UIStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
 import { useExport } from "../hooks/useExport";
+import ImportTerminal from "../components/jobs/ImportTerminal";
 import type { ClipItem, EpisodeEntry } from "../types/domain";
 
 // React 19 act environment flag for jsdom
@@ -59,19 +60,22 @@ function resetStores() {
 }
 
 function mountUseExport(): {
-  getHandleBatchExport: () => (mergeEnabled: boolean) => Promise<void>;
+  getHandleExport: () => (selectedClips: Set<string>, mergeEnabled: boolean, mergeFileName?: string) => Promise<void>;
+  getHandleBatchExport: () => (mergeEnabled: boolean, mergeFileName?: string) => Promise<void>;
   unmount: () => void;
 } {
-  let latest: ((mergeEnabled: boolean) => Promise<void>) | null = null;
+  let latestExport: ((selectedClips: Set<string>, mergeEnabled: boolean, mergeFileName?: string) => Promise<void>) | null = null;
+  let latest: ((mergeEnabled: boolean, mergeFileName?: string) => Promise<void>) | null = null;
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root: Root = createRoot(container);
 
   function Harness() {
-    const { handleBatchExport } = useExport({});
+    const { handleExport, handleBatchExport } = useExport({});
     useEffect(() => {
+      latestExport = handleExport;
       latest = handleBatchExport;
-    }, [handleBatchExport]);
+    }, [handleExport, handleBatchExport]);
     return null;
   }
 
@@ -80,6 +84,10 @@ function mountUseExport(): {
   });
 
   return {
+    getHandleExport: () => {
+      if (!latestExport) throw new Error("useExport did not mount");
+      return latestExport;
+    },
     getHandleBatchExport: () => {
       if (!latest) throw new Error("useExport did not mount");
       return latest;
@@ -330,5 +338,127 @@ describe("useExport batch export", () => {
       "ep-2": ["ep-2_clip_1"],
       "ep-3": ["ep-3_clip_1"],
     });
+  });
+
+  it("applies mergeFileName and {episode} placeholder when batch exporting merged episodes", async () => {
+    const ep1 = makeEpisode("ep-1", "Episode 1");
+    const ep2 = makeEpisode("ep-2", "Episode 2");
+
+    useEpisodePanelRuntimeStore.setState({
+      episodes: [ep1, ep2],
+      openedEpisodeId: "ep-1",
+    });
+    useAppStateStore.setState({
+      clips: ep1.clips,
+      selectedClips: new Set(["ep-1_clip_1"]),
+      selectedClipsByEpisode: {
+        "ep-1": ["ep-1_clip_1", "ep-1_clip_2"],
+        "ep-2": ["ep-2_clip_1"],
+      },
+    });
+
+    const savePaths: string[] = [];
+    mockIPC((cmd, args) => {
+      const payload = (args ?? {}) as Record<string, unknown>;
+      if (cmd === "probe_export_source_streams") {
+        return { videoCodec: "h264", audioCodecs: ["aac"] };
+      }
+      if (cmd === "unique_export_base_name") {
+        return String(payload.base ?? "merged");
+      }
+      if (cmd === "export_clips") {
+        const savePath = String(payload.savePath);
+        savePaths.push(savePath);
+        return [savePath];
+      }
+      return null;
+    });
+
+    const harness = mountUseExport();
+    unmount = harness.unmount;
+
+    await act(async () => {
+      await harness.getHandleBatchExport()(true, "{episode}_amv");
+    });
+
+    expect(savePaths).toEqual([
+      "/exports/Episode 1/Episode 1_amv.mp4",
+      "/exports/Episode 2/Episode 2_amv.mp4",
+    ]);
+  });
+
+  it("clamps ImportTerminal overall progress bar when batchDone reaches batchTotal at 100%", () => {
+    mockIPC(() => null, { shouldMockEvents: true });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root: Root = createRoot(container);
+
+    expect(() => {
+      act(() => {
+        root.render(
+          createElement(ImportTerminal, {
+            progress: 100,
+            progressMsg: "Done",
+            batchTotal: 2,
+            batchDone: 2,
+            batchCurrentFile: "Episode 2",
+            operation: "export",
+            onAbort: () => {},
+          })
+        );
+      });
+    }).not.toThrow();
+
+    expect(container.textContent).toContain("100%");
+    expect(container.textContent).not.toContain("150%");
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it("deselects clips after export in both library and scenepacks", async () => {
+    const ep1 = makeEpisode("ep-1", "Episode 1");
+    useEpisodePanelRuntimeStore.setState({
+      episodes: [ep1],
+      openedEpisodeId: "ep-1",
+    });
+
+    mockIPC((cmd, args) => {
+      const payload = (args ?? {}) as Record<string, unknown>;
+      if (cmd === "probe_export_source_streams") {
+        return { videoCodec: "h264", audioCodecs: ["aac"] };
+      }
+      if (cmd === "unique_export_base_name") {
+        return String(payload.base ?? "clip");
+      }
+      if (cmd === "export_clips") {
+        return [String(payload.savePath)];
+      }
+      return null;
+    });
+
+    const harness = mountUseExport();
+    unmount = harness.unmount;
+
+    // library (home)
+    useUIStateStore.setState({ activePage: "home" });
+    useAppStateStore.setState({ clips: ep1.clips });
+    useAppStateStore.getState().setSelectedClips(new Set(["ep-1_clip_1"]));
+    await act(async () => {
+      await harness.getHandleExport()(new Set(["ep-1_clip_1"]), false);
+    });
+    expect(useAppStateStore.getState().selectedClips.size).toBe(0);
+    expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({});
+
+    // scenepacks
+    useUIStateStore.setState({ activePage: "scenepacks" });
+    useAppStateStore.setState({ clips: ep1.clips });
+    useAppStateStore.getState().setSelectedClips(new Set(["ep-1_clip_2"]));
+    await act(async () => {
+      await harness.getHandleExport()(new Set(["ep-1_clip_2"]), false);
+    });
+    expect(useAppStateStore.getState().selectedClips.size).toBe(0);
   });
 });

@@ -3,11 +3,9 @@ import type React from "react";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { FaFolderOpen, FaImage, FaPlay, FaTrashAlt, FaVideo } from '../../icons/animated';
-import { FaCheck } from "react-icons/fa";
 import Tooltip from "../../common/Tooltip";
 import HoverMarqueeText from "../../common/HoverMarqueeText";
 import { useAppStateStore } from "../../../stores/appStore";
-import { useEpisodePanelMetadataStore } from "../../../stores/episodeStore";
 import { isEpisodePaused } from "../../../features/import/resumeEpisode";
 import { resumeEpisode } from "../../../features/import/reencodeQueue";
 import { useWebpLoadingStore } from "../../../stores/webpLoadingStore";
@@ -79,7 +77,6 @@ export default memo(function EpisodeRow({
   const reencodeQueue = useAppStateStore((s) => s.reencodeQueue);
   const selectedClipIds = useAppStateStore((s) => s.selectedClipsByEpisode[episode.id]);
   const selectedCount = selectedClipIds?.length ?? 0;
-  const isExported = useEpisodePanelMetadataStore((s) => Boolean(s.exportedEpisodeIds[episode.id]));
   // a webp episode pauses its preview encodes instead, when its progress card is closed
   const webpPaused = useWebpLoadingStore((s) => s.pausedEpisodeId === episode.id);
   const isPaused = webpPaused || isEpisodePaused(episode, liveImportEpisodeIds, reencodeQueue);
@@ -130,13 +127,6 @@ export default memo(function EpisodeRow({
           {selectedCount > 0 ? selectedCount : episode.clips.length}
         </span>
       </Tooltip>
-      {isExported && (
-        <Tooltip content={t("episodePanel.row.exported")} side="right">
-          <span className="episode-panel-exported-icon" aria-label={t("episodePanel.row.exported")}>
-            <FaCheck />
-          </span>
-        </Tooltip>
-      )}
       {isPaused && (
         // stays enabled while something else runs: resuming then asks whether to stop it
         <Tooltip content={t("episodePanel.row.pausedResume")} side="right">

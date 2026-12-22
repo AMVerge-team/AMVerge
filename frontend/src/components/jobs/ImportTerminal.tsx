@@ -278,7 +278,8 @@ export default function ImportTerminal({
   const done = clamped >= 100;
 
   const renderBar = (pct: number) => {
-    const filled = Math.round((pct / 100) * BAR_WIDTH);
+    const safePct = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+    const filled = Math.max(0, Math.min(BAR_WIDTH, Math.round((safePct / 100) * BAR_WIDTH)));
     return (
       <span className="it-bar">
         <span className="it-bar-filled">{"━".repeat(filled)}</span>
@@ -292,7 +293,7 @@ export default function ImportTerminal({
   const currentVideoNum = Math.min(batchDone + 1, batchTotal);
   // smooth overall progress: finished videos + the current one's fraction
   const overallPct = isBatch
-    ? Math.round(((batchDone + clamped / 100) / batchTotal) * 100)
+    ? Math.max(0, Math.min(100, Math.round(((Math.min(batchDone, batchTotal) + clamped / 100) / batchTotal) * 100)))
     : clamped;
 
   const scoutEtaMs =
@@ -452,7 +453,7 @@ export default function ImportTerminal({
 
           {isBatch && (
             <div className="it-batch">
-              {t(operation === "scout_add" ? "terminal.batchEmbedding" : "terminal.batchCutting", { current: batchDone + 1, total: batchTotal, file: batchCurrentFile })}
+              {t(operation === "scout_add" ? "terminal.batchEmbedding" : "terminal.batchCutting", { current: currentVideoNum, total: batchTotal, file: batchCurrentFile })}
             </div>
           )}
 

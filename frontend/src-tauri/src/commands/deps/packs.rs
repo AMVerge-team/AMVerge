@@ -9,7 +9,16 @@ pub(crate) const TORCH_CUDA_INDEX: &str = "https://download.pytorch.org/whl/cu12
 pub(crate) const TORCH_CPU_INDEX: &str = "https://download.pytorch.org/whl/cpu";
 
 /// rocm wheel index used on linux amd gpus when `/dev/kfd` is present
+#[cfg(not(windows))]
 pub(crate) const TORCH_ROCM_INDEX: &str = "https://download.pytorch.org/whl/rocm6.2";
+
+/// rocm wheel index used on windows amd gpus (TheRock multi-arch python 3.12 wheels)
+#[cfg(windows)]
+pub(crate) const TORCH_ROCM_WIN_INDEX: &str = "https://stable.repo.amd.com/rocm/whl-next/";
+
+/// pinned windows rocm torch/torchvision release matching python 3.12
+pub(crate) const TORCH_PIN_ROCM_WIN: &str = "2.15.0+rocm10.2.0";
+pub(crate) const TORCHVISION_PIN_ROCM_WIN: &str = "0.29.2+rocm10.2.0";
 
 /// intel xpu wheel index used on intel arc / xe gpus (windows & linux)
 pub(crate) const TORCH_XPU_INDEX: &str = "https://download.pytorch.org/whl/xpu";

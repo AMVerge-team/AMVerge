@@ -105,7 +105,6 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       ? false
       : previewMethod === "webp_files";
 
-  const defaultMergedName = (clips[0]?.originalName || "episode").replace(/\.[^./\\]+$/, "") + "_merged";
   const activeExportProfile = React.useMemo(
     () => getActiveExportProfile(generalSettings.exportProfiles, generalSettings.activeExportProfileId),
     [generalSettings.exportProfiles, generalSettings.activeExportProfileId]
@@ -132,12 +131,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     [audioStreams]
   );
 
-  const { totalSelectedAcrossEpisodes, selectedEpisodeCount } = React.useMemo(() => {
+  const { totalSelectedAcrossEpisodes, selectedEpisodeCount, firstSelectedEpisodeName } = React.useMemo(() => {
     if (activePageForPreview !== "home") {
-      return { totalSelectedAcrossEpisodes: 0, selectedEpisodeCount: 0 };
+      return { totalSelectedAcrossEpisodes: 0, selectedEpisodeCount: 0, firstSelectedEpisodeName: null as string | null };
     }
     let total = 0;
     let epCount = 0;
+    let firstName: string | null = null;
     for (const ep of episodes) {
       const ids = selectedClipsByEpisode[ep.id];
       if (!ids || ids.length === 0) continue;
@@ -147,16 +147,22 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         if (validIds.has(id)) count++;
       }
       if (count > 0) {
+        if (!firstName) firstName = ep.displayName;
         total += count;
         epCount++;
       }
     }
-    return { totalSelectedAcrossEpisodes: total, selectedEpisodeCount: epCount };
+    return { totalSelectedAcrossEpisodes: total, selectedEpisodeCount: epCount, firstSelectedEpisodeName: firstName };
   }, [activePageForPreview, episodes, selectedClipsByEpisode]);
 
   const isMultiEpisodeExport = activePageForPreview === "home" && selectedEpisodeCount > 1;
   const isOtherEpisodeOnlyExport =
     activePageForPreview === "home" && selectedClips.size === 0 && totalSelectedAcrossEpisodes > 0;
+  const defaultMergedName = isMultiEpisodeExport
+    ? "{episode}_merged"
+    : isOtherEpisodeOnlyExport && firstSelectedEpisodeName
+      ? `${firstSelectedEpisodeName.replace(/\.[^./\\]+$/, "")}_merged`
+      : (clips[0]?.originalName || "episode").replace(/\.[^./\\]+$/, "") + "_merged";
   const hasSelectedClips =
     activePageForPreview === "home"
       ? selectedClips.size > 0 || totalSelectedAcrossEpisodes > 0
@@ -607,24 +613,26 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const onExportClick = () => {
     if (!hasSelectedClips) return;
-    if (isMultiEpisodeExport || isOtherEpisodeOnlyExport) {
-      void handleBatchExport(mergeClipsEnabled);
-      return;
-    }
-    const targetClips = selectedClips;
     if (mergeClipsEnabled) {
       setShowMergeNameModal(true);
-    } else {
-      handleExport(targetClips, false);
+      return;
     }
+    if (isMultiEpisodeExport || isOtherEpisodeOnlyExport) {
+      void handleBatchExport(false);
+      return;
+    }
+    handleExport(selectedClips, false);
   };
 
   const confirmMergeExport = () => {
-    const targetClips = selectedClips;
     const value = (mergeNameInputRef.current?.value ?? "").trim();
     if (!value) return;
     setShowMergeNameModal(false);
-    handleExport(targetClips, true, value);
+    if (isMultiEpisodeExport || isOtherEpisodeOnlyExport) {
+      void handleBatchExport(true, value);
+    } else {
+      handleExport(selectedClips, true, value);
+    }
   };
 
   return (

@@ -24,7 +24,7 @@
     "matchHint": "Pick a clip and find visually similar scenes"
   },
   "addEpisode": {
-    "label": "Add Content to Collection Queue",
+    "label": "Add to Collection Queue",
     "createLabel": "Create Collection",
     "indexing": "Scanning...",
     "pausing": "Pausing…",

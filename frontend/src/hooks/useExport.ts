@@ -227,6 +227,7 @@ export function useExport({ onRPCUpdate }: Params) {
           const openedId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
           if (openedId) useEpisodePanelMetadataStore.getState().markEpisodeExported(openedId);
         }
+        useAppStateStore.getState().setSelectedClips(new Set());
         rpcFinished();
       } catch (err) {
         const videoPath = selected[0]?.originalPath || selected[0]?.src;
@@ -358,6 +359,7 @@ export function useExport({ onRPCUpdate }: Params) {
           const openedId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
           if (openedId) useEpisodePanelMetadataStore.getState().markEpisodeExported(openedId);
         }
+        useAppStateStore.getState().setSelectedClips(new Set());
         rpcFinished();
       } catch (err) {
         const videoPath = selected[0]?.originalPath || selected[0]?.src;
@@ -433,7 +435,7 @@ export function useExport({ onRPCUpdate }: Params) {
   );
 
   const handleBatchExport = useCallback(
-    async (mergeEnabled: boolean) => {
+    async (mergeEnabled: boolean, mergeFileName?: string) => {
       const { selectedClipsByEpisode } = useAppStateStore.getState();
       const { episodes, openedEpisodeId } = useEpisodePanelRuntimeStore.getState();
 
@@ -451,7 +453,7 @@ export function useExport({ onRPCUpdate }: Params) {
 
       // single opened episode delegates to the standard path
       if (batchItems.length === 1 && batchItems[0].episode.id === openedEpisodeId) {
-        await handleExport(new Set(batchItems[0].clips.map((c) => c.id)), mergeEnabled);
+        await handleExport(new Set(batchItems[0].clips.map((c) => c.id)), mergeEnabled, mergeFileName);
         return;
       }
 
@@ -499,6 +501,7 @@ export function useExport({ onRPCUpdate }: Params) {
           batchTotal: batchItems.length,
           batchDone: 0,
           batchCurrentFile: null,
+          progress: 0,
         });
         setActiveOperation("export");
         setLoading(true);
@@ -508,6 +511,7 @@ export function useExport({ onRPCUpdate }: Params) {
           useAppStateStore.setState({
             batchDone: i,
             batchCurrentFile: truncateFileName(episode.displayName),
+            progress: 0,
           });
 
           const epDir = `${dir}${sep}${uniqueFolderName(episode.displayName)}`;
@@ -518,11 +522,16 @@ export function useExport({ onRPCUpdate }: Params) {
           let epProduced: string[] = [];
           try {
             if (mergeEnabled) {
+              const requestedBase = mergeFileName?.trim()
+                ? sanitizeExportBaseName(
+                    mergeFileName.replace(/\{episode\}/gi, episode.displayName)
+                  )
+                : sanitizeExportBaseName(episode.displayName);
               const base = await mergeBaseName(
                 epClips,
                 epDir,
                 format,
-                sanitizeExportBaseName(episode.displayName)
+                requestedBase
               );
               const savePath = `${epDir}${sep}${base}.${format}`;
               epProduced = await runExportClips(
@@ -607,7 +616,10 @@ export function useExport({ onRPCUpdate }: Params) {
           }
           useEpisodePanelMetadataStore.getState().markEpisodeExported(episode.id);
           useAppStateStore.getState().clearEpisodeSelection(episode.id);
-          useAppStateStore.setState({ batchDone: i + 1 });
+          useAppStateStore.setState({
+            batchDone: i + 1,
+            progress: i + 1 < batchItems.length ? 0 : 100,
+          });
         }
 
         if (allProducedFiles.length > 0) {

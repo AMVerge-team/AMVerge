@@ -245,7 +245,7 @@ export function SceneScoutHero() {
                   </li>
                   <li>
                     <b style={{ color: "rgba(255,255,255,0.92)" }}>Add content to the queue.</b> Drop videos or folders
-                    here, or click <b>Add Content to Collection Queue</b> to pick files, folders (subfolders included),
+                    here, or click <b>Add to Collection Queue</b> to pick files, folders (subfolders included),
                     or Library clips. Your queue saves if you pause or close the app.
                   </li>
                   <li>
