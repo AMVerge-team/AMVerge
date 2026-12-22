@@ -21,6 +21,12 @@
   },
   "layout": {
     "dropFiles": "Déposez vos fichiers ici.",
+    "dropScoutQueue": "",
+    "dropScoutQueueSub": "",
+    "dropScoutFlow": "",
+    "dropScoutCreate": "",
+    "dropScoutFlowCreate": "",
+    "dropScoutNoCollection": "",
     "resizeSidebar": "Redimensionner le panneau"
   },
   "navbar": {
