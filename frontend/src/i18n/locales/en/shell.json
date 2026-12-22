@@ -21,6 +21,12 @@
   },
   "layout": {
     "dropFiles": "Drag file(s) here.",
+    "dropScoutQueue": "Drop to queue in \"{{name}}\"",
+    "dropScoutQueueSub": "Images set as your search image",
+    "dropScoutFlow": "Drop one video to match, or queue into \"{{name}}\"",
+    "dropScoutCreate": "Drop to start a new collection",
+    "dropScoutFlowCreate": "Drop one video to match, or start a new collection",
+    "dropScoutNoCollection": "Create a collection first.",
     "resizeSidebar": "Resize sidebar"
   },
   "navbar": {

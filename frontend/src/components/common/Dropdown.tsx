@@ -22,6 +22,8 @@ interface DropdownProps<T> {
   showTriggerDescription?: boolean;
   /** render menu in document.body so scrolled containers never clip it */
   portal?: boolean;
+  /** optional footer rendered at the bottom of the dropdown menu */
+  footer?: (close: () => void) => ReactNode;
 }
 
 export default function Dropdown<T extends string | number>({
@@ -33,6 +35,7 @@ export default function Dropdown<T extends string | number>({
   preferredDirection = "auto",
   showTriggerDescription = true,
   portal = false,
+  footer,
 }: DropdownProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
@@ -188,6 +191,11 @@ export default function Dropdown<T extends string | number>({
                   {renderOptionContent(option, false, hoveredItemValue === option.value)}
                 </div>
               ))}
+              {footer && (
+                <div className="dropdown-footer">
+                  {footer(() => setIsOpen(false))}
+                </div>
+              )}
             </div>
           );
           return portal ? createPortal(menuNode, document.body) : menuNode;

@@ -24,7 +24,7 @@
     "matchHint": "Pick a clip and find visually similar scenes"
   },
   "addEpisode": {
-    "label": "Add Videos",
+    "label": "Add Content to Collection Queue",
     "createLabel": "Create Collection",
     "indexing": "Scanning...",
     "pausing": "Pausing…",
@@ -34,12 +34,20 @@
   },
   "queue": {
     "title": "Collection Queue",
+    "newCollection": "New Collection",
     "collectionTabsLabel": "Collections",
     "switchCollection": "Collection",
     "filterCollections": "Filter collections...",
-    "noCollection": "Create or select a ready v4 collection first.",
+    "noCollection": "Create or pick a collection first.",
+    "addContent": "Add Content",
+    "addVideos": "Add Videos",
     "addFiles": "Add Files",
     "addFolder": "Add Folder",
+    "emptyTitle": "Queue is empty",
+    "emptyDropHint": "Or drop videos and folders right here.",
+    "dropOverlay": "Drop to add to \"{{name}}\"",
+    "dropNoCollection": "Create a collection first to queue these.",
+    "dropNoSupported": "No supported videos found.",
     "fromLibrary": "Library ({{count}})",
     "defaultDetection": "Default detection",
     "skipDetection": "Skip detection",
@@ -49,12 +57,14 @@
     "addLibraryOne": "Add to queue",
     "addLibraryMany": "Add {{count}} to queue",
     "alreadyInCollection": "Already in collection",
-    "enqueueSummary": "Added {{added}} video(s) · {{indexed}} already indexed skipped · {{duplicates}} duplicate(s) · {{unsupported}} unsupported",
-    "pausedBanner": "Queue paused - remaining videos are saved",
+    "enqueueSummary": "Added {{added}} · {{indexed}} already in collection · {{duplicates}} duplicate(s) · {{unsupported}} skipped",
+    "pausedBanner": "Paused. Remaining videos are saved.",
     "sessionComplete": "Queue run finished",
-    "resumeHint": "Resumable queue: {{count}} video(s) saved from an earlier session.",
-    "empty": "Queue is empty. Add video files, a folder, or Library episodes above.",
+    "resumeHint": "{{count}} video(s) left from last time.",
+    "empty": "Nothing queued yet. Add videos, a folder, or Library clips above.",
     "reindexChip": "Re-index",
+    "queueAsReindex_one": "Queue {{count}} as Re-index",
+    "queueAsReindex_other": "Queue {{count}} as Re-index",
     "retryItem": "Retry item",
     "retryFailed": "Retry Failed ({{count}})",
     "removeItem": "Remove from queue",
@@ -87,7 +97,7 @@
     },
     "addTarget": "Selected collection",
     "addPrompt": "Queue videos",
-    "subtitle": "Add episodes to a collection to search through it later.",
+    "subtitle": "Queue up episodes to index them for search.",
     "librarySkipTooltip": "Clips already cut, skipping detection"
   },
   "searchField": {
@@ -148,7 +158,7 @@
   "info": {
     "search": {
       "title": "Scene Scout: Search",
-      "intro": "Scene Scout searches your episodes and clips by description rather than by filename. Type what happens in a scene and it finds the closest matches.",
+      "intro": "Search your episodes by what happens on screen, not by filename.",
       "gettingStarted": "Getting started",
       "step1": "Create a collection for a series or clip pack. New collections are automatically active for search.",
       "step2": "Use the checkbox in the left panel (or right-click a collection) to choose which collections are searched.",
@@ -297,6 +307,8 @@
     "title": "Name this collection",
     "placeholder": "Collection name",
     "failed": "Could not create the collection.",
+    "movePending_one": "Move {{count}} queued item from \"{{name}}\" here",
+    "movePending_other": "Move {{count}} queued items from \"{{name}}\" here",
     "done": "Create"
   },
   "error": {
