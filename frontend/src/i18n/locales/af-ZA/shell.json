@@ -21,6 +21,12 @@
   },
   "layout": {
     "dropFiles": "",
+    "dropScoutQueue": "",
+    "dropScoutQueueSub": "",
+    "dropScoutFlow": "",
+    "dropScoutCreate": "",
+    "dropScoutFlowCreate": "",
+    "dropScoutNoCollection": "",
     "resizeSidebar": ""
   },
   "navbar": {
