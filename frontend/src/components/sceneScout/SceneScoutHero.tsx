@@ -174,8 +174,8 @@ export function SceneScoutHero() {
                 </strong>
                 <span style={{ maxWidth: 440, textAlign: "center", lineHeight: 1.45 }}>
                   {addTarget
-                    ? "Add full anime episodes or pre-cut clip files to start searching."
-                    : "Pick a collection in the sidebar, or make a new one, to add videos to it."}
+                    ? "Drop videos or folders here, or open the queue to add episodes and Library clips."
+                    : "Pick a collection in the sidebar, or make a new one first."}
                 </span>
                 <button
                   type="button"
@@ -190,7 +190,7 @@ export function SceneScoutHero() {
                   ) : (
                     <FaPlus aria-hidden="true" />
                   )}
-                  {addTarget ? "Add Videos" : "Create Collection"}
+                  {addTarget ? t("addEpisode.label") : t("addEpisode.createLabel")}
                 </button>
               </div>
             </div>
@@ -244,8 +244,9 @@ export function SceneScoutHero() {
                     <b style={{ color: "rgba(255,255,255,0.92)" }}>Create or open a collection</b> from the left sidebar.
                   </li>
                   <li>
-                    <b style={{ color: "rgba(255,255,255,0.92)" }}>Queue &amp; add videos</b> (files, recursive folders,
-                    or pre-cut Library episodes - persisted across pauses and restarts).
+                    <b style={{ color: "rgba(255,255,255,0.92)" }}>Add content to the queue.</b> Drop videos or folders
+                    here, or click <b>Add Content to Collection Queue</b> to pick files, folders (subfolders included),
+                    or Library clips. Your queue saves if you pause or close the app.
                   </li>
                   <li>
                     <b style={{ color: "rgba(255,255,255,0.92)" }}>Search by description</b> (e.g.{" "}

@@ -80,6 +80,20 @@
   text-overflow: ellipsis;
 }
 
+.dropdown-item-trailing {
+  flex: none;
+  white-space: nowrap;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.52);
+  margin-left: 6px;
+}
+
+.dropdown-footer {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 .dropdown-item-description {
   display: block;
   min-width: 0;
@@ -121,6 +135,24 @@
   width: 100%;
   height: 100%;
   border-radius: 4px;
+}
+
+.language-dropdown .dropdown-item-icon,
+.language-dropdown .dropdown-item.active .dropdown-item-icon {
+  width: 18px;
+  height: 12px;
+  flex: 0 0 18px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.language-flag-icon {
+  width: 18px;
+  height: 12px;
+  display: block;
+  object-fit: contain;
 }
 
 /* the icon turns itself when the dropdown opens; a transform here would add a second turn */

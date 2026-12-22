@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { open as openUrl } from "@tauri-apps/plugin-shell";
-import { FaCheck, FaChevronRight, FaDatabase, FaEdit, FaEye, FaEyeSlash, FaFolderOpen, FaPlus, FaRedo, FaSearch, FaSpinner, FaSyncAlt, FaTimes, FaTrashAlt, FaVideo } from '../icons/animated';
+import { FaCheck, FaChevronRight, FaDatabase, FaEdit, FaEye, FaEyeSlash, FaFolderOpen, FaPlus, FaRedo, FaSearch, FaSpinner, FaSyncAlt, FaTimes, FaTrashAlt, FaVideo, QueueAddIcon } from '../icons/animated';
 import { FiDatabase } from '../icons/animated';
 import { DatabaseImportIcon } from "../icons/ToolbarIcons";
 
@@ -11,7 +11,7 @@ import Tooltip from "../common/Tooltip";
 import ContextMenu from "../common/ContextMenu";
 import HoverMarqueeText from "../common/HoverMarqueeText";
 import { useEscapeToClose } from "../common/useEscapeToClose";
-import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
+import { isScoutDatabaseReady, samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useContextMenuStore } from "../../stores/contextMenuStore";
 import { getRevealInFileManagerLabel } from "../../utils/platformUtils";
 import { ConfirmModal } from "../settings/general/ConfirmModal";
@@ -76,6 +76,7 @@ export function SceneScoutPanel() {
   const displayNames = useSceneScoutStore((s) => s.displayNames);
 
   const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
+  const dragHoverDatabase = useSceneScoutStore((s) => s.dragHoverDatabase);
   const { startCreate, modal: createModal, error: createError } = useCreateScoutDatabase((path) => {
     addToSearch([path]);
     setActiveDatabase(path);
@@ -406,10 +407,12 @@ export function SceneScoutPanel() {
     const searched = inSearch(path);
     const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
+    const isDragTarget = dragHoverDatabase !== null && samePath(dragHoverDatabase, path);
     let rowClass = "episode-panel-row episode-row scene-scout-db-row";
     if (lit) rowClass += highlightPaths.length > 1 ? " is-multi-selected is-selected" : " is-selected";
     if (isExpanded) rowClass += " is-open";
     if (searched) rowClass += " is-search-active";
+    if (isDragTarget) rowClass += " is-drag-drop-target";
 
     const hiddenHere = (videosByDatabase[path] ?? []).filter((v) =>
       hiddenVideos.some((h) => samePath(h, v.filepath))
@@ -419,6 +422,7 @@ export function SceneScoutPanel() {
       <div key={path} className="episode-panel-folder">
         <div
           className={rowClass}
+          data-scout-db-path={isScoutDatabaseReady(database) ? path : undefined}
           onClick={onRowClick(path, order)}
           onContextMenu={openMenu(path)}
         >
@@ -830,7 +834,7 @@ export function SceneScoutPanel() {
                   void openQueueModal(single.path);
                 }}
               >
-                <FaDatabase aria-hidden="true" />
+                <QueueAddIcon size={14} aria-hidden="true" />
                 Open Collection Queue
               </button>
             )}

@@ -156,6 +156,10 @@ type SceneScoutState = {
   queueActiveItemId: number | null;
   queueSession: QueueSessionStats;
   queueLastResult: ScoutEnqueueResult | null;
+  queueLastResultNonce: number;
+  dragHoverDatabase: string | null;
+  pendingCreateDropPaths: string[] | null;
+  queueForceReprocess: boolean;
 };
 
 export type DbPrompt = { kind: "flow"; source: FlowSource } | { kind: "search" };
@@ -231,7 +235,13 @@ type SceneScoutActions = {
   tutorialAddSampleVideos: (selectedUrls?: string[]) => void;
   endTutorial: () => void;
   /** Collection Queue actions */
-  openQueueModal: (targetDb?: string | null) => Promise<void>;
+  setDragHoverDatabase: (path: string | null) => void;
+  setPendingCreateDropPaths: (paths: string[] | null) => void;
+  setQueueForceReprocess: (force: boolean) => void;
+  openQueueModal: (
+    targetDb?: string | null,
+    options?: { preserveLastResult?: boolean }
+  ) => Promise<void>;
   closeQueueModal: () => void;
   setQueueActiveTab: (dbPath: string) => Promise<void>;
   loadQueue: (dbPath: string) => Promise<ScoutQueueItem[]>;
@@ -315,6 +325,10 @@ const INITIAL: SceneScoutState = {
   queueActiveItemId: null,
   queueSession: EMPTY_QUEUE_SESSION,
   queueLastResult: null,
+  queueLastResultNonce: 0,
+  dragHoverDatabase: null,
+  pendingCreateDropPaths: null,
+  queueForceReprocess: false,
 };
 
 type TutorialSnapshot = Pick<
@@ -921,7 +935,20 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         return get().startQueue(rawTarget, "single");
       },
 
-      openQueueModal: async (targetDb) => {
+      setDragHoverDatabase: (path) => {
+        if (get().dragHoverDatabase === path) return;
+        set({ dragHoverDatabase: path });
+      },
+
+      setPendingCreateDropPaths: (paths) => {
+        set({ pendingCreateDropPaths: paths });
+      },
+
+      setQueueForceReprocess: (force) => {
+        set({ queueForceReprocess: force });
+      },
+
+      openQueueModal: async (targetDb, options) => {
         const s = get();
         const readyDbs = s.databases.filter(isScoutDatabaseReady);
         const preferred =
@@ -936,19 +963,24 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           readyDbs[0]?.path ||
           null;
 
+        const preserveLastResult = Boolean(options?.preserveLastResult);
         if (!preferred) {
-          set({ queueModalOpen: true, queueActiveTab: null, queueLastResult: null });
+          set((state) => ({
+            queueModalOpen: true,
+            queueActiveTab: null,
+            queueLastResult: preserveLastResult ? state.queueLastResult : null,
+          }));
           return;
         }
         const openTabs = s.queueOpenTabs.some((p) => samePath(p, preferred))
           ? s.queueOpenTabs
           : [preferred, ...s.queueOpenTabs];
-        set({
+        set((state) => ({
           queueModalOpen: true,
           queueActiveTab: preferred,
           queueOpenTabs: openTabs,
-          queueLastResult: null,
-        });
+          queueLastResult: preserveLastResult ? state.queueLastResult : null,
+        }));
         if (s.tutorialStep === null) {
           await get().loadQueue(preferred);
         }
@@ -1009,8 +1041,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 skippedAlreadyIndexed: 0,
                 skippedDuplicates: 0,
                 skippedUnsupported: 0,
+                reindexed: 0,
+                skippedAlreadyIndexedPaths: [],
                 items: merged,
               },
+              queueLastResultNonce: state.queueLastResultNonce + 1,
             };
           });
           return get().queueLastResult;
@@ -1025,12 +1060,13 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           const res = await scoutQueueEnqueue(dbPath, paths, customPath(), {
             recursive,
             detector: canonDet,
-            forceReprocess: options?.forceReprocess ?? false,
+            forceReprocess: options?.forceReprocess ?? get().queueForceReprocess,
           });
           set((state) => ({
             queueByDatabase: { ...state.queueByDatabase, [dbPath]: res.items },
             databases: syncDbQueueCounts(state.databases, dbPath, res.items),
             queueLastResult: res,
+            queueLastResultNonce: state.queueLastResultNonce + 1,
             error: null,
           }));
           return res;
@@ -1067,6 +1103,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 skippedUnsupported: 0,
                 items: merged,
               },
+              queueLastResultNonce: state.queueLastResultNonce + 1,
             };
           });
           return get().queueLastResult;

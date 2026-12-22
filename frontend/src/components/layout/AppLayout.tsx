@@ -6,6 +6,8 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { isVideoBackgroundPath, useThemeSettingsStore } from "../../stores/settingsStore";
 import { useViewportAlignedDivider } from "../../hooks/useViewportAlignedDivider";
 import { useUIStateStore } from "../../stores/UIStore";
+import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
+import { resolveQueueDropTarget } from "../../features/sceneScout/queueDragDrop";
 
 export interface AppLayoutProps {
   windowWrapperRef: React.RefObject<HTMLDivElement | null>;
@@ -31,8 +33,61 @@ export default function AppLayout({
 }: AppLayoutProps) {
   const { t } = useTranslation("shell");
   const backgroundMediaPath = useThemeSettingsStore((s) => s.backgroundImagePath);
-  // tools lights up its own drop zone, and a drop there never imports
+  // tools lights up its own drop zone, and the queue modal renders its own inline target
   const toolsOpen = useUIStateStore((s) => s.toolsOpen);
+  const activePage = useUIStateStore((s) => s.activePage);
+  const queueModalOpen = useSceneScoutStore((s) => s.queueModalOpen);
+  const queueActiveTab = useSceneScoutStore((s) => s.queueActiveTab);
+  const scoutMode = useSceneScoutStore((s) => s.mode);
+  const dragHoverDatabase = useSceneScoutStore((s) => s.dragHoverDatabase);
+  const scoutDatabases = useSceneScoutStore((s) => s.databases);
+  const scoutDisplayNames = useSceneScoutStore((s) => s.displayNames);
+  const highlightedDatabases = useSceneScoutStore((s) => s.highlightedDatabases);
+  const openedDatabase = useSceneScoutStore((s) => s.openedDatabase);
+  const selectedDatabases = useSceneScoutStore((s) => s.selectedDatabases);
+
+  const dropOverlay = React.useMemo(() => {
+    if (activePage !== "sceneScout") {
+      return { title: t("layout.dropFiles"), sub: null as string | null };
+    }
+    const targetPath = resolveQueueDropTarget(
+      {
+        databases: scoutDatabases,
+        queueModalOpen,
+        queueActiveTab,
+        highlightedDatabases,
+        openedDatabase,
+        selectedDatabases,
+      },
+      dragHoverDatabase
+    );
+    if (!targetPath) {
+      return scoutMode === "flow"
+        ? { title: t("layout.dropScoutFlowCreate"), sub: null as string | null }
+        : { title: t("layout.dropScoutCreate"), sub: t("layout.dropScoutQueueSub") };
+    }
+    const dbMeta = scoutDatabases.find((d) => samePath(d.path, targetPath));
+    const name = scoutDisplayNames[targetPath] ?? dbMeta?.name ?? targetPath.split(/[/\\]/).pop() ?? targetPath;
+    if (dragHoverDatabase) {
+      return { title: t("layout.dropScoutQueue", { name }), sub: null as string | null };
+    }
+    if (scoutMode === "flow") {
+      return { title: t("layout.dropScoutFlow", { name }), sub: null as string | null };
+    }
+    return { title: t("layout.dropScoutQueue", { name }), sub: t("layout.dropScoutQueueSub") };
+  }, [
+    activePage,
+    dragHoverDatabase,
+    highlightedDatabases,
+    openedDatabase,
+    queueActiveTab,
+    queueModalOpen,
+    scoutDatabases,
+    scoutDisplayNames,
+    scoutMode,
+    selectedDatabases,
+    t,
+  ]);
   const alignDivider = useViewportAlignedDivider();
   const backgroundVideoSrc = React.useMemo(() => {
     if (!backgroundMediaPath || !isVideoBackgroundPath(backgroundMediaPath)) {
@@ -57,9 +112,10 @@ export default function AppLayout({
         />
       )}
       {loadingOverlay}
-      {isDragging && !toolsOpen && (
+      {isDragging && !toolsOpen && !queueModalOpen && (
         <div className="dragging-overlay">
-          <h1>{t("layout.dropFiles")}</h1>
+          <h1>{dropOverlay.title}</h1>
+          {dropOverlay.sub && <p className="dragging-overlay-sub">{dropOverlay.sub}</p>}
         </div>
       )}
       <div

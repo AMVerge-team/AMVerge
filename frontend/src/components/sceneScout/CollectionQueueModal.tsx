@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { FaBan, FaBars, FaCheck, FaChevronDown, FaDatabase, FaFolderOpen, FaPause, FaPlay, FaRedo, FaTimes, FaTrashAlt, QueueAddIcon } from "../icons/animated";
+import { FaBan, FaBars, FaCheck, FaChevronDown, FaDatabase, FaFileVideo, FaFolderOpen, FaPause, FaPlay, FaPlus, FaRedo, FaTimes, FaTrashAlt, IoLibrary, QueueAddIcon } from "../icons/animated";
 
 import ModalShell from "../common/ModalShell";
 import ContextMenu from "../common/ContextMenu";
@@ -15,31 +15,21 @@ import { useAppStateStore } from "../../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { isScoutDatabaseReady, samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
+import { useUIStateStore } from "../../stores/UIStore";
 import { episodeSceneRanges, precutEpisodes } from "../../features/sceneScout/precutEpisodes";
 import { makeTutorialLibraryEpisodes } from "../../features/sceneScout/tutorialDemo";
 import {
+  formatEnqueueOutcome,
+  QUEUE_VIDEO_EXTENSIONS,
+  suggestCollectionNameFromPaths,
+} from "../../features/sceneScout/queueDragDrop";
+import {
   toUiDetector,
   type QueueDetector,
+  type ScoutQueueItem,
   type UiIndexDetector,
 } from "../../features/sceneScout/types";
-import { VIDEO_EXTENSIONS } from "../../utils/videoExtensions";
-
-const QUEUE_PICKER_EXTENSIONS = Array.from(
-  new Set([
-    ...VIDEO_EXTENSIONS,
-    "flv",
-    "wmv",
-    "m2ts",
-    "mts",
-    "mpg",
-    "mpeg",
-    "vob",
-    "f4v",
-    "3gp",
-    "ogv",
-    "mxf",
-  ])
-);
+import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 
 function formatDurationMs(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || ms < 0 || !Number.isFinite(ms)) return "--";
@@ -72,11 +62,22 @@ export function CollectionQueueModal() {
   const queueRunScope = useSceneScoutStore((s) => s.queueRunScope);
   const queueActiveDatabase = useSceneScoutStore((s) => s.queueActiveDatabase);
   const queueSession = useSceneScoutStore((s) => s.queueSession);
+  const queueLastResult = useSceneScoutStore((s) => s.queueLastResult);
+  const queueLastResultNonce = useSceneScoutStore((s) => s.queueLastResultNonce);
+  const pendingCreateDropPaths = useSceneScoutStore((s) => s.pendingCreateDropPaths);
+  const forceReprocess = useSceneScoutStore((s) => s.queueForceReprocess);
   const indexing = useSceneScoutStore((s) => s.indexing);
   const settings = useSceneScoutStore((s) => s.settings);
   const tutorialStep = useSceneScoutStore((s) => s.tutorialStep);
   const storeError = useSceneScoutStore((s) => s.error);
+  const isDragging = useUIStateStore((s) => s.isDragging);
 
+  const addToSearch = useSceneScoutStore((s) => s.addToSearch);
+  const setActiveDatabase = useSceneScoutStore((s) => s.setActiveDatabase);
+  const setHighlightedDatabases = useSceneScoutStore((s) => s.setHighlightedDatabases);
+  const setPendingCreateDropPaths = useSceneScoutStore((s) => s.setPendingCreateDropPaths);
+  const setForceReprocess = useSceneScoutStore((s) => s.setQueueForceReprocess);
+  const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
   const setQueueActiveTab = useSceneScoutStore((s) => s.setQueueActiveTab);
   const loadQueue = useSceneScoutStore((s) => s.loadQueue);
   const enqueuePaths = useSceneScoutStore((s) => s.enqueuePaths);
@@ -115,14 +116,15 @@ export function CollectionQueueModal() {
       setDefaultDetector(saved);
     }
   }, [settings.lastIndexDetection]);
-  const [forceReprocess, setForceReprocess] = useState(false);
   const [showImportMenu, setShowImportMenu] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [pickedLibrary, setPickedLibrary] = useState<Set<string>>(new Set());
+  const [skippedReindexPaths, setSkippedReindexPaths] = useState<string[]>([]);
   const libraryAnchorRef = useRef<string | null>(null);
   const importBtnRef = useRef<HTMLButtonElement | null>(null);
   const importMenuRef = useRef<HTMLDivElement | null>(null);
   const libraryBtnRef = useRef<HTMLButtonElement | null>(null);
+  const emptyLibraryBtnRef = useRef<HTMLButtonElement | null>(null);
   const libraryPopoverRef = useRef<HTMLDivElement | null>(null);
   const [importMenuStyle, setImportMenuStyle] = useState<CSSProperties | undefined>(undefined);
   const [libraryPopoverStyle, setLibraryPopoverStyle] = useState<CSSProperties | undefined>(undefined);
@@ -146,6 +148,92 @@ export function CollectionQueueModal() {
   const listRef = useRef<HTMLDivElement | null>(null);
   const suppressClickRef = useRef(false);
   const preDoubleClickRef = useRef<Set<number>>(new Set());
+
+  const createIntentRef = useRef<
+    | { kind: "drop"; paths: string[] }
+    | { kind: "dropdown"; sourceDb: string | null; pendingItems: ScoutQueueItem[] }
+    | { kind: "empty" }
+  >({ kind: "empty" });
+  const handledDropRef = useRef<string[] | null>(null);
+
+  const { startCreate, modal: createModal, error: createError } = useCreateScoutDatabase(
+    async (path, meta) => {
+      const intent = createIntentRef.current;
+      createIntentRef.current = { kind: "empty" };
+      handledDropRef.current = null;
+
+      addToSearch([path]);
+      setActiveDatabase(path);
+      setHighlightedDatabases([path]);
+
+      if (intent.kind === "drop") {
+        setPendingCreateDropPaths(null);
+        const res = await enqueuePaths(path, intent.paths, {
+          recursive: useSceneScoutStore.getState().settings.queueRecursive ?? true,
+        });
+        await openQueueModal(path, { preserveLastResult: true });
+        if (
+          res &&
+          res.added === 0 &&
+          res.skippedAlreadyIndexed === 0 &&
+          res.skippedDuplicates === 0
+        ) {
+          setSkipNote(formatEnqueueOutcome(res));
+        }
+        return;
+      }
+
+      if (
+        intent.kind === "dropdown" &&
+        meta.movePending &&
+        intent.sourceDb &&
+        intent.pendingItems.length > 0
+      ) {
+        const grouped = new Map<string, ScoutQueueItem[]>();
+        for (const item of intent.pendingItems) {
+          const key = item.detector ?? "";
+          const list = grouped.get(key);
+          if (list) list.push(item);
+          else grouped.set(key, [item]);
+        }
+        for (const [det, groupItems] of grouped.entries()) {
+          await enqueuePaths(
+            path,
+            groupItems.map((i) => i.path),
+            {
+              recursive: false,
+              detector: (det || defaultDetector) as QueueDetector | UiIndexDetector,
+              forceReprocess: false,
+            }
+          );
+        }
+        await removeQueueItems(
+          intent.sourceDb,
+          intent.pendingItems.map((i) => i.id)
+        );
+      }
+
+      await setQueueActiveTab(path);
+    }
+  );
+
+  useEffect(() => {
+    if (!pendingCreateDropPaths || pendingCreateDropPaths.length === 0) {
+      handledDropRef.current = null;
+      return;
+    }
+    if (handledDropRef.current === pendingCreateDropPaths) return;
+    handledDropRef.current = pendingCreateDropPaths;
+    createIntentRef.current = { kind: "drop", paths: pendingCreateDropPaths };
+    void startCreate({
+      initialName: suggestCollectionNameFromPaths(pendingCreateDropPaths),
+      onCancel: () => {
+        createIntentRef.current = { kind: "empty" };
+        handledDropRef.current = null;
+        setPendingCreateDropPaths(null);
+      },
+    });
+  }, [pendingCreateDropPaths]);
 
   const recursive = settings.queueRecursive ?? true;
 
@@ -203,6 +291,7 @@ export function CollectionQueueModal() {
       setShowLibrary(false);
       setConfirmClear(false);
       setLocalError("");
+      setSkippedReindexPaths([]);
       setSelectedIds(new Set());
       setCtxMenu(null);
       selectionAnchorRef.current = null;
@@ -220,6 +309,7 @@ export function CollectionQueueModal() {
   useEffect(() => {
     setSelectedIds(new Set());
     setCtxMenu(null);
+    setSkippedReindexPaths([]);
     selectionAnchorRef.current = null;
   }, [activeTab]);
 
@@ -316,6 +406,7 @@ export function CollectionQueueModal() {
         importBtnRef.current?.contains(target) ||
         importMenuRef.current?.contains(target) ||
         libraryBtnRef.current?.contains(target) ||
+        emptyLibraryBtnRef.current?.contains(target) ||
         libraryPopoverRef.current?.contains(target)
       ) {
         return;
@@ -373,41 +464,32 @@ export function CollectionQueueModal() {
     (indexedVideos ?? []).some((v) => samePath(v.filepath, videoPath));
 
   useEffect(() => {
-    if (!skipNote) return;
-    const id = window.setTimeout(() => setSkipNote(""), 5000);
-    return () => window.clearTimeout(id);
-  }, [skipNote]);
-
-  const reportEnqueueOutcome = (res: Awaited<ReturnType<typeof enqueuePaths>>) => {
-    if (!res) return;
-    const skippedPresent = res.skippedAlreadyIndexed + res.skippedDuplicates;
-    if (skippedPresent === 0 && res.skippedUnsupported === 0) {
+    if (!skipNote && skippedReindexPaths.length === 0) return;
+    const delay = skippedReindexPaths.length > 0 ? 12000 : 5000;
+    const id = window.setTimeout(() => {
       setSkipNote("");
-      return;
-    }
-    if (res.added === 0) {
-      if (res.skippedAlreadyIndexed > 0 && res.skippedDuplicates === 0) {
-        setSkipNote(
-          res.skippedAlreadyIndexed === 1
-            ? "Already in collection (enable Re-index existing to re-add)"
-            : `${res.skippedAlreadyIndexed} already in collection (enable Re-index existing)`
-        );
-      } else if (res.skippedDuplicates > 0 && res.skippedAlreadyIndexed === 0) {
-        setSkipNote(
-          res.skippedDuplicates === 1
-            ? "Already in queue"
-            : `${res.skippedDuplicates} already in queue`
-        );
-      } else if (skippedPresent > 0) {
-        setSkipNote("Already in queue or collection");
-      } else {
-        setSkipNote(
-          `Skipped ${res.skippedUnsupported} unsupported file${res.skippedUnsupported === 1 ? "" : "s"}`
-        );
-      }
-    } else if (skippedPresent > 0) {
-      setSkipNote(`Added ${res.added} · ${skippedPresent} already present`);
-    }
+      setSkippedReindexPaths([]);
+    }, delay);
+    return () => window.clearTimeout(id);
+  }, [skipNote, skippedReindexPaths.length]);
+
+  useEffect(() => {
+    if (!queueModalOpen || !queueLastResult) return;
+    setSkipNote(formatEnqueueOutcome(queueLastResult));
+    setSkippedReindexPaths(queueLastResult.skippedAlreadyIndexedPaths ?? []);
+  }, [queueModalOpen, queueLastResultNonce, queueLastResult]);
+
+  const handleQueueSkippedAsReindex = async () => {
+    if (!activeTab || skippedReindexPaths.length === 0) return;
+    const paths = skippedReindexPaths;
+    setSkippedReindexPaths([]);
+    setSkipNote("");
+    const res = await enqueuePaths(activeTab, paths, {
+      recursive: false,
+      detector: defaultDetector,
+      forceReprocess: true,
+    });
+    setSkipNote(formatEnqueueOutcome(res));
   };
 
   const pickFiles = async () => {
@@ -416,7 +498,7 @@ export function CollectionQueueModal() {
     setSkipNote("");
     const selected = await open({
       multiple: true,
-      filters: [{ name: "Video", extensions: QUEUE_PICKER_EXTENSIONS }],
+      filters: [{ name: "Video", extensions: QUEUE_VIDEO_EXTENSIONS }],
     });
     if (!selected) return;
     const paths = Array.isArray(selected) ? (selected as string[]) : [selected as string];
@@ -426,7 +508,7 @@ export function CollectionQueueModal() {
       detector: defaultDetector,
       forceReprocess,
     });
-    reportEnqueueOutcome(res);
+    setSkipNote(formatEnqueueOutcome(res));
   };
 
   const pickFolder = async () => {
@@ -445,7 +527,7 @@ export function CollectionQueueModal() {
       detector: defaultDetector,
       forceReprocess,
     });
-    reportEnqueueOutcome(res);
+    setSkipNote(formatEnqueueOutcome(res));
   };
 
   const isIndexedEpisode = (id: string) => {
@@ -481,7 +563,7 @@ export function CollectionQueueModal() {
     setLocalError("");
     setSkipNote("");
     const res = await enqueueLibraryEpisodes(activeTab, chosen);
-    reportEnqueueOutcome(res);
+    setSkipNote(formatEnqueueOutcome(res));
     setPickedLibrary(new Set());
     if (tutorialStep === null) {
       setShowLibrary(false);
@@ -714,7 +796,7 @@ export function CollectionQueueModal() {
     !!activeTab &&
     (!queueActiveDatabase || samePath(activeTab, queueActiveDatabase));
   const fallbackUi = (defaultDetector ?? (aiAvailable ? "transnetv2_gpu" : "keyframe_detection")) as UiIndexDetector;
-  const errorBanner = localError || storeError;
+  const errorBanner = localError || createError || storeError;
 
   const rowDetectorOptions: DropdownOption<QueueDetector>[] = [
     { value: "transnetv2", label: "AI Detection" },
@@ -723,6 +805,7 @@ export function CollectionQueueModal() {
   ];
 
   return (
+    <>
     <ModalShell
       open={queueModalOpen}
       onClose={closeQueueModal}
@@ -739,15 +822,36 @@ export function CollectionQueueModal() {
             </div>
             <p className="scout-queue-subtitle">{t("queue.subtitle")}</p>
           </div>
-          {skipNote && (
-            <p className="scout-queue-skip-note" role="status" aria-live="polite">
-              {skipNote}
-            </p>
+          {(skipNote || skippedReindexPaths.length > 0) && (
+            <div className="scout-queue-skip-wrap" role="status" aria-live="polite">
+              {skipNote && <p className="scout-queue-skip-note">{skipNote}</p>}
+              {skippedReindexPaths.length > 0 && activeTab && (
+                <button
+                  type="button"
+                  className="scout-queue-reindex-action"
+                  onClick={() => void handleQueueSkippedAsReindex()}
+                >
+                  <FaRedo size={10} aria-hidden="true" />
+                  <span>{t("queue.queueAsReindex", { count: skippedReindexPaths.length })}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
         {!activeTab ? (
-          <div className="scout-queue-empty">{t("queue.noCollection")}</div>
+          <div className="scout-queue-empty-state">
+            <QueueAddIcon size={34} className="scout-queue-empty-icon" aria-hidden="true" />
+            <p className="scout-queue-empty-title">{t("queue.noCollection")}</p>
+            <button
+              type="button"
+              className="event-host-btn"
+              onClick={() => void startCreate()}
+            >
+              <FaPlus size={11} aria-hidden="true" />
+              <span>{t("addEpisode.createLabel")}</span>
+            </button>
+          </div>
         ) : (
           <>
             {/* Selected collection + Import Videos dropdown + options on one row */}
@@ -760,6 +864,33 @@ export function CollectionQueueModal() {
                   value={activeTab}
                   onChange={(path) => void setQueueActiveTab(path)}
                   showTriggerDescription={false}
+                  footer={(closeMenu) => (
+                    <button
+                      type="button"
+                      className="dropdown-item scout-queue-new-collection-btn"
+                      onClick={() => {
+                        closeMenu();
+                        const pendingItems = activeItems.filter((i) => i.status === "pending");
+                        createIntentRef.current = {
+                          kind: "dropdown",
+                          sourceDb: activeTab,
+                          pendingItems,
+                        };
+                        void startCreate({
+                          movePendingOption:
+                            pendingItems.length > 0
+                              ? { count: pendingItems.length, fromName: labelFor(activeTab) }
+                              : null,
+                          onCancel: () => {
+                            createIntentRef.current = { kind: "empty" };
+                          },
+                        });
+                      }}
+                    >
+                      <FaPlus size={11} aria-hidden="true" />
+                      <span>{t("queue.newCollection")}</span>
+                    </button>
+                  )}
                 />
                 <button
                   ref={importBtnRef}
@@ -774,7 +905,8 @@ export function CollectionQueueModal() {
                     });
                   }}
                 >
-                  <span>Add Videos</span>
+                  <FaPlus size={11} aria-hidden="true" />
+                  <span>{t("queue.addContent")}</span>
                   <FaChevronDown size={10} aria-hidden="true" className={`scout-queue-chevron${showImportMenu ? " is-open" : ""}`} />
                 </button>
                 <div className="scout-queue-target-checks">
@@ -820,8 +952,8 @@ export function CollectionQueueModal() {
                     }}
                   >
                     <span className="scout-queue-import-label">
-                      <FaFolderOpen size={13} aria-hidden="true" />
-                      <span>{t("queue.addFiles")}</span>
+                      <FaFileVideo size={13} aria-hidden="true" />
+                      <span>{t("queue.addVideos")}</span>
                     </span>
                   </button>
                   <button
@@ -846,7 +978,10 @@ export function CollectionQueueModal() {
                       aria-expanded={showLibrary}
                       onClick={() => setShowLibrary((v) => !v)}
                     >
-                      <span>{t("queue.fromLibrary", { count: offeredLibrary.length })}</span>
+                      <span className="scout-queue-import-label">
+                        <IoLibrary size={13} aria-hidden="true" />
+                        <span>{t("queue.fromLibrary", { count: offeredLibrary.length })}</span>
+                      </span>
                       <FaChevronDown
                         size={9}
                         aria-hidden="true"
@@ -928,9 +1063,53 @@ export function CollectionQueueModal() {
             {errorBanner && <p className="events-error scout-queue-error">{errorBanner}</p>}
 
             {/* Queue Items List */}
-            <div ref={listRef} className="scout-queue-list">
+            <div className={`scout-queue-list-wrap${queueModalOpen && isDragging ? " is-drag-active" : ""}`}>
+              {queueModalOpen && isDragging && (
+                <div className="scout-queue-drop-overlay" aria-hidden="true">
+                  <QueueAddIcon size={28} />
+                  <span>{t("queue.dropOverlay", { name: labelFor(activeTab) })}</span>
+                </div>
+              )}
+              <div ref={listRef} className="scout-queue-list">
               {displayItems.length === 0 ? (
-                <div className="scout-queue-empty">{t("queue.empty")}</div>
+                <div className="scout-queue-empty-state">
+                  <QueueAddIcon size={34} className="scout-queue-empty-icon" aria-hidden="true" />
+                  <p className="scout-queue-empty-title">{t("queue.emptyTitle")}</p>
+                  <div className="scout-queue-empty-actions">
+                    <button
+                      type="button"
+                      className="scout-queue-link"
+                      onClick={() => void pickFiles()}
+                    >
+                      <FaFileVideo size={13} aria-hidden="true" />
+                      <span>{t("queue.addVideos")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="scout-queue-link"
+                      onClick={() => void pickFolder()}
+                    >
+                      <FaFolderOpen size={13} aria-hidden="true" />
+                      <span>{t("queue.addFolder")}</span>
+                    </button>
+                    {offeredLibrary.length > 0 && (
+                      <button
+                        ref={emptyLibraryBtnRef}
+                        type="button"
+                        className={`scout-queue-link${showLibrary ? " is-open" : ""}`}
+                        aria-expanded={showLibrary}
+                        onClick={() => {
+                          setShowImportMenu(true);
+                          setShowLibrary((prev) => !prev);
+                        }}
+                      >
+                        <IoLibrary size={13} aria-hidden="true" />
+                        <span>{t("queue.fromLibrary", { count: offeredLibrary.length })}</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="scout-queue-empty-hint">{t("queue.emptyDropHint")}</p>
+                </div>
               ) : (
                 displayItems.map((item) => {
                   const isProc = item.status === "processing";
@@ -976,7 +1155,7 @@ export function CollectionQueueModal() {
                       key={item.id}
                       data-queue-row-id={item.id}
                       data-queue-row-proc={isProc ? "true" : "false"}
-                      className={`scout-queue-row is-${item.status}${isSelected ? " is-selected" : ""}${isDragSlot ? " is-drag-slot" : ""}`}
+                      className={`scout-queue-row is-${item.status}${item.forceReprocess ? " is-reindex" : ""}${isSelected ? " is-selected" : ""}${isDragSlot ? " is-drag-slot" : ""}`}
                       onPointerDown={!isProc ? (e) => startRowDrag(item.id, e) : undefined}
                       onClick={(e) => handleRowClick(item.id, e)}
                       onMouseDown={(e) => {
@@ -1067,6 +1246,7 @@ export function CollectionQueueModal() {
                   );
                 })
               )}
+              </div>
             </div>
 
             {/* Right-click context menu for queue rows */}
@@ -1272,6 +1452,8 @@ export function CollectionQueueModal() {
         )}
       </div>
     </ModalShell>
+    {createModal}
+    </>
   );
 }
 
