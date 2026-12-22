@@ -21,6 +21,12 @@
   },
   "layout": {
     "dropFiles": "将文件拖到此处。",
+    "dropScoutQueue": "",
+    "dropScoutQueueSub": "",
+    "dropScoutFlow": "",
+    "dropScoutCreate": "",
+    "dropScoutFlowCreate": "",
+    "dropScoutNoCollection": "",
     "resizeSidebar": "调整侧边栏宽度"
   },
   "navbar": {
