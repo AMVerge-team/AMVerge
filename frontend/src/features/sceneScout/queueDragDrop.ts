@@ -117,7 +117,7 @@ export function formatEnqueueOutcome(res: ScoutEnqueueResult | null | undefined)
   }
 
   if (reindexed > 0 && reindexed === res.added) {
-    const base = `Queued ${reindexed} already-indexed video${reindexed === 1 ? "" : "s"} for re-index`;
+    const base = `Queued ${reindexed} for re-index`;
     return skippedPresent > 0 ? `${base} · ${skippedPresent} already present` : base;
   }
 
@@ -125,7 +125,7 @@ export function formatEnqueueOutcome(res: ScoutEnqueueResult | null | undefined)
     return `Added ${res.added} · ${skippedPresent} already present`;
   }
   if (res.skippedUnsupported > 0) {
-    return `Added ${res.added} · ${res.skippedUnsupported} unsupported skipped`;
+    return `Added ${res.added} · skipped ${res.skippedUnsupported} unsupported`;
   }
   return "";
 }

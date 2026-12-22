@@ -117,20 +117,19 @@ export function SceneScoutTour() {
         interactive: true,
         hideNext: true,
         hideBack: true,
-        title: "2. Add Content & Collection Queue",
+        title: "2. Add Videos & Queue",
         onNext: () => tutorialAddSampleVideos(),
         body: (
           <>
             <p style={{ margin: 0 }}>
               Click <b>Add Content to Collection Queue</b> to open the queue. Use <b>+ Add Content</b> (or the center
-              buttons when the queue is empty) to add videos, recursive folders, or sample clips under <b>Library</b>,
-              then click <b>Start Queue</b>.
+              buttons when it's empty) to add videos, folders, or the sample clips under <b>Library</b>, then click{" "}
+              <b>Start Queue</b>.
             </p>
             <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
-              You can also <b>drag and drop</b> videos or folders straight onto Scene Scout, a collection in the
-              sidebar, or the Queue window. When adding files or folders from your computer, pick{" "}
-              <b>AI Scene Detection</b> (accurate cuts), <b>Keyframe Detection</b> (fast), or <b>Skip detection</b>{" "}
-              (1 scene per file) per video or for the whole batch.
+              You can also <b>drag and drop</b> videos or folders onto Scene Scout, a collection in the sidebar, or the
+              queue window. For local files, choose <b>AI Scene Detection</b> (accurate cuts),{" "}
+              <b>Keyframe Detection</b> (fast), or <b>Skip detection</b> (one scene per file).
             </p>
           </>
         ),

@@ -21,12 +21,12 @@
   },
   "layout": {
     "dropFiles": "Drag file(s) here.",
-    "dropScoutQueue": "Drop videos or folders to queue into \"{{name}}\"",
-    "dropScoutQueueSub": "Images attach as a search reference",
-    "dropScoutFlow": "Drop a video to match, or folders/videos to queue into \"{{name}}\"",
-    "dropScoutCreate": "Drop videos or folders to create a new collection",
-    "dropScoutFlowCreate": "Drop a video to match, or folders/videos to create a new collection",
-    "dropScoutNoCollection": "Create a collection first to queue videos or folders",
+    "dropScoutQueue": "Drop to queue in \"{{name}}\"",
+    "dropScoutQueueSub": "Images set as your search image",
+    "dropScoutFlow": "Drop one video to match, or queue into \"{{name}}\"",
+    "dropScoutCreate": "Drop to start a new collection",
+    "dropScoutFlowCreate": "Drop one video to match, or start a new collection",
+    "dropScoutNoCollection": "Create a collection first.",
     "resizeSidebar": "Resize sidebar"
   },
   "navbar": {

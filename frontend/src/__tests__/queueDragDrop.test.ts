@@ -202,14 +202,14 @@ describe("formatEnqueueOutcome", () => {
       "Added 2 · 3 already present"
     );
     expect(formatEnqueueOutcome(makeResult({ added: 2, skippedUnsupported: 1 }))).toBe(
-      "Added 2 · 1 unsupported skipped"
+      "Added 2 · skipped 1 unsupported"
     );
     expect(
       formatEnqueueOutcome(makeResult({ added: 1, reindexed: 1 }))
-    ).toBe("Queued 1 already-indexed video for re-index");
+    ).toBe("Queued 1 for re-index");
     expect(
       formatEnqueueOutcome(makeResult({ added: 2, reindexed: 2, skippedDuplicates: 1 }))
-    ).toBe("Queued 2 already-indexed videos for re-index · 1 already present");
+    ).toBe("Queued 2 for re-index · 1 already present");
     expect(formatEnqueueOutcome(makeResult({ skippedAlreadyIndexed: 1 }))).toBe(
       "Already in collection"
     );
