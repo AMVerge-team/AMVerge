@@ -470,8 +470,18 @@ fn enqueue_sync(
         + 1;
 
     let mut added: u64 = 0;
+    let mut reindexed: u64 = 0;
     let mut skipped_already_indexed: u64 = 0;
+    let mut skipped_already_indexed_paths: Vec<String> = Vec::new();
     let mut skipped_duplicates: u64 = 0;
+
+    let auto_reindex_all_files = !force_reprocess
+        && root_folders.is_empty()
+        && !discovered.is_empty()
+        && discovered
+            .iter()
+            .all(|(vp, _)| completed_paths.contains(&vp.to_lowercase()));
+    let allow_reindex = force_reprocess || auto_reindex_all_files;
 
     {
         let mut insert_stmt = tx
@@ -495,21 +505,27 @@ fn enqueue_sync(
 
         for (vp, src_folder) in discovered {
             let key = vp.to_lowercase();
-            if !force_reprocess && completed_paths.contains(&key) {
+            let already_indexed = completed_paths.contains(&key);
+            if !allow_reindex && already_indexed {
                 skipped_already_indexed += 1;
+                skipped_already_indexed_paths.push(vp);
                 continue;
             }
+            let item_force_reprocess = already_indexed && allow_reindex;
             if let Some((qid, qst)) = existing_queue.get(&key) {
                 if qst == "failed" {
                     retry_stmt
                         .execute(params![
                             canon_det,
-                            if force_reprocess { 1 } else { 0 },
+                            if item_force_reprocess { 1 } else { 0 },
                             src_folder,
                             qid
                         ])
                         .map_err(|e| e.to_string())?;
                     added += 1;
+                    if item_force_reprocess {
+                        reindexed += 1;
+                    }
                 } else {
                     skipped_duplicates += 1;
                 }
@@ -523,12 +539,15 @@ fn enqueue_sync(
                     canon_det,
                     next_pos,
                     src_folder,
-                    if force_reprocess { 1 } else { 0 },
+                    if item_force_reprocess { 1 } else { 0 },
                 ])
                 .map_err(|e| e.to_string())?;
             existing_queue.insert(key, (-1, "pending".to_string()));
             next_pos += 1;
             added += 1;
+            if item_force_reprocess {
+                reindexed += 1;
+            }
         }
     }
 
@@ -540,6 +559,8 @@ fn enqueue_sync(
         skipped_already_indexed,
         skipped_duplicates,
         skipped_unsupported,
+        reindexed,
+        skipped_already_indexed_paths,
         items,
     })
 }

@@ -24,7 +24,7 @@
     "matchHint": "Pick a clip and find visually similar scenes"
   },
   "addEpisode": {
-    "label": "Add Videos",
+    "label": "Add Content to Collection Queue",
     "createLabel": "Create Collection",
     "indexing": "Scanning...",
     "pausing": "Pausing…",
@@ -34,12 +34,20 @@
   },
   "queue": {
     "title": "Collection Queue",
+    "newCollection": "New Collection",
     "collectionTabsLabel": "Collections",
     "switchCollection": "Collection",
     "filterCollections": "Filter collections...",
     "noCollection": "Create or select a ready v4 collection first.",
+    "addContent": "Add Content",
+    "addVideos": "Add Videos",
     "addFiles": "Add Files",
     "addFolder": "Add Folder",
+    "emptyTitle": "Queue is empty",
+    "emptyDropHint": "Or drag and drop videos or folders anywhere in this window",
+    "dropOverlay": "Drop videos or folders to add to \"{{name}}\"",
+    "dropNoCollection": "Create a collection first before dropping videos or folders into the queue.",
+    "dropNoSupported": "No supported video files found in the dropped items.",
     "fromLibrary": "Library ({{count}})",
     "defaultDetection": "Default detection",
     "skipDetection": "Skip detection",
@@ -55,6 +63,8 @@
     "resumeHint": "Resumable queue: {{count}} video(s) saved from an earlier session.",
     "empty": "Queue is empty. Add video files, a folder, or Library episodes above.",
     "reindexChip": "Re-index",
+    "queueAsReindex_one": "Queue {{count}} as Re-index",
+    "queueAsReindex_other": "Queue {{count}} as Re-index",
     "retryItem": "Retry item",
     "retryFailed": "Retry Failed ({{count}})",
     "removeItem": "Remove from queue",
@@ -297,6 +307,8 @@
     "title": "Name this collection",
     "placeholder": "Collection name",
     "failed": "Could not create the collection.",
+    "movePending_one": "Move {{count}} pending item from \"{{name}}\" to this collection",
+    "movePending_other": "Move {{count}} pending items from \"{{name}}\" to this collection",
     "done": "Create"
   },
   "error": {

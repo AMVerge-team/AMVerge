@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -9,8 +9,23 @@ import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { logScopedError } from "../../utils/errorHandling";
 
+export type MovePendingOption = {
+  count: number;
+  fromName: string;
+};
+
+export type StartCreateOptions = {
+  initialName?: string;
+  movePendingOption?: MovePendingOption | null;
+  onCancel?: () => void;
+};
+
+export type CreateDatabaseMeta = {
+  movePending: boolean;
+};
+
 /** 1-step database creation inside amverge's managed scene scout folder, with an optional custom file path picker */
-export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
+export function useCreateScoutDatabase(onCreated?: (path: string, meta: CreateDatabaseMeta) => void) {
   const { t } = useTranslation("scout");
   const createDatabase = useSceneScoutStore((s) => s.createDatabase);
   const renameDatabase = useSceneScoutStore((s) => s.renameDatabase);
@@ -21,15 +36,29 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
   const [draftName, setDraftName] = useState("");
   const [customPath, setCustomPath] = useState<string | null>(null);
   const [defaultDir, setDefaultDir] = useState<string>("");
+  const [movePendingOption, setMovePendingOption] = useState<MovePendingOption | null>(null);
+  const [movePending, setMovePending] = useState(false);
   const [error, setError] = useState("");
   const creatingRef = useRef(false);
+  const onCancelRef = useRef<(() => void) | undefined>(undefined);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const startCreate = async () => {
+  useEffect(() => {
+    if (!naming || !inputRef.current) return;
+    if (inputRef.current.value) {
+      inputRef.current.select();
+    }
+  }, [naming]);
+
+  const startCreate = async (options?: StartCreateOptions) => {
     setError("");
-    setDraftName("");
+    setDraftName(options?.initialName ?? "");
     setCustomPath(null);
+    setMovePendingOption(options?.movePendingOption ?? null);
+    setMovePending(false);
     setCreating(false);
     creatingRef.current = false;
+    onCancelRef.current = options?.onCancel;
     const customEpisodesPath = useGeneralSettingsStore.getState().episodesPath || null;
     const cachedRoot = useSceneScoutStore.getState().status?.root;
     if (cachedRoot) {
@@ -79,9 +108,13 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
         return;
       }
       if (name) renameDatabase(result.path, name);
+      const shouldMove = Boolean(movePendingOption && movePending);
+      onCancelRef.current = undefined;
       setNaming(false);
+      setMovePendingOption(null);
+      setMovePending(false);
       void openDatabase(result.path);
-      onCreated?.(result.path);
+      onCreated?.(result.path, { movePending: shouldMove });
     } finally {
       creatingRef.current = false;
       setCreating(false);
@@ -92,7 +125,14 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
     <ModalShell
       open
       onClose={() => {
-        if (!creating) setNaming(false);
+        if (!creating) {
+          setNaming(false);
+          setMovePendingOption(null);
+          setMovePending(false);
+          const cb = onCancelRef.current;
+          onCancelRef.current = undefined;
+          cb?.();
+        }
       }}
       label={t("createDb.dialogTitle")}
       className="scene-scout-name-modal"
@@ -118,6 +158,7 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
           return (
             <div className="scene-scout-name-group">
               <input
+                ref={inputRef}
                 autoFocus
                 className="scene-scout-name-input"
                 value={draftName}
@@ -130,6 +171,25 @@ export function useCreateScoutDatabase(onCreated?: (path: string) => void) {
               <div className="scene-scout-location-box" title={shownPath}>
                 {shownPath}
               </div>
+              {movePendingOption && movePendingOption.count > 0 && (
+                <label className="scout-queue-check scene-scout-create-move-check">
+                  <span className="custom-checkbox">
+                    <input
+                      type="checkbox"
+                      className="checkbox"
+                      checked={movePending}
+                      onChange={(e) => setMovePending(e.target.checked)}
+                    />
+                    <span className="checkmark" />
+                  </span>
+                  <span>
+                    {t("createDb.movePending", {
+                      count: movePendingOption.count,
+                      name: movePendingOption.fromName,
+                    })}
+                  </span>
+                </label>
+              )}
             </div>
           );
         })()}

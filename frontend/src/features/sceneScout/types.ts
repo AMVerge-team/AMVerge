@@ -180,6 +180,8 @@ export type ScoutEnqueueResult = {
   skippedAlreadyIndexed: number;
   skippedDuplicates: number;
   skippedUnsupported: number;
+  reindexed?: number;
+  skippedAlreadyIndexedPaths?: string[];
   items: ScoutQueueItem[];
 };
 

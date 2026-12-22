@@ -3,8 +3,12 @@
     inset: 0;
     background: rgba(0,0,0,0.6);
     display: flex;
+    flex-direction: column;
+    gap: 8px;
     justify-content: center;
     align-items: center;
+    text-align: center;
+    padding: 0 24px;
     color: white;
     opacity: 0;
     animation: fadeIn 0.15s ease forwards;
@@ -14,6 +18,13 @@
 
 .dragging-overlay > h1 {
     font-weight: 15;
+    margin: 0;
+}
+
+.dragging-overlay-sub {
+    margin: 0;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.72);
 }
 
 .bg-progress-bar {

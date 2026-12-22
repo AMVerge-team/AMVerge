@@ -67,6 +67,10 @@ pub struct ScoutEnqueueResult {
     pub skipped_already_indexed: u64,
     pub skipped_duplicates: u64,
     pub skipped_unsupported: u64,
+    #[serde(default)]
+    pub reindexed: u64,
+    #[serde(default)]
+    pub skipped_already_indexed_paths: Vec<String>,
     pub items: Vec<ScoutQueueItem>,
 }
 

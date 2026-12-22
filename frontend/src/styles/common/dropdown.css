@@ -80,6 +80,20 @@
   text-overflow: ellipsis;
 }
 
+.dropdown-item-trailing {
+  flex: none;
+  white-space: nowrap;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.52);
+  margin-left: 6px;
+}
+
+.dropdown-footer {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 .dropdown-item-description {
   display: block;
   min-width: 0;
