@@ -109,13 +109,6 @@ async function main() {
   const frontendDir = path.resolve(scriptDir, "..");
   const repoRoot = path.resolve(frontendDir, "..");
 
-  // Local CLI checkout: used ONLY to build the default (dev) install spec, so
-  // local CLI edits flow into the app. CI installs the published wheel via
-  // AMVERGE_CLI_INSTALL_SPEC and never touches this path.
-  // The checkout is found next to the app (AMVerge-CLI/AMVerge_V2) or one level
-  // up from a nested app dir (AMVerge_V2/AMVerge-CLI), so either workspace layout builds.
-  const cliDir = resolveCliDir(process.env.AMVERGE_CLI_DIR, repoRoot);
-
   // Neutral working dir for the packaging step (build venv + PyInstaller output),
   // independent of the CLI source so PyPI installs need no CLI checkout in CI.
   const buildRoot =
@@ -159,8 +152,11 @@ async function main() {
   // --- Provision the build venv and install the CLI via pip ------------------
   const basePython = process.env.PYTHON || (isWindows ? "python" : "python3");
   const extras = process.env.AMVERGE_CLI_EXTRAS || "edge,discord,dev";
+  // Local CLI checkout is resolved only for the default dev install spec; CI sets
+  // AMVERGE_CLI_INSTALL_SPEC (from PyPI) and never checks out AMVerge-CLI.
   const installSpec =
-    process.env.AMVERGE_CLI_INSTALL_SPEC || `${cliDir}[${extras}]`;
+    process.env.AMVERGE_CLI_INSTALL_SPEC ||
+    `${resolveCliDir(process.env.AMVERGE_CLI_DIR, repoRoot)}[${extras}]`;
   const torchIndexUrl = process.env.AMVERGE_TORCH_INDEX_URL ?? "";
   const neluxSpec = process.env.AMVERGE_NELUX_SPEC ?? "";
 
