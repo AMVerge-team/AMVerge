@@ -36,6 +36,8 @@
     "previewLanguageLine2": "语言",
     "selectAtLeastOne": "请至少选择一个片段再导出",
     "exportSelected": "导出所选片段",
+    "sendToAE": "",
+    "afterEffectsHint": "",
     "exportNow": "立即导出",
     "exportAll": "",
     "unknownError": "未知错误"
