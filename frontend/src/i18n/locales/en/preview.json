@@ -36,6 +36,8 @@
     "previewLanguageLine2": "LANGUAGE",
     "selectAtLeastOne": "Select at least one clip to export",
     "exportSelected": "Export selected clips",
+    "sendToAE": "Send to AE",
+    "afterEffectsHint": "Add the previewed scene to the active After Effects composition at the playhead (Ctrl+Alt+J)",
     "exportNow": "Export Now",
     "exportAll": "Export All ({{clips}} clips · {{episodes}} eps)",
     "unknownError": "Unknown error"

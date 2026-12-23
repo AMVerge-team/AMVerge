@@ -151,6 +151,7 @@ fn main() {
             commands::extension_sync::read_extension_sync_theme,
             commands::extension_sync::list_extension_sync_episodes,
             commands::extension_sync::clear_extension_sync,
+            commands::editor_import::send_scene_to_after_effects,
             commands::editor_import::import_media_to_editor,
             commands::editor_import::abort_editor_import,
             commands::editor_import::davinci_resolve::detect_davinci_resolve,
