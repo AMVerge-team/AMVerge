@@ -36,6 +36,8 @@
     "previewLanguageLine2": "L'APERÇU",
     "selectAtLeastOne": "Sélectionnez au moins un clip à exporter",
     "exportSelected": "Exporter les clips sélectionnés",
+    "sendToAE": "",
+    "afterEffectsHint": "",
     "exportNow": "Exporter",
     "exportAll": "",
     "unknownError": "Échec sans message d'erreur"
