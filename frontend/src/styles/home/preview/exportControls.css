@@ -34,6 +34,17 @@
     grid-area: header;
 }
 
+.export-after-effects {
+    margin-left: auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.export-after-effects .buttons {
+    padding: 6px 12px;
+    white-space: nowrap;
+}
+
 .header-icon {
     color: var(--accent);
     font-size: 16px;
