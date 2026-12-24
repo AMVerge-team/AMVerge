@@ -377,12 +377,22 @@ pub(crate) fn normalize_fs_path(path: &Path) -> PathBuf {
     });
 
     let raw = resolved.to_string_lossy();
-    let stripped = raw.trim_start_matches(r"\\?\");
-    let clean = stripped.trim_end_matches(['/', '\\']);
-    if cfg!(windows) || cfg!(target_os = "macos") {
+    if cfg!(windows) {
+        let stripped = raw.trim_start_matches(r"\\?\");
+        let clean = stripped.trim_end_matches(['/', '\\']);
         PathBuf::from(clean.replace('/', "\\").to_lowercase())
     } else {
-        PathBuf::from(clean)
+        let clean = raw.trim_end_matches('/');
+        let clean = if clean.is_empty() && raw.starts_with('/') {
+            "/"
+        } else {
+            clean
+        };
+        if cfg!(target_os = "macos") {
+            PathBuf::from(clean.to_lowercase())
+        } else {
+            PathBuf::from(clean)
+        }
     }
 }
 
@@ -872,6 +882,34 @@ mod tests {
         let err = move_storage(&old, &new).unwrap_err();
         assert!(err.contains("overlap"));
         assert!(old.join("manifest.json").is_file());
+    }
+
+    #[test]
+    fn normalize_fs_path_preserves_platform_separators_and_overlap_boundaries() {
+        let tmp = tempfile::tempdir().unwrap();
+        let parent = tmp.path().join("StorageRoot/episodes_storage");
+        let child = parent.join("Inner");
+        let sibling = tmp.path().join("StorageRoot/episodes_storage_backup");
+        fs::create_dir_all(&parent).unwrap();
+
+        #[cfg(not(windows))]
+        {
+            let normalized = normalize_fs_path(&child).to_string_lossy().to_string();
+            assert!(normalized.contains('/'), "unix paths must keep '/': {normalized}");
+            assert!(!normalized.contains('\\'), "unix paths must not contain '\\': {normalized}");
+        }
+
+        assert!(path_is_inside_fs(&child, &parent));
+        assert!(!path_is_inside_fs(&sibling, &parent));
+
+        #[cfg(target_os = "macos")]
+        {
+            let upper_parent = tmp.path().join("STORAGEROOT/EPISODES_STORAGE");
+            let mixed_child = upper_parent.join("INNER");
+            assert!(same_fs_path(&parent, &upper_parent));
+            assert!(path_is_inside_fs(&mixed_child, &parent));
+            assert_eq!(normalize_fs_path(Path::new("/")), PathBuf::from("/"));
+        }
     }
 
     #[test]

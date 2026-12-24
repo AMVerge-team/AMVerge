@@ -178,14 +178,46 @@ pub fn default_ai_root(app: &AppHandle) -> Result<PathBuf, String> {
         .join("AMVerge"))
 }
 
-fn custom_ai_location(custom_root: PathBuf) -> AiLocation {
+fn managed_ai_location(root: PathBuf, custom_path: Option<PathBuf>) -> AiLocation {
     AiLocation {
-        runtime_dir: custom_root.join("runtime"),
-        config_dir: Some(custom_root.join("config")),
-        hf_home_dir: Some(custom_root.join("hf-cache")),
-        custom_path: Some(custom_root.clone()),
-        root: custom_root,
+        runtime_dir: root.join("runtime"),
+        config_dir: Some(root.join("config")),
+        hf_home_dir: Some(root.join("hf-cache")),
+        custom_path,
+        root,
     }
+}
+
+fn unmanaged_ai_location(root: PathBuf, runtime_dir: PathBuf) -> AiLocation {
+    AiLocation {
+        root,
+        runtime_dir,
+        config_dir: None,
+        hf_home_dir: None,
+        custom_path: None,
+    }
+}
+
+fn local_root_uses_managed_layout(local_root: &Path) -> bool {
+    local_root.join("config").is_dir() || local_root.join("hf-cache").is_dir()
+}
+
+pub(crate) fn ensure_ai_location_dirs(loc: &AiLocation) -> Result<(), String> {
+    for (label, dir) in [
+        ("runtime", Some(&loc.runtime_dir)),
+        ("config", loc.config_dir.as_ref()),
+        ("Hugging Face cache", loc.hf_home_dir.as_ref()),
+    ] {
+        if let Some(path) = dir {
+            std::fs::create_dir_all(path)
+                .map_err(|e| format!("Failed to create AI {label} directory: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn custom_ai_location(custom_root: PathBuf) -> AiLocation {
+    managed_ai_location(custom_root.clone(), Some(custom_root))
 }
 
 pub fn resolve_ai_location_for_move(
@@ -195,7 +227,12 @@ pub fn resolve_ai_location_for_move(
     if let Some(root) = custom_root {
         return Ok(custom_ai_location(root.to_path_buf()));
     }
-    resolve_default_ai_location(app)
+    let root = default_ai_root(app)?;
+    if cfg!(debug_assertions) {
+        let runtime_dir = root.join("runtime");
+        return Ok(unmanaged_ai_location(root, runtime_dir));
+    }
+    Ok(managed_ai_location(root, None))
 }
 
 /// resolves the active ai storage root, keeping existing AppData/legacy installs working until moved
@@ -208,13 +245,7 @@ pub fn resolve_ai_location(app: &AppHandle) -> Result<AiLocation, String> {
                 .parent()
                 .map(Path::to_path_buf)
                 .unwrap_or_else(|| runtime_dir.clone());
-            return Ok(AiLocation {
-                root,
-                runtime_dir,
-                config_dir: None,
-                hf_home_dir: None,
-                custom_path: None,
-            });
+            return Ok(unmanaged_ai_location(root, runtime_dir));
         }
     }
 
@@ -231,67 +262,51 @@ fn resolve_default_ai_location(app: &AppHandle) -> Result<AiLocation, String> {
         .local_data_dir()
         .map_err(|e| e.to_string())?
         .join("AMVerge");
-    let local_runtime = local_root.join("runtime");
     let legacy_appdata = app_data_dir(app).ok();
-
-    // preserve any existing legacy/local appdata ai venv untouched until the user moves it
-    let existing_legacy = pick_existing_legacy_runtime(&local_runtime, legacy_appdata.as_ref());
-    if let Some(runtime_dir) = existing_legacy {
-        let root = runtime_dir
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| runtime_dir.clone());
-        return Ok(AiLocation {
-            root,
-            runtime_dir,
-            config_dir: None,
-            hf_home_dir: None,
-            custom_path: None,
-        });
-    }
-
-    if let Some(install_ai) = install_adjacent_ai_root() {
-        return Ok(AiLocation {
-            runtime_dir: install_ai.join("runtime"),
-            config_dir: Some(install_ai.join("config")),
-            hf_home_dir: Some(install_ai.join("hf-cache")),
-            custom_path: None,
-            root: install_ai,
-        });
-    }
-
-    if cfg!(debug_assertions) {
-        return Ok(AiLocation {
-            root: local_root,
-            runtime_dir: local_runtime,
-            config_dir: None,
-            hf_home_dir: None,
-            custom_path: None,
-        });
-    }
-
-    Ok(AiLocation {
-        runtime_dir: local_runtime,
-        config_dir: Some(local_root.join("config")),
-        hf_home_dir: Some(local_root.join("hf-cache")),
-        custom_path: None,
-        root: local_root,
-    })
+    Ok(resolve_default_ai_location_from(
+        local_root,
+        legacy_appdata,
+        install_adjacent_ai_root(),
+        cfg!(debug_assertions),
+    ))
 }
 
-fn pick_existing_legacy_runtime(
-    local_runtime: &PathBuf,
-    legacy_appdata: Option<&PathBuf>,
-) -> Option<PathBuf> {
-    if venv_python_in(local_runtime).is_file() {
-        return Some(local_runtime.clone());
+fn resolve_default_ai_location_from(
+    local_root: PathBuf,
+    legacy_appdata: Option<PathBuf>,
+    install_adjacent: Option<PathBuf>,
+    is_debug: bool,
+) -> AiLocation {
+    let local_runtime = local_root.join("runtime");
+    let local_managed = !is_debug && local_root_uses_managed_layout(&local_root);
+
+    // preserve any existing legacy v2.0 venv untouched until moved, without stranding managed local_root dirs
+    if venv_python_in(&local_runtime).is_file() {
+        if local_managed {
+            return managed_ai_location(local_root, None);
+        }
+        return unmanaged_ai_location(local_root, local_runtime);
     }
+
+    if install_adjacent.is_none() && local_managed {
+        return managed_ai_location(local_root, None);
+    }
+
     if let Some(legacy) = legacy_appdata {
-        if venv_python_in(legacy).is_file() {
-            return Some(legacy.clone());
+        if venv_python_in(&legacy).is_file() {
+            return unmanaged_ai_location(legacy.clone(), legacy);
         }
     }
-    None
+
+    if let Some(install_ai) = install_adjacent {
+        return managed_ai_location(install_ai, None);
+    }
+
+    if is_debug {
+        return unmanaged_ai_location(local_root, local_runtime);
+    }
+
+    managed_ai_location(local_root, None)
 }
 
 /// shared python runtime (uv cache, python, ai venv) under the resolved ai location
@@ -518,6 +533,133 @@ mod runtime_dir_tests {
         let sibling = root.path().join("sibling");
         assert_eq!(dev_cli_dir(None, sibling.clone(), None), sibling);
         assert_eq!(dev_cli_dir(None, sibling.clone(), Some(root.path().join("missing"))), sibling);
+    }
+
+    fn seed_venv(runtime_root: &Path) {
+        let py = venv_python_in(runtime_root);
+        std::fs::create_dir_all(py.parent().unwrap()).unwrap();
+        std::fs::write(py, b"").unwrap();
+    }
+
+    #[test]
+    fn fresh_release_install_keeps_managed_dirs_after_pyenv_is_created() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local_root = tmp.path().join("local/AMVerge");
+        let legacy_appdata = tmp.path().join("roaming/app.amverge");
+
+        let before = resolve_default_ai_location_from(
+            local_root.clone(),
+            Some(legacy_appdata.clone()),
+            None,
+            false,
+        );
+        assert_eq!(before.root, local_root);
+        assert_eq!(before.runtime_dir, local_root.join("runtime"));
+        assert_eq!(before.config_dir, Some(local_root.join("config")));
+        assert_eq!(before.hf_home_dir, Some(local_root.join("hf-cache")));
+
+        // provisioning creates managed dirs before/with pyenv so creating pyenv never flips to None
+        ensure_ai_location_dirs(&before).unwrap();
+        seed_venv(&before.runtime_dir);
+
+        let after = resolve_default_ai_location_from(
+            local_root.clone(),
+            Some(legacy_appdata),
+            None,
+            false,
+        );
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn reset_to_default_preserves_moved_models_in_local_root() {
+        for create_dirs in [
+            vec!["config", "hf-cache"],
+            vec!["config"],
+            vec!["hf-cache"],
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let local_root = tmp.path().join("local/AMVerge");
+            seed_venv(&local_root.join("runtime"));
+            for dir in create_dirs {
+                std::fs::create_dir_all(local_root.join(dir)).unwrap();
+            }
+
+            let resolved = resolve_default_ai_location_from(local_root.clone(), None, None, false);
+            assert_eq!(resolved.root, local_root);
+            assert_eq!(resolved.runtime_dir, local_root.join("runtime"));
+            assert_eq!(resolved.config_dir, Some(local_root.join("config")));
+            assert_eq!(resolved.hf_home_dir, Some(local_root.join("hf-cache")));
+            assert_eq!(resolved.custom_path, None);
+        }
+    }
+
+    #[test]
+    fn legacy_v2_installs_keep_legacy_model_dirs_even_after_pack_install() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local_root = tmp.path().join("local/AMVerge");
+        let local_runtime = local_root.join("runtime");
+        seed_venv(&local_runtime);
+
+        // local_runtime/pyenv without local_root/{config,hf-cache} stays on legacy model dirs
+        let resolved = resolve_default_ai_location_from(local_root.clone(), None, None, false);
+        assert_eq!(resolved.root, local_root);
+        assert_eq!(resolved.runtime_dir, local_runtime);
+        assert_eq!(resolved.config_dir, None);
+        assert_eq!(resolved.hf_home_dir, None);
+
+        // installing another pack does not create managed dirs or flip away from legacy
+        ensure_ai_location_dirs(&resolved).unwrap();
+        assert!(!local_root.join("config").exists());
+        assert!(!local_root.join("hf-cache").exists());
+        assert_eq!(
+            resolve_default_ai_location_from(local_root.clone(), None, None, false),
+            resolved
+        );
+
+        // legacy appdata/pyenv keeps its own root (not the shared parent dir, which would contain local_root on macOS/Linux)
+        let tmp2 = tempfile::tempdir().unwrap();
+        let shared_parent = tmp2.path().join("Application Support");
+        let local2 = shared_parent.join("AMVerge");
+        let legacy_appdata = shared_parent.join("app.amverge");
+        seed_venv(&legacy_appdata);
+        let legacy_resolved = resolve_default_ai_location_from(
+            local2.clone(),
+            Some(legacy_appdata.clone()),
+            None,
+            false,
+        );
+        assert_eq!(legacy_resolved.root, legacy_appdata);
+        assert_eq!(legacy_resolved.runtime_dir, legacy_appdata);
+        assert_eq!(legacy_resolved.config_dir, None);
+        assert_eq!(legacy_resolved.hf_home_dir, None);
+        assert!(!crate::commands::settings::path_is_inside_fs(&local2, &legacy_resolved.root));
+    }
+
+    #[test]
+    fn portable_install_ignores_leftover_local_dirs_and_debug_stays_unmanaged() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local_root = tmp.path().join("local/AMVerge");
+        let install_ai = tmp.path().join("portable/ai");
+        std::fs::create_dir_all(local_root.join("hf-cache")).unwrap();
+
+        // leftover empty local_root/hf-cache without a local venv must not hijack portable install_ai
+        let portable = resolve_default_ai_location_from(
+            local_root.clone(),
+            None,
+            Some(install_ai.clone()),
+            false,
+        );
+        assert_eq!(portable.root, install_ai);
+        assert_eq!(portable.config_dir, Some(install_ai.join("config")));
+        assert_eq!(portable.hf_home_dir, Some(install_ai.join("hf-cache")));
+
+        // debug builds never force managed config/hf-cache dirs
+        seed_venv(&local_root.join("runtime"));
+        let debug = resolve_default_ai_location_from(local_root.clone(), None, None, true);
+        assert_eq!(debug.root, local_root);
+        assert_eq!(debug.config_dir, None);
+        assert_eq!(debug.hf_home_dir, None);
     }
 }
 
