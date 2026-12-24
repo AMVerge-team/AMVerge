@@ -35,6 +35,8 @@ export function ScenepacksTour() {
       selectedScenepackId: snap.selectedScenepackId,
       selectedScenepackFolderId: snap.selectedScenepackFolderId,
       openedScenepackId: snap.openedScenepackId,
+      activeTargetScenepackId: snap.activeTargetScenepackId,
+      tourActive: false,
     });
   }, []);
 
@@ -67,6 +69,7 @@ export function ScenepacksTour() {
       selectedScenepackFolderId: null,
       openedScenepackId: null,
       activeTargetScenepackId: null,
+      tourActive: true,
     });
     useAppStateStore.getState().setFocusedClip(null);
     useAppStateStore.getState().setFocusedClipId(null);
