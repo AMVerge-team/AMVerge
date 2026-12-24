@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import type { ScenepackEntry, ScenepackFolder, ScenepackClip } from "../types/domain";
 
 export type ScenepacksState = {
@@ -13,6 +13,8 @@ export type ScenepacksState = {
 };
 
 export type ScenepacksStore = ScenepacksState & {
+  /** runtime-only flag: pauses localStorage writes while the walkthrough sandbox is active */
+  tourActive: boolean;
   addScenepack: (name: string, folderId: string | null) => string;
   removeScenepack: (id: string) => void;
   renameScenepack: (id: string, name: string) => void;
@@ -53,10 +55,27 @@ const DEFAULT_STATE: ScenepacksState = {
   activeTargetScenepackId: null,
 };
 
+// Runtime-only guard: while ScenepacksTour runs in its sandbox, never overwrite
+// real persisted packs in localStorage even if the app crashes or reloads mid-tour.
+let persistSuspended = false;
+
+const scenepackStorage = createJSONStorage<ScenepacksState>(() => {
+  const ls = window.localStorage;
+  return {
+    getItem: (name) => ls.getItem(name),
+    setItem: (name, value) => {
+      if (persistSuspended) return;
+      ls.setItem(name, value);
+    },
+    removeItem: (name) => ls.removeItem(name),
+  };
+});
+
 export const useScenepacksStore = create<ScenepacksStore>()(
   persist(
     (set) => ({
       ...DEFAULT_STATE,
+      tourActive: false,
 
       addScenepack: (name, folderId) => {
         const id = crypto.randomUUID();
@@ -159,15 +178,29 @@ export const useScenepacksStore = create<ScenepacksStore>()(
         }),
 
       reorderScenepackClips: (scenepackId, fromIndex, toIndex) =>
-        set((s) => ({
-          scenepacks: s.scenepacks.map((sp) => {
+        set((s) => {
+          if (
+            !Number.isInteger(fromIndex) ||
+            !Number.isInteger(toIndex) ||
+            fromIndex < 0 ||
+            toIndex < 0 ||
+            fromIndex === toIndex
+          ) {
+            return s;
+          }
+          let changed = false;
+          const scenepacks = s.scenepacks.map((sp) => {
             if (sp.id !== scenepackId) return sp;
+            if (fromIndex >= sp.clips.length || toIndex >= sp.clips.length) return sp;
             const clips = [...sp.clips];
             const [moved] = clips.splice(fromIndex, 1);
+            if (!moved) return sp;
             clips.splice(toIndex, 0, moved);
+            changed = true;
             return { ...sp, clips };
-          }),
-        })),
+          });
+          return changed ? { scenepacks } : s;
+        }),
 
       moveScenepackToFolder: (scenepackId, folderId) =>
         set((s) => ({
@@ -222,23 +255,23 @@ export const useScenepacksStore = create<ScenepacksStore>()(
       removeScenepackFolder: (folderId) =>
         set((s) => {
           const idsToRemove = new Set<string>();
-          const collect = (pid: string | null) => {
+          const collect = (pid: string) => {
+            if (idsToRemove.has(pid)) return;
+            idsToRemove.add(pid);
             for (const f of s.scenepackFolders) {
-              if (f.parentId === pid) {
-                idsToRemove.add(f.id);
-                collect(f.id);
-              }
+              if (f.parentId === pid) collect(f.id);
             }
           };
-          idsToRemove.add(folderId);
           collect(folderId);
           return {
             scenepackFolders: s.scenepackFolders.filter((f) => !idsToRemove.has(f.id)),
             scenepacks: s.scenepacks.map((sp) =>
-              sp.folderId === folderId ? { ...sp, folderId: null } : sp
+              sp.folderId && idsToRemove.has(sp.folderId) ? { ...sp, folderId: null } : sp
             ),
             selectedScenepackFolderId:
-              s.selectedScenepackFolderId === folderId ? null : s.selectedScenepackFolderId,
+              s.selectedScenepackFolderId && idsToRemove.has(s.selectedScenepackFolderId)
+                ? null
+                : s.selectedScenepackFolderId,
           };
         }),
 
@@ -258,6 +291,21 @@ export const useScenepacksStore = create<ScenepacksStore>()(
 
       moveScenepackFolder: (folderId, parentFolderId, beforeFolderId) =>
         set((s) => {
+          const byId = new Map(s.scenepackFolders.map((f) => [f.id, f] as const));
+          if (!byId.has(folderId)) return s;
+
+          // prevent cycles and stale parent references
+          if (parentFolderId !== null) {
+            if (!byId.has(parentFolderId)) return s;
+            let cursor: string | null = parentFolderId;
+            const visited = new Set<string>();
+            while (cursor !== null) {
+              if (cursor === folderId || visited.has(cursor)) return s;
+              visited.add(cursor);
+              cursor = byId.get(cursor)?.parentId ?? null;
+            }
+          }
+
           const folders = s.scenepackFolders.map((f) =>
             f.id === folderId ? { ...f, parentId: parentFolderId } : f
           );
@@ -290,6 +338,26 @@ export const useScenepacksStore = create<ScenepacksStore>()(
     }),
     {
       name: "amverge_scenepacks_v1",
+      storage: scenepackStorage,
+      partialize: (state): ScenepacksState => {
+        persistSuspended = Boolean(state.tourActive);
+        return {
+          scenepacks: state.scenepacks,
+          scenepackFolders: state.scenepackFolders,
+          selectedScenepackId: state.selectedScenepackId,
+          selectedScenepackFolderId: state.selectedScenepackFolderId,
+          openedScenepackId: state.openedScenepackId,
+          activeTargetScenepackId: state.activeTargetScenepackId,
+        };
+      },
+      merge: (persisted, current) => {
+        persistSuspended = false;
+        return {
+          ...current,
+          ...(persisted as Partial<ScenepacksState> | undefined),
+          tourActive: false,
+        };
+      },
     }
   )
 );

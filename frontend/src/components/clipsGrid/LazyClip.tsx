@@ -152,6 +152,12 @@ export const LazyClip = memo(function LazyClip({
     clip.originalName === "Splitting..." ||
     clip.originalName === "Adding...";
   const isAdding = clip.originalName === "Adding...";
+  const isPending =
+    clip.id.startsWith("pending_") ||
+    clip.pendingProgress !== undefined ||
+    isAdding ||
+    clip.clipMode === "failed";
+  const canReorderInScenepack = activePage === "scenepacks" && !isPending;
   // the placeholder name is a marker value; only its display is translated
   const processingLabel =
     clip.originalName === "Merging..."
@@ -419,26 +425,28 @@ export const LazyClip = memo(function LazyClip({
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
-      draggable={activePage === "scenepacks"}
+      draggable={canReorderInScenepack}
       onDragStart={(e) => {
-        if (activePage !== "scenepacks") return;
+        if (!canReorderInScenepack) return;
         e.dataTransfer.setData("text/plain", String(clip.sceneIndex ?? index));
         e.dataTransfer.effectAllowed = "move";
       }}
       onDragOver={(e) => {
-        if (activePage !== "scenepacks") return;
+        if (!canReorderInScenepack) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         setDragOver(true);
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => {
-        if (activePage !== "scenepacks") return;
+        if (!canReorderInScenepack) return;
         e.preventDefault();
         setDragOver(false);
-        const fromIdx = Number(e.dataTransfer.getData("text/plain"));
+        const raw = e.dataTransfer.getData("text/plain").trim();
+        if (!/^\d+$/.test(raw)) return;
+        const fromIdx = Number(raw);
         const toIdx = clip.sceneIndex ?? index;
-        if (Number.isNaN(fromIdx) || fromIdx === toIdx) return;
+        if (!Number.isInteger(toIdx) || toIdx < 0 || fromIdx === toIdx) return;
         const spId = useScenepacksStore.getState().openedScenepackId;
         if (spId) useScenepacksStore.getState().reorderScenepackClips(spId, fromIdx, toIdx);
       }}
