@@ -157,8 +157,10 @@ export default function useDragDropImport({
               ? findSidebarCollectionAtPoint(event.payload.position)
               : null;
             void (async () => {
-              const { lastReadyPath } = await scout.importDroppedDatabases(dbPaths);
-              if (otherPaths.length > 0) {
+              const { lastReadyPath, needsUpgrade } = await scout.importDroppedDatabases(dbPaths, {
+                pendingQueuePaths: otherPaths.length > 0 ? otherPaths : undefined,
+              });
+              if (otherPaths.length > 0 && (lastReadyPath || needsUpgrade.length === 0)) {
                 const latestScout = useSceneScoutStore.getState();
                 const targetDb =
                   lastReadyPath ?? resolveQueueDropTarget(latestScout, droppedSidebarDb);

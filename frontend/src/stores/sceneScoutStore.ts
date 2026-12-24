@@ -161,6 +161,10 @@ type SceneScoutState = {
   dragHoverDatabase: string | null;
   dragDropPreview: { dbCount: number; otherCount: number } | null;
   pendingCreateDropPaths: string[] | null;
+  pendingUpgradePrompt: {
+    databases: ScoutDatabase[];
+    pendingQueuePaths?: string[];
+  } | null;
   queueForceReprocess: boolean;
 };
 
@@ -182,18 +186,26 @@ type SceneScoutActions = {
     database?: ScoutDatabase;
   }>;
   importDroppedDatabases: (
-    dbPaths: string[]
+    dbPaths: string[],
+    options?: { pendingQueuePaths?: string[] }
   ) => Promise<{
     importedPaths: string[];
     lastReadyPath: string | null;
+    needsUpgrade: ScoutDatabase[];
     errors: string[];
   }>;
-  upgradeDatabase: (filePath: string, backup: boolean) => Promise<{
+  upgradeDatabase: (
+    filePath: string,
+    backup: boolean,
+    options?: { preserveSearchSelection?: boolean }
+  ) => Promise<{
     ok: boolean;
     message: string | null;
     database?: ScoutDatabase;
     backupPath?: string | null;
   }>;
+  promptDatabaseUpgrade: (databases: ScoutDatabase[], pendingQueuePaths?: string[]) => void;
+  dismissUpgradePrompt: () => void;
   clearAutoUpgradeFailures: () => void;
   renameDatabase: (path: string, displayName: string) => void;
   unloadDatabase: (path: string) => void;
@@ -342,6 +354,7 @@ const INITIAL: SceneScoutState = {
   dragHoverDatabase: null,
   dragDropPreview: null,
   pendingCreateDropPaths: null,
+  pendingUpgradePrompt: null,
   queueForceReprocess: false,
 };
 
@@ -698,7 +711,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      importDroppedDatabases: async (dbPaths) => {
+      importDroppedDatabases: async (dbPaths, options) => {
         const uniquePaths: string[] = [];
         for (const p of dbPaths) {
           if (!uniquePaths.some((seen) => samePath(seen, p))) {
@@ -707,8 +720,15 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
 
         const importedPaths: string[] = [];
+        const needsUpgrade: ScoutDatabase[] = [];
         let lastReadyPath: string | null = null;
         const errors: string[] = [];
+
+        const pushNeedsUpgrade = (db: ScoutDatabase) => {
+          if (!needsUpgrade.some((d) => samePath(d.path, db.path))) {
+            needsUpgrade.push(db);
+          }
+        };
 
         for (const filePath of uniquePaths) {
           const existing = get().databases.find((d) => samePath(d.path, filePath));
@@ -718,6 +738,14 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
               importedPaths.push(existing.path);
             }
             lastReadyPath = existing.path;
+            continue;
+          }
+          if (
+            existing &&
+            existing.schemaStatus === "needs_upgrade" &&
+            !useGeneralSettingsStore.getState().scoutAutoUpgradeDatabases
+          ) {
+            pushNeedsUpgrade(existing);
             continue;
           }
 
@@ -731,6 +759,8 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             if (isScoutDatabaseReady(res.database)) {
               lastReadyPath = res.database.path;
             }
+          } else if (res.reason === "needs_upgrade" && res.database) {
+            pushNeedsUpgrade(res.database);
           } else if (res.message) {
             errors.push(res.message);
           }
@@ -746,20 +776,54 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             await get().setQueueActiveTab(lastReadyPath);
           }
         }
+        if (needsUpgrade.length > 0) {
+          get().promptDatabaseUpgrade(
+            needsUpgrade,
+            lastReadyPath ? undefined : options?.pendingQueuePaths
+          );
+        }
         if (errors.length > 0) {
           get().setSearchError(errors.join(" "));
         } else if (importedPaths.length > 0) {
           get().setSearchError(null);
         }
 
-        return { importedPaths, lastReadyPath, errors };
+        return { importedPaths, lastReadyPath, needsUpgrade, errors };
+      },
+
+      promptDatabaseUpgrade: (databases, pendingQueuePaths) => {
+        if (databases.length === 0) return;
+        set((state) => {
+          const merged = [...(state.pendingUpgradePrompt?.databases ?? [])];
+          for (const db of databases) {
+            if (!merged.some((existing) => samePath(existing.path, db.path))) {
+              merged.push(db);
+            }
+          }
+          const existingQueue = state.pendingUpgradePrompt?.pendingQueuePaths ?? [];
+          const mergedQueue = pendingQueuePaths
+            ? Array.from(new Set([...existingQueue, ...pendingQueuePaths]))
+            : existingQueue.length > 0
+              ? existingQueue
+              : undefined;
+          return {
+            pendingUpgradePrompt: {
+              databases: merged,
+              ...(mergedQueue && mergedQueue.length > 0 ? { pendingQueuePaths: mergedQueue } : {}),
+            },
+          };
+        });
+      },
+
+      dismissUpgradePrompt: () => {
+        set({ pendingUpgradePrompt: null });
       },
 
       clearAutoUpgradeFailures: () => {
         failedAutoUpgrades.clear();
       },
 
-      upgradeDatabase: async (filePath, backup) => {
+      upgradeDatabase: async (filePath, backup, options) => {
         failedAutoUpgrades.delete(normPath(filePath));
         const appState = useAppStateStore.getState();
         const baseName = filePath.split(/[/\\]/).pop() || filePath;
@@ -777,7 +841,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
           await get().loadDatabases();
           await get().openDatabase(db.path);
-          get().selectDatabase(db.path, "single");
+          if (options?.preserveSearchSelection) {
+            get().addToSearch([db.path]);
+          } else {
+            get().selectDatabase(db.path, "single");
+          }
           appState.setProgressMsg("Database upgraded to v4");
           get().backfillThumbnails([db.path]);
           return { ok: true, message: null, database: db, backupPath: res.backupPath };

@@ -6,6 +6,7 @@ import { SceneScoutSearchView } from "../components/sceneScout/SceneScoutSearchV
 import { SceneScoutFlowToolbar } from "../components/sceneScout/flow/SceneScoutFlowToolbar";
 import { SceneScoutFlowView } from "../components/sceneScout/flow/SceneScoutFlowView";
 import { MissingEpisodePrompt } from "../components/sceneScout/MissingEpisodePrompt";
+import { UpgradeDatabaseModal } from "../components/sceneScout/UpgradeDatabaseModal";
 import { SceneScoutTour } from "../components/sceneScout/SceneScoutTour";
 import { useAiDepsStore } from "../stores/aiDepsStore";
 import { useAppStateStore } from "../stores/appStore";
@@ -124,6 +125,7 @@ export default function SceneScoutPage() {
       </div>
 
       <MissingEpisodePrompt />
+      <UpgradeDatabaseModal />
       {!tourSeen && !overlayOpen && !aiInstallOpen && <SceneScoutTour />}
     </>
   );

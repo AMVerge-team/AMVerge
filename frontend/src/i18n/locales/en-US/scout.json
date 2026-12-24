@@ -231,5 +231,20 @@
     "dropOverlayImport": "Drop to import collection",
     "dropOverlayImportMany": "Drop to import {{count}} collections",
     "dropOverlayImportAndQueue": "Drop to import collection and queue videos"
+  },
+  "upgradeModal": {
+    "titleOne": "Upgrade collection?",
+    "titleMany": "Upgrade {{count}} collections?",
+    "bodyOne": "This collection uses an older database format. Upgrading updates it to schema v4 so AMVerge can open it. Older versions of AMVerge or Scene Scout will not be able to read the upgraded file.",
+    "bodyMany": "These collections use an older database format. Upgrading updates them to schema v4 so AMVerge can open them. Older versions of AMVerge or Scene Scout will not be able to read the upgraded files.",
+    "backupOption": "Create a .bak backup next to the file before upgrading",
+    "autoUpgradeOption": "Automatically upgrade older databases in the future",
+    "cancel": "Cancel",
+    "confirmOne": "Upgrade",
+    "confirmMany": "Upgrade {{count}} collections",
+    "upgradingOne": "Upgrading...",
+    "upgradingMany": "Upgrading {{done}}/{{total}}...",
+    "upgradeMenu": "Upgrade to v4",
+    "badgeTooltip": "Uses schema v{{version}}. Click to upgrade to v4."
   }
 }

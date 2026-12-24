@@ -96,6 +96,74 @@ fn table_set(conn: &Connection) -> HashSet<String> {
     set
 }
 
+fn column_set(conn: &Connection, table: &str) -> HashSet<String> {
+    let mut set = HashSet::new();
+    let sql = format!("PRAGMA table_info(\"{table}\")");
+    if let Ok(mut stmt) = conn.prepare(&sql) {
+        if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(1)) {
+            set.extend(rows.flatten());
+        }
+    }
+    set
+}
+
+fn is_legit_scene_scout_schema(conn: &Connection, tables: &HashSet<String>, uv: i64) -> bool {
+    let has_v4_tables = [
+        "processed_videos",
+        "scenes",
+        "video_embeddings",
+        "db_metadata",
+        "preprocessing_configs",
+    ]
+    .iter()
+    .all(|t| tables.contains(*t));
+
+    if has_v4_tables {
+        let pv = column_set(conn, "processed_videos");
+        let sc = column_set(conn, "scenes");
+        let ve = column_set(conn, "video_embeddings");
+        if pv.contains("filepath")
+            && ["video_id", "scene_index", "start_time_ms", "end_time_ms"]
+                .iter()
+                .all(|c| sc.contains(*c))
+            && ["video_id", "embeddings"].iter().all(|c| ve.contains(*c))
+        {
+            return true;
+        }
+    }
+
+    if uv > 4 && tables.contains("db_metadata") && tables.contains("processed_videos") {
+        let pv = column_set(conn, "processed_videos");
+        if pv.contains("filepath") {
+            return true;
+        }
+    }
+
+    if tables.contains("scene_embeddings") {
+        let se = column_set(conn, "scene_embeddings");
+        if ["scene_index", "start_time_ms", "end_time_ms", "embedding"]
+            .iter()
+            .all(|c| se.contains(*c))
+            && (se.contains("video_id") || se.contains("filepath"))
+        {
+            return true;
+        }
+    }
+
+    if tables.contains("processed_videos") {
+        let pv = column_set(conn, "processed_videos");
+        if pv.contains("filepath")
+            && (pv.contains("modified_at")
+                || pv.contains("model_version")
+                || pv.contains("scene_count"))
+        {
+            return true;
+        }
+    }
+
+    false
+}
+
 fn open_v4_ro(path: &Path) -> Option<Connection> {
     let conn = open_ro(path)?;
     let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok()?;
@@ -130,10 +198,8 @@ pub(super) fn try_read_database_info_v4(raw: &str, root: &str) -> Option<ScoutDa
 fn read_database_info_file_any(path: &Path) -> Option<ScoutDatabase> {
     let conn = open_ro(path)?;
     let tables = table_set(&conn);
-    let has_any_core = ["processed_videos", "scenes", "scene_embeddings", "image_embeddings"]
-        .iter()
-        .any(|t| tables.contains(*t));
-    if !has_any_core {
+    let uv: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok()?;
+    if !is_legit_scene_scout_schema(&conn, &tables, uv) {
         return None;
     }
 
@@ -143,8 +209,6 @@ fn read_database_info_file_any(path: &Path) -> Option<ScoutDatabase> {
         .and_then(|s| s.to_str())
         .unwrap_or("database")
         .to_string();
-
-    let uv: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok()?;
 
     let mut meta: HashMap<String, String> = HashMap::new();
     if tables.contains("db_metadata") {
@@ -609,8 +673,15 @@ mod tests {
         let legacy_conn = Connection::open(&legacy).unwrap();
         legacy_conn
             .execute_batch(
-                "CREATE TABLE processed_videos (id INTEGER PRIMARY KEY, filepath TEXT UNIQUE);
-                 CREATE TABLE scene_embeddings (id INTEGER PRIMARY KEY, video_id INTEGER, scene_index INTEGER);
+                "CREATE TABLE processed_videos (id INTEGER PRIMARY KEY, filepath TEXT UNIQUE, model_version TEXT);
+                 CREATE TABLE scene_embeddings (
+                     id INTEGER PRIMARY KEY,
+                     video_id INTEGER,
+                     scene_index INTEGER,
+                     start_time_ms INTEGER,
+                     end_time_ms INTEGER,
+                     embedding BLOB
+                 );
                  PRAGMA user_version = 3;",
             )
             .unwrap();
@@ -628,6 +699,14 @@ mod tests {
         other_conn.execute_batch("CREATE TABLE foo (id INTEGER);").unwrap();
         drop(other_conn);
         assert!(validate_database_file(unrelated.to_str().unwrap()).is_err());
+
+        let generic_scenes = tmp.path().join("generic_scenes.db");
+        let gs_conn = Connection::open(&generic_scenes).unwrap();
+        gs_conn
+            .execute_batch("CREATE TABLE scenes (id INTEGER PRIMARY KEY, name TEXT);")
+            .unwrap();
+        drop(gs_conn);
+        assert!(validate_database_file(generic_scenes.to_str().unwrap()).is_err());
 
         let missing = tmp.path().join("missing.scoutdb");
         assert!(validate_database_file(missing.to_str().unwrap()).is_err());

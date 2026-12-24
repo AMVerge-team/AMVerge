@@ -67,6 +67,7 @@ export function SceneScoutPanel() {
   const setActiveDatabase = useSceneScoutStore((s) => s.setActiveDatabase);
   const loadVideos = useSceneScoutStore((s) => s.loadVideos);
   const openExistingDatabase = useSceneScoutStore((s) => s.openExistingDatabase);
+  const promptDatabaseUpgrade = useSceneScoutStore((s) => s.promptDatabaseUpgrade);
   const deleteDatabase = useSceneScoutStore((s) => s.deleteDatabase);
   const deleteVideo = useSceneScoutStore((s) => s.deleteVideo);
   const unloadDatabase = useSceneScoutStore((s) => s.unloadDatabase);
@@ -220,7 +221,14 @@ export function SceneScoutPanel() {
     // on the same spot did nothing until the pointer left the row. The click event carries that count,
     // so every even click is the double-click here and the row needs no onDoubleClick.
     if (e.detail >= 2) {
-      if (e.detail % 2 === 0) toggleSearch(targetsFor(path), !inSearch(path));
+      if (e.detail % 2 === 0) {
+        const meta = databases.find((d) => samePath(d.path, path));
+        if (meta && meta.schemaStatus === "needs_upgrade") {
+          promptDatabaseUpgrade([meta]);
+          return;
+        }
+        toggleSearch(targetsFor(path), !inSearch(path));
+      }
       return;
     }
     // the last clicked collection is where add videos indexes into
@@ -300,7 +308,11 @@ export function SceneScoutPanel() {
     try {
       const result = await openExistingDatabase(picked);
       if (!result.ok) {
-        setError(result.message || "Could not open the database.");
+        if (result.reason === "needs_upgrade" && result.database) {
+          promptDatabaseUpgrade([result.database]);
+        } else {
+          setError(result.message || "Could not open the database.");
+        }
       } else if (result.database?.path) {
         addToSearch([result.database.path]);
         setActiveDatabase(result.database.path);
@@ -438,17 +450,35 @@ export function SceneScoutPanel() {
           >
             <FaChevronRight className="episode-panel-caret-icon" aria-hidden="true" />
           </button>
-          <Tooltip content={searched ? "Included in search" : "Excluded from search"}>
+          <Tooltip
+            content={
+              database.schemaStatus === "needs_upgrade"
+                ? `Uses schema v${database.schemaVersion ?? "?"}. Click to upgrade to v4.`
+                : searched
+                  ? "Included in search"
+                  : "Excluded from search"
+            }
+          >
             <button
               type="button"
               className={`scout-active-toggle${searched ? " is-active" : ""}`}
               onDoubleClick={stop}
               onClick={(e) => {
                 e.stopPropagation();
+                if (database.schemaStatus === "needs_upgrade") {
+                  promptDatabaseUpgrade([database]);
+                  return;
+                }
                 toggleSearch([path], !searched);
                 if (!searched) setActiveDatabase(path);
               }}
-              aria-label={searched ? `Stop searching ${database.name}` : `Search ${database.name}`}
+              aria-label={
+                database.schemaStatus === "needs_upgrade"
+                  ? `Upgrade ${database.name} to schema v4`
+                  : searched
+                    ? `Stop searching ${database.name}`
+                    : `Search ${database.name}`
+              }
               aria-pressed={searched}
             >
               {searched && <FaCheck aria-hidden="true" />}
@@ -464,6 +494,24 @@ export function SceneScoutPanel() {
             className="episode-panel-episode-name"
             hoverTargetSelector=".episode-panel-row"
           />
+          {database.schemaStatus === "needs_upgrade" && (
+            <Tooltip
+              content={`Uses schema v${database.schemaVersion ?? "?"}. Click to upgrade to v4.`}
+            >
+              <button
+                type="button"
+                className="scout-upgrade-badge"
+                onDoubleClick={stop}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  promptDatabaseUpgrade([database]);
+                }}
+                aria-label={`Upgrade ${labelFor(path, database.name)} to schema v4`}
+              >
+                <span>v{database.schemaVersion ?? "?"}</span>
+              </button>
+            </Tooltip>
+          )}
           {pendingSyncs[path] && (
             <Tooltip
               content={
@@ -824,7 +872,20 @@ export function SceneScoutPanel() {
             onClose={close}
             className="scene-scout-db-menu"
           >
-            {single && (
+            {single && single.schemaStatus === "needs_upgrade" && (
+              <button
+                type="button"
+                className="episode-context-menu-item"
+                onClick={() => {
+                  close();
+                  promptDatabaseUpgrade([single]);
+                }}
+              >
+                <FaSyncAlt aria-hidden="true" />
+                Upgrade to v4
+              </button>
+            )}
+            {single && single.schemaStatus !== "needs_upgrade" && (
               <button
                 type="button"
                 className="episode-context-menu-item"
