@@ -37,7 +37,7 @@
     "selectAtLeastOne": "Выберите хотя бы один клип для экспорта",
     "exportSelected": "Экспортировать выбранные клипы",
     "sendToAE": "Отправить в AE",
-    "afterEffectsHint": "Добавить просматриваемую сцену в активную композицию After Effects на позицию курсора (Ctrl+Alt+J)",
+    "afterEffectsHint": "Добавить просматриваемую сцену в активную композицию After Effects на позицию курсора ({{shortcut}})",
     "exportNow": "Экспортировать",
     "exportAll": "Экспортировать все ({{clips}} клип. · {{episodes}} эп.)",
     "unknownError": "Неизвестная ошибка"

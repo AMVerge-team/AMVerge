@@ -1,6 +1,10 @@
 import VideoPlayer from "./VideoPlayer.tsx"
 import React from "react";
-import { SendToAfterEffects } from "./SendToAfterEffects";
+import {
+  SendToAfterEffects,
+  isAfterEffectsSupportedPlatform,
+  resolveAfterEffectsScene,
+} from "./SendToAfterEffects";
 import { ResolveTimelineBar } from "./ResolveTimelineBar";
 import { logScopedError } from "../../utils/errorHandling";
 import { useTranslation } from "react-i18next";
@@ -313,7 +317,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     if (!hasSource || !sourceClipObj || !isSupportedAfterEffectsPage) return null;
 
     if (sourceClipObj.database) {
-      return sceneRange;
+      return resolveAfterEffectsScene(sourceClipObj);
     }
 
     if (mergedSegments) {
@@ -825,7 +829,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         <div className="export-header">
           <FaFileExport className="header-icon" />
           <span className="export-title">{t("export.title")}</span>
-          {isSupportedAfterEffectsPage && /Windows/i.test(navigator.userAgent) && (
+          {isSupportedAfterEffectsPage && isAfterEffectsSupportedPlatform() && (
             <SendToAfterEffects scene={afterEffectsScene} active={props.active !== false} />
           )}
         </div>
