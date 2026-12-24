@@ -87,6 +87,8 @@ jobs:
       # beta name keeps the dev build from replacing an installed release
       - name: Build Windows installer
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target x86_64-pc-windows-msvc --config tauri.windows.conf.json --config tauri.beta.conf.json
 
       - name: Collect the installer

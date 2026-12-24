@@ -107,6 +107,8 @@ jobs:
 
       - name: Build Linux packages
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target x86_64-unknown-linux-gnu --config tauri.linux.conf.json
 
       - name: Collect Linux packages

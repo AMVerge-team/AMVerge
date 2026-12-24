@@ -144,6 +144,8 @@ jobs:
 
       - name: Build macOS app bundle
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         # beta name keeps the dev build from replacing an installed release in /Applications
         run: cargo tauri build --target ${{ matrix.rust_target }} --bundles app --config ${{ matrix.tauri_config }} --config '{"productName":"AMVerge (beta)"}'
 
