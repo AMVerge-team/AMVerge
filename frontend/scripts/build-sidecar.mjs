@@ -101,6 +101,15 @@ function resolveCliDir(explicit, repoRoot) {
   );
 }
 
+async function isNonEmptyFile(filePath) {
+  try {
+    const stat = await fs.stat(filePath);
+    return stat.isFile() && stat.size > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   const isWindows = process.platform === "win32";
   const triple = getBuildTargetTriple();
@@ -143,6 +152,44 @@ async function main() {
     "bin",
     `amverge-${triple}`
   );
+
+  const exeName = isWindows ? "amverge.exe" : "amverge";
+  const exePath = path.join(tauriSidecarDir, exeName);
+  const internalDir = path.join(tauriSidecarDir, "_internal");
+  const baseLib = path.join(internalDir, "base_library.zip");
+  const cliVersionPath = path.join(internalDir, "cli-version.txt");
+  const ffmpegName = isWindows ? "ffmpeg.exe" : "ffmpeg";
+  const ffprobeName = isWindows ? "ffprobe.exe" : "ffprobe";
+
+  // CI builds the sidecar in a dedicated step before `cargo tauri build`, whose
+  // beforeBuildCommand runs `npm run build:all` (including `build:sidecar`).
+  // Honor AMVERGE_SKIP_SIDECAR_BUILD=1 only when the staged sidecar for this
+  // target is already present and non-empty (so dev stubs can never pass).
+  if (/^(1|true)$/i.test((process.env.AMVERGE_SKIP_SIDECAR_BUILD || "").trim())) {
+    const required = [
+      exePath,
+      baseLib,
+      cliVersionPath,
+      path.join(internalDir, ffmpegName),
+      path.join(internalDir, ffprobeName),
+    ];
+    const missing = [];
+    for (const filePath of required) {
+      if (!(await isNonEmptyFile(filePath))) {
+        missing.push(filePath);
+      }
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `AMVERGE_SKIP_SIDECAR_BUILD is set, but the staged sidecar for ${triple} is missing or incomplete:\n` +
+          missing.map((filePath) => `  ${filePath}`).join("\n")
+      );
+    }
+    console.log(
+      `AMVERGE_SKIP_SIDECAR_BUILD is set; reusing staged sidecar at ${tauriSidecarDir}`
+    );
+    return;
+  }
 
   const sep = isWindows ? ";" : ":";
 
@@ -315,20 +362,9 @@ async function main() {
       }`
     );
   }
-  await fs.mkdir(path.join(tauriSidecarDir, "_internal"), { recursive: true });
-  await fs.writeFile(
-    path.join(tauriSidecarDir, "_internal", "cli-version.txt"),
-    `${cliVersion}\n`,
-    "utf8"
-  );
+  await fs.mkdir(internalDir, { recursive: true });
+  await fs.writeFile(cliVersionPath, `${cliVersion}\n`, "utf8");
   console.log(`Sidecar CLI version: ${cliVersion}`);
-
-  const exeName = isWindows ? "amverge.exe" : "amverge";
-  const exePath = path.join(tauriSidecarDir, exeName);
-  const baseLib = path.join(tauriSidecarDir, "_internal", "base_library.zip");
-  const ffmpegName = isWindows ? "ffmpeg.exe" : "ffmpeg";
-  const ffprobeName = isWindows ? "ffprobe.exe" : "ffprobe";
-  const internalDir = path.join(tauriSidecarDir, "_internal");
 
   async function ensureInternalTool(toolName) {
     const internalPath = path.join(internalDir, toolName);
