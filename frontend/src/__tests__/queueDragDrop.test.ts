@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   formatEnqueueOutcome,
   isQueueVideoPath,
+  isScoutDatabasePath,
+  partitionDroppedScoutPaths,
   resolveQueueDropTarget,
   suggestCollectionNameFromPaths,
   type QueueDropTargetState,
@@ -173,6 +175,54 @@ describe("resolveQueueDropTarget", () => {
   });
 });
 
+describe("isScoutDatabasePath", () => {
+  it("accepts all supported database extensions case-insensitively", () => {
+    expect(isScoutDatabasePath("C:\\dbs\\show.scoutdb")).toBe(true);
+    expect(isScoutDatabasePath("/tmp/show.DB")).toBe(true);
+    expect(isScoutDatabasePath("D:\\archive\\show.scdb")).toBe(true);
+    expect(isScoutDatabasePath("D:\\archive\\show.sqlite")).toBe(true);
+    expect(isScoutDatabasePath("D:\\archive\\show.SQLITE3")).toBe(true);
+  });
+
+  it("rejects dotfiles, folders, videos, images, and trailing dots", () => {
+    expect(isScoutDatabasePath("C:\\dbs\\.scoutdb")).toBe(false);
+    expect(isScoutDatabasePath("C:\\dbs\\show.")).toBe(false);
+    expect(isScoutDatabasePath("C:\\dbs\\folder")).toBe(false);
+    expect(isScoutDatabasePath("C:\\anime\\ep01.mkv")).toBe(false);
+    expect(isScoutDatabasePath("C:\\anime\\frame.png")).toBe(false);
+  });
+});
+
+describe("partitionDroppedScoutPaths", () => {
+  it("partitions database files from other paths while preserving order", () => {
+    expect(
+      partitionDroppedScoutPaths(["C:\\dbs\\a.scoutdb", "/shows/b.sqlite3"])
+    ).toEqual({
+      dbPaths: ["C:\\dbs\\a.scoutdb", "/shows/b.sqlite3"],
+      otherPaths: [],
+    });
+
+    expect(
+      partitionDroppedScoutPaths([
+        "C:\\anime\\ep01.mkv",
+        "C:\\dbs\\a.scoutdb",
+        "C:\\anime\\Season 1",
+        "D:\\b.db",
+      ])
+    ).toEqual({
+      dbPaths: ["C:\\dbs\\a.scoutdb", "D:\\b.db"],
+      otherPaths: ["C:\\anime\\ep01.mkv", "C:\\anime\\Season 1"],
+    });
+
+    expect(
+      partitionDroppedScoutPaths(["C:\\anime\\ep01.mkv", "C:\\anime\\ep02.mp4"])
+    ).toEqual({
+      dbPaths: [],
+      otherPaths: ["C:\\anime\\ep01.mkv", "C:\\anime\\ep02.mp4"],
+    });
+  });
+});
+
 describe("suggestCollectionNameFromPaths", () => {
   it("suggests folder basename when a single folder is dropped", () => {
     expect(suggestCollectionNameFromPaths(["C:\\Anime\\Sonny Boy S01 1080p"])).toBe(
@@ -182,8 +232,13 @@ describe("suggestCollectionNameFromPaths", () => {
     expect(suggestCollectionNameFromPaths(["C:\\Anime\\Show.v2"])).toBe("Show.v2");
   });
 
-  it("returns empty string for video files, multiple drops, drive roots, or non-media files", () => {
+  it("returns empty string for video files, database files, multiple drops, drive roots, or non-media files", () => {
     expect(suggestCollectionNameFromPaths(["C:\\Anime\\ep01.mkv"])).toBe("");
+    expect(suggestCollectionNameFromPaths(["C:\\dbs\\show.scoutdb"])).toBe("");
+    expect(suggestCollectionNameFromPaths(["C:\\dbs\\show.db"])).toBe("");
+    expect(suggestCollectionNameFromPaths(["C:\\dbs\\show.scdb"])).toBe("");
+    expect(suggestCollectionNameFromPaths(["C:\\dbs\\show.sqlite"])).toBe("");
+    expect(suggestCollectionNameFromPaths(["C:\\dbs\\show.sqlite3"])).toBe("");
     expect(suggestCollectionNameFromPaths(["C:\\Anime\\a", "C:\\Anime\\b"])).toBe("");
     expect(suggestCollectionNameFromPaths(["C:\\"])).toBe("");
     expect(suggestCollectionNameFromPaths(["C:\\Anime\\frame.png"])).toBe("");

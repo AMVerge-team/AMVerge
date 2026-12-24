@@ -75,8 +75,36 @@ export function resolveQueueDropTarget(
   return readyDbs[0]?.path ?? null;
 }
 
+/** Unified list of Scene Scout database extensions accepted for drop and import. */
+export const SCOUT_DB_EXTENSIONS = ["scoutdb", "db", "scdb", "sqlite", "sqlite3"] as const;
+
+const SCOUT_DB_EXTENSION_SET = new Set<string>(SCOUT_DB_EXTENSIONS);
+
+export function isScoutDatabasePath(path: string): boolean {
+  const name = path.split(/[/\\]/).pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return false;
+  return SCOUT_DB_EXTENSION_SET.has(name.slice(dot + 1).toLowerCase());
+}
+
+export function partitionDroppedScoutPaths(paths: string[]): {
+  dbPaths: string[];
+  otherPaths: string[];
+} {
+  const dbPaths: string[] = [];
+  const otherPaths: string[] = [];
+  for (const path of paths) {
+    if (isScoutDatabasePath(path)) {
+      dbPaths.push(path);
+    } else {
+      otherPaths.push(path);
+    }
+  }
+  return { dbPaths, otherPaths };
+}
+
 const NON_COLLECTION_FILE_RE =
-  /\.(png|jpe?g|webp|bmp|gif|txt|nfo|srt|ass|ssa|zip|rar|7z|pdf|json|xml)$/i;
+  /\.(png|jpe?g|webp|bmp|gif|txt|nfo|srt|ass|ssa|zip|rar|7z|pdf|json|xml|scoutdb|db|scdb|sqlite|sqlite3)$/i;
 
 /** Suggest an initial collection name when a single folder is dropped. */
 export function suggestCollectionNameFromPaths(paths: string[]): string {

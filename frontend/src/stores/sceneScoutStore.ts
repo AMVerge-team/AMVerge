@@ -29,6 +29,7 @@ import {
   scoutUnloadModel,
   scoutGenerateThumbnails,
   scoutUpgradeDatabase,
+  scoutValidateDatabase,
   isScoutCanceled,
 } from "../features/sceneScout/api";
 import {
@@ -158,6 +159,7 @@ type SceneScoutState = {
   queueLastResult: ScoutEnqueueResult | null;
   queueLastResultNonce: number;
   dragHoverDatabase: string | null;
+  dragDropPreview: { dbCount: number; otherCount: number } | null;
   pendingCreateDropPaths: string[] | null;
   queueForceReprocess: boolean;
 };
@@ -170,11 +172,21 @@ type SceneScoutActions = {
   refreshStatus: () => Promise<void>;
   loadDatabases: () => Promise<void>;
   createDatabase: (pathOrName: string) => Promise<{ ok: boolean; message: string | null; path: string | null }>;
-  openExistingDatabase: (filePath: string) => Promise<{
+  openExistingDatabase: (
+    filePath: string,
+    options?: { preserveSearchSelection?: boolean }
+  ) => Promise<{
     ok: boolean;
     reason?: "needs_upgrade" | "unsupported_newer" | "error";
     message: string | null;
     database?: ScoutDatabase;
+  }>;
+  importDroppedDatabases: (
+    dbPaths: string[]
+  ) => Promise<{
+    importedPaths: string[];
+    lastReadyPath: string | null;
+    errors: string[];
   }>;
   upgradeDatabase: (filePath: string, backup: boolean) => Promise<{
     ok: boolean;
@@ -236,6 +248,7 @@ type SceneScoutActions = {
   endTutorial: () => void;
   /** Collection Queue actions */
   setDragHoverDatabase: (path: string | null) => void;
+  setDragDropPreview: (preview: { dbCount: number; otherCount: number } | null) => void;
   setPendingCreateDropPaths: (paths: string[] | null) => void;
   setQueueForceReprocess: (force: boolean) => void;
   openQueueModal: (
@@ -327,6 +340,7 @@ const INITIAL: SceneScoutState = {
   queueLastResult: null,
   queueLastResultNonce: 0,
   dragHoverDatabase: null,
+  dragDropPreview: null,
   pendingCreateDropPaths: null,
   queueForceReprocess: false,
 };
@@ -605,14 +619,14 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      openExistingDatabase: async (filePath) => {
+      openExistingDatabase: async (filePath, options) => {
         const appState = useAppStateStore.getState();
         const baseName = filePath.split(/[/\\]/).pop() || filePath;
         appState.setActiveOperation("scout_open");
         appState.setLoading(true);
         appState.setProgressMsg(`Inspecting database ${baseName}…`);
         try {
-          const inspected = await scoutDatabaseInfo(filePath, customPath());
+          const inspected = await scoutValidateDatabase(filePath);
           if (inspected.schemaStatus === "unsupported_newer") {
             const ver = inspected.schemaVersion ?? "?";
             return {
@@ -636,7 +650,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
               await get().loadDatabases();
               await get().openDatabase(db.path);
-              get().selectDatabase(db.path, "single");
+              if (options?.preserveSearchSelection) {
+                get().addToSearch([db.path]);
+              } else {
+                get().selectDatabase(db.path, "single");
+              }
               appState.setProgressMsg("Database upgraded to v4");
               get().backfillThumbnails([db.path]);
               await new Promise((r) => setTimeout(r, 600));
@@ -661,7 +679,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
           await get().loadDatabases();
           await get().openDatabase(db.path);
-          get().selectDatabase(db.path, "single");
+          if (options?.preserveSearchSelection) {
+            get().addToSearch([db.path]);
+          } else {
+            get().selectDatabase(db.path, "single");
+          }
           appState.setProgressMsg("Database loaded successfully");
           // databases made elsewhere may lack stored thumbnails; write them in once
           get().backfillThumbnails([db.path]);
@@ -674,6 +696,63 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
           appState.setLoading(false);
           appState.setProgressMsg("");
         }
+      },
+
+      importDroppedDatabases: async (dbPaths) => {
+        const uniquePaths: string[] = [];
+        for (const p of dbPaths) {
+          if (!uniquePaths.some((seen) => samePath(seen, p))) {
+            uniquePaths.push(p);
+          }
+        }
+
+        const importedPaths: string[] = [];
+        let lastReadyPath: string | null = null;
+        const errors: string[] = [];
+
+        for (const filePath of uniquePaths) {
+          const existing = get().databases.find((d) => samePath(d.path, filePath));
+          if (existing && isScoutDatabaseReady(existing)) {
+            get().addToSearch([existing.path]);
+            if (!importedPaths.some((p) => samePath(p, existing.path))) {
+              importedPaths.push(existing.path);
+            }
+            lastReadyPath = existing.path;
+            continue;
+          }
+
+          const res = await get().openExistingDatabase(filePath, {
+            preserveSearchSelection: true,
+          });
+          if (res.ok && res.database?.path) {
+            if (!importedPaths.some((p) => samePath(p, res.database!.path))) {
+              importedPaths.push(res.database.path);
+            }
+            if (isScoutDatabaseReady(res.database)) {
+              lastReadyPath = res.database.path;
+            }
+          } else if (res.message) {
+            errors.push(res.message);
+          }
+        }
+
+        if (importedPaths.length > 0) {
+          get().addToSearch(importedPaths);
+          get().setHighlightedDatabases(importedPaths);
+        }
+        if (lastReadyPath) {
+          get().setActiveDatabase(lastReadyPath);
+          if (get().queueModalOpen) {
+            await get().setQueueActiveTab(lastReadyPath);
+          }
+        }
+        if (errors.length > 0) {
+          get().setSearchError(errors.join(" "));
+        } else if (importedPaths.length > 0) {
+          get().setSearchError(null);
+        }
+
+        return { importedPaths, lastReadyPath, errors };
       },
 
       clearAutoUpgradeFailures: () => {
@@ -938,6 +1017,15 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
       setDragHoverDatabase: (path) => {
         if (get().dragHoverDatabase === path) return;
         set({ dragHoverDatabase: path });
+      },
+
+      setDragDropPreview: (preview) => {
+        const cur = get().dragDropPreview;
+        if (cur === preview) return;
+        if (cur && preview && cur.dbCount === preview.dbCount && cur.otherCount === preview.otherCount) {
+          return;
+        }
+        set({ dragDropPreview: preview });
       },
 
       setPendingCreateDropPaths: (paths) => {

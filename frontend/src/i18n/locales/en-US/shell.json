@@ -21,6 +21,9 @@
   },
   "layout": {
     "dropFiles": "Drag file(s) here.",
+    "dropScoutImport": "Drop to import collection",
+    "dropScoutImportMany": "Drop to import {{count}} collections",
+    "dropScoutImportAndQueue": "Drop to import collection and queue videos",
     "resizeSidebar": "Resize sidebar"
   },
   "navbar": {

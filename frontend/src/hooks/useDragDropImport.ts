@@ -15,6 +15,7 @@ import {
 } from "../features/sceneScout/referenceImage";
 import {
   findSidebarCollectionAtPoint,
+  partitionDroppedScoutPaths,
   resolveQueueDropTarget,
 } from "../features/sceneScout/queueDragDrop";
 import { t } from "../i18n";
@@ -33,6 +34,7 @@ export default function useDragDropImport({
 }: UseDragDropImportProps) {
   const lastExternalDropRef = useRef<{ path: string; ts: number } | null>(null);
   const hasExternalDragRef = useRef(false);
+  const draggedPathsRef = useRef<string[]>([]);
   const setIsDragging = useUIStateStore((state) => state.setIsDragging);
 
   // use refs for handlers to avoid restarting the effect if they change
@@ -45,12 +47,36 @@ export default function useDragDropImport({
     let disposed = false;
     let unlisten: (() => void) | null = null;
 
-    const updateSidebarHover = (position?: { x: number; y: number } | null) => {
-      const page = useUIStateStore.getState().activePage;
+    const clearSceneScoutDragState = () => {
+      draggedPathsRef.current = [];
       const scout = useSceneScoutStore.getState();
-      if (page === "sceneScout" && !scout.queueModalOpen && !useUIStateStore.getState().toolsOpen) {
-        scout.setDragHoverDatabase(findSidebarCollectionAtPoint(position));
+      scout.setDragDropPreview(null);
+      scout.setDragHoverDatabase(null);
+    };
+
+    const updateSceneScoutDragState = (
+      position?: { x: number; y: number } | null,
+      paths?: string[]
+    ) => {
+      if (Array.isArray(paths)) {
+        draggedPathsRef.current = paths;
+      }
+      const page = useUIStateStore.getState().activePage;
+      const toolsOpen = useUIStateStore.getState().toolsOpen;
+      const scout = useSceneScoutStore.getState();
+      if (page === "sceneScout" && !toolsOpen) {
+        const { dbPaths, otherPaths } = partitionDroppedScoutPaths(draggedPathsRef.current);
+        if (dbPaths.length > 0) {
+          scout.setDragDropPreview({ dbCount: dbPaths.length, otherCount: otherPaths.length });
+          scout.setDragHoverDatabase(null);
+        } else {
+          scout.setDragDropPreview(null);
+          scout.setDragHoverDatabase(
+            !scout.queueModalOpen ? findSidebarCollectionAtPoint(position) : null
+          );
+        }
       } else {
+        scout.setDragDropPreview(null);
         scout.setDragHoverDatabase(null);
       }
     };
@@ -65,9 +91,9 @@ export default function useDragDropImport({
         hasExternalDragRef.current = hasPaths;
         setIsDragging(hasPaths);
         if (hasPaths) {
-          updateSidebarHover(event.payload.position);
+          updateSceneScoutDragState(event.payload.position, paths);
         } else {
-          useSceneScoutStore.getState().setDragHoverDatabase(null);
+          clearSceneScoutDragState();
         }
         return;
       }
@@ -76,14 +102,15 @@ export default function useDragDropImport({
         const maybePaths = (event.payload as { paths?: string[] }).paths;
         if (Array.isArray(maybePaths)) {
           hasExternalDragRef.current = maybePaths.length > 0;
+          draggedPathsRef.current = maybePaths;
         }
         if (!hasExternalDragRef.current) {
           setIsDragging(false);
-          useSceneScoutStore.getState().setDragHoverDatabase(null);
+          clearSceneScoutDragState();
           return;
         }
         setIsDragging(true);
-        updateSidebarHover(event.payload.position);
+        updateSceneScoutDragState(event.payload.position);
         return;
       }
 
@@ -91,7 +118,7 @@ export default function useDragDropImport({
         hasExternalDragRef.current = false;
         setIsDragging(false);
         const scout = useSceneScoutStore.getState();
-        scout.setDragHoverDatabase(null);
+        clearSceneScoutDragState();
 
         const paths = event.payload.paths;
         if (!paths || paths.length === 0) return;
@@ -119,6 +146,40 @@ export default function useDragDropImport({
             useToolsStore.getState().setSource({ path, label: fileNameFromPath(path) });
           }
           return;
+        }
+
+        // 1b. Dropped Scene Scout database files always import in place anywhere on Scene Scout
+        // (including when the Collection Queue modal is open) and never prompt to create a new DB.
+        if (page === "sceneScout") {
+          const { dbPaths, otherPaths } = partitionDroppedScoutPaths(paths);
+          if (dbPaths.length > 0) {
+            const droppedSidebarDb = !scout.queueModalOpen
+              ? findSidebarCollectionAtPoint(event.payload.position)
+              : null;
+            void (async () => {
+              const { lastReadyPath } = await scout.importDroppedDatabases(dbPaths);
+              if (otherPaths.length > 0) {
+                const latestScout = useSceneScoutStore.getState();
+                const targetDb =
+                  lastReadyPath ?? resolveQueueDropTarget(latestScout, droppedSidebarDb);
+                if (targetDb) {
+                  const res = await latestScout.enqueuePaths(targetDb, otherPaths, {
+                    recursive: latestScout.settings.queueRecursive ?? true,
+                  });
+                  if (
+                    res &&
+                    (res.added > 0 || res.skippedAlreadyIndexed > 0 || res.skippedDuplicates > 0)
+                  ) {
+                    latestScout.setActiveDatabase(targetDb);
+                    await latestScout.openQueueModal(targetDb, { preserveLastResult: true });
+                  } else if (res && !latestScout.error) {
+                    latestScout.setSearchError(t("scout:queue.dropNoSupported"));
+                  }
+                }
+              }
+            })();
+            return;
+          }
         }
 
         // 2. When the Collection Queue modal is open, all drops go directly to its active collection.
@@ -227,7 +288,7 @@ export default function useDragDropImport({
 
       hasExternalDragRef.current = false;
       setIsDragging(false);
-      useSceneScoutStore.getState().setDragHoverDatabase(null);
+      clearSceneScoutDragState();
     });
 
     void unlistenPromise.then((stop) => {
@@ -243,7 +304,7 @@ export default function useDragDropImport({
       disposed = true;
       hasExternalDragRef.current = false;
       setIsDragging(false);
-      useSceneScoutStore.getState().setDragHoverDatabase(null);
+      clearSceneScoutDragState();
 
       if (unlisten) {
         unlisten();

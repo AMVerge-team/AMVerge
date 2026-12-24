@@ -226,5 +226,10 @@
   },
   "error": {
     "more": "More"
+  },
+  "queue": {
+    "dropOverlayImport": "Drop to import collection",
+    "dropOverlayImportMany": "Drop to import {{count}} collections",
+    "dropOverlayImportAndQueue": "Drop to import collection and queue videos"
   }
 }

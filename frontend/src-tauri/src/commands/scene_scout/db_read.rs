@@ -112,6 +112,16 @@ fn open_v4_ro(path: &Path) -> Option<Connection> {
     Some(conn)
 }
 
+pub(super) fn validate_database_file(path: &str) -> Result<ScoutDatabase, String> {
+    let candidate = Path::new(path);
+    let name = candidate.file_name().and_then(|s| s.to_str()).unwrap_or(path);
+    if !candidate.is_file() {
+        return Err(format!("{name} is not a valid Scene Scout database."));
+    }
+    read_database_info_file_any(candidate)
+        .ok_or_else(|| format!("{name} is not a valid Scene Scout database."))
+}
+
 pub(super) fn try_read_database_info_v4(raw: &str, root: &str) -> Option<ScoutDatabase> {
     let resolved = resolve_db_path(raw, Path::new(root));
     read_database_info_file_any(&resolved)
@@ -579,5 +589,48 @@ mod tests {
         let videos = try_read_videos_v4(db.to_str().unwrap(), &root).expect("v4 videos should read");
         assert_eq!(videos.len(), 2);
         assert!(videos.iter().all(|v| v.status == "completed"));
+    }
+
+    #[test]
+    fn validates_supported_scene_scout_extensions_and_rejects_invalid_files() {
+        let tmp = tempfile::tempdir().unwrap();
+
+        for ext in ["scoutdb", "db", "scdb", "sqlite", "sqlite3"] {
+            let db = tmp.path().join(format!("valid.{ext}"));
+            create_v4_fixture(&db);
+            let info = validate_database_file(db.to_str().unwrap())
+                .unwrap_or_else(|e| panic!("expected .{ext} fixture to validate: {e}"));
+            assert_eq!(info.schema_status, "ready");
+            assert_eq!(info.video_count, 1);
+            assert_eq!(info.scene_count, 420);
+        }
+
+        let legacy = tmp.path().join("legacy.scoutdb");
+        let legacy_conn = Connection::open(&legacy).unwrap();
+        legacy_conn
+            .execute_batch(
+                "CREATE TABLE processed_videos (id INTEGER PRIMARY KEY, filepath TEXT UNIQUE);
+                 CREATE TABLE scene_embeddings (id INTEGER PRIMARY KEY, video_id INTEGER, scene_index INTEGER);
+                 PRAGMA user_version = 3;",
+            )
+            .unwrap();
+        drop(legacy_conn);
+        let legacy_info =
+            validate_database_file(legacy.to_str().unwrap()).expect("legacy v3 should validate");
+        assert_eq!(legacy_info.schema_status, "needs_upgrade");
+
+        let fake_text = tmp.path().join("fake.scoutdb");
+        std::fs::write(&fake_text, "not a sqlite database").unwrap();
+        assert!(validate_database_file(fake_text.to_str().unwrap()).is_err());
+
+        let unrelated = tmp.path().join("other.db");
+        let other_conn = Connection::open(&unrelated).unwrap();
+        other_conn.execute_batch("CREATE TABLE foo (id INTEGER);").unwrap();
+        drop(other_conn);
+        assert!(validate_database_file(unrelated.to_str().unwrap()).is_err());
+
+        let missing = tmp.path().join("missing.scoutdb");
+        assert!(validate_database_file(missing.to_str().unwrap()).is_err());
+        assert!(validate_database_file(tmp.path().to_str().unwrap()).is_err());
     }
 }

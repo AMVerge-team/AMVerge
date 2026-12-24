@@ -27,6 +27,10 @@ export function scoutDatabaseInfo(
   return invoke<ScoutDatabase>("scout_database_info", { path, customPath });
 }
 
+export function scoutValidateDatabase(path: string): Promise<ScoutDatabase> {
+  return invoke<ScoutDatabase>("scout_validate_database", { path });
+}
+
 export function scoutCreateDatabase(
   name: string,
   customPath: string | null

@@ -70,6 +70,7 @@ export function CollectionQueueModal() {
   const settings = useSceneScoutStore((s) => s.settings);
   const tutorialStep = useSceneScoutStore((s) => s.tutorialStep);
   const storeError = useSceneScoutStore((s) => s.error);
+  const dragDropPreview = useSceneScoutStore((s) => s.dragDropPreview);
   const isDragging = useUIStateStore((s) => s.isDragging);
 
   const addToSearch = useSceneScoutStore((s) => s.addToSearch);
@@ -1067,7 +1068,15 @@ export function CollectionQueueModal() {
               {queueModalOpen && isDragging && (
                 <div className="scout-queue-drop-overlay" aria-hidden="true">
                   <QueueAddIcon size={28} />
-                  <span>{t("queue.dropOverlay", { name: labelFor(activeTab) })}</span>
+                  <span>
+                    {dragDropPreview && dragDropPreview.dbCount > 0
+                      ? dragDropPreview.otherCount > 0
+                        ? t("queue.dropOverlayImportAndQueue", { count: dragDropPreview.dbCount })
+                        : dragDropPreview.dbCount > 1
+                          ? t("queue.dropOverlayImportMany", { count: dragDropPreview.dbCount })
+                          : t("queue.dropOverlayImport")
+                      : t("queue.dropOverlay", { name: labelFor(activeTab) })}
+                  </span>
                 </div>
               )}
               <div ref={listRef} className="scout-queue-list">

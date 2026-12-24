@@ -286,8 +286,8 @@ export function SceneScoutPanel() {
       directory: false,
       filters: [
         {
-          name: "Scene Scout Database (*.scoutdb, *.db, *.scdb)",
-          extensions: ["scoutdb", "db", "scdb"],
+          name: "Scene Scout Database (*.scoutdb, *.db, *.scdb, *.sqlite, *.sqlite3)",
+          extensions: ["scoutdb", "db", "scdb", "sqlite", "sqlite3"],
         },
         { name: "All Files (*.*)", extensions: ["*"] },
       ],

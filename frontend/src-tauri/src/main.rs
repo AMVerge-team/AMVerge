@@ -203,6 +203,7 @@ fn main() {
             commands::scene_scout::scout_list_databases,
             commands::scene_scout::scout_default_dir,
             commands::scene_scout::scout_database_info,
+            commands::scene_scout::scout_validate_database,
             commands::scene_scout::scout_open_database,
             commands::scene_scout::scout_create_database,
             commands::scene_scout::scout_delete_database,

@@ -26,6 +26,9 @@
     "dropScoutFlow": "Drop one video to match, or queue into \"{{name}}\"",
     "dropScoutCreate": "Drop to start a new collection",
     "dropScoutFlowCreate": "Drop one video to match, or start a new collection",
+    "dropScoutImport": "Drop to import collection",
+    "dropScoutImportMany": "Drop to import {{count}} collections",
+    "dropScoutImportAndQueue": "Drop to import collection and queue videos",
     "dropScoutNoCollection": "Create a collection first.",
     "resizeSidebar": "Resize sidebar"
   },
