@@ -11,7 +11,6 @@ pub struct ExportOptionsPayload {
     pub(super) audio_mode: String,
     pub(super) hardware_mode: String,
     #[serde(default)]
-    #[allow(dead_code)]
     pub(super) gpu_backend: Option<String>,
     pub(super) parallel_exports: u8,
 }
@@ -23,6 +22,17 @@ impl ExportOptionsPayload {
 
     pub(super) fn parallel_exports(&self) -> usize {
         self.parallel_exports.max(1) as usize
+    }
+
+    pub(super) fn normalized_gpu_backend(&self) -> Option<&'static str> {
+        match self.gpu_backend.as_deref()?.trim().to_ascii_lowercase().as_str() {
+            "nvidia" => Some("nvidia"),
+            "amd" => Some("amd"),
+            "intel" => Some("intel"),
+            "videotoolbox" => Some("videotoolbox"),
+            "vaapi" => Some("vaapi"),
+            _ => None,
+        }
     }
 }
 

@@ -1,6 +1,8 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -88,6 +90,58 @@ fn normalize_save_path(save_path: &str) -> Result<PathBuf, String> {
         }
     }
     Ok(path)
+}
+
+/// checks whether cli help output advertises a specific option token
+fn help_advertises_flag(text: &str, flag: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '/' | '|' | '[' | ']' | '(' | ')'))
+        .any(|token| {
+            token
+                .strip_prefix(flag)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+        })
+}
+
+type CliHelpCacheKey = (PathBuf, Option<SystemTime>);
+
+static CLI_GPU_BACKEND_FLAG_CACHE: OnceLock<Mutex<HashMap<CliHelpCacheKey, bool>>> =
+    OnceLock::new();
+
+/// caches whether the resolved cli binary accepts `--gpu-backend` on `export`
+fn cli_supports_gpu_backend_sync(mut help_cmd: std::process::Command) -> bool {
+    let exe = PathBuf::from(help_cmd.get_program());
+    let modified = std::fs::metadata(&exe).and_then(|m| m.modified()).ok();
+    let key = (exe, modified);
+    let cache = CLI_GPU_BACKEND_FLAG_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+
+    if let Ok(guard) = cache.lock() {
+        if let Some(&supported) = guard.get(&key) {
+            return supported;
+        }
+    }
+
+    help_cmd
+        .args(["export", "--help"])
+        .env("NO_COLOR", "1")
+        .env("TERM", "dumb")
+        .env("COLUMNS", "200")
+        .env_remove("FORCE_COLOR")
+        .env_remove("CLICOLOR_FORCE");
+
+    let output = match crate::utils::process::output_bound(&mut help_cmd) {
+        Ok(out) if out.status.success() => out,
+        _ => return false,
+    };
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let supported = help_advertises_flag(&stdout, "--gpu-backend")
+        || help_advertises_flag(&stderr, "--gpu-backend");
+
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, supported);
+    }
+    supported
 }
 
 /// the cli `--codec`: stream copy for remux, the profile's codec for encode
@@ -287,6 +341,24 @@ pub async fn export_clips(
         .map(|o| o.parallel_exports())
         .unwrap_or(1)
         .max(1);
+    let gpu_backend = if hardware == "cpu" {
+        None
+    } else {
+        export_options
+            .as_ref()
+            .and_then(|o| o.normalized_gpu_backend())
+    };
+    let cli_gpu_backend = match gpu_backend {
+        Some(backend) => {
+            let help_cmd = amverge_command(&app)?;
+            let supported =
+                tokio::task::spawn_blocking(move || cli_supports_gpu_backend_sync(help_cmd))
+                    .await
+                    .unwrap_or(false);
+            supported.then_some(backend)
+        }
+        None => None,
+    };
 
     console_log(
         "EXPORT|start",
@@ -325,6 +397,9 @@ pub async fn export_clips(
         .arg(&hardware)
         .arg("--workers")
         .arg(workers.to_string());
+    if let Some(backend) = cli_gpu_backend {
+        cmd.arg("--gpu-backend").arg(backend);
+    }
     if let Some(language) = audio_language.as_deref().filter(|l| !l.is_empty()) {
         cmd.arg("--audio-language").arg(language);
     }
@@ -694,5 +769,77 @@ mod staging_tests {
         assert!(is_ours(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(!dir.exists(), "staging folder and its contents are gone");
+    }
+
+    #[test]
+    fn normalizes_gpu_backend_options() {
+        let make = |gpu_backend: Option<&str>| super::ExportOptionsPayload {
+            profile_id: "p".to_string(),
+            workflow: "video_encode".to_string(),
+            editor_target: "none".to_string(),
+            codec: "h264_high".to_string(),
+            audio_mode: "aac".to_string(),
+            hardware_mode: "auto".to_string(),
+            gpu_backend: gpu_backend.map(str::to_string),
+            parallel_exports: 1,
+        };
+
+        assert_eq!(make(None).normalized_gpu_backend(), None);
+        assert_eq!(make(Some("")).normalized_gpu_backend(), None);
+        assert_eq!(make(Some("auto")).normalized_gpu_backend(), None);
+        assert_eq!(make(Some("AUTO")).normalized_gpu_backend(), None);
+        assert_eq!(make(Some("unknown")).normalized_gpu_backend(), None);
+        assert_eq!(make(Some(" NVIDIA ")).normalized_gpu_backend(), Some("nvidia"));
+        assert_eq!(make(Some("amd")).normalized_gpu_backend(), Some("amd"));
+        assert_eq!(make(Some("intel")).normalized_gpu_backend(), Some("intel"));
+        assert_eq!(make(Some("videotoolbox")).normalized_gpu_backend(), Some("videotoolbox"));
+        assert_eq!(make(Some("vaapi")).normalized_gpu_backend(), Some("vaapi"));
+    }
+
+    #[test]
+    fn detects_gpu_backend_flag_in_cli_help() {
+        let legacy_help = "│ --hardware  <str>  auto · gpu · cpu │\n│ --workers  <int>  Parallel clip exports │";
+        assert!(!super::help_advertises_flag(legacy_help, "--gpu-backend"));
+
+        let new_help = "│ --hardware  <str>  auto · gpu · cpu │\n│ --gpu-backend  <str>  Preferred GPU backend │";
+        assert!(super::help_advertises_flag(new_help, "--gpu-backend"));
+
+        let unrelated = "│ --gpu-backend-extra  <str> │";
+        assert!(!super::help_advertises_flag(unrelated, "--gpu-backend"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn caches_cli_gpu_backend_help_probe_per_binary() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let counter_file = dir.path().join("calls.txt");
+        let legacy_bin = dir.path().join("amverge_legacy");
+        let modern_bin = dir.path().join("amverge_modern");
+
+        std::fs::write(
+            &legacy_bin,
+            format!("#!/bin/sh\necho x >> \"{}\"\necho \"--hardware --workers\"\n", counter_file.display()),
+        )
+        .unwrap();
+        std::fs::write(
+            &modern_bin,
+            format!("#!/bin/sh\necho x >> \"{}\"\necho \"--hardware --gpu-backend --workers\"\n", counter_file.display()),
+        )
+        .unwrap();
+        for bin in [&legacy_bin, &modern_bin] {
+            let mut perms = std::fs::metadata(bin).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(bin, perms).unwrap();
+        }
+
+        assert!(!super::cli_supports_gpu_backend_sync(std::process::Command::new(&legacy_bin)));
+        assert!(!super::cli_supports_gpu_backend_sync(std::process::Command::new(&legacy_bin)));
+        assert!(super::cli_supports_gpu_backend_sync(std::process::Command::new(&modern_bin)));
+        assert!(super::cli_supports_gpu_backend_sync(std::process::Command::new(&modern_bin)));
+
+        let calls = std::fs::read_to_string(&counter_file).unwrap();
+        assert_eq!(calls.lines().count(), 2, "each binary should be probed once and cached");
     }
 }

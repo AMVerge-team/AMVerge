@@ -12,8 +12,14 @@ export type ExportOptionsPayload = {
   codec: string;
   audioMode: string;
   hardwareMode: string;
+  gpuBackend?: string;
   parallelExports: number;
 };
+
+export function normalizeSelectedGpuBackend(gpuBackend: string | undefined): string | undefined {
+  const normalized = gpuBackend?.trim().toLowerCase();
+  return normalized && normalized !== "auto" ? normalized : undefined;
+}
 
 // strips separators, control and reserved characters so a merge name can't escape the export folder
 export function sanitizeExportBaseName(rawBase: string): string {
@@ -50,6 +56,8 @@ export function buildExportOptionsPayload(
   const profile = findActiveProfile(profiles, profileId);
   if (!profile) return undefined;
 
+  const gpuBackend = normalizeSelectedGpuBackend(profile.gpuBackend);
+
   return {
     profileId: profile.id,
     workflow: profile.workflow,
@@ -59,6 +67,7 @@ export function buildExportOptionsPayload(
     audioMode:
       profile.container === "mov" && profile.audioMode === "flac" ? "alac" : profile.audioMode,
     hardwareMode: profile.hardwareMode,
+    ...(gpuBackend ? { gpuBackend } : {}),
     parallelExports: profile.parallelExports,
   };
 }

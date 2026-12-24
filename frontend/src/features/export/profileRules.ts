@@ -8,6 +8,7 @@ import {
   ExportProfile,
   ExportProfileIcon,
   ExportWorkflow,
+  GpuEncoderCapabilities,
   NvidiaEncoderProfile,
 } from "./profileTypes";
 import { t } from "../../i18n";
@@ -256,11 +257,87 @@ export function isCodecSupportedByNvidiaProfile(
   return support.supportedCodecs.includes(coerceExportCodec(codec));
 }
 
-export function getParallelExportLimit(profile: ExportProfile): number {
+const MAX_PARALLEL_EXPORTS = 12;
+
+const BACKEND_ENCODER_NAMES: Record<string, Partial<Record<"h264" | "h265" | "av1", string>>> = {
+  nvidia: { h264: "h264_nvenc", h265: "hevc_nvenc", av1: "av1_nvenc" },
+  amd: { h264: "h264_amf", h265: "hevc_amf", av1: "av1_amf" },
+  intel: { h264: "h264_qsv", h265: "hevc_qsv", av1: "av1_qsv" },
+  videotoolbox: { h264: "h264_videotoolbox", h265: "hevc_videotoolbox" },
+  vaapi: { h264: "h264_vaapi", h265: "hevc_vaapi", av1: "av1_vaapi" },
+};
+
+function gpuCodecFamily(codec: ExportProfile["codec"]): "h264" | "h265" | "av1" | null {
+  switch (codec) {
+    case "h264_main":
+    case "h264_high":
+    case "h264":
+      return "h264";
+    case "h265_main":
+    case "h265_main10":
+    case "h265":
+      return "h265";
+    case "av1_main":
+    case "av1":
+      return "av1";
+    default:
+      return null;
+  }
+}
+
+export function resolveGpuEncoderForCodec(
+  codec: ExportProfile["codec"],
+  capabilities: GpuEncoderCapabilities,
+  effectiveBackend?: string
+): string | null {
+  const family = gpuCodecFamily(codec);
+  if (!family) return null;
+
+  const backend = effectiveBackend ?? capabilities.preferredBackend;
+  const expected = BACKEND_ENCODER_NAMES[backend]?.[family] ?? null;
+
+  if (family === "h264") {
+    if (!effectiveBackend) return capabilities.h264Encoder;
+    return capabilities.availableBackends.includes(effectiveBackend) ? expected : null;
+  }
+
+  const probed = family === "h265" ? capabilities.h265Encoder : capabilities.av1Encoder;
+  if (!probed) return null;
+  return effectiveBackend ? (probed === expected ? probed : null) : probed;
+}
+
+export function getParallelExportLimit(
+  profile: ExportProfile,
+  gpuCapabilities?: GpuEncoderCapabilities | null
+): number {
   if (!usesEncoding(profile.workflow) || profile.hardwareMode === "cpu") return 1;
 
   const codec = coerceExportCodec(profile.codec);
   if (!isCodecGpuEligible(codec)) return 1;
+
+  if (gpuCapabilities) {
+    const effectiveBackend = resolveEffectiveGpuBackend(
+      profile.gpuBackend,
+      gpuCapabilities.preferredBackend,
+      gpuCapabilities.availableBackends
+    );
+    if (
+      !gpuCapabilities.hasGpuEncoder ||
+      !resolveGpuEncoderForCodec(codec, gpuCapabilities, effectiveBackend)
+    ) {
+      return 1;
+    }
+    if (effectiveBackend === "nvidia") {
+      const support = getNvidiaEncoderProfile(profile.nvidiaEncoderProfile);
+      if (support.value === "unknown" || support.value === "unsupported") return 1;
+      if (!support.supportedCodecs.includes(codec)) return 1;
+      return Math.max(1, support.maxParallelExports);
+    }
+    if (effectiveBackend === gpuCapabilities.preferredBackend) {
+      return Math.max(1, gpuCapabilities.maxParallelExports);
+    }
+    return 1;
+  }
 
   const support = getNvidiaEncoderProfile(profile.nvidiaEncoderProfile);
   if (support.value === "unknown" || support.value === "unsupported") return 1;
@@ -324,7 +401,10 @@ export function resolveEffectiveGpuBackend(
   return preferredBackend;
 }
 
-export function normalizeExportProfile(profile: ExportProfile): ExportProfile {
+export function normalizeExportProfile(
+  profile: ExportProfile,
+  gpuCapabilities?: GpuEncoderCapabilities | null
+): ExportProfile {
   const workflow: ExportWorkflow = coerceExportWorkflow(profile.workflow as string | undefined);
   const codec = coerceExportCodec(profile.codec);
   const icon = coerceExportProfileIcon((profile.icon as string | undefined) ?? null);
@@ -371,7 +451,16 @@ export function normalizeExportProfile(profile: ExportProfile): ExportProfile {
     parallelExports: Number.isFinite(profile.parallelExports) ? profile.parallelExports : 1,
   };
 
-  const limit = getParallelExportLimit(normalized);
+  const limit = gpuCapabilities
+    ? getParallelExportLimit(normalized, gpuCapabilities)
+    : !usesEncoding(normalized.workflow) ||
+        normalized.hardwareMode === "cpu" ||
+        !isCodecGpuEligible(normalized.codec)
+      ? 1
+      : normalized.nvidiaEncoderProfile !== "unknown" &&
+          normalized.nvidiaEncoderProfile !== "unsupported"
+        ? getParallelExportLimit(normalized)
+        : MAX_PARALLEL_EXPORTS;
   const parallelExports = Math.max(1, Math.min(limit, Math.round(normalized.parallelExports || 1)));
 
   return {
