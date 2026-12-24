@@ -11,6 +11,7 @@
         return;
     }
     var file = new File(job.path);
+    if (!file.exists && job.path.indexOf("%") !== -1) file = new File(job.path.replace(/%/g, "%25"));
     var footage = null, layer = null, imported = false;
     app.beginUndoGroup("AMVerge - Send scene to After Effects");
     try {
