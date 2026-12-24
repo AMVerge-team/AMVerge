@@ -107,13 +107,54 @@ jobs:
 
       - name: Build Linux packages
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target x86_64-unknown-linux-gnu --config tauri.linux.conf.json
 
       - name: Collect Linux packages
         run: |
+          set -euo pipefail
           mkdir -p artifacts/linux-packages
           BUNDLE_ROOT="frontend/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle"
-          find "$BUNDLE_ROOT" -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} artifacts/linux-packages/ \;
+
+          # Collect only top-level Tauri bundle outputs (never nested AppDir or linuxdeploy helper AppImages)
+          APPIMAGES=()
+          if [ -d "$BUNDLE_ROOT/appimage" ]; then
+            while IFS= read -r -d '' f; do
+              APPIMAGES+=("$f")
+            done < <(find "$BUNDLE_ROOT/appimage" -maxdepth 1 -type f -iname 'amverge*' -name '*.AppImage' ! -iname 'linuxdeploy*' -print0)
+          fi
+          if [ "${#APPIMAGES[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 AMVerge AppImage under $BUNDLE_ROOT/appimage, found ${#APPIMAGES[@]}"
+            find "$BUNDLE_ROOT" -maxdepth 4 -print || true
+            exit 1
+          fi
+
+          DEBS=()
+          if [ -d "$BUNDLE_ROOT/deb" ]; then
+            while IFS= read -r -d '' f; do
+              DEBS+=("$f")
+            done < <(find "$BUNDLE_ROOT/deb" -maxdepth 1 -type f -name '*.deb' -print0)
+          fi
+          if [ "${#DEBS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 .deb under $BUNDLE_ROOT/deb, found ${#DEBS[@]}"
+            find "$BUNDLE_ROOT" -maxdepth 4 -print || true
+            exit 1
+          fi
+
+          RPMS=()
+          if [ -d "$BUNDLE_ROOT/rpm" ]; then
+            while IFS= read -r -d '' f; do
+              RPMS+=("$f")
+            done < <(find "$BUNDLE_ROOT/rpm" -maxdepth 1 -type f -name '*.rpm' -print0)
+          fi
+          if [ "${#RPMS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 .rpm under $BUNDLE_ROOT/rpm, found ${#RPMS[@]}"
+            find "$BUNDLE_ROOT" -maxdepth 4 -print || true
+            exit 1
+          fi
+
+          cp "${APPIMAGES[0]}" "${DEBS[0]}" "${RPMS[0]}" artifacts/linux-packages/
           ls -la artifacts/linux-packages/
 
       - name: Upload Linux packages artifact

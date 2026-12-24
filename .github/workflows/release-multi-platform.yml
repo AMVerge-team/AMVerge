@@ -103,6 +103,8 @@ jobs:
 
       - name: Build Windows installer
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target x86_64-pc-windows-msvc --config tauri.windows.conf.json
 
       - name: Collect Windows release assets
@@ -253,6 +255,8 @@ jobs:
 
       - name: Build Linux packages
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target x86_64-unknown-linux-gnu --config tauri.linux.conf.json
 
       - name: Collect Linux release assets
@@ -263,25 +267,58 @@ jobs:
 
           BUNDLE_ROOT="frontend/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle"
 
-          # Copy .AppImage, .deb, .rpm
-          find "$BUNDLE_ROOT" -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} artifacts/linux-packages/ \;
-
-          # Copy updater artifact and signature
-          FOUND_UPDATER=0
-          while IFS= read -r -d '' sig; do
-            target="${sig%.sig}"
-            if [ -f "$target" ]; then
-              cp "$target" artifacts/linux-updater/
-              cp "$sig" artifacts/linux-updater/
-              FOUND_UPDATER=1
-            fi
-          done < <(find "$BUNDLE_ROOT" -type f -name '*.sig' -print0)
-
-          if [ "$FOUND_UPDATER" -ne 1 ]; then
-            echo "No updater artifact/signature pair found under $BUNDLE_ROOT"
+          # Collect only top-level Tauri bundle outputs (never nested AppDir or linuxdeploy helper AppImages)
+          APPIMAGES=()
+          if [ -d "$BUNDLE_ROOT/appimage" ]; then
+            while IFS= read -r -d '' f; do
+              APPIMAGES+=("$f")
+            done < <(find "$BUNDLE_ROOT/appimage" -maxdepth 1 -type f -iname 'amverge*' -name '*.AppImage' ! -iname 'linuxdeploy*' -print0)
+          fi
+          if [ "${#APPIMAGES[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 AMVerge AppImage under $BUNDLE_ROOT/appimage, found ${#APPIMAGES[@]}"
             find "$BUNDLE_ROOT" -maxdepth 4 -print || true
             exit 1
           fi
+          APPIMAGE="${APPIMAGES[0]}"
+
+          DEBS=()
+          if [ -d "$BUNDLE_ROOT/deb" ]; then
+            while IFS= read -r -d '' f; do
+              DEBS+=("$f")
+            done < <(find "$BUNDLE_ROOT/deb" -maxdepth 1 -type f -name '*.deb' -print0)
+          fi
+          if [ "${#DEBS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 .deb under $BUNDLE_ROOT/deb, found ${#DEBS[@]}"
+            find "$BUNDLE_ROOT" -maxdepth 4 -print || true
+            exit 1
+          fi
+          DEB="${DEBS[0]}"
+
+          RPMS=()
+          if [ -d "$BUNDLE_ROOT/rpm" ]; then
+            while IFS= read -r -d '' f; do
+              RPMS+=("$f")
+            done < <(find "$BUNDLE_ROOT/rpm" -maxdepth 1 -type f -name '*.rpm' -print0)
+          fi
+          if [ "${#RPMS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 .rpm under $BUNDLE_ROOT/rpm, found ${#RPMS[@]}"
+            find "$BUNDLE_ROOT" -maxdepth 4 -print || true
+            exit 1
+          fi
+          RPM="${RPMS[0]}"
+
+          cp "$APPIMAGE" "$DEB" "$RPM" artifacts/linux-packages/
+
+          # Linux in-app auto-updater uses only the AppImage + its paired .AppImage.sig (not .deb/.rpm)
+          APPIMAGE_SIG="${APPIMAGE}.sig"
+          if [ ! -f "$APPIMAGE_SIG" ] || [ ! -s "$APPIMAGE_SIG" ]; then
+            echo "Missing or empty AppImage updater signature: $APPIMAGE_SIG"
+            find "$BUNDLE_ROOT" -maxdepth 4 -print || true
+            exit 1
+          fi
+
+          cp "$APPIMAGE" "$APPIMAGE_SIG" artifacts/linux-updater/
+          ls -la artifacts/linux-packages artifacts/linux-updater
 
       - name: Upload Linux packages artifact
         uses: actions/upload-artifact@v7
@@ -313,6 +350,12 @@ jobs:
       # Bundle the published CLI wheel (dev extra pulls PyInstaller). No torch
       # the AI extras are installed at runtime into the app-managed uv venv.
       AMVERGE_CLI_INSTALL_SPEC: "amverge[edge,discord,dev]"
+      # Events + Discord sign-in, baked in at compile time via option_env!.
+      # Held as repository secrets so the backend host is not published in the
+      # repo. Note both values are still readable from any shipped binary, so
+      # this narrows who stumbles on them, not who can determine them.
+      AMVERGE_API_BASE_URL: ${{ secrets.AMVERGE_API_BASE_URL }}
+      AMVERGE_DISCORD_APP_CLIENT_ID: ${{ secrets.AMVERGE_DISCORD_APP_CLIENT_ID }}
     strategy:
       fail-fast: false
       matrix:
@@ -425,6 +468,8 @@ jobs:
 
       - name: Build macOS app bundle
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target ${{ matrix.rust_target }} --bundles app --config ${{ matrix.tauri_config }}
 
       - name: Archive app bundle
@@ -870,20 +915,60 @@ jobs:
           ARM_SIG="$(find release-input/macos-arm64-updater -type f -name '*.sig' | head -n 1)"
           X64_SIG="$(find release-input/macos-x64-updater -type f -name '*.sig' | head -n 1)"
           MAC_DMG_SRC="$(find release-input/macos-dmg -type f -name '*.dmg' | head -n 1)"
-          LINUX_APPIMAGE="$(find release-input/linux-packages -type f -name '*.AppImage' | head -n 1)"
-          LINUX_DEB="$(find release-input/linux-packages -type f -name '*.deb' | head -n 1)"
-          LINUX_RPM="$(find release-input/linux-packages -type f -name '*.rpm' | head -n 1)"
-          LINUX_SIG="$(find release-input/linux-updater -type f -name '*.sig' | head -n 1)"
+
+          LINUX_APPIMAGES=()
+          while IFS= read -r -d '' f; do
+            LINUX_APPIMAGES+=("$f")
+          done < <(find release-input/linux-packages -maxdepth 1 -type f -iname 'amverge*' -name '*.AppImage' ! -iname 'linuxdeploy*' -print0)
+          if [ "${#LINUX_APPIMAGES[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 AMVerge Linux AppImage in release-input/linux-packages, found ${#LINUX_APPIMAGES[@]}"
+            ls -la release-input/linux-packages || true
+            exit 1
+          fi
+          LINUX_APPIMAGE="${LINUX_APPIMAGES[0]}"
+
+          LINUX_DEBS=()
+          while IFS= read -r -d '' f; do
+            LINUX_DEBS+=("$f")
+          done < <(find release-input/linux-packages -maxdepth 1 -type f -name '*.deb' -print0)
+          if [ "${#LINUX_DEBS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 Linux .deb in release-input/linux-packages, found ${#LINUX_DEBS[@]}"
+            ls -la release-input/linux-packages || true
+            exit 1
+          fi
+          LINUX_DEB="${LINUX_DEBS[0]}"
+
+          LINUX_RPMS=()
+          while IFS= read -r -d '' f; do
+            LINUX_RPMS+=("$f")
+          done < <(find release-input/linux-packages -maxdepth 1 -type f -name '*.rpm' -print0)
+          if [ "${#LINUX_RPMS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 Linux .rpm in release-input/linux-packages, found ${#LINUX_RPMS[@]}"
+            ls -la release-input/linux-packages || true
+            exit 1
+          fi
+          LINUX_RPM="${LINUX_RPMS[0]}"
+
+          LINUX_SIGS=()
+          while IFS= read -r -d '' f; do
+            LINUX_SIGS+=("$f")
+          done < <(find release-input/linux-updater -maxdepth 1 -type f -iname 'amverge*' -name '*.AppImage.sig' ! -iname 'linuxdeploy*' -print0)
+          if [ "${#LINUX_SIGS[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 AMVerge Linux AppImage updater signature (*.AppImage.sig) in release-input/linux-updater, found ${#LINUX_SIGS[@]}"
+            ls -la release-input/linux-updater || true
+            exit 1
+          fi
+          LINUX_SIG="${LINUX_SIGS[0]}"
+          if [ ! -s "$LINUX_SIG" ]; then
+            echo "Linux AppImage updater signature is empty: $LINUX_SIG"
+            exit 1
+          fi
 
           [ -n "$WIN_EXE" ] || { echo "Missing Windows .exe"; exit 1; }
           [ -n "$WIN_SIG" ] || { echo "Missing Windows updater signature"; exit 1; }
           [ -n "$ARM_SIG" ] || { echo "Missing macOS arm64 updater signature"; exit 1; }
           [ -n "$X64_SIG" ] || { echo "Missing macOS x64 updater signature"; exit 1; }
           [ -n "$MAC_DMG_SRC" ] || { echo "Missing universal macOS DMG"; exit 1; }
-          [ -n "$LINUX_APPIMAGE" ] || { echo "Missing Linux AppImage"; exit 1; }
-          [ -n "$LINUX_DEB" ] || { echo "Missing Linux .deb"; exit 1; }
-          [ -n "$LINUX_RPM" ] || { echo "Missing Linux .rpm"; exit 1; }
-          [ -n "$LINUX_SIG" ] || { echo "Missing Linux updater signature"; exit 1; }
 
           WIN_UPDATER_FILE="${WIN_SIG%.sig}"
           ARM_UPDATER_FILE="${ARM_SIG%.sig}"
@@ -893,7 +978,7 @@ jobs:
           [ -f "$WIN_UPDATER_FILE" ] || { echo "Missing Windows updater file pair"; exit 1; }
           [ -f "$ARM_UPDATER_FILE" ] || { echo "Missing macOS arm64 updater file pair"; exit 1; }
           [ -f "$X64_UPDATER_FILE" ] || { echo "Missing macOS x64 updater file pair"; exit 1; }
-          [ -f "$LINUX_UPDATER_FILE" ] || { echo "Missing Linux updater file pair"; exit 1; }
+          [ -f "$LINUX_UPDATER_FILE" ] && [ -s "$LINUX_UPDATER_FILE" ] || { echo "Missing or empty Linux updater AppImage file pair: $LINUX_UPDATER_FILE"; exit 1; }
 
           WIN_EXE_NAME="$(basename "$WIN_EXE")"
           MAC_DMG_NAME="${WIN_EXE_NAME%.exe}.dmg"
@@ -990,12 +1075,21 @@ jobs:
           python3 -m json.tool release-assets/latest.json > /dev/null
           ls -la release-assets
 
+          {
+            echo "WIN_EXE_NAME=$WIN_EXE_NAME"
+            echo "MAC_DMG_NAME=$MAC_DMG_NAME"
+            echo "LINUX_APPIMAGE_NAME=$LINUX_APPIMAGE_NAME"
+            echo "LINUX_DEB_NAME=$LINUX_DEB_NAME"
+            echo "LINUX_RPM_NAME=$LINUX_RPM_NAME"
+          } >> "$GITHUB_ENV"
+
       # always created as a pre-release: /releases/latest skips those, and that url is the
       # feed every V1 install polls, so a V2 build going live there migrates all of them
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           DOWNLOADS_TABLE="$(printf '%s\n' \
             "### Downloads" \
             "" \
@@ -1039,9 +1133,9 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
 
       # promoted only after every asset is up, so latest.json never points at a missing file.
-      # a tag with a suffix (v2.0.0-rc1) can never be promoted
+      # only clean version tags (v2.5.0, not branches or prerelease suffixes like v2.0.0-rc1) can be promoted
       - name: Promote to latest release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_to_latest && !contains(github.ref_name, '-') }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_to_latest && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
