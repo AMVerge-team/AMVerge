@@ -18,7 +18,7 @@
 }
 
 .patchnotes-collapsible-item.is-open {
-    border-color: rgba(var(--accent-rgb), 0.35);
+    border-color: rgb(var(--accent-rgb) / 0.35);
     background: rgba(0, 0, 0, 0.45);
 }
 
@@ -51,7 +51,7 @@
     height: 8px;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.5);
+    box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.5);
     flex-shrink: 0;
 }
 
@@ -105,7 +105,7 @@
 }
 
 .patchnotes-doc-btn:hover {
-    background: rgba(var(--accent-rgb), 0.15);
+    background: rgb(var(--accent-rgb) / 0.15);
     border-color: var(--accent);
     color: #ffffff;
     transform: translateY(-1px);
@@ -148,7 +148,7 @@
     border-color: var(--accent);
     color: #000000;
     transform: translateY(-1px);
-    box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.35);
+    box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.35);
 }
 
 .patchnotes-detail-badge {
@@ -223,8 +223,8 @@
 }
 
 .patchnotes-collapsible-body code {
-    background: rgba(var(--accent-rgb), 0.12);
-    border: 1px solid rgba(var(--accent-rgb), 0.25);
+    background: rgb(var(--accent-rgb) / 0.12);
+    border: 1px solid rgb(var(--accent-rgb) / 0.25);
     padding: 1px 6px;
     border-radius: 4px;
     color: var(--accent);

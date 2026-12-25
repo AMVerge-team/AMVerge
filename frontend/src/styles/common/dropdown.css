@@ -34,7 +34,7 @@
 .custom-dropdown.open .dropdown-trigger {
   border-color: var(--accent);
   background: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.3);
+  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.3);
 }
 
 .dropdown-value {
@@ -126,8 +126,8 @@
   justify-content: center;
   flex: 0 0 16px;
   color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.1);
-  border: 1px solid rgba(var(--accent-rgb), 0.26);
+  background: rgb(var(--accent-rgb) / 0.1);
+  border: 1px solid rgb(var(--accent-rgb) / 0.26);
   font-size: 0.62rem;
 }
 

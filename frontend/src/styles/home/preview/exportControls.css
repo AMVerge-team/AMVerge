@@ -119,7 +119,7 @@
 
 .export-profile-select .dropdown-trigger:hover,
 .export-format-select .dropdown-trigger:hover {
-    border-color: rgba(var(--accent-rgb), 0.5) !important;
+    border-color: rgb(var(--accent-rgb) / 0.5) !important;
     background: rgba(255, 255, 255, 0.08) !important;
 }
 
@@ -164,8 +164,8 @@
     align-self: center !important;
     justify-self: center !important;
     border-radius: 6px !important;
-    background: rgba(var(--accent-rgb), 0.1) !important;
-    border: 1px solid rgba(var(--accent-rgb), 0.28) !important;
+    background: rgb(var(--accent-rgb) / 0.1) !important;
+    border: 1px solid rgb(var(--accent-rgb) / 0.28) !important;
     color: var(--accent) !important;
     box-sizing: border-box !important;
     overflow: hidden !important;
@@ -230,7 +230,7 @@
 }
 
 .export-profile-select .dropdown-item.active {
-    background: rgba(var(--accent-rgb), 0.15) !important;
+    background: rgb(var(--accent-rgb) / 0.15) !important;
 }
 
 .export-profile-select .dropdown-item.active .dropdown-item-label {
@@ -252,7 +252,7 @@
     max-height: 168px;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: rgba(var(--accent-rgb), 0.55) rgba(255, 255, 255, 0.06);
+    scrollbar-color: rgb(var(--accent-rgb) / 0.55) rgba(255, 255, 255, 0.06);
 }
 
 .export-profile-select .dropdown-menu::-webkit-scrollbar {
@@ -265,13 +265,13 @@
 }
 
 .export-profile-select .dropdown-menu::-webkit-scrollbar-thumb {
-    background: rgba(var(--accent-rgb), 0.55);
+    background: rgb(var(--accent-rgb) / 0.55);
     border-radius: 999px;
     border: 1px solid rgba(0, 0, 0, 0.25);
 }
 
 .export-profile-select .dropdown-menu::-webkit-scrollbar-thumb:hover {
-    background: rgba(var(--accent-rgb), 0.75);
+    background: rgb(var(--accent-rgb) / 0.75);
 }
 
 .export-path-section {
@@ -431,7 +431,7 @@
 
 .export-merge-switch[aria-checked="true"]::after {
     transform: translate(18px, -50%);
-    background: #fff;
+    background: var(--accent-contrast, #0b0b0d);
 }
 
 .export-merge-switch:hover::before {
@@ -537,7 +537,7 @@
     align-items: center;
     justify-content: center;
     background: rgba(255, 255, 255, 0.05) !important;
-    border: 1px solid rgba(var(--accent-rgb), 0.3) !important;
+    border: 1px solid rgb(var(--accent-rgb) / 0.3) !important;
     border-radius: 8px !important;
     color: rgba(255, 255, 255, 0.8);
     cursor: pointer;
@@ -548,7 +548,7 @@
     background: var(--accent) !important;
     color: black !important;
     border-color: var(--accent) !important;
-    box-shadow: 0 0 15px rgba(var(--accent-rgb), 0.3);
+    box-shadow: 0 0 15px rgb(var(--accent-rgb) / 0.3);
 }
 
 .export-options-row {
@@ -588,12 +588,12 @@
 .export-main-button:not(:disabled):hover {
     background: var(--accent);
     color: black;
-    box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.2);
+    box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.2);
 }
 
 .export-main-button:not(:disabled):active {
     transform: translateY(0);
-    background: rgba(var(--accent-rgb), 0.8);
+    background: rgb(var(--accent-rgb) / 0.8);
 }
 
 .export-main-button:disabled {

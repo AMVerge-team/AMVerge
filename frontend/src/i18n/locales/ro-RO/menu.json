@@ -71,6 +71,7 @@
     "chooseScreenshots": "Alege capturi de ecran",
     "noScreenshot": "Nicio captura selectata",
     "screenshotsSelected_one": "{{count}} captura selectata",
+    "screenshotsSelected_few": "{{count}} capturi selectate",
     "screenshotsSelected_other": "{{count}} capturi selectate",
     "submitting": "Se trimite...",
     "submit": "Trimite raportul",

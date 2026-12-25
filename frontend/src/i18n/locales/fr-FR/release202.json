@@ -28,6 +28,7 @@
   "contributorsLoading": "Chargement des contributeurs depuis GitHub…",
   "contributorsFailed": "Impossible de charger les contributeurs depuis GitHub pour le moment. Voir la liste complète sur",
   "commits_one": "{{count}} commit",
+  "commits_many": "{{count}} commits",
   "commits_other": "{{count}} commits",
   "enableTitle": "Activer {{name}} ?",
   "enableMessage": "{{name}} est désactivé. Voulez-vous l'activer ?",

@@ -139,7 +139,7 @@
 }
 
 .spotlight-chip.active {
-    background: rgba(var(--accent-rgb), 0.16);
+    background: rgb(var(--accent-rgb) / 0.16);
     color: var(--accent);
     font-weight: 600;
 }
@@ -357,8 +357,8 @@
 }
 
 .spotlight-reveal-btn:hover {
-    background: rgba(var(--accent-rgb), 0.18);
-    border-color: rgba(var(--accent-rgb), 0.5);
+    background: rgb(var(--accent-rgb) / 0.18);
+    border-color: rgb(var(--accent-rgb) / 0.5);
     color: var(--accent);
 }
 
