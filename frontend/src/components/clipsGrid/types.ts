@@ -38,7 +38,11 @@ export type LazyClipProps = {
   clip: ClipItem;
   index: number;
   requestProxySequential: (clipPath: string, priority: boolean) => Promise<string>;
-  reportProxyDemand: (clipPath: string, demand: { order: number; priority: boolean } | null) => void;
+  reportProxyDemand: (
+    clipPath: string,
+    demand: { order: number; priority: boolean } | null,
+    requesterId?: string
+  ) => void;
   onClipClick: (
     clipId: string,
     clipSrc: string,
@@ -72,4 +76,5 @@ export type LazyClipProps = {
       job: Omit<SceneWebpJob, "sceneId">;
     } | null
   ) => void;
+  downgradeWebpDemand?: (clipId: string) => void;
 };

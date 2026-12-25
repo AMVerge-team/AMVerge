@@ -66,8 +66,13 @@ export function useClipVideoSource({
 
   // refs, not state, so a second request in the same tick sees the guard
   const proxyInFlightRef = useRef(false);
-  const mergedInFlightRef = useRef(false);
-  const mergedFetchedKeyRef = useRef<string | null>(null);
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
 
   const { needed: configuredTranscode, preset: transcodePreset } = usePreviewTranscode();
   const isRemoteClip = Boolean(clip.clipPath?.startsWith("http://") || clip.clipPath?.startsWith("https://"));
@@ -109,9 +114,9 @@ export function useClipVideoSource({
   const rangeFailed = rangeKey !== null && rangeFailedKey === rangeKey;
   const sourceMissing = rangeKey !== null && sourceMissingKey === rangeKey;
 
-  const mergedSrcsKey = clip.mergedSrcs
-    ? `${clip.mergedSrcs.join("|")}::audio:${previewAudioStreamIndex ?? "default"}`
-    : null;
+  const activeProxyReqKey = `${originalPath}::${String(importToken)}::${selectedMappedAudioStreamIndex ?? "na"}::${transcodePreset.height}p${transcodePreset.crf}`;
+  const activeProxyReqKeyRef = useRef(activeProxyReqKey);
+  activeProxyReqKeyRef.current = activeProxyReqKey;
 
   const ensurePreviewProxyPath = useCallback(
     async (clipPath: string, priority: boolean, transcodeVideo: boolean): Promise<string> => {
@@ -148,15 +153,13 @@ export function useClipVideoSource({
       } catch {}
     }
     proxyInFlightRef.current = false;
-    mergedInFlightRef.current = false;
-    mergedFetchedKeyRef.current = null;
     setEffectiveSrc(clip.src);
     setVideoProxy(null);
   }, [clip.src, importToken, previewAudioStreamIndex]);
 
   // demand registration for the shared hevc proxy queue
   useEffect(() => {
-    const clear = () => reportProxyDemand(originalPath, null);
+    const clear = () => reportProxyDemand(originalPath, null, clip.id);
     if (isVideoMode || !gridPreview) {
       clear();
       return;
@@ -165,7 +168,7 @@ export function useClipVideoSource({
     // gated on decodability, not the transcode preference, or webp mode would queue encodes it never plays
     const wantsProxyNow = needsDecodeProxy && isVisible && effectiveSrc === originalPath;
     if (wantsProxyNow) {
-      reportProxyDemand(originalPath, { order: index, priority: isHovered });
+      reportProxyDemand(originalPath, { order: index, priority: isHovered }, clip.id);
     } else {
       clear();
     }
@@ -173,6 +176,7 @@ export function useClipVideoSource({
     // withdrawn on unmount, or the queue keeps entries for tiles scrolled away
     return clear;
   }, [
+    clip.id,
     gridPreview,
     isVideoMode,
     needsDecodeProxy,
@@ -262,6 +266,7 @@ export function useClipVideoSource({
     if (!needsPreviewTranscode && !needsAudioMappedProxy) return;
     if (!isVisible || !showVideo || !originalPath) return;
 
+    const reqKey = activeProxyReqKeyRef.current;
     void (async () => {
       try {
         if (proxyInFlightRef.current) return;
@@ -269,6 +274,7 @@ export function useClipVideoSource({
 
         proxyInFlightRef.current = true;
         const proxyPath = await ensurePreviewProxyPath(originalPath, isHovered, needsPreviewTranscode);
+        if (unmountedRef.current || activeProxyReqKeyRef.current !== reqKey) return;
         if (proxyPath) {
           setEffectiveSrc(proxyPath);
           restartPlayback(videoRef);
@@ -276,7 +282,9 @@ export function useClipVideoSource({
       } catch (err) {
         console.warn("ensure_preview_proxy failed", err);
       } finally {
-        proxyInFlightRef.current = false;
+        if (activeProxyReqKeyRef.current === reqKey) {
+          proxyInFlightRef.current = false;
+        }
       }
     })();
   }, [
@@ -299,13 +307,15 @@ export function useClipVideoSource({
 
     return queueGridVideoPreview(
       mergedRangeKey,
-      () =>
-        invoke<string>("ensure_merged_range_preview", {
-          segments: mergedSegments,
-          audioStreamIndex: previewAudioStreamIndex ?? undefined,
-          previewHeight: transcodePreset.height,
-          previewCrf: transcodePreset.crf,
-        }),
+      (cacheOnly) =>
+        cacheOnly
+          ? Promise.resolve("")
+          : invoke<string>("ensure_merged_range_preview", {
+              segments: mergedSegments,
+              audioStreamIndex: previewAudioStreamIndex ?? undefined,
+              previewHeight: transcodePreset.height,
+              previewCrf: transcodePreset.crf,
+            }),
       {
         order: index,
         hovered: isHovered,
@@ -328,32 +338,6 @@ export function useClipVideoSource({
     transcodePreset,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ]);
-
-  // stream-copy concat preview for legacy merged clips (hevc is covered by the proxy above)
-  useEffect(() => {
-    if (clipIsMerged) return;
-    if (!mergedSrcsKey || !clip.mergedSrcs) return;
-    if (needsDecodeProxy || !isVisible) return;
-    if (mergedFetchedKeyRef.current === mergedSrcsKey || mergedInFlightRef.current) return;
-
-    mergedFetchedKeyRef.current = mergedSrcsKey;
-    mergedInFlightRef.current = true;
-
-    invoke<string>("ensure_merged_preview", {
-      srcs: clip.mergedSrcs,
-      audioStreamIndex: previewAudioStreamIndex ?? undefined,
-    })
-      .then((path) => {
-        if (path) setEffectiveSrc(path);
-      })
-      .catch((err) => {
-        console.warn("ensure_merged_preview failed", err);
-        mergedFetchedKeyRef.current = null;
-      })
-      .finally(() => {
-        mergedInFlightRef.current = false;
-      });
-  }, [mergedSrcsKey, needsDecodeProxy, isVisible, clip.mergedSrcs, previewAudioStreamIndex]);
 
   // stable, since the stall-check effect lists it as a dependency and would otherwise rerun every render
   const restart = useCallback(() => restartPlayback(videoRef), [videoRef]);
