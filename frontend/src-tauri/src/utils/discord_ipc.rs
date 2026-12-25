@@ -1,6 +1,7 @@
 //! minimal discord ipc client
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -15,6 +16,8 @@ const PIPE_COUNT: u8 = 10;
 const MAX_FRAME_LEN: u32 = 1024 * 1024;
 /// frames read while waiting for a specific reply (pings, events we ignore)
 const MAX_SKIPPED_FRAMES: usize = 32;
+/// bounded wait for reads/writes so a stalled discord client cannot wedge the worker thread
+const IPC_IO_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub const CLOSED: &str = "connection closed by Discord";
 
@@ -52,6 +55,34 @@ enum Transport {
     Socket(std::os::unix::net::UnixStream),
 }
 
+#[cfg(any(unix, test))]
+fn unix_socket_base_dirs_from(env_values: &[Option<String>]) -> Vec<String> {
+    let mut dirs = Vec::new();
+    for candidate in env_values
+        .iter()
+        .flatten()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .chain(std::iter::once("/tmp"))
+    {
+        if !dirs.iter().any(|existing: &String| existing == candidate) {
+            dirs.push(candidate.to_string());
+        }
+    }
+    dirs
+}
+
+#[cfg(unix)]
+fn unix_socket_base_dirs() -> Vec<String> {
+    let envs = [
+        std::env::var("XDG_RUNTIME_DIR").ok(),
+        std::env::var("TMPDIR").ok(),
+        std::env::var("TMP").ok(),
+        std::env::var("TEMP").ok(),
+    ];
+    unix_socket_base_dirs_from(&envs)
+}
+
 impl Transport {
     fn open(index: u8) -> std::io::Result<Self> {
         #[cfg(windows)]
@@ -63,24 +94,24 @@ impl Transport {
 
         #[cfg(unix)]
         {
-            // discord follows XDG_RUNTIME_DIR, one level down under Flatpak/Snap
-            let base = std::env::var("XDG_RUNTIME_DIR")
-                .or_else(|_| std::env::var("TMPDIR"))
-                .unwrap_or_else(|_| "/tmp".to_string());
+            // try every candidate runtime/temp directory (Linux XDG_RUNTIME_DIR, macOS TMPDIR, /tmp)
+            // plus Flatpak/Snap subdirectories so a set/empty XDG_RUNTIME_DIR never masks TMPDIR
             let mut last =
-                std::io::Error::new(std::io::ErrorKind::NotFound, "no discord socket");
-            for sub in ["", "app/com.discordapp.Discord", "snap.discord"] {
-                let path = std::path::Path::new(&base)
-                    .join(sub)
-                    .join(format!("discord-ipc-{index}"));
-                match std::os::unix::net::UnixStream::connect(path) {
-                    Ok(sock) => {
-                        // a socket that never answers must not wedge the worker
-                        let _ =
-                            sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
-                        return Ok(Transport::Socket(sock));
+                std::io::Error::new(ErrorKind::NotFound, "no discord socket");
+            for base in unix_socket_base_dirs() {
+                for sub in ["", "app/com.discordapp.Discord", "snap.discord"] {
+                    let path = std::path::Path::new(&base)
+                        .join(sub)
+                        .join(format!("discord-ipc-{index}"));
+                    match std::os::unix::net::UnixStream::connect(path) {
+                        Ok(sock) => {
+                            // a socket that never answers or stops draining must not wedge the worker
+                            let _ = sock.set_read_timeout(Some(IPC_IO_TIMEOUT));
+                            let _ = sock.set_write_timeout(Some(IPC_IO_TIMEOUT));
+                            return Ok(Transport::Socket(sock));
+                        }
+                        Err(e) => last = e,
                     }
-                    Err(e) => last = e,
                 }
             }
             Err(last)
@@ -275,14 +306,37 @@ impl DiscordIpc {
     }
 
     fn fill(&mut self) -> Result<usize, String> {
-        let mut chunk = [0u8; 4096];
-        match self.transport.read(&mut chunk) {
-            Ok(0) => Err(CLOSED.to_string()),
-            Ok(n) => {
-                self.buf.extend_from_slice(&chunk[..n]);
-                Ok(n)
+        #[cfg(windows)]
+        {
+            // Named pipes opened via std::fs::File have no native read timeout; poll via
+            // PeekNamedPipe until bytes arrive, the pipe breaks, or IPC_IO_TIMEOUT elapses.
+            let deadline = Instant::now() + IPC_IO_TIMEOUT;
+            loop {
+                let Transport::Pipe(file) = &self.transport;
+                match peek_named_pipe(file) {
+                    None => return Err(CLOSED.to_string()),
+                    Some(n) if n > 0 => break,
+                    Some(_) => {
+                        if Instant::now() >= deadline {
+                            return Err("timed out waiting for Discord".to_string());
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }
             }
-            Err(e) => Err(e.to_string()),
+        }
+
+        let mut chunk = [0u8; 4096];
+        loop {
+            match self.transport.read(&mut chunk) {
+                Ok(0) => return Err(CLOSED.to_string()),
+                Ok(n) => {
+                    self.buf.extend_from_slice(&chunk[..n]);
+                    return Ok(n);
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e.to_string()),
+            }
         }
     }
 
@@ -335,14 +389,17 @@ impl DiscordIpc {
         let Transport::Socket(sock) = &self.transport;
         sock.set_nonblocking(true).map_err(|e| e.to_string())?;
         let mut chunk = [0u8; 4096];
-        let outcome = match self.transport.read(&mut chunk) {
-            Ok(0) => Err(CLOSED.to_string()),
-            Ok(n) => {
-                self.buf.extend_from_slice(&chunk[..n]);
-                Ok(n)
+        let outcome = loop {
+            match self.transport.read(&mut chunk) {
+                Ok(0) => break Err(CLOSED.to_string()),
+                Ok(n) => {
+                    self.buf.extend_from_slice(&chunk[..n]);
+                    break Ok(n);
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break Ok(0),
+                Err(e) => break Err(e.to_string()),
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(0),
-            Err(e) => Err(e.to_string()),
         };
         // back to blocking: every other read here expects to wait
         let Transport::Socket(sock) = &self.transport;
@@ -351,7 +408,11 @@ impl DiscordIpc {
     }
 
     fn read_until(&mut self, want: impl Fn(u32, &Value) -> bool) -> Result<Value, String> {
+        let deadline = Instant::now() + IPC_IO_TIMEOUT;
         for _ in 0..MAX_SKIPPED_FRAMES {
+            if Instant::now() >= deadline {
+                return Err("timed out waiting for Discord".to_string());
+            }
             let (op, msg) = self.read_frame()?;
             if op == OP_PING {
                 self.write_frame(OP_PONG, &msg)?;
@@ -366,5 +427,87 @@ impl DiscordIpc {
             }
         }
         Err("no answer from Discord".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unix_socket_base_dirs_skips_empty_and_deduplicates() {
+        let dirs = unix_socket_base_dirs_from(&[
+            Some("   ".to_string()),
+            Some("/var/folders/abc/T".to_string()),
+            Some("/tmp".to_string()),
+            Some("/var/folders/abc/T".to_string()),
+        ]);
+        assert_eq!(dirs, vec!["/var/folders/abc/T", "/tmp"]);
+    }
+
+    #[test]
+    fn unix_socket_base_dirs_keeps_xdg_then_tmpdir_then_tmp() {
+        let dirs = unix_socket_base_dirs_from(&[
+            Some("/run/user/1000".to_string()),
+            Some("/var/folders/mac".to_string()),
+            None,
+            None,
+        ]);
+        assert_eq!(dirs, vec!["/run/user/1000", "/var/folders/mac", "/tmp"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn poll_replies_to_ping_and_detects_close_frame() {
+        use std::os::unix::net::UnixStream;
+
+        let (client_sock, mut server_sock) = UnixStream::pair().unwrap();
+        client_sock
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+        client_sock
+            .set_write_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+        server_sock
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+
+        let mut client = DiscordIpc {
+            transport: Transport::Socket(client_sock),
+            buf: Vec::new(),
+            user: None,
+        };
+
+        // Idle poll with no bytes stays alive
+        assert!(client.poll());
+
+        // Server sends OP_PING -> client poll replies with OP_PONG and stays alive
+        let ping_body = br#"{"ping":1}"#;
+        let mut ping_frame = Vec::new();
+        ping_frame.extend_from_slice(&OP_PING.to_le_bytes());
+        ping_frame.extend_from_slice(&(ping_body.len() as u32).to_le_bytes());
+        ping_frame.extend_from_slice(ping_body);
+        server_sock.write_all(&ping_frame).unwrap();
+
+        assert!(client.poll());
+
+        let mut header = [0u8; 8];
+        server_sock.read_exact(&mut header).unwrap();
+        let reply_op = u32::from_le_bytes(header[0..4].try_into().unwrap());
+        let reply_len = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
+        assert_eq!(reply_op, OP_PONG);
+        let mut reply_body = vec![0u8; reply_len];
+        server_sock.read_exact(&mut reply_body).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&reply_body).unwrap()["ping"], 1);
+
+        // Server sends OP_CLOSE -> poll returns false
+        let close_body = br#"{"message":"bye"}"#;
+        let mut close_frame = Vec::new();
+        close_frame.extend_from_slice(&OP_CLOSE.to_le_bytes());
+        close_frame.extend_from_slice(&(close_body.len() as u32).to_le_bytes());
+        close_frame.extend_from_slice(close_body);
+        server_sock.write_all(&close_frame).unwrap();
+
+        assert!(!client.poll());
     }
 }

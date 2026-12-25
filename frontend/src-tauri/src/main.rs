@@ -11,7 +11,7 @@ use state::{
     PreviewProxyLocks, PreviewTranscodeSlots, WebpFingerprintCache,
 };
 use utils::process::kill_process_tree;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
 
 #[cfg(target_os = "linux")]
@@ -28,10 +28,13 @@ fn sanitize_appimage_python_env() {
     // which crashes AMVerge's managed Python 3.12 runtime during Py_Initialize (missing `encodings`).
     // Keep LD_LIBRARY_PATH untouched on the main process so WebKitGTK retains bundled libraries.
     if let Ok(python_home) = std::env::var("PYTHONHOME") {
-        if utils::sidecar::strip_prefixed_env_entries(&python_home, appdir, ':').is_none() {
-            unsafe {
+        match utils::sidecar::strip_prefixed_env_entries(&python_home, appdir, ':') {
+            Some(cleaned) => unsafe {
+                std::env::set_var("PYTHONHOME", cleaned);
+            },
+            None => unsafe {
                 std::env::remove_var("PYTHONHOME");
-            }
+            },
         }
     }
 
@@ -246,11 +249,6 @@ fn main() {
             commands::export::clear_keyframe_cache(app.handle());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
-                kill_all_child_processes(&window.app_handle().clone());
-            }
-        })
         .build(tauri::generate_context!())
         .expect("error building app")
         .run(|app, event| {
@@ -261,6 +259,9 @@ fn main() {
             }
         });
 }
+
+/// ensures exit cleanup runs at most once even if triggered repeatedly
+static EXIT_CLEANUP_RAN: AtomicBool = AtomicBool::new(false);
 
 /// empties a tracked pid list, so each pid is killed exactly once
 fn drain_pids(pids: &std::sync::Mutex<Vec<u32>>) -> Vec<u32> {
@@ -273,6 +274,10 @@ fn take_pid(pid: &std::sync::Mutex<Option<u32>>) -> Option<u32> {
 }
 
 fn kill_all_child_processes(app: &tauri::AppHandle) {
+    if EXIT_CLEANUP_RAN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+
     let mut pids: Vec<u32> = Vec::new();
 
     // active export ffmpeg processes
@@ -280,40 +285,49 @@ fn kill_all_child_processes(app: &tauri::AppHandle) {
     export_state.abort_requested.store(true, Ordering::SeqCst);
     pids.extend(drain_pids(&export_state.pids));
 
-    // untracked ffmpeg processes (merge, split, proxy) and a running episode resume
+    // signal any in-flight editor import (DaVinci Resolve / NLE) to stop retrying
+    app.state::<EditorImportAbortState>()
+        .abort_requested
+        .store(true, Ordering::SeqCst);
+
+    // untracked ffmpeg processes (merge, split, proxy, models) and a running episode resume
     let resume = app.state::<ActiveResume>();
     resume.cancel_requested.store(true, Ordering::SeqCst);
     pids.extend(drain_pids(&app.state::<ActiveFfmpegPids>().pids));
     pids.extend(drain_pids(&resume.pids));
 
-    // python sidecar (scene detection) process group
-    pids.extend(app.state::<ActiveSidecar>().take_pids(None));
+    // python sidecar (scene detection) process groups; retain Child handles so we reap them after kill
+    let sidecar_procs = app.state::<ActiveSidecar>().take_procs(None);
+    pids.extend(sidecar_procs.iter().map(|(pid, _)| *pid));
 
     // an in-flight dependency install (uv + its download children)
-    pids.extend(take_pid(&app.state::<ActiveInstall>().pid));
+    let install = app.state::<ActiveInstall>();
+    install.cancel();
+    pids.extend(take_pid(&install.pid));
 
     // an in-flight anime character scan
     let char_scan = app.state::<ActiveCharacterScan>();
     char_scan.cancel_requested.store(true, Ordering::SeqCst);
     pids.extend(take_pid(&char_scan.pid));
 
+    // active scene scout indexing / thumbnail processes
+    let scout_index = app.state::<crate::commands::scene_scout::ActiveScoutIndex>();
+    pids.extend(scout_index.abort_all());
+
     for pid in pids {
         let _ = kill_process_tree(pid);
+    }
+
+    // reap killed sidecars so no zombie entries linger during shutdown
+    for (_, mut proc) in sidecar_procs {
+        let _ = proc.child.kill();
+        let _ = proc.child.wait();
     }
 
     // clear the presence first so no ghost "playing amverge" stays on the profile
     commands::discord::shutdown(app);
 
-    // kill active scene scout daemon worker
+    // kill active scene scout daemon worker process group even if its async mutex is contended
     let scout_worker = app.state::<crate::commands::scene_scout::SceneScoutWorkerState>();
-    if let Ok(mut guard) = scout_worker.inner.try_lock() {
-        if let Some(mut session) = guard.take() {
-            let _ = session.child.start_kill();
-        }
-    };
-
-    let scout_index = app.state::<crate::commands::scene_scout::ActiveScoutIndex>();
-    if let Some(pid) = take_pid(&scout_index.pid) {
-        let _ = kill_process_tree(pid);
-    }
+    scout_worker.kill_on_exit();
 }

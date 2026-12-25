@@ -6,15 +6,19 @@ mod queue;
 mod types;
 mod worker;
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::utils::ffmpeg::resolve_bundled_tool;
 use crate::utils::logging::{console_log, emit_console_log, sanitize_for_console};
 use crate::utils::paths::file_name_only;
-use crate::utils::process::{apply_no_window, bind_to_app_lifetime, kill_process_tree_async};
+use crate::utils::process::{
+    apply_no_window, bind_to_app_lifetime, kill_process_tree_async, output_bound,
+};
 use cli::{
     fast_list_videos_batch, forward_stderr, read_json_lines, scout_json, scout_root, spawn_scout,
     TempFile,
@@ -31,33 +35,67 @@ pub use worker::SceneScoutWorkerState;
 /// what an aborted scout run returns; the frontend treats it as a stop, not a failure
 pub const SCOUT_CANCELED: &str = "Canceled.";
 
-/// the foreground scout run (add episode, generate thumbnails) the progress window's abort stops
+/// every active foreground scout run (add episode, generate thumbnails), tracked with per-run cancel
+/// flags so overlapping jobs never clobber one another or leak PIDs on early `?` returns
 #[derive(Default, Clone)]
 pub struct ActiveScoutIndex {
-    pub pid: Arc<Mutex<Option<u32>>>,
-    /// set by abort, so a killed run reports `SCOUT_CANCELED` instead of failing or retrying on the cli
-    pub canceled: Arc<AtomicBool>,
+    runs: Arc<Mutex<HashMap<u32, Arc<AtomicBool>>>>,
 }
 
-impl ActiveScoutIndex {
-    fn start(&self, pid: u32) {
-        self.canceled.store(false, Ordering::SeqCst);
-        if let Ok(mut lock) = self.pid.lock() {
-            *lock = Some(pid);
-        }
-    }
+struct ScoutIndexGuard {
+    runs: Arc<Mutex<HashMap<u32, Arc<AtomicBool>>>>,
+    pid: u32,
+    canceled: Arc<AtomicBool>,
+}
 
-    /// forgets `pid` once its run is over (a later run may already own the slot)
-    fn finish(&self, pid: u32) {
-        if let Ok(mut lock) = self.pid.lock() {
-            if *lock == Some(pid) {
-                *lock = None;
+impl ScoutIndexGuard {
+    fn was_canceled(&self) -> bool {
+        self.canceled.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for ScoutIndexGuard {
+    fn drop(&mut self) {
+        if self.pid != 0 {
+            if let Ok(mut runs) = self.runs.lock() {
+                // remove only if this guard's cancel flag is still the registered one for `pid`
+                let same_run = runs
+                    .get(&self.pid)
+                    .is_some_and(|flag| Arc::ptr_eq(flag, &self.canceled));
+                if same_run {
+                    runs.remove(&self.pid);
+                }
             }
         }
     }
+}
 
-    fn was_canceled(&self) -> bool {
-        self.canceled.load(Ordering::SeqCst)
+impl ActiveScoutIndex {
+    fn register(&self, pid: u32) -> ScoutIndexGuard {
+        let canceled = Arc::new(AtomicBool::new(false));
+        if pid != 0 {
+            if let Ok(mut runs) = self.runs.lock() {
+                runs.insert(pid, Arc::clone(&canceled));
+            }
+        }
+        ScoutIndexGuard {
+            runs: Arc::clone(&self.runs),
+            pid,
+            canceled,
+        }
+    }
+
+    /// marks every active scout run as canceled and drains their PIDs for killing
+    pub fn abort_all(&self) -> Vec<u32> {
+        let Ok(mut runs) = self.runs.lock() else {
+            return Vec::new();
+        };
+        let mut pids = Vec::with_capacity(runs.len());
+        for (pid, flag) in runs.drain() {
+            flag.store(true, Ordering::SeqCst);
+            pids.push(pid);
+        }
+        pids
     }
 }
 
@@ -170,14 +208,21 @@ pub async fn scout_list_videos_batch(
     let root = scout_root(&app, custom_path.as_deref())?;
     let dbs_cl = databases.clone();
     let root_cl = root.clone();
-    if let Ok(Some(map)) = tokio::task::spawn_blocking(move || try_read_videos_batch_v4(&root_cl, &dbs_cl)).await {
-        return Ok(map);
+    let (mut out, unresolved) =
+        tokio::task::spawn_blocking(move || try_read_videos_batch_v4(&root_cl, &dbs_cl))
+            .await
+            .map_err(|e| format!("scout_list_videos_batch task panicked: {e}"))?;
+
+    if unresolved.is_empty() {
+        return Ok(out);
     }
-    if let Some(map) = fast_list_videos_batch(&app, &root, &databases).await {
-        return Ok(map);
+
+    if let Some(fallback_map) = fast_list_videos_batch(&app, &root, &unresolved).await {
+        out.extend(fallback_map);
+        return Ok(out);
     }
-    let mut out = std::collections::HashMap::with_capacity(databases.len());
-    for db in databases {
+
+    for db in unresolved {
         let v = scout_json::<VideosEnvelope>(&app, &["videos", &db, "--root", &root])
             .await
             .map(|e| e.videos)
@@ -249,9 +294,7 @@ pub async fn scout_generate_thumbnails(
         args.push("--missing-only");
     }
     let (mut child, child_pid) = spawn_scout(&app, "generate-thumbnails", &args)?;
-    if report_progress {
-        active_index.start(child_pid);
-    }
+    let run_guard = report_progress.then(|| active_index.register(child_pid));
 
     let stderr = child.stderr.take().ok_or("Scene Scout produced no stderr stream.")?;
     let (stderr_task, _) = forward_stderr(&app, stderr);
@@ -271,13 +314,11 @@ pub async fn scout_generate_thumbnails(
     let _ = stderr_task.await;
 
     // a stop is a pause: finished episodes are saved, and the next run skips them
-    if report_progress {
-        active_index.finish(child_pid);
-        if active_index.was_canceled() {
-            console_log("SCOUT|abort", "generate-thumbnails paused");
-            return Err(SCOUT_CANCELED.to_string());
-        }
+    if run_guard.as_ref().is_some_and(ScoutIndexGuard::was_canceled) {
+        console_log("SCOUT|abort", "generate-thumbnails paused");
+        return Err(SCOUT_CANCELED.to_string());
     }
+    drop(run_guard);
 
     if let Some(message) = run.error {
         return Err(message);
@@ -303,7 +344,7 @@ pub async fn scout_search(
         let gpu_standby = args.gpu_standby.unwrap_or(true);
         let session = {
             let mut worker_guard = worker_state.inner.lock().await;
-            ensure_worker(
+            let handle = ensure_worker(
                 &app,
                 &mut worker_guard,
                 &root,
@@ -312,7 +353,9 @@ pub async fn scout_search(
                 true,
                 false,
             )
-            .await
+            .await;
+            worker_state.sync_active_pid(&worker_guard);
+            handle
         };
         if let Some(session) = session {
             let req = serde_json::json!({
@@ -356,11 +399,21 @@ pub async fn scout_search(
                 }
                 Err(e) => {
                     console_log("SCOUT|daemon", &format!("daemon request failed: {e}, falling back to CLI"));
-                    let mut worker_guard = worker_state.inner.lock().await;
-                    if worker_guard.as_ref().is_some_and(|s| s.handle.pid == session.pid && !s.handle.is_alive()) {
-                        if let Some(mut old) = worker_guard.take() {
-                            let _ = old.child.kill().await;
+                    let old_session = {
+                        let mut worker_guard = worker_state.inner.lock().await;
+                        if worker_guard
+                            .as_ref()
+                            .is_some_and(|s| s.handle.pid == session.pid && !s.handle.is_alive())
+                        {
+                            let taken = worker_guard.take();
+                            worker_state.clear_active_pid();
+                            taken
+                        } else {
+                            None
                         }
+                    };
+                    if let Some(mut old) = old_session {
+                        old.shutdown().await;
                     }
                 }
             }
@@ -438,7 +491,13 @@ pub async fn scout_unload_model(
     _custom_path: Option<String>,
     worker_state: State<'_, SceneScoutWorkerState>,
 ) -> Result<bool, String> {
-    let Some(mut session) = worker_state.inner.lock().await.take() else {
+    let taken = {
+        let mut guard = worker_state.inner.lock().await;
+        let s = guard.take();
+        worker_state.clear_active_pid();
+        s
+    };
+    let Some(mut session) = taken else {
         return Ok(false);
     };
     console_log("SCOUT|daemon", "unloading model and terminating daemon");
@@ -468,35 +527,49 @@ pub async fn scout_prewarm(
         standby,
     )
     .await;
+    worker_state.sync_active_pid(&worker_guard);
     Ok(handle.is_some())
 }
 
-/// probes a clip's duration in milliseconds via ffprobe for pre-cut single-scene indexing
-async fn probe_duration_ms(app: &AppHandle, video_path: &str) -> u64 {
-    let Ok(ffprobe) = resolve_bundled_tool(app, "ffprobe") else {
-        return 60_000;
-    };
-    let mut std_cmd = std::process::Command::new(ffprobe);
-    apply_no_window(&mut std_cmd);
-    std_cmd.args([
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        video_path,
-    ]);
-    let Ok(output) = tokio::process::Command::from(std_cmd).output().await else {
-        return 60_000;
-    };
-    let text = String::from_utf8_lossy(&output.stdout);
-    let secs = text.trim().parse::<f64>().unwrap_or(0.0);
-    if secs.is_finite() && secs > 0.0 {
-        (secs * 1000.0).round().max(100.0) as u64
-    } else {
-        60_000
-    }
+/// probes a clip's duration in milliseconds via ffprobe (format then stream fallback) for single-scene indexing
+async fn probe_duration_ms(app: &AppHandle, video_path: &str) -> Result<u64, String> {
+    let ffprobe = resolve_bundled_tool(app, "ffprobe")?;
+    let path_owned = video_path.to_string();
+    tokio::task::spawn_blocking(move || -> Result<u64, String> {
+        for entries in ["format=duration", "stream=duration"] {
+            let mut cmd = std::process::Command::new(&ffprobe);
+            apply_no_window(&mut cmd);
+            cmd.args([
+                "-v",
+                "error",
+                "-show_entries",
+                entries,
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                &path_owned,
+            ]);
+            let Ok(output) = output_bound(&mut cmd) else {
+                continue;
+            };
+            if !output.status.success() {
+                continue;
+            }
+            let text = String::from_utf8_lossy(&output.stdout);
+            for line in text.lines() {
+                if let Ok(secs) = line.trim().parse::<f64>() {
+                    if secs.is_finite() && secs > 0.0 {
+                        return Ok((secs * 1000.0).round().max(100.0) as u64);
+                    }
+                }
+            }
+        }
+        Err(format!(
+            "Could not probe duration for '{}' (single-scene indexing requires a readable video duration).",
+            file_name_only(&path_owned)
+        ))
+    })
+    .await
+    .map_err(|e| format!("ffprobe duration task panicked: {e}"))?
 }
 
 /// indexes a video, streaming progress to the webview as `scout_progress`
@@ -533,7 +606,7 @@ pub async fn scout_add_video(
     let db_name = file_name_only(&database);
     let mut scenes = scenes.filter(|s| !s.is_empty());
     if scenes.is_none() && method == "single_scene" {
-        let dur_ms = probe_duration_ms(&app, &video_path).await;
+        let dur_ms = probe_duration_ms(&app, &video_path).await?;
         scenes = Some(vec![[0, dur_ms]]);
     }
     let scene_cache_dir = if let Some(raw_id) = episode_cache_id.as_deref() {
@@ -566,7 +639,7 @@ pub async fn scout_add_video(
         let gpu_standby = gpu_standby.unwrap_or(true);
         let session = {
             let mut worker_guard = worker_state.inner.lock().await;
-            ensure_worker(
+            let handle = ensure_worker(
                 &app,
                 &mut worker_guard,
                 &root,
@@ -575,12 +648,14 @@ pub async fn scout_add_video(
                 false,
                 false,
             )
-            .await
+            .await;
+            worker_state.sync_active_pid(&worker_guard);
+            handle
         };
         if let Some(session) = session {
             let child_pid = session.pid;
             console_log("SCOUT|pid", &format!("pid={child_pid}"));
-            active_index.start(child_pid);
+            let run_guard = active_index.register(child_pid);
 
             let req = serde_json::json!({
                 "action": "add",
@@ -597,7 +672,8 @@ pub async fn scout_add_video(
                 "append": append.unwrap_or(false),
             });
             let res = session.send_request_streaming(req, emit_progress).await;
-            active_index.finish(child_pid);
+            let was_canceled = run_guard.was_canceled();
+            drop(run_guard);
 
             match res {
                 Ok(resp) => {
@@ -610,14 +686,21 @@ pub async fn scout_add_video(
                     return Ok(scenes);
                 }
                 Err(e) => {
-                    let mut worker_guard = worker_state.inner.lock().await;
-                    if worker_guard.as_ref().is_some_and(|s| s.handle.pid == session.pid) {
-                        if let Some(mut old) = worker_guard.take() {
-                            let _ = old.child.kill().await;
+                    let old_session = {
+                        let mut worker_guard = worker_state.inner.lock().await;
+                        if worker_guard.as_ref().is_some_and(|s| s.handle.pid == session.pid) {
+                            let taken = worker_guard.take();
+                            worker_state.clear_active_pid();
+                            taken
+                        } else {
+                            None
                         }
+                    };
+                    if let Some(mut old) = old_session {
+                        old.shutdown().await;
                     }
                     // an abort kills the daemon too; that is a stop, not a reason to index again on the cli
-                    if active_index.was_canceled() {
+                    if was_canceled {
                         console_log("SCOUT|abort", &format!("add canceled video={video_name}"));
                         return Err(SCOUT_CANCELED.to_string());
                     }
@@ -665,7 +748,7 @@ pub async fn scout_add_video(
     }
     let (mut child, child_pid) = spawn_scout(&app, "add", &args)?;
     console_log("SCOUT|pid", &format!("pid={child_pid}"));
-    active_index.start(child_pid);
+    let run_guard = active_index.register(child_pid);
 
     let stderr = child.stderr.take().ok_or("Indexing produced no stderr stream.")?;
     let (stderr_task, stderr_accum) = forward_stderr(&app, stderr);
@@ -676,9 +759,10 @@ pub async fn scout_add_video(
 
     let status = child.wait().await.map_err(|e| format!("Indexing failed to finish: {e}"))?;
     let _ = stderr_task.await;
-    active_index.finish(child_pid);
+    let was_canceled = run_guard.was_canceled();
+    drop(run_guard);
 
-    if active_index.was_canceled() {
+    if was_canceled {
         console_log("SCOUT|abort", &format!("add canceled video={video_name}"));
         return Err(SCOUT_CANCELED.to_string());
     }
@@ -706,20 +790,35 @@ pub async fn scout_add_video(
 
 #[tauri::command]
 pub async fn abort_scout_index(active_index: State<'_, ActiveScoutIndex>) -> Result<(), String> {
-    let Some(pid) = active_index.pid.lock().map_err(|e| e.to_string())?.take() else {
+    let pids = active_index.abort_all();
+    if pids.is_empty() {
         console_log("SCOUT|abort", "no active scout indexing process to kill");
         return Ok(());
-    };
-    active_index.canceled.store(true, Ordering::SeqCst);
+    }
 
     // killed without the daemon lock, which a daemon add holds until the daemon dies
-    console_log("SCOUT|abort", &format!("killing indexing process tree pid={pid}"));
-    let result = kill_process_tree_async(pid).await?;
-    if result.status.success() {
-        console_log("SCOUT|abort", &format!("killed scout indexing pid={pid} ok"));
-    } else {
-        let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
-        console_log("SCOUT|abort", &format!("kill scout indexing pid={pid} failed: {stderr}"));
+    let mut first_error: Option<String> = None;
+    for pid in pids {
+        console_log("SCOUT|abort", &format!("killing indexing process tree pid={pid}"));
+        match kill_process_tree_async(pid).await {
+            Ok(result) => {
+                if result.status.success() {
+                    console_log("SCOUT|abort", &format!("killed scout indexing pid={pid} ok"));
+                } else {
+                    let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
+                    console_log("SCOUT|abort", &format!("kill scout indexing pid={pid} failed: {stderr}"));
+                }
+            }
+            Err(e) => {
+                console_log("SCOUT|abort", &format!("kill scout indexing pid={pid} error: {e}"));
+                if first_error.is_none() {
+                    first_error = Some(e);
+                }
+            }
+        }
+    }
+    if let Some(err) = first_error {
+        return Err(err);
     }
     Ok(())
 }
@@ -731,6 +830,9 @@ pub async fn extract_scout_thumbnail_memory(
     video_path: String,
     timestamp_sec: f64,
 ) -> Result<Option<String>, String> {
+    if !timestamp_sec.is_finite() {
+        return Ok(None);
+    }
     let input_path = std::path::PathBuf::from(&video_path);
     if !input_path.is_file() {
         return Ok(None);
@@ -819,27 +921,75 @@ pub async fn scout_save_temp_query_image(
         .await
         .map_err(|e| format!("Could not create query image cache directory: {e}"))?;
 
-    // Clean older pasted query images so temp files do not accumulate across searches.
+    // Prune stale pasted query images (> 5 min old) without deleting active concurrent searches.
+    const STALE_QUERY_IMAGE_AGE: Duration = Duration::from_secs(300);
+    let now = SystemTime::now();
     if let Ok(mut entries) = tokio::fs::read_dir(&query_dir).await {
         while let Ok(Some(entry)) = entries.next_entry().await {
             if entry
                 .file_name()
                 .to_str()
-                .map_or(false, |name| name.starts_with("pasted_"))
+                .is_some_and(|name| name.starts_with("pasted_"))
             {
-                let _ = tokio::fs::remove_file(entry.path()).await;
+                let is_stale = entry
+                    .metadata()
+                    .await
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|mtime| now.duration_since(mtime).ok())
+                    .is_some_and(|age| age > STALE_QUERY_IMAGE_AGE);
+                if is_stale {
+                    let _ = tokio::fs::remove_file(entry.path()).await;
+                }
             }
         }
     }
 
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let stamp = now
+        .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let dest = query_dir.join(format!("pasted_{stamp}.{safe_ext}"));
+    let uniq = uuid::Uuid::new_v4().simple();
+    let dest = query_dir.join(format!("pasted_{stamp}_{uniq}.{safe_ext}"));
     tokio::fs::write(&dest, &bytes)
         .await
         .map_err(|e| format!("Could not save reference image: {e}"))?;
 
     Ok(dest.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_scout_index_tracks_overlapping_runs_and_cleans_up_on_drop() {
+        let active = ActiveScoutIndex::default();
+        let g1 = active.register(1001);
+        let g2 = active.register(1002);
+
+        // Dropping g1 leaves g2 registered
+        drop(g1);
+        let remaining = active.abort_all();
+        assert_eq!(remaining, vec![1002]);
+        assert!(g2.was_canceled());
+    }
+
+    #[test]
+    fn active_scout_index_abort_marks_all_concurrent_runs_canceled() {
+        let active = ActiveScoutIndex::default();
+        let g1 = active.register(2001);
+        let g2 = active.register(2002);
+
+        let mut aborted = active.abort_all();
+        aborted.sort_unstable();
+        assert_eq!(aborted, vec![2001, 2002]);
+        assert!(g1.was_canceled());
+        assert!(g2.was_canceled());
+
+        // Starting a third run after abort does not clear earlier runs' cancel flags
+        let g3 = active.register(2003);
+        assert!(g1.was_canceled());
+        assert!(!g3.was_canceled());
+    }
 }
