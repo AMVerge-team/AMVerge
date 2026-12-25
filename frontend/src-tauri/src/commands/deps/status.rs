@@ -15,7 +15,7 @@ use crate::utils::sidecar::{
     uv_cache_dir, uv_python_dir,
 };
 
-use super::packs::{GPU_DECODE_MIN_COMPUTE, PACKS};
+use super::packs::{has_required_dist, GPU_DECODE_MIN_COMPUTE, PACKS};
 
 /// `absent` claims there is no gpu; `unknown` admits the probe could not run
 #[derive(Serialize, Clone, Copy, PartialEq, Eq)]
@@ -464,61 +464,176 @@ pub(crate) fn nvidia_gpu_name() -> Option<String> {
 }
 
 /// Map an AMD Radeon display adapter description and PCI device ID to a TheRock `device-gfx*` extra.
-/// Returns `None` for non-AMD or unsupported legacy adapters so CPU fallback stays intact.
+/// Returns `None` for non-AMD or unsupported legacy adapters (Polaris/Vega/HD/FirePro) so CPU fallback stays intact.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Option<&str>) -> Option<&'static str> {
     let lower = desc.trim().to_ascii_lowercase();
-    let is_amd_vendor = matching_device_id
-        .map(|id| id.to_ascii_uppercase().contains("VEN_1002"))
-        .unwrap_or(false);
+    let dev_upper = matching_device_id.unwrap_or("").to_ascii_uppercase();
+    let is_amd_vendor = dev_upper.contains("VEN_1002");
     if !is_amd_vendor && !lower.contains("amd") && !lower.contains("radeon") {
         return None;
     }
 
-    // Check PCI device IDs first where unambiguous, then marketing names.
-    let dev_upper = matching_device_id.unwrap_or("").to_ascii_uppercase();
-    // RDNA4 (Navi 48 -> gfx1201, Navi 44 -> gfx1200)
-    if lower.contains("9070")
-        || lower.contains("r9700")
-        || lower.contains("r9600")
-        || dev_upper.contains("DEV_7550")
-        || dev_upper.contains("DEV_7551")
-        || dev_upper.contains("DEV_7552")
+    // Check verified AMD PCI Device IDs first (gated on VEN_1002 so other vendors sharing a device
+    // hex code can never false-match). This is unambiguous even when DriverDesc is generic
+    // "AMD Radeon(TM) Graphics" on APUs, and disambiguates Krackan 1 vs Krackan 2 840M/820M.
+    if is_amd_vendor {
+        // RDNA4: Navi 48 -> gfx1201, Navi 44 -> gfx1200
+        if ["DEV_7550", "DEV_7551", "DEV_7552"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1201");
+        }
+        if dev_upper.contains("DEV_7590") {
+            return Some("device-gfx1200");
+        }
+        // RDNA3.5: Strix Halo -> gfx1151, Strix Point -> gfx1150, Krackan -> gfx1152, Krackan2 -> gfx1153
+        if dev_upper.contains("DEV_1586") {
+            return Some("device-gfx1151");
+        }
+        if dev_upper.contains("DEV_150E") {
+            return Some("device-gfx1150");
+        }
+        if dev_upper.contains("DEV_1114") {
+            return Some("device-gfx1152");
+        }
+        if dev_upper.contains("DEV_1902") {
+            return Some("device-gfx1153");
+        }
+        // RDNA3: Navi 31 -> gfx1100, Navi 32 -> gfx1101, Navi 33 -> gfx1102, Phoenix/Hawk Point -> gfx1103
+        if ["DEV_7448", "DEV_7449", "DEV_744A", "DEV_744B", "DEV_744C", "DEV_745E"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1100");
+        }
+        if ["DEV_7460", "DEV_7461", "DEV_7470", "DEV_747E"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1101");
+        }
+        if ["DEV_73F0", "DEV_7480", "DEV_7483", "DEV_7489", "DEV_7499", "DEV_749F"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1102");
+        }
+        if ["DEV_15BF", "DEV_15C8", "DEV_1900", "DEV_1901"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1103");
+        }
+        // RDNA2: Navi 21 -> gfx1030, Navi 22 -> gfx1031, Navi 23 -> gfx1032, Navi 24 -> gfx1034, Rembrandt -> gfx1035
+        if ["DEV_73A1", "DEV_73A3", "DEV_73A5", "DEV_73AF", "DEV_73BF"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1030");
+        }
+        if dev_upper.contains("DEV_73DF") {
+            return Some("device-gfx1031");
+        }
+        if ["DEV_73E1", "DEV_73E3", "DEV_73EF", "DEV_73FF"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1032");
+        }
+        if ["DEV_7421", "DEV_7422", "DEV_7423", "DEV_7424", "DEV_743F"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1034");
+        }
+        if ["DEV_1681", "DEV_164D"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1035");
+        }
+    }
+
+    // Reject legacy AMD families before matching marketing numbers (e.g. Radeon HD 7900 / 6800 / 5700,
+    // FirePro V7900, RX Vega 64, RX 580/480 Polaris) so unsupported hardware stays on safe CPU fallback.
+    if lower.contains(" hd ")
+        || lower.contains("firepro")
+        || lower.contains("mobility radeon")
+        || lower.contains("vega")
+        || lower.contains(" r5 ")
+        || lower.contains(" r7 ")
+        || lower.contains(" r9 ")
     {
+        return None;
+    }
+
+    // RDNA4 (Navi 48 -> gfx1201, Navi 44 -> gfx1200)
+    if lower.contains("9070") || lower.contains("r9700") || lower.contains("r9600") {
         return Some("device-gfx1201");
     }
-    if lower.contains("9060") || lower.contains("9050") || dev_upper.contains("DEV_7590") {
+    if lower.contains("9060") || lower.contains("9050") {
         return Some("device-gfx1200");
     }
 
-    // RDNA3.5 (Strix Halo / Strix Point / Krackan)
-    if lower.contains("8060s") || lower.contains("8050s") || lower.contains("8040s") {
+    // RDNA3.5 (Strix/Gorgon Halo, Strix/Gorgon Point, Krackan)
+    if lower.contains("8065s")
+        || lower.contains("8060s")
+        || lower.contains("8050s")
+        || lower.contains("8040s")
+    {
         return Some("device-gfx1151");
     }
     if lower.contains("890m") || lower.contains("880m") {
         return Some("device-gfx1150");
     }
-    if lower.contains("860m") || lower.contains("840m") {
+    if lower.contains("860m") || lower.contains("840m") || lower.contains("820m") {
         return Some("device-gfx1152");
-    }
-    if lower.contains("820m") {
-        return Some("device-gfx1153");
     }
 
     // RDNA3 (RX 7000 / PRO W7000 / 700M)
     if lower.contains("7900") || lower.contains("w7900") || lower.contains("w7800") {
         return Some("device-gfx1100");
     }
-    if lower.contains("7800") || lower.contains("7700") || lower.contains("w7700") || lower.contains("v710") {
-        return Some("device-gfx1101");
-    }
-    if lower.contains("7650") || lower.contains("7600") || lower.contains("w7600") || lower.contains("w7500") {
+    // Check Navi 33 mobile RX 7700S before Navi 32 desktop RX 7700 / 7700 XT
+    if lower.contains("7700s")
+        || lower.contains("7650")
+        || lower.contains("7600")
+        || lower.contains("w7600")
+        || lower.contains("w7500")
+        || lower.contains("w7400")
+    {
         return Some("device-gfx1102");
+    }
+    if lower.contains("7800")
+        || lower.contains("7700")
+        || lower.contains("w7700")
+        || lower.contains("v710")
+    {
+        return Some("device-gfx1101");
     }
     if lower.contains("780m") || lower.contains("760m") || lower.contains("740m") {
         return Some("device-gfx1103");
     }
 
-    // RDNA2 (RX 6000 / PRO W6000 / 600M)
+    // RDNA2 (RX 6000 / PRO W6000 / 600M - wheels available on stable.repo.amd.com/rocm/whl-next/)
+    // Check Navi 23 mobile RX 6800S / 6700S and Navi 22 mobile RX 6800M / 6850M before desktop 6800 / 6700
+    if lower.contains("6800s")
+        || lower.contains("6700s")
+        || lower.contains("6650")
+        || lower.contains("6600")
+        || lower.contains("w6600")
+    {
+        return Some("device-gfx1032");
+    }
+    if lower.contains("6850m")
+        || lower.contains("6800m")
+        || lower.contains("6750")
+        || lower.contains("6700")
+    {
+        return Some("device-gfx1031");
+    }
     if lower.contains("6950")
         || lower.contains("6900")
         || lower.contains("6800")
@@ -527,20 +642,18 @@ pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Opt
     {
         return Some("device-gfx1030");
     }
-    if lower.contains("6750") || lower.contains("6700") {
-        return Some("device-gfx1031");
-    }
-    if lower.contains("6650") || lower.contains("6600") || lower.contains("w6600") {
-        return Some("device-gfx1032");
-    }
-    if lower.contains("6550") || lower.contains("6500") || lower.contains("6400") || lower.contains("6300") {
+    if lower.contains("6550")
+        || lower.contains("6500")
+        || lower.contains("6400")
+        || lower.contains("6300")
+    {
         return Some("device-gfx1034");
     }
     if lower.contains("680m") || lower.contains("660m") {
         return Some("device-gfx1035");
     }
 
-    // RDNA1 (RX 5000)
+    // RDNA1 (RX 5000 - wheels available on stable.repo.amd.com/rocm/whl-next/)
     if lower.contains("5700") || lower.contains("5600") {
         return Some("device-gfx1010");
     }
@@ -548,12 +661,87 @@ pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Opt
         return Some("device-gfx1012");
     }
 
-    // Fallback for newer/unlisted discrete Radeon RX / PRO workstation boards
-    if lower.contains("radeon rx") || lower.contains("radeon pro") || lower.contains("radeon ai pro") {
-        return Some("device-all");
-    }
-
     None
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn rocm_extra_rank(extra: &str) -> (u8, u8) {
+    let is_discrete: u8 = if matches!(
+        extra,
+        "device-gfx1150"
+            | "device-gfx1151"
+            | "device-gfx1152"
+            | "device-gfx1153"
+            | "device-gfx1103"
+            | "device-gfx1035"
+    ) {
+        0
+    } else {
+        1
+    };
+    let gen: u8 = if extra.starts_with("device-gfx12") {
+        4
+    } else if extra.starts_with("device-gfx115") {
+        3
+    } else if extra.starts_with("device-gfx110") {
+        2
+    } else if extra.starts_with("device-gfx103") {
+        1
+    } else {
+        0
+    };
+    (is_discrete, gen)
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parse_reg_sz_value<'a>(trimmed: &'a str, key: &str) -> Option<&'a str> {
+    let rest = trimmed.strip_prefix(key)?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let (_, val) = rest.split_once("REG_SZ")?;
+    let val = val.trim();
+    (!val.is_empty()).then_some(val)
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn parse_windows_display_registry_for_rocm(stdout: &str) -> Option<(String, &'static str)> {
+    let mut current_desc: Option<String> = None;
+    let mut current_dev_id: Option<String> = None;
+    let mut best: Option<((u8, u8), String, &'static str)> = None;
+
+    let flush_adapter = |desc: Option<String>,
+                         dev_id: Option<String>,
+                         best: &mut Option<((u8, u8), String, &'static str)>| {
+        let Some(name) = desc else { return };
+        let Some(extra) = amd_rocm_gfx_extra_for_adapter(&name, dev_id.as_deref()) else {
+            return;
+        };
+        let rank = rocm_extra_rank(extra);
+        match best {
+            None => *best = Some((rank, name, extra)),
+            Some((prev_rank, _, _)) if rank > *prev_rank => {
+                *best = Some((rank, name, extra));
+            }
+            _ => {}
+        }
+    };
+
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("HKEY_") {
+            flush_adapter(current_desc.take(), current_dev_id.take(), &mut best);
+            continue;
+        }
+        if let Some(val) = parse_reg_sz_value(trimmed, "DriverDesc") {
+            current_desc = Some(val.to_string());
+        } else if let Some(val) = parse_reg_sz_value(trimmed, "MatchingDeviceId") {
+            current_dev_id = Some(val.to_string());
+        }
+    }
+    flush_adapter(current_desc, current_dev_id, &mut best);
+
+    best.map(|(_, name, extra)| (name, extra))
 }
 
 #[cfg(windows)]
@@ -570,49 +758,7 @@ pub(crate) fn windows_amd_rocm_probe() -> Option<(String, &'static str)> {
         return None;
     }
 
-    let mut current_desc: Option<String> = None;
-    let mut current_dev_id: Option<String> = None;
-    let mut best: Option<(bool, String, &'static str)> = None;
-
-    let flush_adapter = |desc: Option<String>,
-                         dev_id: Option<String>,
-                         best: &mut Option<(bool, String, &'static str)>| {
-        let Some(name) = desc else { return };
-        let Some(extra) = amd_rocm_gfx_extra_for_adapter(&name, dev_id.as_deref()) else {
-            return;
-        };
-        let is_discrete = !matches!(
-            extra,
-            "device-gfx1150" | "device-gfx1151" | "device-gfx1152" | "device-gfx1153" | "device-gfx1103" | "device-gfx1035"
-        );
-        match best {
-            None => *best = Some((is_discrete, name, extra)),
-            Some((prev_discrete, _, _)) if is_discrete && !*prev_discrete => {
-                *best = Some((is_discrete, name, extra));
-            }
-            _ => {}
-        }
-    };
-
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("HKEY_") {
-            flush_adapter(current_desc.take(), current_dev_id.take(), &mut best);
-            continue;
-        }
-        if let Some((_, val)) = trimmed.split_once("DriverDesc") {
-            if let Some((_, reg_val)) = val.split_once("REG_SZ") {
-                current_desc = Some(reg_val.trim().to_string());
-            }
-        } else if let Some((_, val)) = trimmed.split_once("MatchingDeviceId") {
-            if let Some((_, reg_val)) = val.split_once("REG_SZ") {
-                current_dev_id = Some(reg_val.trim().to_string());
-            }
-        }
-    }
-    flush_adapter(current_desc, current_dev_id, &mut best);
-
-    best.map(|(_, name, extra)| (name, extra))
+    parse_windows_display_registry_for_rocm(&String::from_utf8_lossy(&output.stdout))
 }
 
 #[cfg(not(windows))]
@@ -779,7 +925,7 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
                     let ok = pack
                         .requires
                         .iter()
-                        .all(|dist| installed.contains_key(&dist.to_lowercase()));
+                        .all(|dist| has_required_dist(&installed, dist));
                     packs.insert(pack.id.to_string(), ok);
                 }
                 torch_version = installed.get("torch").cloned();
@@ -898,6 +1044,7 @@ mod disk_usage_tests {
 
     #[test]
     fn maps_windows_amd_adapters_to_therock_gfx_extras() {
+        // RDNA4
         assert_eq!(
             amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 9060 XT", Some("PCI\\VEN_1002&DEV_7590")),
             Some("device-gfx1200")
@@ -907,21 +1054,159 @@ mod disk_usage_tests {
             Some("device-gfx1201")
         );
         assert_eq!(
-            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6650 XT", Some("PCI\\VEN_1002&DEV_73EF")),
-            Some("device-gfx1032")
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon AI PRO R9700", Some("PCI\\VEN_1002&DEV_7551")),
+            Some("device-gfx1201")
         );
+
+        // RDNA3.5 (including 8065S, 820M -> gfx1152, and PCI ID disambiguation for Krackan1 vs Krackan2)
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon 8065S Graphics", Some("PCI\\VEN_1002&DEV_1586")),
+            Some("device-gfx1151")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_150E")),
+            Some("device-gfx1150")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon 820M Graphics", None),
+            Some("device-gfx1152")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon 840M Graphics", Some("PCI\\VEN_1002&DEV_1114")),
+            Some("device-gfx1152")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon 840M Graphics", Some("PCI\\VEN_1002&DEV_1902")),
+            Some("device-gfx1153")
+        );
+
+        // RDNA3 (including RX 7700S -> Navi 33 gfx1102, not Navi 32 gfx1101)
         assert_eq!(
             amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 7900 XTX", Some("PCI\\VEN_1002&DEV_744C")),
             Some("device-gfx1100")
         );
         assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 7800 XT", Some("PCI\\VEN_1002&DEV_747E")),
+            Some("device-gfx1101")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 7700S", None),
+            Some("device-gfx1102")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_15BF")),
+            Some("device-gfx1103")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_1901")),
+            Some("device-gfx1103")
+        );
+
+        // RDNA2 (desktop + mobile Navi 22/23 disambiguation + PCI IDs)
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6650 XT", Some("PCI\\VEN_1002&DEV_73EF")),
+            Some("device-gfx1032")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6800S", None),
+            Some("device-gfx1032")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6700S", None),
+            Some("device-gfx1032")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6800M", None),
+            Some("device-gfx1031")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6850M XT", None),
+            Some("device-gfx1031")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6800 XT", Some("PCI\\VEN_1002&DEV_73BF")),
+            Some("device-gfx1030")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_1681")),
+            Some("device-gfx1035")
+        );
+        // Non-AMD vendor sharing a hex device ID must not false-match AMD
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("Intel(R) Arc Graphics", Some("PCI\\VEN_8086&DEV_7590")),
+            None
+        );
+
+        // Unsupported legacy AMD adapters and non-AMD cards must return None (safe CPU fallback)
+        assert_eq!(
             amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_164E")),
+            None
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("Radeon RX 580 Series", Some("PCI\\VEN_1002&DEV_67DF")),
+            None
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX Vega 64", Some("PCI\\VEN_1002&DEV_687F")),
+            None
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon HD 7900 Series", Some("PCI\\VEN_1002&DEV_6798")),
+            None
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD FirePro V7900", Some("PCI\\VEN_1002&DEV_6704")),
             None
         );
         assert_eq!(
             amd_rocm_gfx_extra_for_adapter("NVIDIA GeForce RTX 4070", Some("PCI\\VEN_10DE&DEV_2786")),
             None
         );
+    }
+
+    #[test]
+    fn parses_windows_display_registry_preferring_discrete_and_newer_amd_gpu() {
+        let reg_output = r"
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000
+    DriverDesc    REG_SZ    AMD Radeon 780M Graphics
+    MatchingDeviceId    REG_SZ    PCI\VEN_1002&DEV_15BF&SUBSYS_00000000
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001
+    DriverDesc    REG_SZ    AMD Radeon RX 6650 XT
+    MatchingDeviceId    REG_SZ    PCI\VEN_1002&DEV_73EF&SUBSYS_00000000
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0002
+    DriverDesc    REG_SZ    AMD Radeon RX 9060 XT
+    MatchingDeviceId    REG_SZ    PCI\VEN_1002&DEV_7590&SUBSYS_00000000
+    FakeDriverDesc    REG_SZ    Radeon RX 580 Series
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0002\UMD
+    OtherKey    REG_SZ    1
+";
+        assert_eq!(
+            parse_windows_display_registry_for_rocm(reg_output),
+            Some(("AMD Radeon RX 9060 XT".to_string(), "device-gfx1200"))
+        );
+
+        let unsupported_only = r"
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000
+    DriverDesc    REG_SZ    Radeon RX 580 Series
+    MatchingDeviceId    REG_SZ    PCI\VEN_1002&DEV_67DF
+";
+        assert_eq!(parse_windows_display_registry_for_rocm(unsupported_only), None);
+    }
+
+    #[test]
+    fn onnxruntime_directml_satisfies_onnxruntime_pack_requirements() {
+        let mut installed = HashMap::new();
+        installed.insert("torch".to_string(), "2.15.0+rocm10.2.0".to_string());
+        installed.insert("spandrel".to_string(), "0.4.2".to_string());
+        installed.insert("onnxruntime-directml".to_string(), "1.24.4".to_string());
+        installed.insert("opencv-python-headless".to_string(), "4.11.0".to_string());
+
+        let upscale = super::super::packs::pack_by_id("upscale").unwrap();
+        assert!(upscale.requires.iter().all(|d| has_required_dist(&installed, d)));
+        assert!(!has_required_dist(&installed, "scipy"));
     }
 
     #[test]

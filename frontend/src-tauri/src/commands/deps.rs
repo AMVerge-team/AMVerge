@@ -113,7 +113,7 @@ pub(crate) fn removable_for_pack(
     target: &Pack,
     installed: &std::collections::HashMap<String, String>,
 ) -> Vec<&'static str> {
-    let has = |dist: &str| installed.contains_key(&dist.to_lowercase());
+    let has = |dist: &str| has_required_dist(installed, dist);
     let still_needed: Vec<&str> = PACKS
         .iter()
         .filter(|p| p.id != target.id && p.requires.iter().all(|d| has(d)))
@@ -123,7 +123,8 @@ pub(crate) fn removable_for_pack(
         .requires
         .iter()
         .copied()
-        .filter(|&d| d != "torch" && !still_needed.contains(&d) && has(d))
+        .filter(|&d| d != "torch" && !still_needed.contains(&d))
+        .flat_map(|d| installed_dist_names_for(installed, d))
         .collect()
 }
 
@@ -659,9 +660,7 @@ mod tests {
 
     fn is_installed(pack_id: &str, dists: &HashMap<String, String>) -> bool {
         let p = pack_by_id(pack_id).unwrap();
-        p.requires
-            .iter()
-            .all(|d| dists.contains_key(&d.to_lowercase()))
+        p.requires.iter().all(|d| has_required_dist(dists, d))
     }
 
     fn all_installed_env() -> HashMap<String, String> {
@@ -709,6 +708,51 @@ mod tests {
             }
             assert!(env.contains_key("torch"), "torch must remain until remove_ai_env");
         }
+    }
+
+    #[test]
+    fn onnxruntime_directml_is_preserved_and_uninstalled_only_when_no_pack_needs_it() {
+        let mut env = all_installed_env();
+        env.remove("onnxruntime");
+        env.insert("onnxruntime-directml".to_string(), "1.24.4".to_string());
+
+        assert_eq!(
+            preserved_onnxruntime_alt(&env),
+            Some(("onnxruntime-directml", "1.24.4".to_string()))
+        );
+        assert!(is_installed("upscale", &env));
+        assert!(is_installed("vocals", &env));
+        assert!(is_installed("characters", &env));
+
+        // Removing upscale while vocals & characters still exist must keep onnxruntime-directml
+        let rem_upscale = removable_for_pack(pack_by_id("upscale").unwrap(), &env);
+        assert!(rem_upscale.contains(&"spandrel"));
+        assert!(!rem_upscale.contains(&"onnxruntime-directml"));
+        for d in rem_upscale {
+            env.remove(d);
+        }
+
+        // Removing vocals while characters still exists still keeps onnxruntime-directml
+        let rem_vocals = removable_for_pack(pack_by_id("vocals").unwrap(), &env);
+        assert!(rem_vocals.contains(&"scipy"));
+        assert!(!rem_vocals.contains(&"onnxruntime-directml"));
+        for d in rem_vocals {
+            env.remove(d);
+        }
+
+        // Removing the last onnxruntime consumer removes onnxruntime-directml cleanly
+        let rem_chars = removable_for_pack(pack_by_id("characters").unwrap(), &env);
+        assert!(rem_chars.contains(&"onnxruntime-directml"));
+        for d in rem_chars {
+            env.remove(d);
+        }
+        assert!(!env.contains_key("onnxruntime-directml"));
+        assert!(!is_installed("characters", &env));
+
+        // Plain onnxruntime alongside directml does not claim preservation
+        env.insert("onnxruntime".to_string(), "1.32.0".to_string());
+        env.insert("onnxruntime-directml".to_string(), "1.24.4".to_string());
+        assert_eq!(preserved_onnxruntime_alt(&env), None);
     }
 
     #[test]
