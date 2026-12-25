@@ -1,20 +1,32 @@
-# AMVerge -> DaVinci Resolve import.
+# AMVerge -> DaVinci Resolve import & direct timeline insertion bridge.
 #
-# Placeholders are substituted by davinci_resolve.rs before the script is written
-# to disk: __AMVERGE_MEDIA_JSON__ is a JSON array of absolute media paths (read
-# as a raw string, so Windows backslashes survive), __AMVERGE_APPEND_JSON__ is a
-# JSON boolean deciding whether the clips also land on a timeline.
+# Config is injected by davinci_resolve.rs via __AMVERGE_CONFIG_JSON__ (with
+# single quotes escaped as \u0027 so the raw triple-quoted literal cannot break).
 #
 # External scripting only answers on DaVinci Resolve Studio, with
 # Preferences > System > General > External scripting using = Local.
 
 import json
+import math
 import os
+import re
 import sys
 
-MEDIA_FILES = json.loads(r'''__AMVERGE_MEDIA_JSON__''')
-APPEND_TO_TIMELINE = json.loads(r'''__AMVERGE_APPEND_JSON__''')
+CONFIG_JSON = r'''__AMVERGE_CONFIG_JSON__'''
 TIMELINE_BASE_NAME = "AMVerge Import"
+DEFAULT_COMPOUND_NAME = "AMVerge Clips"
+RESULT_PREFIX = "AMVERGE_RESULT:"
+ERROR_PREFIX = "AMVERGE_RESOLVE_ERROR:"
+
+# Resolve reports standard NTSC frame rates rounded to 2-3 decimals (e.g. "23.976").
+# Snapping back to the exact 1000/1001 rationals avoids drift across long episodes/movies.
+STANDARD_NTSC_RATES = (
+    (23.976, 24000.0 / 1001.0),
+    (29.97, 30000.0 / 1001.0),
+    (47.952, 48000.0 / 1001.0),
+    (59.94, 60000.0 / 1001.0),
+    (119.88, 120000.0 / 1001.0),
+)
 
 
 def prepare_dll_search_path():
@@ -75,6 +87,21 @@ def norm(p):
     return os.path.normcase(os.path.normpath(str(p or ""))).replace("\\", "/")
 
 
+def path_keys(p):
+    """Normalized keys for both the given path and its realpath (handles macOS /var -> /private/var and symlinks)."""
+    raw = str(p or "").strip()
+    if not raw:
+        return []
+    keys = [norm(raw)]
+    try:
+        real = norm(os.path.realpath(raw))
+        if real and real not in keys:
+            keys.append(real)
+    except Exception:
+        pass
+    return keys
+
+
 def iter_clips(folder):
     if not folder:
         return
@@ -85,41 +112,128 @@ def iter_clips(folder):
             yield clip
 
 
+NON_SOURCE_CLIP_TYPES = (
+    "subclip",
+    "timeline",
+    "compound",
+    "multicam",
+    "fusion",
+    "generator",
+    "title",
+    "subtitle",
+)
+
+
+def is_source_media_clip(clip):
+    """True for full source media items; rejects SubClips/Timelines/Compounds
+    that share a File Path with the original media but cover a trimmed range."""
+    try:
+        clip_type = clip.GetClipProperty("Type")
+    except Exception:
+        clip_type = ""
+    text = str(clip_type or "").strip().lower()
+    if not text:
+        return True
+    return not any(kind in text for kind in NON_SOURCE_CLIP_TYPES)
+
+
+def clip_file_path(clip):
+    try:
+        props = clip.GetClipProperty() or {}
+        if isinstance(props, dict):
+            return props.get("File Path") or props.get("FilePath") or ""
+    except Exception:
+        pass
+    try:
+        return clip.GetClipProperty("File Path") or ""
+    except Exception:
+        return ""
+
+
+def index_clip(index, clip, extra_path=None):
+    if not clip or not is_source_media_clip(clip):
+        return
+    new_frames = clip_total_frames(clip) or 0
+    for p in (clip_file_path(clip), extra_path):
+        for key in path_keys(p):
+            if not key:
+                continue
+            existing = index.get(key)
+            if existing is None or new_frames > (clip_total_frames(existing) or 0):
+                index[key] = clip
+
+
 def clips_by_path(media_pool):
-    """Media Pool clips indexed by normalized file path, so an already-imported
-    clip is reused instead of duplicated."""
+    """Media Pool clips indexed by normalized file path (and realpath), so an
+    already-imported source clip is reused instead of duplicated."""
     index = {}
     try:
         root = media_pool.GetRootFolder()
     except Exception:
         return index
     for clip in iter_clips(root):
-        try:
-            props = clip.GetClipProperty() or {}
-            path = props.get("File Path") or props.get("FilePath") or ""
-        except Exception:
-            continue
-        key = norm(path)
-        if key and key not in index:
-            index[key] = clip
+        index_clip(index, clip)
     return index
 
 
-def import_media(media_pool, paths):
-    """ImportMedia is picky about its argument shape across Resolve versions:
-    plain paths first, then clip-info dicts, then one file at a time so a single
-    unreadable file cannot sink the whole batch. Returns the paths that failed."""
+def lookup_clip(known, path):
+    for key in path_keys(path):
+        if key in known:
+            return known[key]
+    return None
+
+
+def _as_list(value):
+    if not value:
+        return []
+    return list(value) if isinstance(value, (list, tuple)) else [value]
+
+
+def _try_media_storage_import(resolve, paths):
+    try:
+        storage = resolve.GetMediaStorage() if resolve else None
+    except Exception:
+        storage = None
+    if not storage:
+        return []
+    try:
+        return _as_list(storage.AddItemListToMediaPool(paths))
+    except Exception:
+        return []
+
+
+def import_media(resolve, media_pool, paths):
+    """Import paths into the Media Pool via ImportMedia (with MediaStorage and
+    clip-info fallbacks, then per-file retry so one bad file cannot sink the
+    batch). Returns (imported_pairs, failed_paths)."""
     if not paths:
-        return []
-    if media_pool.ImportMedia(paths):
-        return []
-    if media_pool.ImportMedia([{"FilePath": p} for p in paths]):
-        return []
+        return [], []
+
+    imported = _as_list(media_pool.ImportMedia(paths))
+    if not imported:
+        imported = _try_media_storage_import(resolve, paths)
+    if not imported:
+        imported = _as_list(media_pool.ImportMedia([{"FilePath": p} for p in paths]))
+
+    if imported:
+        pairs = []
+        if len(imported) == len(paths):
+            pairs = list(zip(paths, imported))
+        else:
+            pairs = [(None, clip) for clip in imported]
+        return pairs, []
+
+    pairs = []
     failed = []
     for p in paths:
-        if not media_pool.ImportMedia([p]):
+        one = _as_list(media_pool.ImportMedia([p]))
+        if not one:
+            one = _try_media_storage_import(resolve, [p])
+        if one:
+            pairs.append((p, one[0]))
+        else:
             failed.append(p)
-    return failed
+    return pairs, failed
 
 
 def timeline_names(project):
@@ -151,11 +265,135 @@ def unique_timeline_name(project, base):
     return "%s (%d)" % (base, len(taken) + 2)
 
 
+def parse_fps(raw):
+    """Parse Resolve FPS property strings/numbers into an exact float frame rate."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        val = float(raw)
+    else:
+        text = str(raw).strip().replace(",", ".")
+        if not text:
+            return None
+        frac = re.match(r"^(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)$", text)
+        if frac:
+            num, den = float(frac.group(1)), float(frac.group(2))
+            if den <= 0:
+                return None
+            val = num / den
+        else:
+            match = re.search(r"(\d+(?:\.\d+)?)", text)
+            if not match:
+                return None
+            val = float(match.group(1))
+    if not math.isfinite(val) or val <= 0:
+        return None
+    for display_rate, exact_rate in STANDARD_NTSC_RATES:
+        if abs(val - display_rate) <= 0.002:
+            return exact_rate
+    return val
+
+
+def parse_positive_int(raw):
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = int(float(str(raw).strip()))
+    except Exception:
+        return None
+    return val if val > 0 else None
+
+
 def clip_fps(item):
     try:
         return item.GetClipProperty("FPS")
     except Exception:
         return None
+
+
+def clip_total_frames(item):
+    try:
+        return parse_positive_int(item.GetClipProperty("Frames"))
+    except Exception:
+        return None
+
+
+def resolve_clip_fps(item, timeline, project):
+    """Resolve a clip's frame rate from its MediaPoolItem, falling back to the
+    timeline or project frame rate when metadata is absent."""
+    for candidate in (clip_fps(item),):
+        fps = parse_fps(candidate)
+        if fps is not None:
+            return fps
+    for owner in (timeline, project):
+        if not owner:
+            continue
+        try:
+            fps = parse_fps(owner.GetSetting("timelineFrameRate"))
+            if fps is not None:
+                return fps
+        except Exception:
+            pass
+    return None
+
+
+def parse_resolve_version(resolve):
+    """Return (major, minor) from Resolve.GetVersion(), or None if unavailable."""
+    try:
+        raw = resolve.GetVersion() if resolve else None
+    except Exception:
+        raw = None
+    if isinstance(raw, (list, tuple)) and len(raw) >= 2:
+        try:
+            return (int(raw[0]), int(raw[1]))
+        except Exception:
+            return None
+    if isinstance(raw, str):
+        parts = re.findall(r"\d+", raw)
+        if len(parts) >= 2:
+            return (int(parts[0]), int(parts[1]))
+    return None
+
+
+def uses_exclusive_end_frame(resolve):
+    """DaVinci Resolve 19.1+ treats AppendToTimeline clipInfo endFrame as an
+    exclusive half-open bound (duration = endFrame - startFrame); versions below
+    19.1 treated endFrame as inclusive (duration = endFrame - startFrame + 1)."""
+    ver = parse_resolve_version(resolve)
+    if ver is None:
+        return True
+    return ver >= (19, 1)
+
+
+def compute_frame_range(start_sec, end_sec, fps, total_frames=None, exclusive_end=True):
+    """Convert [start_sec, end_sec] into Resolve AppendToTimeline (startFrame, endFrame).
+
+    AppendToTimeline source frame indices are 0-based offsets from the first frame
+    of the media file (independent of Start TC such as 01:00:00:00) and are
+    expressed in the source clip's own FPS.
+    """
+    if start_sec is None and end_sec is None:
+        return None
+    if fps is None or not math.isfinite(fps) or fps <= 0:
+        raise RuntimeError("Could not determine source frame rate for timeline placement.")
+
+    raw_start = 0 if start_sec is None else max(0, int(round(float(start_sec) * fps)))
+    if end_sec is not None:
+        raw_end_excl = int(round(float(end_sec) * fps))
+    elif total_frames is not None and total_frames > 0:
+        raw_end_excl = total_frames
+    else:
+        return None
+
+    if total_frames is not None and total_frames > 0:
+        start_frame = min(raw_start, max(0, total_frames - 1))
+        end_excl = min(total_frames, max(start_frame + 1, raw_end_excl))
+    else:
+        start_frame = raw_start
+        end_excl = max(start_frame + 1, raw_end_excl)
+
+    end_frame = end_excl if exclusive_end else max(start_frame, end_excl - 1)
+    return (start_frame, end_frame)
 
 
 def ensure_timeline(project, media_pool, first_item):
@@ -183,24 +421,24 @@ def ensure_timeline(project, media_pool, first_item):
     return tl, True
 
 
-def append_items(media_pool, items):
+def append_items(media_pool, entries):
     """AppendToTimeline fails SILENTLY (empty return, no exception) on VFR
     sources, degenerate durations or a frame-rate mismatch, so the per-item
     retry is what tells a total failure from a partial one. Returns the timeline
     items that were created."""
-    appended = media_pool.AppendToTimeline(items)
+    appended = [it for it in _as_list(media_pool.AppendToTimeline(entries)) if it]
     if appended:
-        return list(appended) if isinstance(appended, list) else [appended]
+        return appended
     placed = []
-    for item in items:
-        one = media_pool.AppendToTimeline([item])
+    for entry in entries:
+        one = [it for it in _as_list(media_pool.AppendToTimeline([entry])) if it]
         if one:
-            placed.extend(one if isinstance(one, list) else [one])
+            placed.extend(one)
     return placed
 
 
 def clear_markers(objects):
-    """Chapters embedded in the exported files come back as markers on the
+    """Chapters embedded in source/exported files come back as markers on the
     imported clips, which is noise on the timeline. Only clips AMVerge itself
     just brought in are cleared, so markers the user placed on their own media
     are left alone."""
@@ -213,9 +451,81 @@ def clear_markers(objects):
             pass
 
 
-def main():
-    dvr_script = ensure_resolve_module()
-    resolve = dvr_script.scriptapp("Resolve")
+def safe_get_name(obj, fallback=""):
+    if not obj:
+        return fallback
+    try:
+        name = obj.GetName()
+        return str(name) if name else fallback
+    except Exception:
+        return fallback
+
+
+def create_compound_clip(timeline, timeline_items, name=None):
+    """Wrap placed timeline items into a Compound Clip. Returns the created
+    TimelineItem or None if Resolve refuses or does not support it."""
+    if not timeline or not timeline_items:
+        return None
+    fn = getattr(timeline, "CreateCompoundClip", None)
+    if not callable(fn):
+        return None
+
+    clean_name = str(name or "").strip()
+    clip_info = {"name": clean_name} if clean_name else {}
+    try:
+        compound = fn(timeline_items, clip_info) if clip_info else fn(timeline_items)
+        if compound:
+            return compound
+    except Exception:
+        pass
+    if clip_info:
+        try:
+            compound = fn(timeline_items)
+            if compound:
+                return compound
+        except Exception:
+            pass
+    return None
+
+
+def build_append_entries(clip_specs, known, timeline, project, exclusive_end):
+    entries = []
+    source_items = []
+    for spec in clip_specs:
+        item = lookup_clip(known, spec["path"])
+        if not item:
+            continue
+        source_items.append(item)
+        start_sec = spec.get("startSec")
+        end_sec = spec.get("endSec")
+        if start_sec is None and end_sec is None:
+            entries.append(item)
+            continue
+        fps = resolve_clip_fps(item, timeline, project)
+        total_frames = clip_total_frames(item)
+        frame_range = compute_frame_range(
+            start_sec,
+            end_sec,
+            fps,
+            total_frames=total_frames,
+            exclusive_end=exclusive_end,
+        )
+        if frame_range is None:
+            entries.append(item)
+        else:
+            start_frame, end_frame = frame_range
+            entries.append({
+                "mediaPoolItem": item,
+                "startFrame": start_frame,
+                "endFrame": end_frame,
+            })
+    return entries, source_items
+
+
+def run_import(resolve, config, check_exists=True):
+    """Execute the Media Pool import + optional timeline append + optional
+    Compound Clip creation against a Resolve API object. Returns a structured
+    result dict."""
     if not resolve:
         raise RuntimeError(
             "Could not connect to DaVinci Resolve. External scripting requires "
@@ -236,68 +546,177 @@ def main():
     if not media_pool:
         raise RuntimeError("Could not access Resolve media pool.")
 
-    wanted = []
-    for p in MEDIA_FILES:
-        ap = os.path.abspath(p)
-        if ap not in wanted:
-            wanted.append(ap)
+    raw_clips = config.get("clips") or []
+    clip_specs = []
+    unique_paths = []
+    seen_keys = set()
+    for raw in raw_clips:
+        if isinstance(raw, str):
+            spec = {"path": os.path.abspath(raw)}
+        else:
+            spec = dict(raw)
+            spec["path"] = os.path.abspath(spec["path"])
+        clip_specs.append(spec)
+        keys = path_keys(spec["path"])
+        if not any(k in seen_keys for k in keys):
+            unique_paths.append(spec["path"])
+            seen_keys.update(keys)
 
-    missing = [p for p in wanted if not os.path.exists(p)]
-    if missing:
-        raise RuntimeError("Resolve import paths not found: " + "; ".join(missing))
+    if not clip_specs:
+        raise RuntimeError("No clips were provided for DaVinci Resolve.")
+
+    if check_exists:
+        missing = [p for p in unique_paths if not os.path.exists(p)]
+        if missing:
+            raise RuntimeError("Resolve import paths not found: " + "; ".join(missing))
 
     known = clips_by_path(media_pool)
-    to_import = [p for p in wanted if norm(p) not in known]
-    failed = import_media(media_pool, to_import)
+    to_import = [p for p in unique_paths if lookup_clip(known, p) is None]
+    imported_pairs, failed = import_media(resolve, media_pool, to_import)
     if to_import and len(failed) == len(to_import):
         raise RuntimeError(
             "Resolve failed to import media into the current project. Failed paths: "
             + "; ".join(failed)
         )
 
-    if not APPEND_TO_TIMELINE:
-        print("Imported %d clip(s) into the DaVinci Resolve media pool."
-              % (len(wanted) - len(failed)))
-        return
+    append_to_timeline = bool(config.get("appendToTimeline", True))
+    if not append_to_timeline:
+        imported_count = len(unique_paths) - len(failed)
+        msg = "Imported %d clip(s) into the DaVinci Resolve media pool." % imported_count
+        return {
+            "placedCount": imported_count,
+            "requestedCount": len(unique_paths),
+            "timelineName": "",
+            "timelineCreated": False,
+            "compoundCreated": False,
+            "compoundName": None,
+            "warning": None,
+            "message": msg,
+        }
 
     known = clips_by_path(media_pool)
-    items = [known[norm(p)] for p in wanted if norm(p) in known]
-    if not items:
+    for extra_path, clip in imported_pairs:
+        index_clip(known, clip, extra_path=extra_path)
+
+    first_item = None
+    for spec in clip_specs:
+        first_item = lookup_clip(known, spec["path"])
+        if first_item:
+            break
+    if not first_item:
         raise RuntimeError("None of the imported clips could be found back in the media pool.")
 
-    imported_keys = {norm(p) for p in to_import}
-    clear_markers([known[key] for key in imported_keys if key in known])
+    newly_imported = []
+    seen_newly = set()
+    for p in to_import:
+        clip = lookup_clip(known, p)
+        if clip and id(clip) not in seen_newly:
+            seen_newly.add(id(clip))
+            newly_imported.append(clip)
+    clear_markers(newly_imported)
 
-    timeline, created = ensure_timeline(project, media_pool, items[0])
+    timeline, created = ensure_timeline(project, media_pool, first_item)
     try:
         project.SetCurrentTimeline(timeline)
     except Exception:
         pass
 
-    appended = append_items(media_pool, items)
+    exclusive_end = uses_exclusive_end_frame(resolve)
+    append_entries, source_items = build_append_entries(
+        clip_specs, known, timeline, project, exclusive_end
+    )
+    if not append_entries:
+        raise RuntimeError("None of the imported clips could be found back in the media pool.")
+
+    appended = append_items(media_pool, append_entries)
+    # Clear markers before CreateCompoundClip, since compounding replaces those timeline items.
     clear_markers(appended)
     placed = len(appended)
-    try:
-        timeline_name = timeline.GetName()
-    except Exception:
-        timeline_name = TIMELINE_BASE_NAME
+    timeline_name = safe_get_name(timeline, TIMELINE_BASE_NAME)
 
     if not placed:
         sample = []
-        for item in items[:3]:
-            try:
-                sample.append("%s@%s" % (item.GetName(), clip_fps(item)))
-            except Exception:
-                pass
+        for item in source_items[:3]:
+            sample.append("%s@%s" % (safe_get_name(item, "clip"), clip_fps(item)))
         raise RuntimeError(
             "Resolve refused to append the clips to '%s' (clips=%d [%s]). Variable "
             "frame rate sources or a frame-rate mismatch are the usual cause."
-            % (timeline_name, len(items), ", ".join(sample))
+            % (timeline_name, len(append_entries), ", ".join(sample))
         )
 
-    print("Sent %d clip(s) to the DaVinci Resolve timeline '%s'%s." % (
-        placed, timeline_name, " (created)" if created else "",
-    ))
+    requested_count = len(clip_specs)
+    partial = placed < requested_count
+    want_compound = bool(config.get("compoundClip", False))
+    compound_created = False
+    compound_name = None
+    warnings = []
+
+    if partial:
+        warnings.append(
+            "Added %d of %d clip(s) to '%s'; %d clip(s) could not be placed."
+            % (placed, requested_count, timeline_name, requested_count - placed)
+        )
+
+    if want_compound:
+        requested_name = str(config.get("compoundClipName") or "").strip() or DEFAULT_COMPOUND_NAME
+        compound = create_compound_clip(timeline, appended, requested_name)
+        if compound:
+            compound_created = True
+            compound_name = safe_get_name(compound, requested_name)
+        else:
+            warnings.append(
+                "Resolve could not wrap the clips into a Compound Clip."
+            )
+
+    warning = " ".join(warnings) if warnings else None
+
+    suffix = " (created)" if created else ""
+    count_label = "%d of %d" % (placed, requested_count) if partial else "%d" % placed
+    if compound_created:
+        msg = "Added %s clip(s) to the DaVinci Resolve timeline '%s'%s as Compound Clip '%s'." % (
+            count_label, timeline_name, suffix, compound_name,
+        )
+    elif want_compound and not compound_created:
+        msg = "Added %s clip(s) to the DaVinci Resolve timeline '%s'%s, but Resolve could not create a Compound Clip." % (
+            count_label, timeline_name, suffix,
+        )
+    elif partial:
+        msg = "Added %s clip(s) to the DaVinci Resolve timeline '%s'%s." % (
+            count_label, timeline_name, suffix,
+        )
+    else:
+        msg = "Sent %d clip(s) to the DaVinci Resolve timeline '%s'%s." % (
+            placed, timeline_name, suffix,
+        )
+
+    return {
+        "placedCount": placed,
+        "requestedCount": requested_count,
+        "timelineName": timeline_name,
+        "timelineCreated": created,
+        "compoundCreated": compound_created,
+        "compoundName": compound_name,
+        "warning": warning,
+        "message": msg,
+    }
 
 
-main()
+def load_config():
+    return json.loads(CONFIG_JSON)
+
+
+def main():
+    config = load_config()
+    dvr_script = ensure_resolve_module()
+    resolve = dvr_script.scriptapp("Resolve")
+    result = run_import(resolve, config)
+    print(result["message"])
+    print(RESULT_PREFIX + json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except RuntimeError as exc:
+        sys.stderr.write(ERROR_PREFIX + " " + str(exc) + "\n")
+        sys.exit(1)

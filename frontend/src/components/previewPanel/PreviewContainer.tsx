@@ -1,6 +1,7 @@
 import VideoPlayer from "./VideoPlayer.tsx"
 import React from "react";
 import { SendToAfterEffects } from "./SendToAfterEffects";
+import { ResolveTimelineBar } from "./ResolveTimelineBar";
 import { logScopedError } from "../../utils/errorHandling";
 import { useTranslation } from "react-i18next";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
@@ -164,10 +165,11 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     : isOtherEpisodeOnlyExport && firstSelectedEpisodeName
       ? `${firstSelectedEpisodeName.replace(/\.[^./\\]+$/, "")}_merged`
       : (clips[0]?.originalName || "episode").replace(/\.[^./\\]+$/, "") + "_merged";
-  const hasSelectedClips =
+  const selectedResolveCount =
     activePageForPreview === "home"
-      ? selectedClips.size > 0 || totalSelectedAcrossEpisodes > 0
-      : selectedClips.size > 0;
+      ? (totalSelectedAcrossEpisodes > 0 ? totalSelectedAcrossEpisodes : selectedClips.size)
+      : selectedClips.size;
+  const hasSelectedClips = selectedResolveCount > 0;
 
   // only the focused clip's preview, so grid webp results don't re-render the panel
   const previewImageSrc = useScenePreviewStore(s =>
@@ -758,7 +760,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
           </div>
         )}
       </div>
-      <div className="export-panel">
+      <div className={`export-panel${davinciAvailable ? " has-davinci" : ""}`}>
         <div className="export-header">
           <FaFileExport className="header-icon" />
           <span className="export-title">{t("export.title")}</span>
@@ -915,6 +917,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
             </button>
           </span>
         </Tooltip>
+
+        {davinciAvailable && (
+          <ResolveTimelineBar
+            hasSelectedClips={hasSelectedClips}
+            selectedCount={selectedResolveCount}
+          />
+        )}
       </div>
 
       {showMergeNameModal && (

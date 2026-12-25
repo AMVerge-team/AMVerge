@@ -106,12 +106,15 @@ pub(crate) fn run_editor_ui_import_ps(script_path: &Path, editor_name: &str) -> 
     }
 }
 
-pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
+pub(crate) fn run_python_script_with_fallback(
+    script_path: &Path,
+    fallback_python: Option<&Path>,
+) -> Result<String, String> {
     let mut launch_errors: Vec<String> = Vec::new();
 
     // runs on the user's python
     #[cfg(target_os = "windows")]
-    let candidates: Vec<(String, Vec<String>)> = vec![
+    let mut candidates: Vec<(String, Vec<String>)> = vec![
         ("py".to_string(), vec!["-3.13".to_string()]),
         ("py".to_string(), vec!["-3.12".to_string()]),
         ("py".to_string(), vec!["-3.11".to_string()]),
@@ -120,9 +123,10 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
         ("py".to_string(), vec!["-3".to_string()]),
     ];
 
-    // same abi constraint on macos and linux, with no `py` launcher to ask
+    // same abi constraint on macos and linux, with no `py` launcher to ask;
+    // include standard homebrew/framework locations for Finder-launched macOS bundles
     #[cfg(not(target_os = "windows"))]
-    let candidates: Vec<(String, Vec<String>)> = vec![
+    let mut candidates: Vec<(String, Vec<String>)> = vec![
         ("python3.13".to_string(), vec![]),
         ("python3.12".to_string(), vec![]),
         ("python3.11".to_string(), vec![]),
@@ -131,11 +135,29 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
         ("python".to_string(), vec![]),
     ];
 
+    #[cfg(target_os = "macos")]
+    for mac_py in [
+        "/opt/homebrew/bin/python3",
+        "/usr/local/bin/python3",
+        "/Library/Frameworks/Python.framework/Versions/Current/bin/python3",
+    ] {
+        if Path::new(mac_py).is_file() {
+            candidates.push((mac_py.to_string(), vec![]));
+        }
+    }
+
+    if let Some(py) = fallback_python {
+        if py.is_file() {
+            candidates.push((py.to_string_lossy().to_string(), vec![]));
+        }
+    }
+
     for (exe, extra_args) in candidates {
         let mut cmd = Command::new(&exe);
         apply_no_window(&mut cmd);
         cmd.args(extra_args)
             .arg(script_path)
+            .env("PYTHONUTF8", "1")
             .env("PYTHONIOENCODING", "utf-8");
 
         #[cfg(not(target_os = "windows"))]
@@ -212,7 +234,7 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
 
                 // resolve itself answered or refused, so other interpreters would hit the same wall
                 if is_resolve_side_failure(&stderr) {
-                    return Err(stderr);
+                    return Err(clean_resolve_error(&stderr));
                 }
 
                 if !stderr.is_empty() {
@@ -239,14 +261,31 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
 
 /// errors from the bridge script itself, past the point where the interpreter mattered
 pub(crate) fn is_resolve_side_failure(stderr: &str) -> bool {
-    const MARKERS: [&str; 5] = [
+    const MARKERS: [&str; 9] = [
+        "AMVERGE_RESOLVE_ERROR:",
         "Could not connect to DaVinci Resolve",
         "No Resolve project is open",
         "Could not access Resolve media pool",
         "Resolve refused",
         "Resolve failed to import media",
+        "Resolve import paths not found",
+        "None of the imported clips",
+        "Could not determine source frame rate",
     ];
     MARKERS.iter().any(|marker| stderr.contains(marker))
+}
+
+pub(crate) fn clean_resolve_error(stderr: &str) -> String {
+    for line in stderr.lines().rev() {
+        let trimmed = line.trim();
+        if let Some(msg) = trimmed.strip_prefix("AMVERGE_RESOLVE_ERROR:") {
+            let clean = msg.trim();
+            if !clean.is_empty() {
+                return clean.to_string();
+            }
+        }
+    }
+    stderr.trim().to_string()
 }
 
 /// a resolve api call can hang forever, so the script gets a deadline and a kill
@@ -306,4 +345,28 @@ pub(crate) fn run_with_timeout(
         stdout,
         stderr,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_resolve_side_failures_and_strips_error_prefix() {
+        let stderr = "AMVERGE_RESOLVE_ERROR: Could not connect to DaVinci Resolve. Enable External scripting.";
+        assert!(is_resolve_side_failure(stderr));
+        assert_eq!(
+            clean_resolve_error(stderr),
+            "Could not connect to DaVinci Resolve. Enable External scripting."
+        );
+
+        let missing = "AMVERGE_RESOLVE_ERROR: Resolve import paths not found: /tmp/a.mkv";
+        assert!(is_resolve_side_failure(missing));
+        assert_eq!(
+            clean_resolve_error(missing),
+            "Resolve import paths not found: /tmp/a.mkv"
+        );
+
+        assert!(!is_resolve_side_failure("ModuleNotFoundError: No module named 'DaVinciResolveScript'"));
+    }
 }
