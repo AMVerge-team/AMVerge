@@ -7,6 +7,7 @@ use crate::utils::logging::{console_log, emit_rust_warn};
 const BUILD_NOTIFICATIONS_API_URL: Option<&str> = option_env!("AMVERGE_NOTIFICATIONS_API_URL");
 const BUILD_ADMIN_API_URL: Option<&str> = option_env!("VITE_ADMIN_API_URL");
 const BUILD_API_BASE_URL: Option<&str> = option_env!("AMVERGE_API_BASE_URL");
+const BUILD_BUG_REPORT_API_URL: Option<&str> = option_env!("AMVERGE_BUG_REPORT_API_URL");
 const BUILD_NOTIFICATIONS_API_KEY: Option<&str> = option_env!("AMVERGE_NOTIFICATIONS_API_KEY");
 const BUILD_BUG_REPORT_API_KEY: Option<&str> = option_env!("AMVERGE_BUG_REPORT_API_KEY");
 
@@ -25,6 +26,10 @@ fn resolve_notifications_endpoint(base: &str, app_version: Option<&str>) -> Resu
     let mut url = reqwest::Url::parse(base)
         .map_err(|e| format!("Invalid notifications URL `{base}`: {e}"))?;
 
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(format!("Notifications URL must use http or https: `{base}`"));
+    }
+
     let current_path = url.path().trim_end_matches('/').to_string();
     if current_path.is_empty() || current_path == "/" {
         url.set_path("/api/notifications/startup");
@@ -40,6 +45,16 @@ fn resolve_notifications_endpoint(base: &str, app_version: Option<&str>) -> Resu
         }
     }
     Ok(url.into())
+}
+
+fn same_origin_host(a: &str, b: &str) -> bool {
+    let (Ok(ua), Ok(ub)) = (reqwest::Url::parse(a), reqwest::Url::parse(b)) else {
+        return false;
+    };
+    ua.scheme() == ub.scheme()
+        && ua.host_str().is_some()
+        && ua.host_str() == ub.host_str()
+        && ua.port_or_known_default() == ub.port_or_known_default()
 }
 
 fn get_string(value: &serde_json::Value, keys: &[&str]) -> Option<String> {
@@ -89,6 +104,33 @@ fn normalize_version_for_match(version: &str) -> String {
         .to_string()
 }
 
+fn extract_notification_rows(parsed_json: &serde_json::Value) -> Vec<serde_json::Value> {
+    if let Some(array) = parsed_json.get("notifications").and_then(|v| v.as_array()) {
+        array.clone()
+    } else if let Some(array) = parsed_json
+        .get("data")
+        .and_then(|v| v.get("notifications"))
+        .and_then(|v| v.as_array())
+    {
+        array.clone()
+    } else if let Some(object) = parsed_json.get("notification") {
+        if object.is_null() {
+            Vec::new()
+        } else {
+            vec![object.clone()]
+        }
+    } else if parsed_json.is_object()
+        && parsed_json.get("id").is_some()
+        && parsed_json.get("title").is_some()
+    {
+        vec![parsed_json.clone()]
+    } else if let Some(array) = parsed_json.as_array() {
+        array.clone()
+    } else {
+        Vec::new()
+    }
+}
+
 fn parse_notification_row(row: &serde_json::Value) -> Option<StartupNotification> {
     let id = get_string(row, &["id"])?;
     let title = get_string(row, &["title"])?;
@@ -113,20 +155,28 @@ pub async fn fetch_startup_notification(app: AppHandle) -> Result<Option<Startup
 
     let app_version = app.package_info().version.to_string();
     let app_version_norm = normalize_version_for_match(&app_version);
-    let app_version_with_v = format!("v{app_version}");
 
-    let mut endpoint_candidates: Vec<String> = vec![
+    // Try version-scoped endpoint first, falling back to unversioned only if that fails.
+    let endpoint_candidates: Vec<String> = vec![
         resolve_notifications_endpoint(&base_url, Some(&app_version))?,
+        resolve_notifications_endpoint(&base_url, None)?,
     ];
-    if normalize_version_for_match(&app_version_with_v) == app_version_norm {
-        endpoint_candidates.push(resolve_notifications_endpoint(&base_url, Some(&app_version_with_v))?);
-    }
-    endpoint_candidates.push(resolve_notifications_endpoint(&base_url, None)?);
 
     let client = http_client()?;
 
+    let bug_report_url = read_config_var("AMVERGE_BUG_REPORT_API_URL", BUILD_BUG_REPORT_API_URL);
     let api_key = read_config_var("AMVERGE_NOTIFICATIONS_API_KEY", BUILD_NOTIFICATIONS_API_KEY)
-        .or_else(|| read_config_var("AMVERGE_BUG_REPORT_API_KEY", BUILD_BUG_REPORT_API_KEY));
+        .or_else(|| {
+            // Only reuse the bug-report API key when targeting the same host/origin.
+            let same_host = bug_report_url
+                .as_deref()
+                .is_some_and(|bug_url| same_origin_host(&base_url, bug_url));
+            if same_host {
+                read_config_var("AMVERGE_BUG_REPORT_API_KEY", BUILD_BUG_REPORT_API_KEY)
+            } else {
+                None
+            }
+        });
 
     let mut rows: Vec<serde_json::Value> = Vec::new();
     let mut last_error: Option<String> = None;
@@ -134,7 +184,7 @@ pub async fn fetch_startup_notification(app: AppHandle) -> Result<Option<Startup
     for endpoint in endpoint_candidates {
         console_log("NOTIFY|fetch", &format!("version={app_version} endpoint={endpoint}"));
 
-        let mut request = client.get(&endpoint).header("content-type", "application/json");
+        let mut request = client.get(&endpoint).header("accept", "application/json");
         if let Some(key) = &api_key {
             request = request.header("x-amverge-api-key", key);
         }
@@ -174,31 +224,10 @@ pub async fn fetch_startup_notification(app: AppHandle) -> Result<Option<Startup
             }
         };
 
-        rows = if let Some(array) = parsed_json.get("notifications").and_then(|v| v.as_array()) {
-            array.clone()
-        } else if let Some(array) = parsed_json
-            .get("data")
-            .and_then(|v| v.get("notifications"))
-            .and_then(|v| v.as_array())
-        {
-            array.clone()
-        } else if let Some(object) = parsed_json.get("notification") {
-            if object.is_null() {
-                Vec::new()
-            } else {
-                vec![object.clone()]
-            }
-        } else if parsed_json.is_object() {
-            vec![parsed_json.clone()]
-        } else if let Some(array) = parsed_json.as_array() {
-            array.clone()
-        } else {
-            Vec::new()
-        };
-
-        if !rows.is_empty() {
-            break;
-        }
+        // A valid 200 JSON payload succeeds even when there are no active notifications.
+        last_error = None;
+        rows = extract_notification_rows(&parsed_json);
+        break;
     }
 
     if rows.is_empty() {
@@ -240,5 +269,32 @@ pub async fn fetch_startup_notification(app: AppHandle) -> Result<Option<Startup
             console_log("NOTIFY|none", &format!("version={app_version}"));
             Ok(None)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_object_is_not_treated_as_a_notification_row() {
+        assert!(extract_notification_rows(&serde_json::json!({})).is_empty());
+        assert!(extract_notification_rows(&serde_json::json!({ "ok": true })).is_empty());
+        assert_eq!(
+            extract_notification_rows(&serde_json::json!({ "id": "1", "title": "Hi", "bodyMarkdown": "x" })).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn same_origin_host_guards_api_key_fallback() {
+        assert!(same_origin_host(
+            "https://api.amverge.app/api/notifications",
+            "https://api.amverge.app/api/bug-reports"
+        ));
+        assert!(!same_origin_host(
+            "https://evil.example/api/notifications",
+            "https://api.amverge.app/api/bug-reports"
+        ));
     }
 }

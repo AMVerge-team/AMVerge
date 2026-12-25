@@ -30,11 +30,11 @@ pub(super) async fn import_into_premier_pro(
             }
         };
 
-        let script_path = write_temp_script(
+        let script_guard = TempScriptGuard::new(write_temp_script(
             "amverge_premiere_import",
             "ps1",
             &build_premier_pro_ui_import_ps(&import_paths),
-        )?;
+        )?);
 
         let premiere_already_running = is_windows_process_running("Adobe Premiere Pro.exe");
 
@@ -57,7 +57,7 @@ pub(super) async fn import_into_premier_pro(
             Some("Adobe Premiere Pro.exe"),
             "Premiere Pro was closed before the import could complete.",
             "Premiere Pro did not become ready in time. Make sure a project is open, then retry.",
-            || run_editor_ui_import_ps(&script_path, "Premiere Pro"),
+            || run_editor_ui_import_ps(script_guard.path(), "Premiere Pro"),
         )
         .await;
 
@@ -76,11 +76,11 @@ pub(super) async fn import_into_premier_pro(
                                 format!("{err}\nForced staging failed: {stage_err}")
                             })?;
 
-                    let forced_script = write_temp_script(
+                    let forced_script_guard = TempScriptGuard::new(write_temp_script(
                         "amverge_premiere_import_forced_stage",
                         "ps1",
                         &build_premier_pro_ui_import_ps(&forced_paths),
-                    )?;
+                    )?);
 
                     return run_windows_import_with_retries(
                         Some(app),
@@ -92,7 +92,7 @@ pub(super) async fn import_into_premier_pro(
                         Some("Adobe Premiere Pro.exe"),
                         "Premiere Pro was closed before the import could complete.",
                         "Premiere Pro did not become ready in time. Make sure a project is open, then retry.",
-                        || run_editor_ui_import_ps(&forced_script, "Premiere Pro"),
+                        || run_editor_ui_import_ps(forced_script_guard.path(), "Premiere Pro"),
                     )
                     .await;
                 }

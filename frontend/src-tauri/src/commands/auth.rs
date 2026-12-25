@@ -8,7 +8,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
@@ -21,6 +21,9 @@ const KEYRING_ACCOUNT: &str = "discord-session";
 
 /// how long the loopback listener waits for the browser before freeing the port
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// per-connection read deadline so speculative browser preconnects cannot stall the listener
+const CONNECTION_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// cap on the callback request read; a browser redirect is a few hundred bytes
 const MAX_CALLBACK_REQUEST_BYTES: usize = 8 * 1024;
@@ -55,12 +58,21 @@ pub struct DiscordUser {
 impl DiscordUser {
     /// the webview can load discord's cdn: only `connect-src` is locked down
     pub fn avatar_url(&self) -> Option<String> {
-        self.avatar_hash.as_ref().map(|hash| {
-            format!(
-                "https://cdn.discordapp.com/avatars/{}/{}.png?size=64",
-                self.id, hash
-            )
-        })
+        if self.id.is_empty() || !self.id.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let hash = self.avatar_hash.as_deref()?.trim();
+        if hash.is_empty()
+            || !hash
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return None;
+        }
+        Some(format!(
+            "https://cdn.discordapp.com/avatars/{}/{hash}.png?size=64",
+            self.id
+        ))
     }
 }
 
@@ -82,7 +94,7 @@ impl From<&DiscordUser> for DiscordProfile {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredSession {
     token: String,
     user: DiscordUser,
@@ -132,13 +144,13 @@ fn keyring_entry() -> Result<keyring::Entry, String> {
         .map_err(|e| format!("Credential store is unavailable: {e}"))
 }
 
-fn load_session() -> Option<StoredSession> {
+fn load_session_sync() -> Option<StoredSession> {
     let entry = keyring_entry().ok()?;
     let raw = entry.get_password().ok()?;
     serde_json::from_str::<StoredSession>(&raw).ok()
 }
 
-fn save_session(session: &StoredSession) -> Result<(), String> {
+fn save_session_sync(session: &StoredSession) -> Result<(), String> {
     let raw = serde_json::to_string(session)
         .map_err(|e| format!("Failed to serialize session: {e}"))?;
     keyring_entry()?
@@ -146,21 +158,24 @@ fn save_session(session: &StoredSession) -> Result<(), String> {
         .map_err(|e| format!("Failed to store session: {e}"))
 }
 
-fn clear_session() {
+fn clear_session_sync() {
     if let Ok(entry) = keyring_entry() {
         // a missing entry is the desired end state either way
         let _ = entry.delete_credential();
     }
 }
 
-/// drops a session the server refused (other deployment, rotated secret), which would fail every request
-pub fn discard_rejected_session() {
-    clear_session();
+/// drops a session the server refused (other deployment, rotated secret), off the Tokio worker
+pub async fn discard_rejected_session_async() {
+    let _ = tokio::task::spawn_blocking(clear_session_sync).await;
 }
 
-/// bearer token for the authenticated event routes. lives in this process only
-pub fn session_token() -> Option<String> {
-    load_session().map(|session| session.token)
+/// bearer token for the authenticated event routes, read off the Tokio worker
+pub async fn session_token_async() -> Option<String> {
+    tokio::task::spawn_blocking(|| load_session_sync().map(|session| session.token))
+        .await
+        .ok()
+        .flatten()
 }
 
 fn random_token() -> String {
@@ -190,8 +205,14 @@ fn percent_encode(value: &str) -> String {
     encoded
 }
 
-/// `code` and `state` from a get of the callback path; anything else is ignored so a stray probe can't log in
-fn parse_callback(request: &str) -> Option<(String, String)> {
+#[derive(Debug, PartialEq, Eq)]
+enum CallbackPayload {
+    Authorized { code: String, state: String },
+    Denied { error: String, state: Option<String> },
+}
+
+/// `code`/`state` or `error` from a GET of `/callback`; anything else is ignored so a stray probe can't log in
+fn parse_callback(request: &str) -> Option<CallbackPayload> {
     let request_line = request.lines().next()?;
     let mut parts = request_line.split_whitespace();
 
@@ -207,6 +228,7 @@ fn parse_callback(request: &str) -> Option<(String, String)> {
 
     let mut code = None;
     let mut state = None;
+    let mut error = None;
 
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
@@ -215,11 +237,37 @@ fn parse_callback(request: &str) -> Option<(String, String)> {
         match key {
             "code" => code = Some(decode_component(value)),
             "state" => state = Some(decode_component(value)),
+            "error" => error = Some(decode_component(value)),
             _ => {}
         }
     }
 
-    Some((code?, state?))
+    if let Some(error) = error {
+        return Some(CallbackPayload::Denied { error, state });
+    }
+
+    Some(CallbackPayload::Authorized {
+        code: code?,
+        state: state?,
+    })
+}
+
+async fn read_callback_request<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<String> {
+    let mut buf = Vec::with_capacity(1024);
+    let mut chunk = [0u8; 1024];
+    while buf.len() < MAX_CALLBACK_REQUEST_BYTES {
+        let remaining = MAX_CALLBACK_REQUEST_BYTES - buf.len();
+        let to_read = remaining.min(chunk.len());
+        let n = stream.read(&mut chunk[..to_read]).await?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.windows(2).any(|w| w == b"\n\n") {
+            break;
+        }
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 fn decode_component(value: &str) -> String {
@@ -256,7 +304,7 @@ fn decode_component(value: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn browser_response(title: &str, detail: &str) -> String {
+fn browser_response(status_line: &str, title: &str, detail: &str) -> String {
     // static strings only; nothing from the request is echoed back
     let body = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>AMVerge</title>\
@@ -267,7 +315,7 @@ div{{text-align:center}}h1{{font-weight:400}}p{{color:#aaa}}</style></head>\
     );
 
     format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 {status_line}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         body.len(),
         body
     )
@@ -333,6 +381,12 @@ pub async fn begin_discord_login(
     )
     .ok_or_else(|| "Discord sign-in is not configured on this build.".to_string())?;
 
+    // Release any prior loopback listener before binding so rapid retries don't exhaust the 3 ports.
+    if let Some(previous) = auth.take_pending() {
+        previous.abort();
+        let _ = tokio::time::timeout(Duration::from_millis(250), previous).await;
+    }
+
     // bind first: the port is part of the redirect uri
     let (listener, port) = bind_callback_listener().await?;
 
@@ -359,47 +413,102 @@ pub async fn begin_discord_login(
                     Err(e) => return Err(format!("Sign-in listener failed: {e}")),
                 };
 
-                let mut buffer = vec![0_u8; MAX_CALLBACK_REQUEST_BYTES];
-                let read = match stream.read(&mut buffer).await {
-                    Ok(read) => read,
-                    Err(_) => continue,
+                let request = match tokio::time::timeout(
+                    CONNECTION_READ_TIMEOUT,
+                    read_callback_request(&mut stream),
+                )
+                .await
+                {
+                    Ok(Ok(req)) if !req.is_empty() => req,
+                    _ => {
+                        let _ = stream.shutdown().await;
+                        continue;
+                    }
                 };
 
-                let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
-                let Some((code, state)) = parse_callback(&request) else {
+                let Some(callback) = parse_callback(&request) else {
                     // favicon requests and port scans land here; keep waiting
                     let _ = stream
-                        .write_all(browser_response("AMVerge", "Waiting for Discord.").as_bytes())
+                        .write_all(
+                            browser_response("200 OK", "AMVerge", "Waiting for Discord.")
+                                .as_bytes(),
+                        )
                         .await;
                     let _ = stream.shutdown().await;
                     continue;
                 };
 
-                // the state check stops someone else's code being fed to this listener
-                if state != expected_state {
-                    let _ = stream
-                        .write_all(
-                            browser_response(
-                                "Sign-in failed",
-                                "The sign-in request did not match. Try again from AMVerge.",
+                match callback {
+                    CallbackPayload::Denied { error, state } => {
+                        if state.as_deref().is_some_and(|s| s != expected_state) {
+                            let _ = stream
+                                .write_all(
+                                    browser_response(
+                                        "400 Bad Request",
+                                        "Ignored",
+                                        "Sign-in state did not match.",
+                                    )
+                                    .as_bytes(),
+                                )
+                                .await;
+                            let _ = stream.shutdown().await;
+                            continue;
+                        }
+                        let _ = stream
+                            .write_all(
+                                browser_response(
+                                    "200 OK",
+                                    "Sign-in canceled",
+                                    "You can close this tab and return to AMVerge.",
+                                )
+                                .as_bytes(),
                             )
-                            .as_bytes(),
-                        )
-                        .await;
-                    let _ = stream.shutdown().await;
-                    return Err("Sign-in state did not match. Start the login again.".to_string());
+                            .await;
+                        let _ = stream.shutdown().await;
+                        let msg = if error == "access_denied" {
+                            "Discord sign-in was canceled.".to_string()
+                        } else {
+                            "Discord declined the sign-in request. Try again.".to_string()
+                        };
+                        return Err(msg);
+                    }
+                    CallbackPayload::Authorized { code, state } => {
+                        // A stray local probe with a wrong state must not abort the user's real login.
+                        if state != expected_state {
+                            let _ = stream
+                                .write_all(
+                                    browser_response(
+                                        "400 Bad Request",
+                                        "Sign-in failed",
+                                        "The sign-in request did not match. Try again from AMVerge.",
+                                    )
+                                    .as_bytes(),
+                                )
+                                .await;
+                            let _ = stream.shutdown().await;
+                            continue;
+                        }
+
+                        let result = exchange_code(&code, &verifier, &task_redirect).await;
+
+                        let page = match &result {
+                            Ok(_) => browser_response(
+                                "200 OK",
+                                "Signed in",
+                                "You can close this tab and return to AMVerge.",
+                            ),
+                            Err(_) => browser_response(
+                                "200 OK",
+                                "Sign-in failed",
+                                "Return to AMVerge and try again.",
+                            ),
+                        };
+                        let _ = stream.write_all(page.as_bytes()).await;
+                        let _ = stream.shutdown().await;
+
+                        return result;
+                    }
                 }
-
-                let result = exchange_code(&code, &verifier, &task_redirect).await;
-
-                let page = match &result {
-                    Ok(_) => browser_response("Signed in", "You can close this tab and return to AMVerge."),
-                    Err(_) => browser_response("Sign-in failed", "Return to AMVerge and try again."),
-                };
-                let _ = stream.write_all(page.as_bytes()).await;
-                let _ = stream.shutdown().await;
-
-                return result;
             }
         })
         .await;
@@ -407,7 +516,11 @@ pub async fn begin_discord_login(
         let payload = match outcome {
             Ok(Ok(session)) => {
                 let profile = DiscordProfile::from(&session.user);
-                match save_session(&session) {
+                let save_res = tokio::task::spawn_blocking(move || save_session_sync(&session))
+                    .await
+                    .map_err(|e| format!("Failed to store session: {e}"))
+                    .and_then(|r| r);
+                match save_res {
                     Ok(()) => LoginResult {
                         ok: true,
                         message: None,
@@ -449,16 +562,22 @@ pub fn cancel_discord_login(auth: tauri::State<'_, DiscordAuthState>) {
 }
 
 #[tauri::command]
-pub fn discord_session() -> Option<DiscordProfile> {
-    load_session().map(|session| DiscordProfile::from(&session.user))
+pub async fn discord_session() -> Option<DiscordProfile> {
+    tokio::task::spawn_blocking(|| {
+        load_session_sync().map(|session| DiscordProfile::from(&session.user))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
-pub fn discord_logout(auth: tauri::State<'_, DiscordAuthState>) {
+pub async fn discord_logout(auth: tauri::State<'_, DiscordAuthState>) -> Result<(), String> {
     if let Some(handle) = auth.take_pending() {
         handle.abort();
     }
-    clear_session();
+    let _ = tokio::task::spawn_blocking(clear_session_sync).await;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -470,7 +589,22 @@ mod tests {
         let request = "GET /callback?code=abc&state=xyz HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
         assert_eq!(
             parse_callback(request),
-            Some(("abc".to_string(), "xyz".to_string()))
+            Some(CallbackPayload::Authorized {
+                code: "abc".to_string(),
+                state: "xyz".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn parses_access_denied_callback() {
+        let request = "GET /callback?error=access_denied&state=xyz HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+        assert_eq!(
+            parse_callback(request),
+            Some(CallbackPayload::Denied {
+                error: "access_denied".to_string(),
+                state: Some("xyz".to_string()),
+            })
         );
     }
 
@@ -486,8 +620,36 @@ mod tests {
         let request = "GET /callback?code=a%2Bb&state=c%20d HTTP/1.1\r\n";
         assert_eq!(
             parse_callback(request),
-            Some(("a+b".to_string(), "c d".to_string()))
+            Some(CallbackPayload::Authorized {
+                code: "a+b".to_string(),
+                state: "c d".to_string()
+            })
         );
+    }
+
+    #[test]
+    fn validates_discord_avatar_url_components() {
+        let ok = DiscordUser {
+            id: "123456789".to_string(),
+            username: "u".to_string(),
+            avatar_hash: Some("a_bc123".to_string()),
+        };
+        assert_eq!(
+            ok.avatar_url().as_deref(),
+            Some("https://cdn.discordapp.com/avatars/123456789/a_bc123.png?size=64")
+        );
+        let bad_id = DiscordUser {
+            id: "../evil".to_string(),
+            username: "u".to_string(),
+            avatar_hash: Some("abc".to_string()),
+        };
+        assert!(bad_id.avatar_url().is_none());
+        let bad_hash = DiscordUser {
+            id: "12345".to_string(),
+            username: "u".to_string(),
+            avatar_hash: Some("abc?x=1".to_string()),
+        };
+        assert!(bad_hash.avatar_url().is_none());
     }
 
     #[test]
@@ -496,6 +658,25 @@ mod tests {
         assert_eq!(
             code_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+
+    #[tokio::test]
+    async fn read_callback_request_handles_split_tcp_chunks() {
+        let (mut client, mut server) = tokio::io::duplex(64);
+        let writer = tokio::spawn(async move {
+            client.write_all(b"GET /callback?code=123").await.unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            client.write_all(b"&state=456 HTTP/1.1\r\n\r\n").await.unwrap();
+        });
+        let req = read_callback_request(&mut server).await.unwrap();
+        writer.await.unwrap();
+        assert_eq!(
+            parse_callback(&req),
+            Some(CallbackPayload::Authorized {
+                code: "123".to_string(),
+                state: "456".to_string()
+            })
         );
     }
 }
