@@ -20,7 +20,14 @@ function openDb(): Promise<IDBDatabase> {
     };
 
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Failed to open IndexedDB"));
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error ?? new Error("Failed to open IndexedDB"));
+    };
+    request.onblocked = () => {
+      dbPromise = null;
+      reject(new Error("IndexedDB open blocked"));
+    };
   });
 
   return dbPromise;
@@ -161,7 +168,16 @@ async function readEpisodes(name: string, ids: string[]): Promise<StoredEpisode[
     request.onsuccess = () => (values[i] = typeof request.result === "string" ? request.result : undefined);
   });
   await txDone(tx);
-  return values.flatMap((raw) => (raw ? [JSON.parse(raw) as StoredEpisode] : []));
+  const episodes: StoredEpisode[] = [];
+  for (const raw of values) {
+    if (!raw) continue;
+    try {
+      episodes.push(JSON.parse(raw) as StoredEpisode);
+    } catch (error) {
+      console.warn("[episodePersistStorage] skipping corrupt persisted episode entry.", error);
+    }
+  }
+  return episodes;
 }
 
 // one transaction: the changed episodes, the removed ones, and the id list land together or not at all
@@ -192,21 +208,34 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
   let written = new Map<string, StoredEpisode>();
   let pending: { name: string; value: StorageValue<S> } | null = null;
   let writing = false;
+  let inFlightFlush: Promise<void> | null = null;
   let cooldown: number | null = null;
+  // incremented on removeItem so an in-flight write can never resurrect cleared episodes
+  let generation = 0;
 
-  const write = async (name: string, value: StorageValue<S>) => {
+  const write = async (name: string, value: StorageValue<S>, gen: number): Promise<boolean> => {
+    if (gen !== generation) return false;
     const episodes = value.state.episodes;
     const changed = episodes.filter((ep) => written.get(ep.id) !== ep);
     const keep = new Set(episodes.map((ep) => ep.id));
     const removedIds = [...written.keys()].filter((id) => !keep.has(id));
     try {
       await writeSplit(name, { layout: SPLIT_LAYOUT, ids: episodes.map((ep) => ep.id), version: value.version }, changed, removedIds);
+      if (gen !== generation) return false;
       written = new Map(episodes.map((ep) => [ep.id, ep]));
+      return true;
     } catch (error) {
+      if (gen !== generation) return false;
       // no indexeddb: the old whole-list save, which falls back to localstorage
       console.warn("[episodePersistStorage] split write failed, saving the whole list.", error);
       written = new Map();
-      await episodePersistStorage.setItem(name, JSON.stringify(value));
+      try {
+        await episodePersistStorage.setItem(name, JSON.stringify(value));
+        return gen === generation;
+      } catch (fallbackErr) {
+        console.warn("[episodePersistStorage] fallback persistence write failed.", fallbackErr);
+        return false;
+      }
     }
   };
 
@@ -215,27 +244,43 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
     writing = true;
     const { name, value } = pending;
     pending = null;
-    lastList = value.state.episodes;
-    try {
-      await write(name, value);
-    } finally {
-      writing = false;
-      // changes during the gap wait and go out together as the newest state
-      cooldown = window.setTimeout(() => {
-        cooldown = null;
-        void flush();
-      }, BURST_GAP_MS);
-    }
+    const gen = generation;
+    const run = (async () => {
+      try {
+        const ok = await write(name, value, gen);
+        if (ok && gen === generation) {
+          lastList = value.state.episodes;
+        }
+      } finally {
+        writing = false;
+        inFlightFlush = null;
+        // changes during the gap wait and go out together as the newest state
+        if (gen === generation) {
+          cooldown = window.setTimeout(() => {
+            cooldown = null;
+            void flush();
+          }, BURST_GAP_MS);
+        }
+      }
+    })();
+    inFlightFlush = run;
+    await run;
   };
 
   return {
     getItem: async (name) => {
       const raw = await episodePersistStorage.getItem(name);
       if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (parsed?.layout === SPLIT_LAYOUT) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (error) {
+        console.warn("[episodePersistStorage] corrupt persisted payload, resetting to empty.", error);
+        return null;
+      }
+      if ((parsed as Partial<SplitIndex>)?.layout === SPLIT_LAYOUT) {
         const index = parsed as SplitIndex;
-        const episodes = await readEpisodes(name, index.ids);
+        const episodes = await readEpisodes(name, Array.isArray(index.ids) ? index.ids : []);
         written = new Map(episodes.map((ep) => [ep.id, ep]));
         lastList = episodes;
         return { state: { episodes } as S, version: index.version };
@@ -252,9 +297,17 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
       if (cooldown === null) void flush();
     },
     removeItem: async (name) => {
+      generation += 1;
+      if (cooldown !== null) {
+        window.clearTimeout(cooldown);
+        cooldown = null;
+      }
       pending = null;
       lastList = undefined;
       written = new Map();
+      if (inFlightFlush) {
+        await inFlightFlush.catch(() => {});
+      }
       await removeSplit(name);
     },
   };

@@ -55,6 +55,12 @@ export default function BackgroundJobCard({
   const [cardPos, setCardPos] = useState<{ x: number; y: number } | null>(() => lastPositions.get(id) ?? null);
   const [dragging, setDragging] = useState(false);
   const dragOffsetRef = useRef<{ x: number; y: number } | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
+  }, []);
 
   useEffect(() => {
     const spin = window.setInterval(() => setSpinnerFrame((f) => (f + 1) % SPINNER.length), 90);
@@ -74,6 +80,14 @@ export default function BackgroundJobCard({
     return { x: Math.min(maxX, Math.max(8, x)), y: Math.min(maxY, Math.max(8, y)) };
   };
 
+  useLayoutEffect(() => {
+    setCardPos((p) => {
+      if (!p) return p;
+      const clamped = clampCardPos(p.x, p.y);
+      return clamped.x === p.x && clamped.y === p.y ? p : clamped;
+    });
+  }, [id]);
+
   useEffect(() => {
     if (!cardPos) return;
     lastPositions.set(id, cardPos);
@@ -89,6 +103,7 @@ export default function BackgroundJobCard({
     const el = cardRef.current;
     if (!el) return;
 
+    dragCleanupRef.current?.();
     const rect = el.getBoundingClientRect();
     dragOffsetRef.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     setDragging(true);
@@ -99,13 +114,18 @@ export default function BackgroundJobCard({
       if (!offset) return;
       setCardPos(clampCardPos(moveEvent.clientX - offset.x, moveEvent.clientY - offset.y));
     };
-    const onUp = () => {
+    const cleanup = () => {
       dragOffsetRef.current = null;
-      setDragging(false);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     };
+    const onUp = () => {
+      cleanup();
+      setDragging(false);
+    };
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);

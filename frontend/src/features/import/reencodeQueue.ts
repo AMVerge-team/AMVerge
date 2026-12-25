@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStateStore } from "../../stores/appStore";
+import { useCharacterStore } from "../../stores/characterStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
-import { claimProcess } from "../processes/singleProcess";
+import { usePassRunStore } from "../../stores/passRunStore";
+import { useStorageMoveStore } from "../../stores/storageMoveStore";
+import { claimProcess, useToolsRunState } from "../processes/singleProcess";
 import { finishEpisodeClips, hasClipsToFinish, resumableScenes } from "./resumeEpisode";
 
 // one re-encode at a time, in three lanes, highest first:
@@ -20,7 +23,7 @@ const MIN_BACKGROUND_REST_MS = 1000;
 const MAX_STRIKES = 3;
 const strikes = new Map<string, number>();
 
-let running: { job: Job; run: Promise<void> } | null = null;
+let running: { job: Job; run: Promise<void>; cancel: () => void } | null = null;
 let pumping = false;
 let pumpAgain = false;
 let restTimer: number | null = null;
@@ -37,7 +40,29 @@ function isImporting(id: string): boolean {
   return useAppStateStore.getState().liveImportEpisodeIds.includes(id);
 }
 
+/** true while storage move or tools own episodes_storage / GPU, so no reencode lane may start */
+function isExclusiveWorkActive(): boolean {
+  return (
+    useStorageMoveStore.getState().stage === "moving" ||
+    useToolsRunState.getState().running
+  );
+}
+
+/** true while any foreground job is active (blocks background lane and auto-resume on episode open) */
+function isForegroundJobActive(): boolean {
+  const app = useAppStateStore.getState();
+  return (
+    isExclusiveWorkActive() ||
+    Boolean(app.activeOperation) ||
+    Boolean(app.bgProgress) ||
+    Boolean(app.bgImportProgress) ||
+    usePassRunStore.getState().active ||
+    useCharacterStore.getState().scanning
+  );
+}
+
 function nextJob(): Job | undefined {
+  if (isExclusiveWorkActive()) return undefined;
   const queue = useAppStateStore.getState().reencodeQueue;
   const opened = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
   const queued = opened && queue.includes(opened) ? opened : queue[0];
@@ -49,8 +74,8 @@ function nextJob(): Job | undefined {
     if (todo.length === 0) hitScenes.delete(id);
   }
 
-  // background cuts wait for any foreground job (import, export, indexing) and for their rest
-  if (restTimer !== null || useAppStateStore.getState().activeOperation) return undefined;
+  // background cuts wait for any foreground job (import, export, indexing, storage move, tools) and for their rest
+  if (restTimer !== null || isForegroundJobActive()) return undefined;
   background = background.filter(hasClipsToFinish);
   const id = background.find((bg) => !isImporting(bg) && !queue.includes(bg));
   return id ? { id, lane: "background", scenes: resumableScenes(id).slice(0, BACKGROUND_BATCH) } : undefined;
@@ -63,12 +88,14 @@ function sameJob(a: Job, b: Job): boolean {
 function start(job: Job) {
   const startedAt = Date.now();
   const before = resumableScenes(job.id).length;
+  let canceledThisRun = false;
   const run = finishEpisodeClips(job.id, {
     scenes: job.scenes,
     quiet: job.lane !== "queue",
     lowPriority: job.lane === "background",
+    isAborted: () => abortRequested || canceledThisRun,
   }).finally(() => {
-    const stoppedHere = abortRequested;
+    const stoppedHere = abortRequested || canceledThisRun;
     running = null;
     abortRequested = false;
     if (job.lane === "queue" && !hasClipsToFinish(job.id)) {
@@ -78,6 +105,9 @@ function start(job: Job) {
     const cutNothing = !stoppedHere && resumableScenes(job.id).length >= before;
     const count = cutNothing ? (strikes.get(job.id) ?? 0) + 1 : 0;
     if (count >= MAX_STRIKES) {
+      if (job.lane === "queue") {
+        setQueue((queue) => queue.filter((q) => q !== job.id));
+      }
       background = background.filter((id) => id !== job.id);
       hitScenes.delete(job.id);
       strikes.delete(job.id);
@@ -89,12 +119,13 @@ function start(job: Job) {
     if (job.lane === "background") rest(Math.max(MIN_BACKGROUND_REST_MS, Date.now() - startedAt));
     void pump();
   });
-  running = { job, run };
+  running = { job, run, cancel: () => { canceledThisRun = true; } };
 }
 
-async function stopRunning(current: { run: Promise<void> }) {
+async function stopRunning(current: { run: Promise<void>; cancel: () => void }) {
   abortRequested = true;
-  await invoke("abort_resume_episode");
+  current.cancel();
+  await invoke("abort_resume_episode").catch(() => {});
   await current.run;
 }
 
@@ -181,15 +212,23 @@ export async function dropFromReencodeQueue(episodeId: string): Promise<void> {
   await stopRunning(current);
 }
 
+/** marks an external user abort (e.g. App handleAbort) so the canceled run does not accumulate failure strikes */
+export function markReencodeAbortRequested() {
+  if (!running) return;
+  abortRequested = true;
+  running.cancel();
+}
+
 /** empties the queue lane; the caller stops the running resume (app's abort). background cuts carry on later */
 export function clearReencodeQueue() {
+  markReencodeAbortRequested();
   setQueue(() => []);
   hitScenes = new Map();
 }
 
 /** an opened video-mode episode with uncut clips starts finishing, with progress, when no other job runs */
 function finishOpenedEpisode(episodeId: string | null) {
-  if (!episodeId || useAppStateStore.getState().activeOperation || isImporting(episodeId)) return;
+  if (!episodeId || isForegroundJobActive() || isImporting(episodeId)) return;
   const episode = useEpisodePanelRuntimeStore.getState().episodes.find((e) => e.id === episodeId);
   if (episode?.importMethod === "video_files" && hasClipsToFinish(episodeId)) queueReencode(episodeId);
 }
@@ -203,5 +242,23 @@ useEpisodePanelRuntimeStore.subscribe((state, prev) => {
 
 // a foreground job ending lets the background lane go on
 useAppStateStore.subscribe((state, prev) => {
-  if (prev.activeOperation && !state.activeOperation) void pump();
+  if ((prev.activeOperation && !state.activeOperation) || (prev.bgProgress && !state.bgProgress)) {
+    void pump();
+  }
+});
+
+useStorageMoveStore.subscribe((state, prev) => {
+  if (prev.stage === "moving" && state.stage !== "moving") void pump();
+});
+
+useToolsRunState.subscribe((state, prev) => {
+  if (prev.running && !state.running) void pump();
+});
+
+usePassRunStore.subscribe((state, prev) => {
+  if (prev.active && !state.active) void pump();
+});
+
+useCharacterStore.subscribe((state, prev) => {
+  if (prev.scanning && !state.scanning) void pump();
 });
