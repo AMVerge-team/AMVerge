@@ -16,9 +16,52 @@ pub(crate) const TORCH_ROCM_INDEX: &str = "https://download.pytorch.org/whl/rocm
 #[cfg(windows)]
 pub(crate) const TORCH_ROCM_WIN_INDEX: &str = "https://stable.repo.amd.com/rocm/whl-next/";
 
-/// pinned windows rocm torch/torchvision release matching python 3.12
+/// pinned windows rocm torch/torchvision release matching python 3.12 on `stable.repo.amd.com/rocm/whl-next/`
 pub(crate) const TORCH_PIN_ROCM_WIN: &str = "2.15.0+rocm10.2.0";
 pub(crate) const TORCHVISION_PIN_ROCM_WIN: &str = "0.29.2+rocm10.2.0";
+
+/// Alternative distribution names that provide the same importable package.
+/// On Windows, `onnxruntime-directml` (and `onnxruntime-gpu`) replace `onnxruntime`
+/// in site-packages while exposing the same `onnxruntime` module.
+pub(crate) fn dist_alternatives(dist: &str) -> &'static [&'static str] {
+    if dist.eq_ignore_ascii_case("onnxruntime") {
+        &["onnxruntime", "onnxruntime-directml", "onnxruntime-gpu"]
+    } else {
+        &[]
+    }
+}
+
+pub(crate) fn has_required_dist(
+    installed: &std::collections::HashMap<String, String>,
+    dist: &str,
+) -> bool {
+    let lower = dist.to_lowercase();
+    if installed.contains_key(&lower) {
+        return true;
+    }
+    dist_alternatives(&lower)
+        .iter()
+        .any(|alt| installed.contains_key(*alt))
+}
+
+pub(crate) fn installed_dist_names_for<'a>(
+    installed: &std::collections::HashMap<String, String>,
+    dist: &'a str,
+) -> Vec<&'a str> {
+    let alts = dist_alternatives(dist);
+    if !alts.is_empty() {
+        return alts
+            .iter()
+            .copied()
+            .filter(|alt| installed.contains_key(*alt))
+            .collect();
+    }
+    if installed.contains_key(&dist.to_lowercase()) {
+        vec![dist]
+    } else {
+        Vec::new()
+    }
+}
 
 /// intel xpu wheel index used on intel arc / xe gpus (windows & linux)
 pub(crate) const TORCH_XPU_INDEX: &str = "https://download.pytorch.org/whl/xpu";

@@ -113,7 +113,7 @@ pub(crate) fn removable_for_pack(
     target: &Pack,
     installed: &std::collections::HashMap<String, String>,
 ) -> Vec<&'static str> {
-    let has = |dist: &str| installed.contains_key(&dist.to_lowercase());
+    let has = |dist: &str| has_required_dist(installed, dist);
     let still_needed: Vec<&str> = PACKS
         .iter()
         .filter(|p| p.id != target.id && p.requires.iter().all(|d| has(d)))
@@ -123,7 +123,8 @@ pub(crate) fn removable_for_pack(
         .requires
         .iter()
         .copied()
-        .filter(|&d| d != "torch" && !still_needed.contains(&d) && has(d))
+        .filter(|&d| d != "torch" && !still_needed.contains(&d))
+        .flat_map(|d| installed_dist_names_for(installed, d))
         .collect()
 }
 

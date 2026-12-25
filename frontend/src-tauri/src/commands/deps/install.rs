@@ -17,9 +17,10 @@ use super::packs::TORCH_ROCM_INDEX;
 #[cfg(windows)]
 use super::packs::TORCH_ROCM_WIN_INDEX;
 use super::packs::{
-    Pack, AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE, NELUX_PIN_GPU_DECODE, PACKS,
-    TORCHVISION_PIN_ROCM_WIN, TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY,
-    TORCH_PIN_GPU_DECODE, TORCH_PIN_ROCM_WIN, TORCH_XPU_INDEX,
+    has_required_dist, Pack, AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE,
+    NELUX_PIN_GPU_DECODE, PACKS, TORCHVISION_PIN_ROCM_WIN, TORCH_CUDA_INDEX,
+    TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY, TORCH_PIN_GPU_DECODE, TORCH_PIN_ROCM_WIN,
+    TORCH_XPU_INDEX,
 };
 use super::progress::{emit_log, emit_progress, report_uv_progress, DiskWatcher, LiveStatus};
 use super::status::{
@@ -51,6 +52,18 @@ pub(crate) fn torch_index_for_backend(
 
 pub(crate) fn rocm_win_torch_spec(package: &str, version_pin: &str, gfx_extra: &str) -> String {
     format!("{package}[{gfx_extra}]=={version_pin}")
+}
+
+pub(crate) fn rocm_win_package_specs(gfx_extra: &str, include_torchvision: bool) -> Vec<String> {
+    let mut specs = vec![rocm_win_torch_spec("torch", TORCH_PIN_ROCM_WIN, gfx_extra)];
+    if include_torchvision {
+        specs.push(rocm_win_torch_spec(
+            "torchvision",
+            TORCHVISION_PIN_ROCM_WIN,
+            gfx_extra,
+        ));
+    }
+    specs
 }
 
 pub(crate) fn resolve_install_backend(
@@ -302,11 +315,7 @@ pub(crate) fn install_ai_pack_inner(
         let before = installed_distributions(app, &python).unwrap_or_default();
         PACKS
             .iter()
-            .filter(|p| {
-                p.requires
-                    .iter()
-                    .all(|dist| before.contains_key(&dist.to_lowercase()))
-            })
+            .filter(|p| p.requires.iter().all(|dist| has_required_dist(&before, dist)))
             .map(|p| p.extra)
             .collect()
     } else {
@@ -352,11 +361,7 @@ pub(crate) fn install_ai_pack_inner(
     // install the target pack together with everything already installed as one spec
     let mut extras: Vec<&str> = PACKS
         .iter()
-        .filter(|p| {
-            p.requires
-                .iter()
-                .all(|dist| installed.contains_key(&dist.to_lowercase()))
-        })
+        .filter(|p| p.requires.iter().all(|dist| has_required_dist(&installed, dist)))
         .map(|p| p.extra)
         .collect();
     // whatever the rebuild wiped goes back in the same resolution
@@ -391,6 +396,7 @@ pub(crate) fn install_ai_pack_inner(
             pack.id,
             match target_backend.as_str() {
                 "cuda" => "CUDA GPU build, ~2.7 GB",
+                "rocm" if cfg!(windows) => "ROCm GPU build, ~1.7 GB",
                 "rocm" => "ROCm GPU build, ~3.2 GB",
                 "xpu" => "Intel XPU GPU build, ~2.2 GB",
                 "mps" => "Apple Silicon MPS build, ~350 MB",
@@ -409,6 +415,8 @@ pub(crate) fn install_ai_pack_inner(
         None
     };
 
+    let include_torchvision = extras.contains(&"depth") || installed.contains_key("torchvision");
+
     let build_install = || -> Result<Command, String> {
         let mut cmd = uv_command(app)?;
         cmd.arg("pip")
@@ -419,13 +427,12 @@ pub(crate) fn install_ai_pack_inner(
 
         // always pin torch to the selected index; on windows rocm use TheRock's [device-gfx*] extra
         if let Some(gfx_extra) = rocm_win_extra {
-            cmd.arg(rocm_win_torch_spec("torch", TORCH_PIN_ROCM_WIN, gfx_extra));
-            if extras.contains(&"depth") {
-                cmd.arg(rocm_win_torch_spec("torchvision", TORCHVISION_PIN_ROCM_WIN, gfx_extra));
+            for pkg_spec in rocm_win_package_specs(gfx_extra, include_torchvision) {
+                cmd.arg(pkg_spec);
             }
         } else {
             cmd.arg("torch");
-            if extras.contains(&"depth") {
+            if include_torchvision {
                 cmd.arg("torchvision");
             }
         }
@@ -457,7 +464,7 @@ pub(crate) fn install_ai_pack_inner(
         // then the user sees "a module that was compiled using NumPy 1.x cannot be run in NumPy 2.x".
         // --upgrade scoped to the pack's own deps refreshes those stale wheels; torch stays out of
         // this set so the pinned index build is the one that resolves.
-        let reinstalling = pack.requires.iter().all(|d| installed.contains_key(&d.to_lowercase()));
+        let reinstalling = pack.requires.iter().all(|d| has_required_dist(&installed, d));
         if reinstalling {
             // only the pack's own compiled deps; --upgrade alone would also move torch off its index
             for dist in pack.requires {
@@ -477,7 +484,7 @@ pub(crate) fn install_ai_pack_inner(
         .requires
         .iter()
         .copied()
-        .filter(|dist| !after.contains_key(&dist.to_lowercase()))
+        .filter(|dist| !has_required_dist(&after, dist))
         .collect();
     if !missing.is_empty() {
         return Err(format!(
@@ -552,7 +559,10 @@ error: Failed to download `colorama==0.4.6`
 
     #[test]
     fn selects_wheel_index_by_backend() {
-        use super::{resolve_install_backend, rocm_win_torch_spec, torch_index_for_backend, torch_variant_matches};
+        use super::{
+            resolve_install_backend, rocm_win_package_specs, rocm_win_torch_spec,
+            torch_index_for_backend, torch_variant_matches,
+        };
 
         assert_eq!(resolve_install_backend(true, false, None, "rocm"), "rocm");
         assert_eq!(resolve_install_backend(true, false, None, "xpu"), "xpu");
@@ -575,6 +585,17 @@ error: Failed to download `colorama==0.4.6`
         assert_eq!(
             rocm_win_torch_spec("torch", "2.15.0+rocm10.2.0", "device-gfx1200"),
             "torch[device-gfx1200]==2.15.0+rocm10.2.0"
+        );
+        assert_eq!(
+            rocm_win_package_specs("device-gfx1200", false),
+            vec!["torch[device-gfx1200]==2.15.0+rocm10.2.0"]
+        );
+        assert_eq!(
+            rocm_win_package_specs("device-gfx1200", true),
+            vec![
+                "torch[device-gfx1200]==2.15.0+rocm10.2.0",
+                "torchvision[device-gfx1200]==0.29.2+rocm10.2.0",
+            ]
         );
         assert!(torch_variant_matches("2.11.0+xpu", "xpu", false));
         assert!(torch_variant_matches("2.6.0+rocm6.2", "rocm", false));
