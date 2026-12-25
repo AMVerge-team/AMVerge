@@ -35,6 +35,7 @@ import { canFindFlowFrom, describeMotion, flowSourceForClip } from "../../featur
 import { useSceneScoutStore } from "../../stores/sceneScoutStore.ts";
 import { useMergeModeStore } from "../../stores/mergeModeStore.ts";
 import {
+  buildMergeSegments,
   isMergedClip,
   mergeClipsInList,
   mergedDurationSec,
@@ -68,6 +69,7 @@ export const LazyClip = memo(function LazyClip({
   requestProxySequential,
   reportProxyDemand,
   reportWebpDemand,
+  downgradeWebpDemand,
   onClipClick,
   onClipDoubleClick,
   onToggleSelection,
@@ -256,6 +258,7 @@ export const LazyClip = memo(function LazyClip({
     episodeId,
     previewWebpPath,
     reportWebpDemand,
+    downgradeWebpDemand,
   });
 
   const shouldShowWebpOverlay = webp.hasAnimatedWebp && (isHovered || staggerReady);
@@ -275,6 +278,10 @@ export const LazyClip = memo(function LazyClip({
 
   // preload thumbnails near the viewport without granting playback there
   useEffect(() => {
+    if (!active) {
+      setIsVisible(false);
+      return;
+    }
     const el = wrapperRef.current;
     if (!el) return;
     const root = el.closest(".clips-container") as HTMLElement | null;
@@ -289,7 +296,7 @@ export const LazyClip = memo(function LazyClip({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     setIsOnScreen(false);
@@ -379,6 +386,19 @@ export const LazyClip = memo(function LazyClip({
   );
   const isJustMerged = useMergeModeStore((s) => s.justMergedId === clip.id);
   const clipIsMerged = isMergedClip(clip);
+  // single continuous audio spec for a tile: full contiguous source range for merged clips, omitted for disjoint merges
+  const singleAudioSpec = (() => {
+    if (clipIsMerged) {
+      const segments = buildMergeSegments(clip);
+      if (segments.length !== 1) return null;
+      return {
+        input: segments[0].path,
+        start_sec: segments[0].startSec,
+        end_sec: segments[0].endSec,
+      };
+    }
+    return clipExportSpecs(clip)[0] ?? null;
+  })();
   const mergedCount = clip.mergedClips?.length ?? clip.mergedSrcs?.length ?? 0;
   const mergedDur = clipIsMerged ? mergedDurationSec(clip) : null;
   const durationLabel = showClipDuration && (activePage === "home" || isScout)
@@ -626,28 +646,32 @@ export const LazyClip = memo(function LazyClip({
                     }
                   : undefined
               }
-              onExportAudio={() => {
-                const spec = clipExportSpecs(clip)[0];
-                if (!spec) return;
-                void exportAudioDialog(
-                  spec.input,
-                  spec.start_sec,
-                  spec.end_sec,
-                  false,
-                  singleClipBaseName(clip)
-                );
-              }}
-              onExportVocals={() => {
-                const spec = clipExportSpecs(clip)[0];
-                if (!spec) return;
-                void exportAudioDialog(
-                  spec.input,
-                  spec.start_sec,
-                  spec.end_sec,
-                  true,
-                  singleClipBaseName(clip)
-                );
-              }}
+              onExportAudio={
+                singleAudioSpec
+                  ? () => {
+                      void exportAudioDialog(
+                        singleAudioSpec.input,
+                        singleAudioSpec.start_sec,
+                        singleAudioSpec.end_sec,
+                        false,
+                        singleClipBaseName(clip)
+                      );
+                    }
+                  : undefined
+              }
+              onExportVocals={
+                singleAudioSpec
+                  ? () => {
+                      void exportAudioDialog(
+                        singleAudioSpec.input,
+                        singleAudioSpec.start_sec,
+                        singleAudioSpec.end_sec,
+                        true,
+                        singleClipBaseName(clip)
+                      );
+                    }
+                  : undefined
+              }
               onMergeClips={
                 activePage === "home" && scenepackTargets.length >= 2
                   ? () => {
@@ -702,6 +726,8 @@ export const LazyClip = memo(function LazyClip({
                       const res = resetTrimInList(state.clips, clip.id);
                       if (!res) return;
                       syncEpisodeClips(episodeId, res.nextClips);
+                      useScenePreviewStore.getState().clearClip(clip.id);
+                      useScenePreviewStore.getState().clearClip(res.restored.id);
                       state.setFocusedClip(res.restored.src);
                       state.setFocusedClipId(res.restored.id);
                     }
@@ -714,6 +740,8 @@ export const LazyClip = memo(function LazyClip({
                       const res = restoreSplitGroupInList(state.clips, clip.id);
                       if (!res) return;
                       syncEpisodeClips(episodeId, res.nextClips);
+                      useScenePreviewStore.getState().clearClip(clip.id);
+                      useScenePreviewStore.getState().clearClip(res.restored.id);
                       state.setSelectedClips(new Set([res.restored.id]));
                       state.setFocusedClip(res.restored.src);
                       state.setFocusedClipId(res.restored.id);

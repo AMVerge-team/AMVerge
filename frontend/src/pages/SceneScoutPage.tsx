@@ -34,6 +34,8 @@ export default function SceneScoutPage() {
   // the grid is shared with home, so its clips are restored on the way out
   const prevClipsRef = useRef<ReturnType<typeof useAppStateStore.getState>["clips"] | null>(null);
   const prevVideoPathRef = useRef<string | null>(null);
+  const prevImportTokenRef = useRef<string | null>(null);
+  const openedEpisodeAtMountRef = useRef<string | null>(null);
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -41,6 +43,8 @@ export default function SceneScoutPage() {
       const state = useAppStateStore.getState();
       prevClipsRef.current = state.clips;
       prevVideoPathRef.current = state.importedVideoPath;
+      prevImportTokenRef.current = state.importToken;
+      openedEpisodeAtMountRef.current = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
       mountedRef.current = true;
     }
 
@@ -48,14 +52,31 @@ export default function SceneScoutPage() {
       // jumping to a library episode via "show in episode" owns the home grid
       if (useUIStateStore.getState().pendingEpisodeJump) return;
       const state = useAppStateStore.getState();
-      state.setClips(prevClipsRef.current ?? []);
-      state.setImportedVideoPath(prevVideoPathRef.current);
-      state.setImportToken(Date.now().toString());
+      // an active/live import (e.g. drag-drop or command palette) owns the home grid
+      if (state.activeOperation === "import" || state.liveImportEpisodeIds.length > 0) return;
+
+      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
+      // another episode was opened while leaving this page (e.g. command palette) — don't clobber it
+      if (openedEpisodeId !== openedEpisodeAtMountRef.current) return;
+
+      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
+      if (openedEp) {
+        state.setClips(openedEp.clips);
+        state.setImportedVideoPath(openedEp.videoPath);
+        state.setImportToken(`${openedEp.id}:${openedEp.importedAt ?? 0}`);
+      } else if (openedEpisodeAtMountRef.current === null) {
+        state.setClips(prevClipsRef.current ?? []);
+        state.setImportedVideoPath(prevVideoPathRef.current);
+        state.setImportToken(prevImportTokenRef.current || Date.now().toString());
+      } else {
+        // the episode that was open when we entered this page has since been deleted
+        state.setClips([]);
+        state.setImportedVideoPath(null);
+        state.setImportToken(Date.now().toString());
+      }
       state.setFocusedClip(null);
       state.setFocusedClipId(null);
       // restore the opened episode's saved selection when returning to home
-      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
-      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
       const saved = openedEpisodeId ? state.selectedClipsByEpisode[openedEpisodeId] : undefined;
       if (openedEp && saved && saved.length > 0) {
         const validIds = new Set(openedEp.clips.map((c) => c.id));

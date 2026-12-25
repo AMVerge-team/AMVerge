@@ -56,6 +56,9 @@ export function mergedSceneLabel(clip: ClipItem): string {
 }
 
 export function buildMergeSegments(clip: ClipItem): MergePreviewSegment[] {
+  if ((!clip.mergedClips || clip.mergedClips.length === 0) && clip.mergedSrcs && clip.mergedSrcs.length > 0) {
+    return clip.mergedSrcs.map((path) => ({ path }));
+  }
   const leaves = flattenLeafClips(clip);
   // contiguous scenes from the same source episode: read one continuous range from the source
   // instead of concatenating pre-cut mp4s (eliminates AAC priming/padding audio cuts at joins)

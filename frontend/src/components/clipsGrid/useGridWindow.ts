@@ -9,6 +9,8 @@ type GridWindowArgs = {
   columns: number;
   /** rows kept mounted above and below the viewport */
   overscanRows?: number;
+  /** false while the grid belongs to a hidden display:none page */
+  enabled?: boolean;
 };
 
 export type GridWindow = {
@@ -20,6 +22,7 @@ export type GridWindow = {
 
 /** rows rendered before the first measurement lands */
 const SEED_ROWS = 4;
+const EMPTY_WINDOW: GridWindow = { start: 0, end: 0, padTop: 0, padBottom: 0 };
 
 /** windows a uniform css grid: only rows near the viewport mount, the rest becomes grid padding */
 export function useGridWindow({
@@ -28,6 +31,7 @@ export function useGridWindow({
   itemCount,
   columns,
   overscanRows = 3,
+  enabled = true,
 }: GridWindowArgs): GridWindow {
   const [window_, setWindow] = useState<GridWindow>({
     start: 0,
@@ -43,6 +47,7 @@ export function useGridWindow({
   const frameRef = useRef<number | null>(null);
 
   const measure = useCallback(() => {
+    if (!enabled) return false;
     const scroller = scrollRef.current;
     const grid = gridEl;
     const firstTile = grid?.firstElementChild as HTMLElement | null;
@@ -63,23 +68,28 @@ export function useGridWindow({
       scroller.scrollTop +
       basePadRef.current;
     return true;
-  }, [gridEl, scrollRef]);
+  }, [enabled, gridEl, scrollRef]);
 
   const update = useCallback(() => {
-    const scroller = scrollRef.current;
-    const pitch = rowPitchRef.current;
-    if (!scroller || itemCount === 0) return;
-    if (pitch <= 0) {
-      // unmeasured: keep a seed batch on screen rather than collapsing to none
+    if (!enabled) return;
+    if (itemCount === 0) {
       setWindow((prev) =>
-        prev.end > 0
+        prev.start === 0 && prev.end === 0 && prev.padTop === 0 && prev.padBottom === 0
           ? prev
-          : {
-              start: 0,
-              end: Math.min(itemCount, SEED_ROWS * Math.max(1, columns)),
-              padTop: 0,
-              padBottom: 0,
-            }
+          : EMPTY_WINDOW
+      );
+      return;
+    }
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const pitch = rowPitchRef.current;
+    if (pitch <= 0) {
+      // unmeasured: keep an in-bounds seed batch on screen rather than collapsing to none
+      const seedEnd = Math.min(itemCount, SEED_ROWS * Math.max(1, columns));
+      setWindow((prev) =>
+        prev.start < itemCount && prev.end > prev.start && prev.end <= itemCount
+          ? prev
+          : { start: 0, end: seedEnd, padTop: 0, padBottom: 0 }
       );
       return;
     }
@@ -89,8 +99,16 @@ export function useGridWindow({
     const viewTop = scroller.scrollTop - gridTopRef.current;
     const viewBottom = viewTop + scroller.clientHeight;
 
-    const firstRow = Math.max(0, Math.floor(viewTop / pitch) - overscanRows);
-    const lastRow = Math.min(rows, Math.ceil(viewBottom / pitch) + overscanRows);
+    let firstRow = Math.max(0, Math.floor(viewTop / pitch) - overscanRows);
+    let lastRow = Math.min(rows, Math.ceil(viewBottom / pitch) + overscanRows);
+
+    // if itemCount shrank while scrolled past the new end of the grid, clamp to the last visible rows
+    // so the slice never goes empty (which would prevent re-measuring tile height forever)
+    if (firstRow >= rows || lastRow <= firstRow) {
+      const visibleRows = Math.max(1, Math.ceil((scroller.clientHeight || pitch) / pitch));
+      lastRow = rows;
+      firstRow = Math.max(0, rows - visibleRows - overscanRows);
+    }
 
     setWindow((prev) => {
       const next = {
@@ -106,7 +124,7 @@ export function useGridWindow({
         ? prev
         : next;
     });
-  }, [columns, itemCount, overscanRows, scrollRef]);
+  }, [columns, enabled, itemCount, overscanRows, scrollRef]);
 
   const schedule = useCallback(() => {
     if (frameRef.current !== null) return;
@@ -118,24 +136,31 @@ export function useGridWindow({
 
   // tile height follows column count and width, so both invalidate the pitch
   useLayoutEffect(() => {
-    if (measure()) {
+    if (!enabled) return;
+    if (itemCount === 0) {
+      setWindow((prev) =>
+        prev.start === 0 && prev.end === 0 && prev.padTop === 0 && prev.padBottom === 0
+          ? prev
+          : EMPTY_WINDOW
+      );
+      return;
+    }
+    if (measure() || rowPitchRef.current > 0) {
       update();
       return;
     }
-    // the pitch comes from a rendered tile, so an empty window seeds a first batch
-    if (itemCount > 0) {
-      setWindow((prev) => {
-        const seedEnd = Math.min(itemCount, SEED_ROWS * Math.max(1, columns));
-        return prev.end >= seedEnd
-          ? prev
-          : { start: 0, end: seedEnd, padTop: 0, padBottom: 0 };
-      });
-    }
-  }, [measure, update, columns, itemCount]);
+    // the pitch comes from a rendered tile, so an empty or out-of-range window seeds a first batch
+    const seedEnd = Math.min(itemCount, SEED_ROWS * Math.max(1, columns));
+    setWindow((prev) =>
+      prev.start === 0 && prev.end >= seedEnd && prev.end <= itemCount
+        ? prev
+        : { start: 0, end: seedEnd, padTop: 0, padBottom: 0 }
+    );
+  }, [enabled, measure, update, columns, itemCount]);
 
   useEffect(() => {
     const scroller = scrollRef.current;
-    if (!scroller || !gridEl) return;
+    if (!enabled || !scroller || !gridEl) return;
 
     scroller.addEventListener("scroll", schedule, { passive: true });
 
@@ -153,7 +178,7 @@ export function useGridWindow({
         frameRef.current = null;
       }
     };
-  }, [gridEl, measure, schedule, scrollRef, update]);
+  }, [enabled, gridEl, measure, schedule, scrollRef, update]);
 
   return window_;
 }
