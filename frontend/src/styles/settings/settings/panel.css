@@ -82,7 +82,9 @@
 /* sized like the path beside it, not the 20px app-font default that overflowed its 100px box */
 .buttons.settings-path-btn {
     width: 32px;
+    min-width: 32px;
     height: 32px;
+    margin: 0;
     padding: 0;
     display: inline-flex;
     align-items: center;

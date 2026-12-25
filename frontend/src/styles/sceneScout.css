@@ -1754,6 +1754,7 @@ body.scene-scout-resizing {
 
 .scene-scout-unload-btn {
     width: auto;
+    min-width: 0;
     height: 34px;
     margin: 0;
     padding: 0 14px;
