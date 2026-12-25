@@ -2,7 +2,6 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
-import "@fontsource-variable/noto-sans-sc";
 import "./styles/index.css";
 import { initConsoleCapture } from "./utils/appConsole";
 import { initCrashReporter } from "./utils/crashReporter";
@@ -12,7 +11,7 @@ import { waitForEpisodes } from "./stores/episodeStore";
 import { rebaseStoragePaths } from "./features/storage/rebaseStoragePaths";
 import { restoreLastOpenedEpisode } from "./hooks/useEpisodePanelState";
 import { askNotice, showNotice } from "./features/notice/notice";
-import { initI18n, t } from "./i18n";
+import { initI18n, t, waitForI18n } from "./i18n";
 
 initConsoleCapture();
 initCrashReporter();
@@ -27,6 +26,8 @@ async function maybeCheckForUpdatesOnStartup() {
   if (import.meta.env.DEV || typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
     return;
   }
+
+  await waitForI18n();
 
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
@@ -73,8 +74,8 @@ async function bootstrap() {
     new Promise((resolve) => setTimeout(resolve, 1500)),
   ]);
 
-  // the episode list loads from indexeddb asynchronously; the app reads it on its first render
-  await Promise.all([waitForEpisodes(), logoFont]);
+  // the episode list and active locale load asynchronously; the app reads both on its first render
+  await Promise.all([waitForI18n(), waitForEpisodes(), logoFont]);
 
   // before the first render, so every store starts out already holding what came over from v1
   try {

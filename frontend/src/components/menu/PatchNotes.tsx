@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { useTranslation } from "react-i18next";
 import changelog from "../../data/CHANGELOG.md?raw";
 import { FaChevronDown, FaArrowLeft, FaFileAlt } from '../icons/animated';
+import { safeMarkdownComponents, safeMarkdownUrlTransform } from "../../utils/safeUrl";
 
 type ReleaseSummary = {
   version: string;
@@ -119,7 +120,10 @@ export default function PatchNotes() {
           </div>
 
           <div className="patchnotes-detail-card">
-            <ReactMarkdown>
+            <ReactMarkdown
+              components={safeMarkdownComponents}
+              urlTransform={safeMarkdownUrlTransform}
+            >
               {docData?.content || `# ${selectedDocVersion}\n\n${t("patchNotes.notFound")}`}
             </ReactMarkdown>
           </div>
@@ -164,7 +168,12 @@ export default function PatchNotes() {
               {isOpen && (
                 <div className="patchnotes-collapsible-body">
                   <div className="patchnotes-markdown-content">
-                    <ReactMarkdown>{release.body}</ReactMarkdown>
+                    <ReactMarkdown
+                      components={safeMarkdownComponents}
+                      urlTransform={safeMarkdownUrlTransform}
+                    >
+                      {release.body}
+                    </ReactMarkdown>
                   </div>
 
                   {hasFullDoc && (
