@@ -11,9 +11,18 @@ use crate::utils::logging::console_log;
 /// past this the least recently used previews are deleted
 const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_WEBP_CACHE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_THUMB_CACHE_BYTES: u64 = 128 * 1024 * 1024;
 
 /// a temp file this old belongs to an encode that died, not one still running
 const STALE_TMP_AGE: Duration = Duration::from_secs(60 * 60);
+
+struct ResetFlag(&'static AtomicBool);
+
+impl Drop for ResetFlag {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 pub(crate) fn preview_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
@@ -25,9 +34,33 @@ pub(crate) fn preview_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+fn all_preview_cache_dirs(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
+    let mut dirs = vec![preview_cache_dir(app)?];
+    if let Ok(cache_root) = app.path().app_cache_dir() {
+        dirs.push(cache_root.join("filmstrips"));
+        dirs.push(cache_root.join("clip_thumbs"));
+    }
+    if let Ok(data_root) = app.path().app_data_dir() {
+        dirs.push(data_root.join("preview_webp_cache"));
+    }
+    Ok(dirs)
+}
+
 /// marks a cached preview as just used, so pruning keeps it longest
 pub(crate) fn touch(path: &Path) {
-    if let Ok(file) = std::fs::File::options().write(true).open(path) {
+    #[cfg(windows)]
+    let opened = {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_WRITE_ATTRIBUTES succeeds even while WebView2 holds the file open for reading
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0000_0100;
+        std::fs::OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .open(path)
+    };
+    #[cfg(not(windows))]
+    let opened = std::fs::File::open(path);
+
+    if let Ok(file) = opened {
         let _ = file.set_modified(SystemTime::now());
     }
 }
@@ -92,31 +125,45 @@ fn prune(dir: &Path, max_bytes: u64) {
     console_log("PREVIEW|cache", &format!("pruned {} MB, {} MB left", (before - total) >> 20, total >> 20));
 }
 
-/// set while a prune runs, so a burst of new previews scans the folder once, not once each
-static PRUNING: AtomicBool = AtomicBool::new(false);
-
-/// prunes on a blocking thread without making the caller wait
-pub(crate) fn prune_in_background(app: &AppHandle) {
-    let Ok(dir) = preview_cache_dir(app) else { return };
-    if PRUNING.swap(true, Ordering::AcqRel) {
+fn prune_dir_in_background(dir: PathBuf, max_bytes: u64, flag: &'static AtomicBool) {
+    if flag.swap(true, Ordering::AcqRel) {
         return;
     }
     tauri::async_runtime::spawn_blocking(move || {
-        prune(&dir, MAX_CACHE_BYTES);
-        PRUNING.store(false, Ordering::Release);
+        let _guard = ResetFlag(flag);
+        prune(&dir, max_bytes);
     });
 }
 
+/// set while a prune runs, so a burst of new previews scans the folder once, not once each
+static PRUNING: AtomicBool = AtomicBool::new(false);
 static WEBP_PRUNING: AtomicBool = AtomicBool::new(false);
+static FILMSTRIP_PRUNING: AtomicBool = AtomicBool::new(false);
+static THUMB_PRUNING: AtomicBool = AtomicBool::new(false);
+
+/// prunes on a blocking thread without making the caller wait
+pub(crate) fn prune_in_background(app: &AppHandle) {
+    if let Ok(dir) = preview_cache_dir(app) {
+        prune_dir_in_background(dir, MAX_CACHE_BYTES, &PRUNING);
+    }
+    if let Ok(data_dir) = app.path().app_data_dir() {
+        let webp_dir = data_dir.join("preview_webp_cache");
+        if webp_dir.is_dir() {
+            prune_webp_dir_in_background(webp_dir);
+        }
+    }
+}
 
 pub(crate) fn prune_webp_dir_in_background(dir: PathBuf) {
-    if WEBP_PRUNING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        prune(&dir, MAX_WEBP_CACHE_BYTES);
-        WEBP_PRUNING.store(false, Ordering::Release);
-    });
+    prune_dir_in_background(dir, MAX_WEBP_CACHE_BYTES, &WEBP_PRUNING);
+}
+
+pub(crate) fn prune_filmstrips_in_background(dir: PathBuf) {
+    prune_dir_in_background(dir, MAX_THUMB_CACHE_BYTES, &FILMSTRIP_PRUNING);
+}
+
+pub(crate) fn prune_clip_thumbs_in_background(dir: PathBuf) {
+    prune_dir_in_background(dir, MAX_THUMB_CACHE_BYTES, &THUMB_PRUNING);
 }
 
 #[cfg(test)]
@@ -150,13 +197,30 @@ mod tests {
         assert!(running.exists(), "an encode still running is never touched");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn touch_updates_mtime_and_reset_flag_recovers_after_panic() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = file(tmp.path(), "sample.mp4", 16, 600);
+        let before = std::fs::metadata(&target).unwrap().modified().unwrap();
+        touch(&target);
+        let after = std::fs::metadata(&target).unwrap().modified().unwrap();
+        assert!(after > before);
+
+        static TEST_FLAG: AtomicBool = AtomicBool::new(true);
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = ResetFlag(&TEST_FLAG);
+            panic!("simulated prune panic");
+        });
+        assert!(!TEST_FLAG.load(Ordering::Acquire));
+    }
 }
 
 /// bytes the preview cache holds, for settings
 #[tauri::command]
 pub async fn preview_cache_size(app: AppHandle) -> Result<u64, String> {
-    let dir = preview_cache_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || total_size(&dir))
+    let dirs = all_preview_cache_dirs(&app)?;
+    tauri::async_runtime::spawn_blocking(move || dirs.iter().map(|d| total_size(d)).sum())
         .await
         .map_err(|e| format!("cache size task failed: {e}"))
 }
@@ -164,12 +228,14 @@ pub async fn preview_cache_size(app: AppHandle) -> Result<u64, String> {
 /// deletes every finished preview and returns the bytes left (encodes still running, files in use)
 #[tauri::command]
 pub async fn clear_preview_cache(app: AppHandle) -> Result<u64, String> {
-    let dir = preview_cache_dir(&app)?;
+    let dirs = all_preview_cache_dirs(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        for entry in entries(&dir).into_iter().filter(|e| !e.in_progress) {
-            let _ = std::fs::remove_file(&entry.path);
+        for dir in &dirs {
+            for entry in entries(dir).into_iter().filter(|e| !e.in_progress) {
+                let _ = std::fs::remove_file(&entry.path);
+            }
         }
-        total_size(&dir)
+        dirs.iter().map(|d| total_size(d)).sum()
     })
     .await
     .map_err(|e| format!("cache clear task failed: {e}"))

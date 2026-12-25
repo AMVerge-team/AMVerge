@@ -424,7 +424,7 @@ export default function ToolsViewer() {
                 className="episode-context-menu-item"
                 onClick={() => {
                   setContextMenu(null);
-                  void invoke("reveal_in_file_manager", { path: ctxSourcePath }).catch(() => {});
+                  void invoke("reveal_in_file_manager", { filePath: ctxSourcePath }).catch(() => {});
                 }}
               >
                 <FaFolderOpen aria-hidden="true" />

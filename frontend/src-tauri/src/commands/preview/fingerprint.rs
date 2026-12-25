@@ -37,6 +37,19 @@ pub(crate) fn sampled_offsets(size: u64, sample_len: usize) -> Vec<u64> {
     offsets.into_iter().collect()
 }
 
+fn read_up_to<R: Read>(reader: &mut R, buffer: &mut [u8]) -> std::io::Result<usize> {
+    let mut total = 0;
+    while total < buffer.len() {
+        match reader.read(&mut buffer[total..]) {
+            Ok(0) => break,
+            Ok(n) => total += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(total)
+}
+
 pub(crate) fn content_fingerprint(path: &Path) -> Result<String, String> {
     const SAMPLE_BYTES: usize = 1024 * 1024;
 
@@ -53,8 +66,7 @@ pub(crate) fn content_fingerprint(path: &Path) -> Result<String, String> {
     for offset in sampled_offsets(size, SAMPLE_BYTES) {
         file.seek(SeekFrom::Start(offset))
             .map_err(|e| format!("Failed to seek source '{}' for fingerprinting: {e}", path.display()))?;
-        let read = file
-            .read(&mut buffer)
+        let read = read_up_to(&mut file, &mut buffer)
             .map_err(|e| format!("Failed to read source '{}' for fingerprinting: {e}", path.display()))?;
         if read > 0 {
             hasher.update(&buffer[..read]);
@@ -103,4 +115,41 @@ pub(crate) fn preview_cache_key_with_fingerprint(
     hasher.update(format!("{start:.3}:{end:.3}:{fps}:{}:webp_v3", if is_poster { "poster" } else { "animated" }).as_bytes());
     let digest = hex::encode(hasher.finalize());
     digest.chars().take(24).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct ShortReader<'a> {
+        data: &'a [u8],
+        pos: usize,
+        interrupted_once: bool,
+    }
+
+    impl Read for ShortReader<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if !self.interrupted_once {
+                self.interrupted_once = true;
+                return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "retry"));
+            }
+            if self.pos >= self.data.len() {
+                return Ok(0);
+            }
+            let take = 3.min(self.data.len() - self.pos).min(buf.len());
+            buf[..take].copy_from_slice(&self.data[self.pos..self.pos + take]);
+            self.pos += take;
+            Ok(take)
+        }
+    }
+
+    #[test]
+    fn read_up_to_handles_short_reads_and_eintr() {
+        let src = b"abcdefghij";
+        let mut reader = ShortReader { data: src, pos: 0, interrupted_once: false };
+        let mut out = vec![0u8; 16];
+        let n = read_up_to(&mut reader, &mut out).unwrap();
+        assert_eq!(n, src.len());
+        assert_eq!(&out[..n], src);
+    }
 }
