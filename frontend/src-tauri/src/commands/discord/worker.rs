@@ -120,8 +120,8 @@ pub(super) fn run(app: AppHandle, rx: Receiver<Cmd>, status: Arc<Mutex<DiscordRp
                     signed_in = Some(c.user.clone());
                     last_error = None;
                     client = Some(c);
-                    // publish right away instead of waiting for a page change
-                    pending = true;
+                    // only publish right away when we actually have an activity; avoids burning the 15s throttle with set_activity(None)
+                    pending = desired.is_some();
                     last_sent = None;
                     dirty = true;
                 }
@@ -138,11 +138,11 @@ pub(super) fn run(app: AppHandle, rx: Receiver<Cmd>, status: Arc<Mutex<DiscordRp
         }
 
         // --- publish
-        if let Some(c) = client.as_mut() {
+        if let (Some(c), Some(update)) = (client.as_mut(), desired.as_ref()) {
             let due = last_sent.is_none_or(|at| now.duration_since(at) >= THROTTLE);
             let stale = last_sent.is_some_and(|at| now.duration_since(at) >= HEARTBEAT);
             if (pending && due) || stale {
-                let activity = desired.as_ref().map(|u| build_activity(u, started_at));
+                let activity = Some(build_activity(update, started_at));
                 match c.set_activity(activity) {
                     Ok(()) => {
                         pending = false;
