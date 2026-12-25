@@ -90,7 +90,40 @@ export function ResolveTimelineBar({ hasSelectedClips, selectedCount }: ResolveT
       });
 
       const timeline = result.timelineName || "Timeline";
-      if (result.warning) {
+      const isPartial = result.placedCount < result.requestedCount;
+      const compoundFailed = davinciCompoundClip && !result.compoundCreated;
+
+      if (isPartial) {
+        if (compoundFailed) {
+          setFeedback({
+            kind: "warning",
+            text: t("export.resolvePartialCompoundFallback", {
+              placed: result.placedCount,
+              requested: result.requestedCount,
+              timeline,
+            }),
+          });
+        } else if (result.compoundCreated) {
+          setFeedback({
+            kind: "warning",
+            text: t("export.resolvePartialCompound", {
+              placed: result.placedCount,
+              requested: result.requestedCount,
+              timeline,
+              compound: result.compoundName || defaultCompoundName,
+            }),
+          });
+        } else {
+          setFeedback({
+            kind: "warning",
+            text: t("export.resolvePartial", {
+              placed: result.placedCount,
+              requested: result.requestedCount,
+              timeline,
+            }),
+          });
+        }
+      } else if (compoundFailed || result.warning) {
         setFeedback({
           kind: "warning",
           text: t("export.resolveCompoundFallback", {
@@ -121,10 +154,13 @@ export function ResolveTimelineBar({ hasSelectedClips, selectedCount }: ResolveT
         scheduleFeedbackClear(SUCCESS_FEEDBACK_MS);
       }
 
-      if (activePage === "home") {
-        useAppStateStore.getState().clearAllEpisodeSelections();
-      } else {
-        useAppStateStore.getState().setSelectedClips(new Set());
+      // Only clear selection when every requested clip landed on the timeline.
+      if (!isPartial) {
+        if (activePage === "home") {
+          useAppStateStore.getState().clearAllEpisodeSelections();
+        } else {
+          useAppStateStore.getState().setSelectedClips(new Set());
+        }
       }
     } catch (err) {
       logScopedError("ResolveTimelineBar.tsx:add_clips_to_davinci_timeline", err, { level: "warn" });

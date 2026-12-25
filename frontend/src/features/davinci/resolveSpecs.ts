@@ -9,6 +9,7 @@ export type ResolveClipSpec = {
   fallbackPath?: string;
   fallbackStartSec?: number;
   fallbackEndSec?: number;
+  fallbackClips?: ResolveClipSpec[];
 };
 
 /** Matches Rust's `DavinciTimelineAddResult`. */
@@ -38,6 +39,31 @@ export function isRemoteResolveUrl(path: string): boolean {
   return /^https?:\/\//i.test(path.trim());
 }
 
+function isContiguousSameOriginalSource(leaves: ClipItem[]): boolean {
+  if (!isContiguousSameSource(leaves)) return false;
+  const firstOriginal = leaves[0].originalPath?.trim();
+  if (!firstOriginal) return false;
+  return leaves.every((leaf) => {
+    if (leaf.originalPath?.trim() !== firstOriginal) return false;
+    // Only collapse against originalPath when it is the real source (or a standalone source video),
+    // never when originalPath is absent or ambiguous with a pre-cut clipPath.
+    if (leaf.clipPath && leaf.clipPath === firstOriginal && leaf.clipMode !== "source") {
+      return false;
+    }
+    return isFinitePositiveRange(leaf.startSec, leaf.endSec);
+  });
+}
+
+function leafFallbackClip(leaf: ClipItem, originalPath: string): ResolveClipSpec | null {
+  if (!leaf.clipPath || leaf.clipPath === originalPath) return null;
+  const trimmed =
+    typeof leaf.trimStartSec === "number" || typeof leaf.trimEndSec === "number";
+  return {
+    path: leaf.clipPath,
+    ...(trimmed ? { startSec: leaf.trimStartSec, endSec: leaf.trimEndSec } : {}),
+  };
+}
+
 /**
  * Resolves a ClipItem into original-source DaVinci Resolve timeline specs.
  * Prefers the original episode file + [startSec, endSec] so clips stay linked
@@ -47,12 +73,21 @@ export function isRemoteResolveUrl(path: string): boolean {
 export function clipResolveSpecs(clip: ClipItem): ResolveClipSpec[] {
   if (clip.mergedClips && clip.mergedClips.length > 0) {
     const leaves = flattenLeafClips(clip);
-    if (isContiguousSameSource(leaves)) {
-      const sourcePath = leaves[0].originalPath || leaves[0].src;
+    if (isContiguousSameOriginalSource(leaves)) {
+      const sourcePath = leaves[0].originalPath!.trim();
       const startSec = leaves[0].startSec;
       const endSec = leaves[leaves.length - 1].endSec;
-      if (sourcePath && isFinitePositiveRange(startSec, endSec)) {
-        return [{ path: sourcePath, startSec, endSec }];
+      if (isFinitePositiveRange(startSec, endSec)) {
+        const fallbacks = leaves.map((leaf) => leafFallbackClip(leaf, sourcePath));
+        const hasAllFallbacks = fallbacks.every((f): f is ResolveClipSpec => f !== null);
+        return [
+          {
+            path: sourcePath,
+            startSec,
+            endSec,
+            ...(hasAllFallbacks ? { fallbackClips: fallbacks } : {}),
+          },
+        ];
       }
     }
     return leaves.flatMap(clipResolveSpecs);
@@ -118,8 +153,10 @@ export function clipResolveSpecs(clip: ClipItem): ResolveClipSpec[] {
 export function findRemoteResolveUrl(specs: ResolveClipSpec[]): string | null {
   for (const spec of specs) {
     const primaryRemote = isRemoteResolveUrl(spec.path);
-    const fallbackRemote = !spec.fallbackPath || isRemoteResolveUrl(spec.fallbackPath);
-    if (primaryRemote && fallbackRemote) {
+    const hasLocalFallback =
+      Boolean(spec.fallbackPath && !isRemoteResolveUrl(spec.fallbackPath)) ||
+      Boolean(spec.fallbackClips?.length && spec.fallbackClips.every((fb) => !isRemoteResolveUrl(fb.path)));
+    if (primaryRemote && !hasLocalFallback) {
       return spec.path;
     }
   }

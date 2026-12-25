@@ -22,7 +22,15 @@ class FakeTimelineItem:
 
 
 class FakeMediaPoolItem:
-    def __init__(self, file_path, fps="23.976", frames=34525, start_tc="00:00:00:00", start=0):
+    def __init__(
+        self,
+        file_path,
+        fps="23.976",
+        frames=34525,
+        start_tc="00:00:00:00",
+        start=0,
+        clip_type="Video + Audio",
+    ):
         self.file_path = file_path
         self.name = os.path.basename(file_path)
         self.props = {
@@ -32,6 +40,7 @@ class FakeMediaPoolItem:
             "Start TC": start_tc,
             "Start": str(start),
             "End": str(int(start) + int(frames) - 1),
+            "Type": clip_type,
         }
         self.markers_cleared = False
 
@@ -104,10 +113,20 @@ class FakeMediaStorage:
 
 
 class FakeMediaPool:
-    def __init__(self, existing_clips=None, clip_metadata=None, import_mode="ok", timeline=None):
+    def __init__(
+        self,
+        existing_clips=None,
+        clip_metadata=None,
+        import_mode="ok",
+        timeline=None,
+        fail_import_paths=None,
+        drop_append_indices=None,
+    ):
         self.root = FakeFolder(clips=existing_clips)
         self.clip_metadata = clip_metadata or {}
         self.import_mode = import_mode
+        self.fail_import_paths = set(fail_import_paths or [])
+        self.drop_append_indices = set(drop_append_indices or [])
         self.import_calls = []
         self.append_calls = []
         self.created_timelines = []
@@ -116,6 +135,8 @@ class FakeMediaPool:
     def _add_paths(self, paths):
         created = []
         for p in paths:
+            if p in self.fail_import_paths:
+                continue
             meta = self.clip_metadata.get(p, {})
             item = FakeMediaPoolItem(
                 p,
@@ -123,6 +144,7 @@ class FakeMediaPool:
                 frames=meta.get("frames", 34525),
                 start_tc=meta.get("start_tc", "00:00:00:00"),
                 start=meta.get("start", 0),
+                clip_type=meta.get("type", "Video + Audio"),
             )
             self.root.clips.append(item)
             created.append(item)
@@ -136,6 +158,8 @@ class FakeMediaPool:
         if self.import_mode == "fail_import_media":
             return []
         paths = [x["FilePath"] if isinstance(x, dict) else x for x in arg]
+        if any(p in self.fail_import_paths for p in paths) and len(paths) > 1:
+            return []
         return self._add_paths(paths)
 
     def CreateEmptyTimeline(self, name):
@@ -148,6 +172,8 @@ class FakeMediaPool:
         self.append_calls.append(list(entries))
         out = []
         for idx, entry in enumerate(entries):
+            if idx in self.drop_append_indices:
+                continue
             if isinstance(entry, dict):
                 mpi = entry["mediaPoolItem"]
                 out.append(FakeTimelineItem(f"{mpi.GetName()}_{idx}", entry=entry))
@@ -409,6 +435,103 @@ class ResolveImportUnitTests(unittest.TestCase):
         self.assertEqual(res["placedCount"], 1)
         # Whole-clip append passes bare MediaPoolItem (not subrange dict).
         self.assertIsInstance(mp.append_calls[0][0], FakeMediaPoolItem)
+
+    def test_dedup_skips_subclips_and_prefers_largest_frames_source_clip(self):
+        ep1 = os.path.abspath("/videos/ep01.mkv")
+        ep2 = os.path.abspath("/videos/ep02.mkv")
+        subclip_ep1 = FakeMediaPoolItem(ep1, fps="24", frames=120, clip_type="SubClip")
+        short_ep1 = FakeMediaPoolItem(ep1, fps="24", frames=1000, clip_type="Video + Audio")
+        full_ep1 = FakeMediaPoolItem(ep1, fps="24", frames=34560, clip_type="Video + Audio")
+        only_subclip_ep2 = FakeMediaPoolItem(ep2, fps="24", frames=90, clip_type="SubClip")
+
+        timeline = FakeTimeline(name="Edit 1", fps="24")
+        mp = FakeMediaPool(
+            existing_clips=[subclip_ep1, short_ep1, full_ep1, only_subclip_ep2],
+            clip_metadata={ep2: {"fps": "24", "frames": 30000}},
+            timeline=timeline,
+        )
+        project = FakeProject(mp, timeline=timeline)
+        resolve = FakeResolve(project, version=(20, 0, 0, 0, ""))
+
+        res = ri.run_import(
+            resolve,
+            {
+                "clips": [
+                    {"path": ep1, "startSec": 500.0, "endSec": 505.0},
+                    {"path": ep2, "startSec": 100.0, "endSec": 104.0},
+                ],
+                "appendToTimeline": True,
+                "compoundClip": False,
+            },
+            check_exists=False,
+        )
+
+        # ep1 reused full_ep1 (not subclip_ep1 or short_ep1); ep2 was imported fresh because only a SubClip existed.
+        self.assertEqual(mp.import_calls, [[ep2]])
+        self.assertEqual(res["placedCount"], 2)
+        sent = mp.append_calls[0]
+        self.assertIs(sent[0]["mediaPoolItem"], full_ep1)
+        self.assertEqual((sent[0]["startFrame"], sent[0]["endFrame"]), (12000, 12120))
+        self.assertIsNot(sent[1]["mediaPoolItem"], only_subclip_ep2)
+        self.assertEqual((sent[1]["startFrame"], sent[1]["endFrame"]), (2400, 2496))
+
+    def test_partial_import_and_partial_append_set_warnings(self):
+        ep1 = os.path.abspath("/videos/ep01.mkv")
+        ep2 = os.path.abspath("/videos/ep02_bad.mkv")
+        timeline = FakeTimeline(name="Edit 1", fps="24")
+        mp = FakeMediaPool(
+            clip_metadata={ep1: {"fps": "24", "frames": 2400}},
+            fail_import_paths={ep2},
+            timeline=timeline,
+        )
+        project = FakeProject(mp, timeline=timeline)
+        resolve = FakeResolve(project, version=(20, 0, 0, 0, ""))
+
+        res = ri.run_import(
+            resolve,
+            {
+                "clips": [
+                    {"path": ep1, "startSec": 1.0, "endSec": 3.0},
+                    {"path": ep2, "startSec": 1.0, "endSec": 3.0},
+                ],
+                "appendToTimeline": True,
+                "compoundClip": False,
+            },
+            check_exists=False,
+        )
+        self.assertEqual(res["placedCount"], 1)
+        self.assertEqual(res["requestedCount"], 2)
+        self.assertIsNotNone(res["warning"])
+        self.assertIn("1 of 2", res["warning"])
+
+        # Partial AppendToTimeline drop + Compound Clip failure combines both warnings.
+        timeline2 = FakeTimeline(name="Edit 2", fps="24", compound_mode="fail")
+        mp2 = FakeMediaPool(
+            clip_metadata={ep1: {"fps": "24", "frames": 2400}},
+            drop_append_indices={1},
+            timeline=timeline2,
+        )
+        project2 = FakeProject(mp2, timeline=timeline2)
+        resolve2 = FakeResolve(project2, version=(20, 0, 0, 0, ""))
+        res2 = ri.run_import(
+            resolve2,
+            {
+                "clips": [
+                    {"path": ep1, "startSec": 1.0, "endSec": 2.0},
+                    {"path": ep1, "startSec": 3.0, "endSec": 4.0},
+                    {"path": ep1, "startSec": 5.0, "endSec": 6.0},
+                ],
+                "appendToTimeline": True,
+                "compoundClip": True,
+                "compoundClipName": "Combo",
+            },
+            check_exists=False,
+        )
+        self.assertEqual(res2["placedCount"], 2)
+        self.assertEqual(res2["requestedCount"], 3)
+        self.assertFalse(res2["compoundCreated"])
+        self.assertIn("2 of 3", res2["warning"])
+        self.assertIn("Compound Clip", res2["warning"])
 
 
 if __name__ == "__main__":

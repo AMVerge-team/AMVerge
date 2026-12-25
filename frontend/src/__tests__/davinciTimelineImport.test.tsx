@@ -98,16 +98,55 @@ describe("clipResolveSpecs", () => {
     expect(findRemoteResolveUrl(clipResolveSpecs(remoteHit))).toBe("https://cdn.example.com/demo.mp4");
   });
 
-  it("collapses contiguous merged clips from the same source into one continuous range and flattens non-contiguous merges", () => {
-    const a = makeSceneClip({ id: "c1", startSec: 10.0, endSec: 14.0 });
-    const b = makeSceneClip({ id: "c2", startSec: 14.0, endSec: 19.5 });
+  it("collapses contiguous merged clips from the same original source with fallbackClips and never mis-collapses cut-only clips without originalPath", () => {
+    const a = makeSceneClip({ id: "c1", clipPath: "/cache/ep1/scene_0001.mp4", startSec: 10.0, endSec: 14.0 });
+    const b = makeSceneClip({ id: "c2", clipPath: "/cache/ep1/scene_0002.mp4", startSec: 14.0, endSec: 19.5, trimStartSec: 0.5, trimEndSec: 5.0 });
     const contiguousMerged: ClipItem = {
       ...a,
       id: "merged_1",
       mergedClips: [a, b],
     };
     expect(clipResolveSpecs(contiguousMerged)).toEqual([
-      { path: "/videos/ep01.mkv", startSec: 10.0, endSec: 19.5 },
+      {
+        path: "/videos/ep01.mkv",
+        startSec: 10.0,
+        endSec: 19.5,
+        fallbackClips: [
+          { path: "/cache/ep1/scene_0001.mp4" },
+          { path: "/cache/ep1/scene_0002.mp4", startSec: 0.5, endSec: 5.0 },
+        ],
+      },
+    ]);
+
+    // Split pieces of a standalone pre-cut clip without originalPath must NOT pass original-episode timestamps against clipPath.
+    const cutLeft: ClipItem = {
+      id: "split_l",
+      src: "/cache/ep1/scene_0001.mp4",
+      clipPath: "/cache/ep1/scene_0001.mp4",
+      thumbnail: "",
+      startSec: 100.0,
+      endSec: 102.0,
+      trimStartSec: 0.0,
+      trimEndSec: 2.0,
+    };
+    const cutRight: ClipItem = {
+      id: "split_r",
+      src: "/cache/ep1/scene_0001.mp4",
+      clipPath: "/cache/ep1/scene_0001.mp4",
+      thumbnail: "",
+      startSec: 102.0,
+      endSec: 105.0,
+      trimStartSec: 2.0,
+      trimEndSec: 5.0,
+    };
+    const remergedCut: ClipItem = {
+      ...cutLeft,
+      id: "merged_cut",
+      mergedClips: [cutLeft, cutRight],
+    };
+    expect(clipResolveSpecs(remergedCut)).toEqual([
+      { path: "/cache/ep1/scene_0001.mp4", startSec: 0.0, endSec: 2.0 },
+      { path: "/cache/ep1/scene_0001.mp4", startSec: 2.0, endSec: 5.0 },
     ]);
 
     const c = makeSceneClip({ id: "c3", startSec: 40.0, endSec: 43.0 });
@@ -326,5 +365,51 @@ describe("ResolveTimelineBar", () => {
     });
 
     expect(container.querySelector(".resolve-timeline-feedback.is-warning")).not.toBeNull();
+  });
+
+  it("shows partial warning and preserves selection when fewer than requested clips land on timeline", async () => {
+    const clip1 = makeSceneClip({ id: "ep1_1", startSec: 10, endSec: 14 });
+    const clip2 = makeSceneClip({ id: "ep1_2", startSec: 20, endSec: 24 });
+    const ep1: EpisodeEntry = {
+      id: "ep1",
+      displayName: "Episode 01.mkv",
+      videoPath: "/videos/ep01.mkv",
+      folderId: null,
+      importedAt: 1,
+      clips: [clip1, clip2],
+    };
+    useEpisodePanelRuntimeStore.setState({ episodes: [ep1], openedEpisodeId: "ep1" });
+    useAppStateStore.setState({
+      clips: ep1.clips,
+      selectedClips: new Set(["ep1_1", "ep1_2"]),
+      selectedClipsByEpisode: { ep1: ["ep1_1", "ep1_2"] },
+    });
+    mockIPC(() => ({
+      placedCount: 1,
+      requestedCount: 2,
+      timelineName: "Edit 1",
+      timelineCreated: false,
+      compoundCreated: false,
+      compoundName: null,
+      warning: "Added 1 of 2 clip(s) to 'Edit 1'; 1 clip(s) could not be placed.",
+      message: "Added 1 of 2 clip(s)",
+    }));
+
+    await act(async () => {
+      root.render(createElement(ResolveTimelineBar, { hasSelectedClips: true, selectedCount: 2 }));
+    });
+
+    await act(async () => {
+      (container.querySelector(".resolve-timeline-btn") as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+
+    const banner = container.querySelector(".resolve-timeline-feedback.is-warning");
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain("export.resolvePartial");
+    expect(banner?.textContent).not.toContain("export.resolveCompoundFallback");
+    // Selection preserved so the user knows not all clips succeeded.
+    expect([...useAppStateStore.getState().selectedClips]).toEqual(["ep1_1", "ep1_2"]);
+    expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({ ep1: ["ep1_1", "ep1_2"] });
   });
 });

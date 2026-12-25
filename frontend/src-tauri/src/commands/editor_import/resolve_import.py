@@ -112,6 +112,31 @@ def iter_clips(folder):
             yield clip
 
 
+NON_SOURCE_CLIP_TYPES = (
+    "subclip",
+    "timeline",
+    "compound",
+    "multicam",
+    "fusion",
+    "generator",
+    "title",
+    "subtitle",
+)
+
+
+def is_source_media_clip(clip):
+    """True for full source media items; rejects SubClips/Timelines/Compounds
+    that share a File Path with the original media but cover a trimmed range."""
+    try:
+        clip_type = clip.GetClipProperty("Type")
+    except Exception:
+        clip_type = ""
+    text = str(clip_type or "").strip().lower()
+    if not text:
+        return True
+    return not any(kind in text for kind in NON_SOURCE_CLIP_TYPES)
+
+
 def clip_file_path(clip):
     try:
         props = clip.GetClipProperty() or {}
@@ -126,11 +151,15 @@ def clip_file_path(clip):
 
 
 def index_clip(index, clip, extra_path=None):
-    if not clip:
+    if not clip or not is_source_media_clip(clip):
         return
+    new_frames = clip_total_frames(clip) or 0
     for p in (clip_file_path(clip), extra_path):
         for key in path_keys(p):
-            if key and key not in index:
+            if not key:
+                continue
+            existing = index.get(key)
+            if existing is None or new_frames > (clip_total_frames(existing) or 0):
                 index[key] = clip
 
 
@@ -615,10 +644,18 @@ def run_import(resolve, config, check_exists=True):
             % (timeline_name, len(append_entries), ", ".join(sample))
         )
 
+    requested_count = len(clip_specs)
+    partial = placed < requested_count
     want_compound = bool(config.get("compoundClip", False))
     compound_created = False
     compound_name = None
-    warning = None
+    warnings = []
+
+    if partial:
+        warnings.append(
+            "Added %d of %d clip(s) to '%s'; %d clip(s) could not be placed."
+            % (placed, requested_count, timeline_name, requested_count - placed)
+        )
 
     if want_compound:
         requested_name = str(config.get("compoundClipName") or "").strip() or DEFAULT_COMPOUND_NAME
@@ -627,19 +664,25 @@ def run_import(resolve, config, check_exists=True):
             compound_created = True
             compound_name = safe_get_name(compound, requested_name)
         else:
-            warning = (
-                "Resolve added the clips to '%s', but could not wrap them into a Compound Clip."
-                % timeline_name
+            warnings.append(
+                "Resolve could not wrap the clips into a Compound Clip."
             )
 
+    warning = " ".join(warnings) if warnings else None
+
     suffix = " (created)" if created else ""
+    count_label = "%d of %d" % (placed, requested_count) if partial else "%d" % placed
     if compound_created:
-        msg = "Added %d clip(s) to the DaVinci Resolve timeline '%s'%s as Compound Clip '%s'." % (
-            placed, timeline_name, suffix, compound_name,
+        msg = "Added %s clip(s) to the DaVinci Resolve timeline '%s'%s as Compound Clip '%s'." % (
+            count_label, timeline_name, suffix, compound_name,
         )
-    elif warning:
-        msg = "Added %d clip(s) to the DaVinci Resolve timeline '%s'%s, but Resolve could not create a Compound Clip." % (
-            placed, timeline_name, suffix,
+    elif want_compound and not compound_created:
+        msg = "Added %s clip(s) to the DaVinci Resolve timeline '%s'%s, but Resolve could not create a Compound Clip." % (
+            count_label, timeline_name, suffix,
+        )
+    elif partial:
+        msg = "Added %s clip(s) to the DaVinci Resolve timeline '%s'%s." % (
+            count_label, timeline_name, suffix,
         )
     else:
         msg = "Sent %d clip(s) to the DaVinci Resolve timeline '%s'%s." % (
@@ -648,7 +691,7 @@ def run_import(resolve, config, check_exists=True):
 
     return {
         "placedCount": placed,
-        "requestedCount": len(clip_specs),
+        "requestedCount": requested_count,
         "timelineName": timeline_name,
         "timelineCreated": created,
         "compoundCreated": compound_created,

@@ -24,6 +24,8 @@ pub struct DavinciClipSpec {
     pub fallback_start_sec: Option<f64>,
     #[serde(default)]
     pub fallback_end_sec: Option<f64>,
+    #[serde(default)]
+    pub fallback_clips: Option<Vec<DavinciClipSpec>>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -120,6 +122,7 @@ pub async fn add_clips_to_davinci_timeline(
         true,
         compound,
         trimmed_name,
+        false,
     )
     .await?;
 
@@ -171,11 +174,21 @@ pub(super) fn resolve_davinci_clip_specs(
             .map(str::trim)
             .filter(|p| !p.is_empty());
 
-        if primary.is_empty() && fallback.is_none() {
+        let has_local_fallback_clips = spec
+            .fallback_clips
+            .as_ref()
+            .filter(|v| !v.is_empty())
+            .map(|v| v.iter().all(|fb| !is_remote_url(fb.path.trim())))
+            .unwrap_or(false);
+
+        if primary.is_empty() && fallback.is_none() && !has_local_fallback_clips {
             return Err("A selected clip has no media path.".to_string());
         }
 
-        if is_remote_url(primary) && fallback.map(is_remote_url).unwrap_or(true) {
+        if is_remote_url(primary)
+            && fallback.map(is_remote_url).unwrap_or(true)
+            && !has_local_fallback_clips
+        {
             return Err("Remote demo clips cannot be added directly to DaVinci Resolve.".to_string());
         }
 
@@ -187,6 +200,28 @@ pub(super) fn resolve_davinci_clip_specs(
                 end_sec,
             });
             continue;
+        }
+
+        if let Some(fb_clips) = spec.fallback_clips.as_ref().filter(|v| !v.is_empty()) {
+            let mut expanded = Vec::with_capacity(fb_clips.len());
+            let mut all_exist = true;
+            for fb in fb_clips {
+                let fb_path = fb.path.trim();
+                if fb_path.is_empty() || is_remote_url(fb_path) || !Path::new(fb_path).exists() {
+                    all_exist = false;
+                    break;
+                }
+                let (start_sec, end_sec) = validate_optional_range(fb.start_sec, fb.end_sec)?;
+                expanded.push(ResolvedDavinciClip {
+                    path: fb_path.to_string(),
+                    start_sec,
+                    end_sec,
+                });
+            }
+            if all_exist {
+                resolved.extend(expanded);
+                continue;
+            }
         }
 
         if let Some(fb) = fallback {
@@ -319,7 +354,7 @@ pub(super) async fn import_into_davinci_resolve(
     abort_requested: &AtomicBool,
 ) -> Result<String, String> {
     let clips = paths_to_clips(media_paths);
-    let raw = run_davinci_script(app, &clips, abort_requested, false, false, None).await?;
+    let raw = run_davinci_script(app, &clips, abort_requested, false, false, None, true).await?;
     Ok(strip_result_line(&raw))
 }
 
@@ -330,7 +365,7 @@ pub(super) async fn import_clips_into_timeline(
     abort_requested: &AtomicBool,
 ) -> Result<String, String> {
     let clips = paths_to_clips(media_paths);
-    let raw = run_davinci_script(app, &clips, abort_requested, true, false, None).await?;
+    let raw = run_davinci_script(app, &clips, abort_requested, true, false, None, true).await?;
     Ok(strip_result_line(&raw))
 }
 
@@ -352,6 +387,7 @@ async fn run_davinci_script(
     append_to_timeline: bool,
     compound_clip: bool,
     compound_clip_name: Option<&str>,
+    emit_progress: bool,
 ) -> Result<String, String> {
     let script_content = build_davinci_script(
         clips,
@@ -367,19 +403,22 @@ async fn run_davinci_script(
 
     #[cfg(target_os = "windows")]
     {
-        emit_import_progress(Some(app), 98, "Preparing DaVinci Resolve auto-import...");
+        let progress_app = emit_progress.then_some(app);
+        emit_import_progress(progress_app, 98, "Preparing DaVinci Resolve auto-import...");
         let resolve_running = is_windows_process_running("Resolve.exe");
         if !resolve_running {
             if let Some(resolve_exe) = resolve_davinci_executable() {
-                emit_import_progress(Some(app), 98, "Launching DaVinci Resolve...");
+                emit_import_progress(progress_app, 98, "Launching DaVinci Resolve...");
                 spawn_editor_process(&resolve_exe, "DaVinci Resolve", "NLE|davinci")?;
             } else {
                 return Err("DaVinci Resolve executable was not found.".to_string());
             }
         }
 
-        run_windows_import_with_retries(
-            Some(app),
+        let script_path_ref = &script_path;
+        let fallback_python_ref = &fallback_python;
+        run_windows_import_with_retries_async(
+            progress_app,
             abort_requested,
             "NLE|davinci",
             "DaVinci Resolve",
@@ -388,14 +427,24 @@ async fn run_davinci_script(
             Some("Resolve.exe"),
             "DaVinci Resolve was closed before the import could complete.",
             "DaVinci Resolve did not become ready for scripting in time.",
-            || run_python_script_with_fallback(&script_path, fallback_python.as_deref()),
+            || {
+                let path_owned = script_path_ref.clone();
+                let py_owned = fallback_python_ref.clone();
+                async move {
+                    tokio::task::spawn_blocking(move || {
+                        run_python_script_with_fallback(&path_owned, py_owned.as_deref())
+                    })
+                    .await
+                    .map_err(|e| format!("DaVinci Resolve bridge task failed: {e}"))?
+                }
+            },
         )
         .await
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = abort_requested;
+        let _ = (abort_requested, emit_progress);
         let path_owned = script_path.clone();
         tokio::task::spawn_blocking(move || {
             run_python_script_with_fallback(&path_owned, fallback_python.as_deref())
@@ -492,6 +541,7 @@ mod tests {
                 fallback_path: Some(cut_path.clone()),
                 fallback_start_sec: Some(0.5),
                 fallback_end_sec: Some(2.0),
+                fallback_clips: None,
             },
             DavinciClipSpec {
                 path: missing_path,
@@ -500,6 +550,7 @@ mod tests {
                 fallback_path: Some(cut_path.clone()),
                 fallback_start_sec: Some(1.0),
                 fallback_end_sec: Some(3.5),
+                fallback_clips: None,
             },
         ])
         .unwrap();
@@ -514,6 +565,58 @@ mod tests {
     }
 
     #[test]
+    fn expands_fallback_clips_when_contiguous_merged_original_is_missing() {
+        let mut cut1 = tempfile::NamedTempFile::new().unwrap();
+        writeln!(cut1, "cut1").unwrap();
+        let mut cut2 = tempfile::NamedTempFile::new().unwrap();
+        writeln!(cut2, "cut2").unwrap();
+        let cut1_path = cut1.path().to_string_lossy().to_string();
+        let cut2_path = cut2.path().to_string_lossy().to_string();
+        let missing_orig = cut1
+            .path()
+            .with_file_name("missing_episode_amverge_252.mkv")
+            .to_string_lossy()
+            .to_string();
+
+        let resolved = resolve_davinci_clip_specs(vec![DavinciClipSpec {
+            path: missing_orig,
+            start_sec: Some(10.0),
+            end_sec: Some(19.5),
+            fallback_path: None,
+            fallback_start_sec: None,
+            fallback_end_sec: None,
+            fallback_clips: Some(vec![
+                DavinciClipSpec {
+                    path: cut1_path.clone(),
+                    start_sec: None,
+                    end_sec: None,
+                    fallback_path: None,
+                    fallback_start_sec: None,
+                    fallback_end_sec: None,
+                    fallback_clips: None,
+                },
+                DavinciClipSpec {
+                    path: cut2_path.clone(),
+                    start_sec: Some(0.5),
+                    end_sec: Some(4.0),
+                    fallback_path: None,
+                    fallback_start_sec: None,
+                    fallback_end_sec: None,
+                    fallback_clips: None,
+                },
+            ]),
+        }])
+        .unwrap();
+
+        assert_eq!(resolved.len(), 2);
+        assert_eq!(resolved[0].path, cut1_path);
+        assert_eq!(resolved[0].start_sec, None);
+        assert_eq!(resolved[1].path, cut2_path);
+        assert_eq!(resolved[1].start_sec, Some(0.5));
+        assert_eq!(resolved[1].end_sec, Some(4.0));
+    }
+
+    #[test]
     fn rejects_empty_remote_missing_and_invalid_ranges() {
         assert!(resolve_davinci_clip_specs(vec![]).is_err());
         assert!(resolve_davinci_clip_specs(vec![DavinciClipSpec {
@@ -523,6 +626,7 @@ mod tests {
             fallback_path: None,
             fallback_start_sec: None,
             fallback_end_sec: None,
+            fallback_clips: None,
         }])
         .is_err());
 
@@ -542,6 +646,7 @@ mod tests {
                 fallback_path: None,
                 fallback_start_sec: None,
                 fallback_end_sec: None,
+                fallback_clips: None,
             }]);
             assert!(err.is_err(), "expected error for ({start:?}, {end:?})");
         }

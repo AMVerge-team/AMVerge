@@ -163,6 +163,41 @@ async fn run_windows_import_with_retries(
     timeout_error: &str,
     mut run_once: impl FnMut() -> Result<String, String>,
 ) -> Result<String, String> {
+    run_windows_import_with_retries_async(
+        app,
+        abort_requested,
+        log_scope,
+        editor_name,
+        max_attempts,
+        launched_this_call,
+        process_name,
+        closed_early_error,
+        timeout_error,
+        || {
+            let res = run_once();
+            async move { res }
+        },
+    )
+    .await
+}
+
+#[cfg(target_os = "windows")]
+async fn run_windows_import_with_retries_async<F, Fut>(
+    app: Option<&AppHandle>,
+    abort_requested: &AtomicBool,
+    log_scope: &str,
+    editor_name: &str,
+    max_attempts: u32,
+    launched_this_call: bool,
+    process_name: Option<&str>,
+    closed_early_error: &str,
+    timeout_error: &str,
+    mut run_once: F,
+) -> Result<String, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<String, String>>,
+{
     let mut last_err: Option<String> = None;
 
     for attempt in 0..max_attempts {
@@ -196,7 +231,7 @@ async fn run_windows_import_with_retries(
             }
         }
 
-        match run_once() {
+        match run_once().await {
             Ok(msg) => {
                 emit_import_progress(app, 100, &msg);
                 return Ok(msg);
