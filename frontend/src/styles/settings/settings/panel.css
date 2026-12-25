@@ -523,7 +523,7 @@
   height: 100%;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: 22px 34px 36px 28px;
+  padding: 22px 54px 36px 28px;
   box-sizing: border-box;
   /* let webview's custom scrollbar rules remove the native arrow buttons */
   scrollbar-width: auto;

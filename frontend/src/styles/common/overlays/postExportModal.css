@@ -1,7 +1,7 @@
 .pxm-overlay {
     position: fixed;
     inset: 0;
-    z-index: 10500;
+    z-index: 10000;
     background: rgba(0, 0, 0, 0.62);
     display: flex;
     align-items: center;
@@ -115,6 +115,15 @@
     white-space: nowrap;
 }
 
+.pxm-progress-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-bottom: -4px;
+}
+
 .pxm-progress {
     display: flex;
     align-items: center;
@@ -130,6 +139,7 @@
 
 .pxm-bar {
     flex: 1 1 auto;
+    min-width: 0;
     width: auto;
     margin: 0;
 }

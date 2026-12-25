@@ -216,6 +216,10 @@
     box-sizing: border-box;
 }
 
+.host-event-header {
+    padding-right: 44px;
+}
+
 .host-event-header h2 {
     margin: 0;
     font-size: 1.4rem;
@@ -1025,4 +1029,49 @@
 
 .events-sidebar-row-unsave:hover {
   opacity: 1;
+}
+
+/* Keep card action controls outside the card button and separated from status badges */
+.event-card-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.event-card-actions .event-card-save-btn,
+.event-card-actions .event-card-delete {
+  position: static;
+  top: auto;
+  right: auto;
+}
+
+.event-card-slot:hover .event-card-save-btn,
+.event-card-slot:focus-within .event-card-save-btn {
+  opacity: 1;
+}
+
+.event-card-badges {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  pointer-events: none;
+}
+
+.event-card-badges .event-card-new,
+.event-card-badges .event-card-approved,
+.event-card-badges .event-card-status {
+  position: static;
+  top: auto;
+  right: auto;
 }
