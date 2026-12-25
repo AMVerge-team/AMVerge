@@ -70,7 +70,7 @@ pub(crate) fn build_editor_ui_import_ps(
     let files = media_paths
         .iter()
         .map(|p| normalize_windows_editor_import_path(p))
-        .map(|p| format!("'{}'", escape_ps_single_quoted(&p)))
+        .map(|p| ps_utf8_string_literal(&p))
         .collect::<Vec<_>>()
         .join(",\n    ");
 
@@ -578,7 +578,106 @@ Write-Output '__EDITOR_NAME__ import complete.'
         .replace("__DIALOG_REJECT_EXPRESSION__", dialog_reject_expression)
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", test))]
 pub(crate) fn escape_ps_single_quoted(raw: &str) -> String {
-    raw.replace('\'', "''")
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            // Strip NUL/CR/LF so an interpolated value can never break out onto a new command line.
+            '\0' | '\r' | '\n' => {}
+            // PowerShell 5.1 treats both ASCII `'` and Unicode smart single quotes as string delimiters.
+            '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => {
+                out.push(ch);
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Encodes a string as a pure-ASCII PowerShell UTF-8 expression so arbitrary quotes
+/// (including PowerShell 5.1 Unicode smart quotes) cannot inject code and non-ASCII
+/// filenames survive BOM-less `.ps1` parsing without Windows-1252 mojibake.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn ps_utf8_string_literal(raw: &str) -> String {
+    use base64::Engine as _;
+
+    let encoded = base64::engine::general_purpose::STANDARD.encode(raw.as_bytes());
+    format!("[System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('{encoded}'))")
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) struct TempScriptGuard {
+    path: PathBuf,
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl TempScriptGuard {
+    pub(crate) fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl Drop for TempScriptGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine as _;
+
+    #[test]
+    fn escape_ps_single_quoted_escapes_ascii_and_smart_quotes_and_strips_newlines() {
+        let malicious = "C:\\Users\\a'b\u{2018}c\u{2019}d\u{201A}e\u{201B}f\r\n; calc.exe\0";
+        let escaped = escape_ps_single_quoted(malicious);
+        assert_eq!(
+            escaped,
+            "C:\\Users\\a''b\u{2018}\u{2018}c\u{2019}\u{2019}d\u{201A}\u{201A}e\u{201B}\u{201B}f; calc.exe"
+        );
+        assert!(!escaped.contains('\n'));
+        assert!(!escaped.contains('\r'));
+        assert!(!escaped.contains('\0'));
+    }
+
+    #[test]
+    fn ps_utf8_string_literal_roundtrips_quotes_injection_and_unicode() {
+        let nasty = "C:\\Clips\\進撃の巨人\u{2019}; $(calc.exe) 'quoted'.mkv";
+        let expr = ps_utf8_string_literal(nasty);
+        assert!(expr.is_ascii(), "PowerShell literal must be pure ASCII");
+        assert!(!expr.contains("calc.exe"));
+        assert!(!expr.contains('\u{2019}'));
+
+        let prefix = "[System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('";
+        let suffix = "'))";
+        let b64 = expr
+            .strip_prefix(prefix)
+            .and_then(|s| s.strip_suffix(suffix))
+            .expect("expected base64 UTF-8 PowerShell wrapper");
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .expect("valid base64");
+        assert_eq!(String::from_utf8(decoded).unwrap(), nasty);
+    }
+
+    #[test]
+    fn temp_script_guard_deletes_file_on_drop() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test_script.ps1");
+        fs::write(&file, "Write-Output 'ok'").unwrap();
+        assert!(file.exists());
+        {
+            let guard = TempScriptGuard::new(file.clone());
+            assert_eq!(guard.path(), file.as_path());
+        }
+        assert!(!file.exists());
+    }
 }

@@ -25,7 +25,31 @@ import { FaBug, FaPaperPlane, FaSpinner, FaFileVideo, FaDesktop, FaImage, FaDisc
 const ENABLE_SUBMIT_COOLDOWN = false;
 const BUG_REPORT_COOLDOWN_MS = 60 * 60 * 1000;
 const BUG_REPORT_COOLDOWN_STORAGE_KEY = "amverge_bug_report_last_submitted_at";
+const MAX_SCREENSHOT_COUNT = 5;
 const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_SCREENSHOT_BYTES = 18 * 1024 * 1024;
+
+export function redactBugReportLogs(serialized: string): string {
+  if (!serialized) return "";
+
+  return serialized
+    .replace(
+      /(["'](?:authorization|x-amverge-api-key|x-amverge-signature|session_?token|access_?token|refresh_?token|signing_?secret|client_?secret|private_?key|api[_-]?key|password|passwd|secret|token)["']\s*:\s*["'])(?:(Bearer|Basic|Token)\s+)?[^"'\r\n]+(["'])/gi,
+      (_, prefix: string, scheme: string | undefined, suffix: string) =>
+        `${prefix}${scheme ? `${scheme} ` : ""}[REDACTED_SECRET]${suffix}`
+    )
+    .replace(
+      /\b(Authorization:\s*(?:Bearer|Basic|Token)\s+|Bearer\s+|x-amverge-api-key:\s*|x-amverge-signature:\s*|(?:session_?token|access_?token|refresh_?token|api[_-]?key|token|secret|password|passwd)=)([^\s"'`,;)\]}]+)/gi,
+      "$1[REDACTED_SECRET]"
+    )
+    .replace(/\b(?:sk-|ghp_|gho_|xoxb-|xoxp-|eyJ)[A-Za-z0-9._-]{10,}\b/g, "[REDACTED_SECRET]")
+    .replace(/file:\/\/(?:localhost)?\/(?:[A-Za-z]:[\\/]|\/)?[^\r\n"'<>|)\]},;]+/gi, "[REDACTED_PATH]")
+    .replace(/\\\\[A-Za-z0-9._-]+\\[^\r\n"'<>|)\]},;]+/g, "[REDACTED_PATH]")
+    .replace(/[A-Za-z]:[\\/][^\r\n\t"'<>|)\]},;]+/g, "[REDACTED_PATH]")
+    .replace(/\/(?:Users|home|Volumes|mnt|media)\/[^\r\n\t"'<>|)\]},;]+/gi, "[REDACTED_PATH]")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]")
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[REDACTED_IP]");
+}
 
 // values are sent to the backend as-is; only labels are translated
 function getBugTypeOptions(): DropdownOption<string>[] {
@@ -204,11 +228,7 @@ export default function BugReport() {
 
   const redactedConsoleLogs = useMemo(() => {
     const serialized = serializeConsoleLogs(logs);
-    if (!serialized) return "";
-
-    return serialized
-      .replace(/[A-Za-z]:\\[^\r\n\t]*/g, "[REDACTED_PATH]")
-      .replace(/\/(Users|home)\/[^/\s]+\/[^\r\n]*/g, "[REDACTED_PATH]");
+    return redactBugReportLogs(serialized);
   }, [logs]);
 
   const cooldownRemainingMs = useMemo(() => {
@@ -270,23 +290,35 @@ export default function BugReport() {
     }
 
     const screenshotFiles = screenShots ? Array.from(screenShots) : [];
+    if (screenshotFiles.length > MAX_SCREENSHOT_COUNT) {
+      setSubmitError(`You can attach up to ${MAX_SCREENSHOT_COUNT} screenshots.`);
+      return;
+    }
+
     if (screenshotFiles.some((file) => !file.type.startsWith("image/"))) {
       setSubmitError(t("bugReport.errors.imagesOnly"));
       return;
     }
 
-    if (screenshotFiles.some((file) => file.size > MAX_SCREENSHOT_BYTES)) {
+    const totalScreenshotBytes = screenshotFiles.reduce((sum, file) => sum + file.size, 0);
+    if (
+      screenshotFiles.some((file) => file.size > MAX_SCREENSHOT_BYTES) ||
+      totalScreenshotBytes > MAX_TOTAL_SCREENSHOT_BYTES
+    ) {
       setSubmitError(t("bugReport.errors.tooLarge"));
       return;
     }
 
     const screenshotPayload = await Promise.all(
-      screenshotFiles.map(async (file) => ({
-        name: file.name,
-        mimeType: file.type || "application/octet-stream",
-        sizeBytes: file.size,
-        dataBase64: await fileToBase64Data(file),
-      }))
+      screenshotFiles.map(async (file) => {
+        const safeName = file.name.split(/[\\/]/).filter(Boolean).pop() || "screenshot";
+        return {
+          name: safeName,
+          mimeType: file.type || "application/octet-stream",
+          sizeBytes: file.size,
+          dataBase64: await fileToBase64Data(file),
+        };
+      })
     );
 
     const request: BugReportRequest = {
@@ -295,7 +327,7 @@ export default function BugReport() {
       pcSpecs: PCSpecs.trim() || null,
       contact: contact.trim() || null,
       videoReference: videoReference.trim() || null,
-      screenshotNames: screenshotFiles.map((file) => file.name),
+      screenshotNames: screenshotPayload.map((file) => file.name),
       screenshots: screenshotPayload,
       consoleLogs: redactedConsoleLogs,
       consoleLogCount: logs.length,
