@@ -48,22 +48,34 @@ type Params = {
   onRPCUpdate?: (data: any) => void;
 };
 
+/** checks both global merge and any unified in-grid merged clips when global merge is off */
+function selectionNeedsReencodeProfile(
+  clips: ClipItem[],
+  options: { workflow: string; codec: string } | null | undefined,
+  mergeEnabled: boolean
+): boolean {
+  if (needsReencodeProfile(clips, options, mergeEnabled)) return true;
+  if (!mergeEnabled) {
+    return clips.some((c) => isMergedClip(c) && needsReencodeProfile([c], options, true));
+  }
+  return false;
+}
+
 export function useExport({ onRPCUpdate }: Params) {
-  const generalSettings = useGeneralSettingsStore();
-  const persistedState = useAppPersistedStore();
   const setLoading = useAppStateStore((s) => s.setLoading);
   const setActiveOperation = useAppStateStore((s) => s.setActiveOperation);
 
   const rpcFinished = useCallback(() => {
+    const showMiniIcons = useGeneralSettingsStore.getState().rpcShowMiniIcons;
     onRPCUpdate?.({
       type: "update",
       details: "Export Finished!",
       state: "Success",
       large_image: "amverge_logo",
-      small_image: generalSettings.rpcShowMiniIcons ? "check_icon_new" : undefined,
-      small_text: generalSettings.rpcShowMiniIcons ? "Done" : undefined,
+      small_image: showMiniIcons ? "check_icon_new" : undefined,
+      small_text: showMiniIcons ? "Done" : undefined,
     });
-  }, [onRPCUpdate, generalSettings.rpcShowMiniIcons]);
+  }, [onRPCUpdate]);
 
   const reportFailure = useCallback(
     (err: unknown, logLabel: string, notifyRPC: boolean, videoPath?: string) => {
@@ -87,31 +99,32 @@ export function useExport({ onRPCUpdate }: Params) {
       // the terminal closes in the caller's finally, so every failure gets a notice that stays
       void showNotice(t("jobs:export.failedTitle"), userMessage);
       if (notifyRPC) {
+        const showMiniIcons = useGeneralSettingsStore.getState().rpcShowMiniIcons;
         onRPCUpdate?.({
           type: "update",
           details: "Export Failed",
           state: message.slice(0, 120),
           large_image: "amverge_logo",
-          small_image: generalSettings.rpcShowMiniIcons ? "edit_icon_new" : undefined,
-          small_text: generalSettings.rpcShowMiniIcons ? "Error" : undefined,
+          small_image: showMiniIcons ? "edit_icon_new" : undefined,
+          small_text: showMiniIcons ? "Error" : undefined,
         });
       }
       setTimeout(() => {
         useAppStateStore.getState().setProgressMsg("");
       }, ERROR_MESSAGE_TIMEOUT_MS);
     },
-    [onRPCUpdate, generalSettings.rpcShowMiniIcons]
+    [onRPCUpdate]
   );
 
   // profile-derived values every export path needs
   const exportContext = useCallback(() => {
-    const profileId = generalSettings.activeExportProfileId;
-    const activeProfile = findActiveProfile(generalSettings.exportProfiles, profileId);
+    const { exportProfiles, activeExportProfileId } = useGeneralSettingsStore.getState();
+    const activeProfile = findActiveProfile(exportProfiles, activeExportProfileId);
     return {
-      exportOptions: buildExportOptionsPayload(generalSettings.exportProfiles, profileId),
+      exportOptions: buildExportOptionsPayload(exportProfiles, activeExportProfileId),
       format: resolveExportFormat(activeProfile),
     };
-  }, [generalSettings.exportProfiles, generalSettings.activeExportProfileId]);
+  }, []);
 
   const exportContextForClips = useCallback(async (clips: ClipItem[]) => {
     const context = exportContext();
@@ -144,16 +157,18 @@ export function useExport({ onRPCUpdate }: Params) {
       mergeEnabled: boolean,
       exportOptions?: ExportOptionsPayload,
       audioTrackOverride?: number | null
-    ) =>
-      invoke<string[]>("export_clips", {
+    ) => {
+      const { previewAudioStreamIndex, previewAudioLanguage } = useGeneralSettingsStore.getState();
+      return invoke<string[]>("export_clips", {
         clips,
         savePath,
         mergeEnabled,
         exportOptions,
-        audioTrack: audioTrackOverride !== undefined ? audioTrackOverride : generalSettings.previewAudioStreamIndex,
-        audioLanguage: generalSettings.previewAudioLanguage,
-      }),
-    [generalSettings.previewAudioStreamIndex, generalSettings.previewAudioLanguage]
+        audioTrack: audioTrackOverride !== undefined ? audioTrackOverride : previewAudioStreamIndex,
+        audioLanguage: previewAudioLanguage,
+      });
+    },
+    []
   );
 
   // never overwrite: an existing merged file bumps the name to "name (1)", "name (2)", 
@@ -174,17 +189,11 @@ export function useExport({ onRPCUpdate }: Params) {
       dir: string,
       mergeFileName: string | undefined,
       passes: PostExportPasses,
-      picks: PassClipPicks
+      picks: PassClipPicks,
+      openedEpisodeAtStart: string | null
     ) => {
       const sep = pathSeparatorFor(dir);
-      const { exportOptions, format } = await exportContextForClips(selected);
-      const baseName = await mergeBaseName(selected, dir, format, mergeFileName);
-      const finalSavePath = `${dir}${sep}${baseName}.${format}`;
-
-      // partial pass sources are staged elsewhere, so the picked folder only receives merged results
-      const stagingDir = await invoke<string>("create_export_staging_dir");
-      const stagingSep = pathSeparatorFor(stagingDir);
-
+      let stagingDir: string | null = null;
       let mergedFiles: string[] = [];
 
       // one loading span across phases, or the terminal remounts and loses its log
@@ -193,6 +202,14 @@ export function useExport({ onRPCUpdate }: Params) {
       setLoading(true);
 
       try {
+        const { exportOptions, format } = await exportContextForClips(selected);
+        const baseName = await mergeBaseName(selected, dir, format, mergeFileName);
+        const finalSavePath = `${dir}${sep}${baseName}.${format}`;
+
+        // partial pass sources are staged elsewhere, so the picked folder only receives merged results
+        stagingDir = await invoke<string>("create_export_staging_dir");
+        const stagingSep = pathSeparatorFor(stagingDir);
+
         // both go through the cli's merge, which keeps the profile's codec and fits mixed sizes with black bars
         mergedFiles = await runExportClips(selected.flatMap(clipExportSpecs), finalSavePath, true, exportOptions);
         if (mergedFiles.length === 0) throw new Error(t("jobs:export.noFiles"));
@@ -223,11 +240,17 @@ export function useExport({ onRPCUpdate }: Params) {
         await runPostExportPasses(targets, passes);
 
         await deliverExportedFiles(mergedFiles);
-        if (useUIStateStore.getState().activePage === "home") {
-          const openedId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
-          if (openedId) useEpisodePanelMetadataStore.getState().markEpisodeExported(openedId);
+        if (openedEpisodeAtStart) {
+          useEpisodePanelMetadataStore.getState().markEpisodeExported(openedEpisodeAtStart);
         }
-        useAppStateStore.getState().setSelectedClips(new Set());
+        if (
+          !openedEpisodeAtStart ||
+          useEpisodePanelRuntimeStore.getState().openedEpisodeId === openedEpisodeAtStart
+        ) {
+          useAppStateStore.getState().setSelectedClips(new Set());
+        } else {
+          useAppStateStore.getState().clearEpisodeSelection(openedEpisodeAtStart);
+        }
         rpcFinished();
       } catch (err) {
         const videoPath = selected[0]?.originalPath || selected[0]?.src;
@@ -236,14 +259,16 @@ export function useExport({ onRPCUpdate }: Params) {
         setLoading(false);
         setActiveOperation(null);
         // the staging folder always goes; merged outputs went straight to the user's folder
-        try {
-          await invoke("delete_export_staging_dir", { dir: stagingDir });
-        } catch (err) {
-          console.warn("Failed to remove export staging folder:", err);
+        if (stagingDir) {
+          try {
+            await invoke("delete_export_staging_dir", { dir: stagingDir });
+          } catch (err) {
+            console.warn("Failed to remove export staging folder:", err);
+          }
         }
       }
     },
-    [exportContext, runExportClips, rpcFinished, reportFailure, setActiveOperation, setLoading]
+    [exportContextForClips, runExportClips, rpcFinished, reportFailure, setActiveOperation, setLoading]
   );
 
   const handleExport = useCallback(
@@ -254,28 +279,35 @@ export function useExport({ onRPCUpdate }: Params) {
         .clips.filter((c: ClipItem) => selectedClips.has(c.id));
       if (selected.length === 0) return;
 
-      if (needsReencodeProfile(selected, exportContext().exportOptions, mergeEnabled)) {
+      if (selectionNeedsReencodeProfile(selected, exportContext().exportOptions, mergeEnabled)) {
         await showNotice(t("jobs:export.mixedCutsTitle"), t("jobs:export.mixedCutsMsg"));
         return;
       }
 
-      let dir = persistedState.exportDir;
+      const persisted = useAppPersistedStore.getState();
+      let dir = persisted.exportDir;
       if (!dir) {
         const picked = await open({ directory: true, multiple: false });
         if (!picked) return;
         dir = picked as string;
-        persistedState.setExportDir(dir);
+        persisted.setExportDir(dir);
       }
 
+      const { postExportPasses, postExportPassesEnabled } = useGeneralSettingsStore.getState();
       // when post-export is toggled on, ask which clips get depth/upscale and their model options
       const selection = await pickPassTargets(
         selected,
-        generalSettings.postExportPasses,
-        generalSettings.postExportPassesEnabled,
+        postExportPasses,
+        postExportPassesEnabled,
         mergeEnabled
       );
       if (!selection) return;
       const { picks, passes: passesSnapshot } = selection;
+
+      const openedEpisodeAtStart =
+        useUIStateStore.getState().activePage === "home"
+          ? useEpisodePanelRuntimeStore.getState().openedEpisodeId
+          : null;
 
       // one long job at a time: asks to stop whatever runs, or keeps it and drops this export
       if (!(await claimProcess("export"))) return;
@@ -285,7 +317,7 @@ export function useExport({ onRPCUpdate }: Params) {
         (kind) => picks[kind].size > 0 && picks[kind].size < selected.length
       );
       if (mergeEnabled && partialPass) {
-        await exportMergedWithPasses(selected, dir, mergeFileName, passesSnapshot, picks);
+        await exportMergedWithPasses(selected, dir, mergeFileName, passesSnapshot, picks, openedEpisodeAtStart);
         return;
       }
 
@@ -355,11 +387,17 @@ export function useExport({ onRPCUpdate }: Params) {
           producedFiles = await runExportClips(clipArray, savePath, false, exportOptions);
         }
         await deliverExportedFiles(producedFiles);
-        if (useUIStateStore.getState().activePage === "home") {
-          const openedId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
-          if (openedId) useEpisodePanelMetadataStore.getState().markEpisodeExported(openedId);
+        if (openedEpisodeAtStart) {
+          useEpisodePanelMetadataStore.getState().markEpisodeExported(openedEpisodeAtStart);
         }
-        useAppStateStore.getState().setSelectedClips(new Set());
+        if (
+          !openedEpisodeAtStart ||
+          useEpisodePanelRuntimeStore.getState().openedEpisodeId === openedEpisodeAtStart
+        ) {
+          useAppStateStore.getState().setSelectedClips(new Set());
+        } else {
+          useAppStateStore.getState().clearEpisodeSelection(openedEpisodeAtStart);
+        }
         rpcFinished();
       } catch (err) {
         const videoPath = selected[0]?.originalPath || selected[0]?.src;
@@ -385,9 +423,6 @@ export function useExport({ onRPCUpdate }: Params) {
       }
     },
     [
-      persistedState,
-      generalSettings.postExportPasses,
-      generalSettings.postExportPassesEnabled,
       exportContext,
       exportMergedWithPasses,
       exportContextForClips,
@@ -401,14 +436,21 @@ export function useExport({ onRPCUpdate }: Params) {
 
   const handlePickExportDir = useCallback(async () => {
     // opens where the last export went, which tools' exports update too
-    const dir = await open({ directory: true, multiple: false, defaultPath: persistedState.exportDir ?? undefined });
-    if (dir) persistedState.setExportDir(dir as string);
-  }, [persistedState]);
+    const persisted = useAppPersistedStore.getState();
+    const dir = await open({ directory: true, multiple: false, defaultPath: persisted.exportDir ?? undefined });
+    if (dir) persisted.setExportDir(dir as string);
+  }, []);
 
   const handleDownloadSingleClip = useCallback(
     async (clip: ClipItem) => {
+      let started = false;
       try {
+        const srcs = clipExportSpecs(clip);
         const { exportOptions, format } = await exportContextForClips([clip]);
+        if (selectionNeedsReencodeProfile([clip], exportOptions, srcs.length > 1)) {
+          await showNotice(t("jobs:export.mixedCutsTitle"), t("jobs:export.mixedCutsMsg"));
+          return;
+        }
         const fileName = singleClipBaseName(clip);
         const savePath = await save({
           defaultPath: `${fileName}.${format}`,
@@ -416,7 +458,9 @@ export function useExport({ onRPCUpdate }: Params) {
         });
         if (!savePath) return;
 
-        const srcs = clipExportSpecs(clip);
+        if (!(await claimProcess("export"))) return;
+
+        started = true;
         useAppStateStore.setState({ exportMerges: srcs.length > 1 });
         setActiveOperation("export");
         setLoading(true);
@@ -427,8 +471,10 @@ export function useExport({ onRPCUpdate }: Params) {
         const videoPath = clip.originalPath || clip.src;
         reportFailure(err, "Single clip download failed:", false, videoPath);
       } finally {
-        setLoading(false);
-        setActiveOperation(null);
+        if (started) {
+          setLoading(false);
+          setActiveOperation(null);
+        }
       }
     },
     [exportContextForClips, runExportClips, reportFailure, setActiveOperation, setLoading]
@@ -460,22 +506,23 @@ export function useExport({ onRPCUpdate }: Params) {
       // preflight: validate re-encode profile requirement across all episodes up front
       const baseOptions = exportContext().exportOptions;
       for (const item of batchItems) {
-        if (needsReencodeProfile(item.clips, baseOptions, mergeEnabled)) {
+        if (selectionNeedsReencodeProfile(item.clips, baseOptions, mergeEnabled)) {
           await showNotice(t("jobs:export.mixedCutsTitle"), t("jobs:export.mixedCutsMsg"));
           return;
         }
       }
 
-      let dir = persistedState.exportDir;
+      const persisted = useAppPersistedStore.getState();
+      let dir = persisted.exportDir;
       if (!dir) {
         const picked = await open({ directory: true, multiple: false });
         if (!picked) return;
         dir = picked as string;
-        persistedState.setExportDir(dir);
+        persisted.setExportDir(dir);
       }
 
-      const passesSnapshot = generalSettings.postExportPasses;
-      const runPasses = generalSettings.postExportPassesEnabled && anyPassEnabled(passesSnapshot);
+      const { postExportPasses: passesSnapshot, postExportPassesEnabled } = useGeneralSettingsStore.getState();
+      const runPasses = postExportPassesEnabled && anyPassEnabled(passesSnapshot);
 
       if (!(await claimProcess("export"))) return;
 
@@ -483,6 +530,7 @@ export function useExport({ onRPCUpdate }: Params) {
       const usedFolderNames = new Set<string>();
       const allProducedFiles: string[] = [];
       const allPassTargets: PassTarget[] = [];
+      let batchInterrupted = false;
 
       const uniqueFolderName = (displayName: string) => {
         const base = sanitizeExportBaseName(displayName);
@@ -595,6 +643,7 @@ export function useExport({ onRPCUpdate }: Params) {
               epProduced = await runExportClips(clipArray, savePath, false, exportOptions, audioTrackOverride);
             }
           } catch (err) {
+            batchInterrupted = true;
             if (errorMessage(err) === EXPORT_CANCELED) {
               console.info("Batch export canceled by the user");
               break;
@@ -622,9 +671,13 @@ export function useExport({ onRPCUpdate }: Params) {
           });
         }
 
-        if (allProducedFiles.length > 0) {
-          await deliverExportedFiles(allProducedFiles);
-          rpcFinished();
+        if (!batchInterrupted && allProducedFiles.length > 0) {
+          try {
+            await deliverExportedFiles(allProducedFiles);
+            rpcFinished();
+          } catch (err) {
+            reportFailure(err, "Batch export delivery failed:", true, allProducedFiles[0]);
+          }
         }
       } finally {
         setLoading(false);
@@ -636,16 +689,13 @@ export function useExport({ onRPCUpdate }: Params) {
         });
       }
 
-      if (runPasses && allPassTargets.length > 0) {
+      if (!batchInterrupted && runPasses && allPassTargets.length > 0) {
         void runPostExportPasses(allPassTargets, passesSnapshot);
       }
     },
     [
       handleExport,
       exportContext,
-      persistedState,
-      generalSettings.postExportPasses,
-      generalSettings.postExportPassesEnabled,
       exportContextForClips,
       runExportClips,
       reportFailure,

@@ -145,8 +145,9 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     // dev builds run against the cli checkout's venv; nothing to provision
     if (status && !status.managed) return true;
 
-    // if this same target is already open/installing, surface it and join its completion without resetting anything
-    if ((get().open || get().stage === "installing") && get().pack === id) {
+    // if this same target is already open/installing as a normal pack install (not repairGpu/setGpuDecode),
+    // surface it and join its completion without resetting anything
+    if ((get().open || get().stage === "installing") && get().pack === id && get().job === null) {
       if (!get().open) set({ open: true });
       return new Promise<boolean>((resolve) => {
         const previous = pendingResolve;
@@ -265,7 +266,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
         if (canceledMinimized) {
           canceledMinimized = false;
           settle(false);
-          set({ open: false, pack: null, status: next });
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null, status: next });
           return;
         }
         set({
@@ -281,7 +282,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
         if (canceledMinimized) {
           canceledMinimized = false;
           settle(false);
-          set({ open: false, pack: null });
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
           await get().refresh();
           return;
         }
@@ -315,6 +316,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     if (installed.length === 0) return;
 
     // one call: the backend re-resolves every installed pack onto the cuda wheels
+    canceledMinimized = false;
     settle(false);
     set({
       open: true,
@@ -342,6 +344,12 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
           gpuDecode: undefined,
           backend: targetBackend,
         });
+        if (canceledMinimized) {
+          canceledMinimized = false;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null, status: next });
+          return;
+        }
         const gpuActive = Boolean(next.torchVariant && next.torchVariant !== "cpu");
         set({
           status: next,
@@ -354,13 +362,22 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
               ? null
               : t("jobs:aiDeps.stillCpuError"),
         });
+        settle(isTargetSatisfied(next, installed[0]));
       } catch (err) {
+        if (canceledMinimized) {
+          canceledMinimized = false;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
+          await get().refresh();
+          return;
+        }
         set({
           stage: "error",
           indeterminate: false,
           error: String(err),
           message: t("jobs:aiDeps.reinstallFailed"),
         });
+        settle(false);
         await get().refresh();
       } finally {
         if (activeInstallPromise === run) activeInstallPromise = null;
@@ -376,6 +393,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
       set({ open: true });
       return;
     }
+    canceledMinimized = false;
     settle(false);
     set({
       open: true,
@@ -401,6 +419,12 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
           gpuDecode: enabled,
           backend: "cuda",
         });
+        if (canceledMinimized) {
+          canceledMinimized = false;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null, status: next });
+          return;
+        }
         const ok = next.gpuDecodeInstalled === enabled;
         set({
           status: next,
@@ -410,13 +434,22 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
           message: ok ? (enabled ? t("jobs:aiDeps.gpuDecodeInstalledMsg") : t("jobs:aiDeps.gpuDecodeRemovedMsg")) : t("jobs:aiDeps.nothingChanged"),
           error: ok ? null : enabled ? t("jobs:aiDeps.neluxMissing") : t("jobs:aiDeps.neluxStillInstalled"),
         });
+        settle(isTargetSatisfied(next, "ml"));
       } catch (err) {
+        if (canceledMinimized) {
+          canceledMinimized = false;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
+          await get().refresh();
+          return;
+        }
         set({
           stage: "error",
           indeterminate: false,
           error: String(err),
           message: enabled ? t("jobs:aiDeps.installFailed") : t("jobs:aiDeps.removalFailed"),
         });
+        settle(false);
         await get().refresh();
       } finally {
         if (activeInstallPromise === run) activeInstallPromise = null;
@@ -436,7 +469,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
       .finally(() => {
         if (wasMinimized) {
           settle(false);
-          set({ open: false, pack: null });
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
         }
         void get().refresh();
       });

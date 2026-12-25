@@ -32,7 +32,8 @@ export function parseManifestInitialClips(manifest: any, episodeId: string): Cli
     return {
       id: `${episodeId}_${sceneIndex}`,
       src: sourceVideoPath || "",
-      thumbnail: sourceVideoPath || "",
+      thumbnail: "",
+      thumbnailReady: false,
       originalName: sourceVideoName,
       originalPath: sourceVideoPath || undefined,
       sceneIndex,

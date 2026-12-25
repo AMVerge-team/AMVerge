@@ -171,7 +171,6 @@ function App() {
     // the transition on body carries it the rest of the way
     document.body.style.setProperty("--app-bg-reveal", "1");
   }, []);
-  const themeSettings = useThemeSettingsStore();
 
 
   const sidebarEnabled = useUIStateStore(s => s.sidebarEnabled);
@@ -332,7 +331,11 @@ function App() {
   async function handleAbort() {
     importAbortRef.current = true;
     if (useAppStateStore.getState().activeOperation === "scout_add") {
-      await useSceneScoutStore.getState().stopQueue();
+      const scout = useSceneScoutStore.getState();
+      await scout.stopQueue();
+      if (scout.queueRunState === "idle") {
+        await invoke("abort_scout_index").catch(() => {});
+      }
       return;
     }
     // emptied first, so the resume stopped below does not start the next episode
@@ -439,9 +442,15 @@ function App() {
   const overlayMinimized = minimizeOverride !== null ? minimizeOverride : autoMinimized;
 
   async function handleAbortAndCloseBgProgress() {
-    const { bgProgress: bg, bgImportProgress: bgImport, reencodeProgress: reenc, activeOperation: op } =
-      useAppStateStore.getState();
-    if (bg || bgImport || reenc || op === "scout_add" || op === "scout_open" || op === "scout_search" || op === "scout_thumbnails") {
+    const {
+      loading: isLoading,
+      bgProgress: bg,
+      bgImportProgress: bgImport,
+      reencodeProgress: reenc,
+      reencodeQueue: queue,
+      activeOperation: op,
+    } = useAppStateStore.getState();
+    if (isLoading || Boolean(op) || Boolean(bg || bgImport || reenc) || queue.length > 0) {
       await handleAbort();
     }
     const pauseWebps = pauseWebpGeneration();
@@ -458,22 +467,50 @@ function App() {
     };
   }
 
+  const processAbortRef = useRef<() => Promise<void>>(async () => {});
+  processAbortRef.current = async () => {
+    await handleAbort();
+    const pauseWebps = pauseWebpGeneration();
+    clearBgProgress();
+    pauseWebps();
+  };
+
   // "stop it and continue" in processconflictmodal: the same stop the progress window's ✕ does
   useEffect(() => {
-    registerProcessAbort(async () => {
-      await handleAbort();
-      const pauseWebps = pauseWebpGeneration();
-      clearBgProgress();
-      pauseWebps();
-    });
-  });
+    registerProcessAbort(() => processAbortRef.current());
+  }, []);
 
+  // apply theme CSS variables immediately and debounce disk sync without subscribing root <App />
   useEffect(() => {
-    applyThemeSettings(themeSettings);
-    void invoke("write_app_theme", { themeJson: JSON.stringify(themeSettings) }).catch((err) =>
-      logScopedError("App.tsx:write_app_theme", err, { level: "warn" })
-    );
-  }, [themeSettings]);
+    let writeTimer: number | null = null;
+    const syncTheme = (settings: ReturnType<typeof useThemeSettingsStore.getState>, immediate: boolean) => {
+      applyThemeSettings(settings);
+      const persist = () => {
+        void invoke("write_app_theme", { themeJson: JSON.stringify(settings) }).catch((err) =>
+          logScopedError("App.tsx:write_app_theme", err, { level: "warn" })
+        );
+      };
+      if (writeTimer !== null) {
+        window.clearTimeout(writeTimer);
+        writeTimer = null;
+      }
+      if (immediate) {
+        persist();
+      } else {
+        writeTimer = window.setTimeout(() => {
+          writeTimer = null;
+          persist();
+        }, 150);
+      }
+    };
+
+    syncTheme(useThemeSettingsStore.getState(), true);
+    const unsub = useThemeSettingsStore.subscribe((next) => syncTheme(next, false));
+    return () => {
+      unsub();
+      if (writeTimer !== null) window.clearTimeout(writeTimer);
+    };
+  }, []);
 
   // synchronize the currently opened episode with the ae extension sync pointer
   const episodesPath = useGeneralSettingsStore((s) => s.episodesPath);
@@ -520,8 +557,11 @@ function App() {
       }),
     };
 
-    void invoke("write_active_episode_sync", { payload })
-      .catch((err) => console.warn("[extension-sync] could not publish active episode", err));
+    const timer = window.setTimeout(() => {
+      void invoke("write_active_episode_sync", { payload })
+        .catch((err) => console.warn("[extension-sync] could not publish active episode", err));
+    }, 150);
+    return () => window.clearTimeout(timer);
   }, [
     openedEpisodeId,
     openedEpisode?.id,
@@ -569,45 +609,48 @@ function App() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     let unlisten: (() => void) | null = null;
 
-    (async () => {
-      const stop = await listen<{ percent: number; message: string }>(
-        "scene_progress",
-        (event: Event<{ percent: number; message: string }>) => {
-          // background library cuts/re-encodes must not clobber Scene Scout indexing progress
-          if (
-            useAppStateStore.getState().activeOperation === "scout_add" &&
-            useSceneScoutStore.getState().indexing?.stage !== "cutting"
-          ) {
-            return;
-          }
-          setProgress(event.payload.percent);
-          setProgressMsg(event.payload.message);
-
-          const parsed = parseThumbnailProgress(event.payload.message);
-          if (!parsed) return;
-
-          useAppStateStore.setState((s) => {
-            const nextTotal = parsed.total;
-            const nextDone = Math.min(
-              nextTotal,
-              Math.max(s.bgProgress?.done ?? 0, parsed.done)
-            );
-
-            if (s.bgProgress?.done === nextDone && s.bgProgress?.total === nextTotal) {
-              return s;
-            }
-
-            return { ...s, bgProgress: { done: nextDone, total: nextTotal } };
-          });
+    void listen<{ percent: number; message: string }>(
+      "scene_progress",
+      (event: Event<{ percent: number; message: string }>) => {
+        // background library cuts/re-encodes must not clobber Scene Scout indexing progress
+        if (
+          useAppStateStore.getState().activeOperation === "scout_add" &&
+          useSceneScoutStore.getState().indexing?.stage !== "cutting"
+        ) {
+          return;
         }
-      );
+        setProgress(event.payload.percent);
+        setProgressMsg(event.payload.message);
 
-      unlisten = stop;
-    })();
+        const parsed = parseThumbnailProgress(event.payload.message);
+        if (!parsed) return;
+
+        useAppStateStore.setState((s) => {
+          const nextTotal = parsed.total;
+          const nextDone = Math.min(
+            nextTotal,
+            Math.max(s.bgProgress?.done ?? 0, parsed.done)
+          );
+
+          if (s.bgProgress?.done === nextDone && s.bgProgress?.total === nextTotal) {
+            return s;
+          }
+
+          return { ...s, bgProgress: { done: nextDone, total: nextTotal } };
+        });
+      }
+    )
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {});
 
     return () => {
+      cancelled = true;
       if (unlisten) unlisten();
     };
   }, []);

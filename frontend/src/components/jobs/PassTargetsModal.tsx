@@ -94,9 +94,14 @@ function PassTargetsDialog() {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [showModelSettings, setShowModelSettings] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const confirmingRef = useRef(false);
   const requestedRef = useRef(new Set<string>());
-  const cancel = () => answerPassTargets(null);
-  useEscapeToClose(cancel, true);
+  const cancel = () => {
+    if (confirmingRef.current) return;
+    answerPassTargets(null);
+  };
+  useEscapeToClose(cancel, !confirming);
 
   const depthActive = kinds.includes("depth") && picks.depth.size > 0;
   const upscaleActive = kinds.includes("upscale") && picks.upscale.size > 0;
@@ -109,48 +114,57 @@ function PassTargetsDialog() {
     : passes.depth.colormap;
 
   const confirm = async () => {
-    let nextDepthEnabled = depthActive;
-    let nextUpscaleEnabled = upscaleActive;
-    const finalPicks: PassClipPicks = {
-      depth: new Set(picks.depth),
-      upscale: new Set(picks.upscale),
-    };
+    if (confirmingRef.current) return;
+    confirmingRef.current = true;
+    setConfirming(true);
+    try {
+      let nextDepthEnabled = depthActive;
+      let nextUpscaleEnabled = upscaleActive;
+      const finalPicks: PassClipPicks = {
+        depth: new Set(picks.depth),
+        upscale: new Set(picks.upscale),
+      };
 
-    // prompt to install missing ai packs on demand (same flow as tools / scene scout / features)
-    if (nextDepthEnabled) {
-      const installed = await useAiDepsStore.getState().ensurePack("depth");
-      if (installed) {
-        useGeneralSettingsStore.setState({ depthPassEnabled: true });
-      } else {
-        nextDepthEnabled = false;
-        finalPicks.depth = new Set();
+      // prompt to install missing ai packs on demand (same flow as tools / scene scout / features)
+      if (nextDepthEnabled) {
+        const installed = await useAiDepsStore.getState().ensurePack("depth");
+        if (installed) {
+          useGeneralSettingsStore.setState({ depthPassEnabled: true });
+        } else {
+          nextDepthEnabled = false;
+          finalPicks.depth = new Set();
+        }
       }
-    }
-    if (nextUpscaleEnabled) {
-      const installed = await useAiDepsStore.getState().ensurePack("upscale");
-      if (installed) {
-        useGeneralSettingsStore.setState({ upscalePassEnabled: true });
-      } else {
-        nextUpscaleEnabled = false;
-        finalPicks.upscale = new Set();
+      if (nextUpscaleEnabled) {
+        const installed = await useAiDepsStore.getState().ensurePack("upscale");
+        if (installed) {
+          useGeneralSettingsStore.setState({ upscalePassEnabled: true });
+        } else {
+          nextUpscaleEnabled = false;
+          finalPicks.upscale = new Set();
+        }
       }
-    }
 
-    const current = useGeneralSettingsStore.getState().postExportPasses;
-    // remember which passes were enabled for next time without forcing the master switch
-    useGeneralSettingsStore.setState((state) => ({
-      postExportPasses: {
-        depth: { ...state.postExportPasses.depth, enabled: nextDepthEnabled },
-        upscale: { ...state.postExportPasses.upscale, enabled: nextUpscaleEnabled },
-      },
-    }));
-    answerPassTargets({
-      picks: finalPicks,
-      passes: {
-        depth: { ...current.depth, enabled: nextDepthEnabled },
-        upscale: { ...current.upscale, enabled: nextUpscaleEnabled },
-      },
-    });
+      if (usePassTargetsStore.getState().request !== request) return;
+      const current = useGeneralSettingsStore.getState().postExportPasses;
+      // remember which passes were enabled for next time without forcing the master switch
+      useGeneralSettingsStore.setState((state) => ({
+        postExportPasses: {
+          depth: { ...state.postExportPasses.depth, enabled: nextDepthEnabled },
+          upscale: { ...state.postExportPasses.upscale, enabled: nextUpscaleEnabled },
+        },
+      }));
+      answerPassTargets({
+        picks: finalPicks,
+        passes: {
+          depth: { ...current.depth, enabled: nextDepthEnabled },
+          upscale: { ...current.upscale, enabled: nextUpscaleEnabled },
+        },
+      });
+    } finally {
+      confirmingRef.current = false;
+      setConfirming(false);
+    }
   };
 
   useEffect(() => {
@@ -339,13 +353,14 @@ function PassTargetsDialog() {
         </div>
 
         <div className="episode-modal-actions">
-          <button type="button" className="episode-modal-btn" onClick={cancel}>
+          <button type="button" className="episode-modal-btn" onClick={cancel} disabled={confirming}>
             {t("common:cancel")}
           </button>
           <button
             type="button"
             className="episode-modal-btn primary"
             onClick={() => void confirm()}
+            disabled={confirming}
           >
             {t("passTargets.export")}
           </button>

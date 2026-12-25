@@ -9,7 +9,8 @@ import { createClipPatchBuffer } from "./clipPatchBuffer";
 // paused video-mode episodes and finishing them via resume_episode_clips
 
 function isUnfinished(clip: ClipItem): boolean {
-  if (clip.mergedSrcs?.length) return false;
+  if (clip.mergedSrcs?.length || clip.mergedClips?.length) return false;
+  if (clip.splitParent || clip.id.startsWith("split_") || clip.id.startsWith("merged_")) return false;
   if (clip.clipMode === "failed") return false;
   return !clip.clipPath || clip.thumbnailReady === false;
 }
@@ -40,6 +41,8 @@ export type FinishOptions = {
   /** no progress bar or resuming state: background and search-driven cuts */
   quiet?: boolean;
   lowPriority?: boolean;
+  /** checked before/after async listener setup so a canceled run never spawns ffmpeg */
+  isAborted?: () => boolean;
 };
 
 // the unfinished scenes in the shape `resume_episode_clips` takes
@@ -71,7 +74,8 @@ export function hasClipsToFinish(episodeId: string): boolean {
 
 /** cuts the episode's unfinished clips; only the re-encode queue calls this, so one runs at a time */
 export async function finishEpisodeClips(episodeId: string, options: FinishOptions = {}): Promise<void> {
-  const { scenes, quiet = false, lowPriority = false } = options;
+  const { scenes, quiet = false, lowPriority = false, isAborted } = options;
+  if (isAborted?.()) return;
   const episode = useEpisodePanelRuntimeStore.getState().episodes.find((e) => e.id === episodeId);
   if (!episode) return;
   const specs = buildResumeSpecs(episode, scenes);
@@ -95,18 +99,10 @@ export async function finishEpisodeClips(episodeId: string, options: FinishOptio
             ? { progress: percent(), progressMsg: label }
             : {}),
         };
-  if (!quiet) useAppStateStore.setState({ resumingEpisodeId: episodeId, ...progressUpdate() });
 
-  // if import was still tearing down when resume began, sync the bar the moment import finishes
-  const unsubOperation = quiet
-    ? null
-    : useAppStateStore.subscribe((state, prev) => {
-        if (prev.activeOperation === "import" && state.activeOperation !== "import") {
-          useAppStateStore.setState(progressUpdate());
-        }
-      });
-
-  console.info("[resume] finishing episode clips", { episodeId, clips: specs.length, quiet, lowPriority });
+  let unsubOperation: (() => void) | null = null;
+  let unlistenClip: (() => void) | null = null;
+  let unlistenThumb: (() => void) | null = null;
 
   // buffered per frame like a live import, so a burst of events is one grid update
   const patches = createClipPatchBuffer((apply) => {
@@ -121,40 +117,56 @@ export async function finishEpisodeClips(episodeId: string, options: FinishOptio
   });
   const patch = (sceneIndex: number, p: Partial<ClipItem>) => patches.patch(`${episodeId}_${sceneIndex}`, p);
 
-  const isMine = (p: { episode_cache_id?: string | null }) => p.episode_cache_id === episodeId;
-  const unlistenClip = await listen<{
-    scene_index: number;
-    clip_path: string | null;
-    clip_mode: string;
-    episode_cache_id?: string | null;
-  }>("clip_ready", (e) => {
-    if (!isMine(e.payload)) return;
-    if (queuedSceneIndices.has(e.payload.scene_index) && !completedSceneIndices.has(e.payload.scene_index)) {
-      completedSceneIndices.add(e.payload.scene_index);
-      done = Math.min(total, completedSceneIndices.size);
-    }
-    patch(e.payload.scene_index, {
-      clipPath: e.payload.clip_path ?? undefined,
-      clipMode: e.payload.clip_mode || undefined,
-    });
-  });
-  const unlistenThumb = await listen<{ position: number; episode_cache_id?: string | null }>(
-    "thumbnail_ready",
-    (e) => {
-      if (!isMine(e.payload)) return;
-      patch(e.payload.position, { thumbnailReady: true });
-    }
-  );
-
   try {
+    if (!quiet) useAppStateStore.setState({ resumingEpisodeId: episodeId, ...progressUpdate() });
+
+    // if import was still tearing down when resume began, sync the bar the moment import finishes
+    unsubOperation = quiet
+      ? null
+      : useAppStateStore.subscribe((state, prev) => {
+          if (prev.activeOperation === "import" && state.activeOperation !== "import") {
+            useAppStateStore.setState(progressUpdate());
+          }
+        });
+
+    console.info("[resume] finishing episode clips", { episodeId, clips: specs.length, quiet, lowPriority });
+
+    const isMine = (p: { episode_cache_id?: string | null }) => p.episode_cache_id === episodeId;
+    unlistenClip = await listen<{
+      scene_index: number;
+      clip_path: string | null;
+      clip_mode: string;
+      episode_cache_id?: string | null;
+    }>("clip_ready", (e) => {
+      if (!isMine(e.payload)) return;
+      if (queuedSceneIndices.has(e.payload.scene_index) && !completedSceneIndices.has(e.payload.scene_index)) {
+        completedSceneIndices.add(e.payload.scene_index);
+        done = Math.min(total, completedSceneIndices.size);
+      }
+      patch(e.payload.scene_index, {
+        clipPath: e.payload.clip_path ?? undefined,
+        clipMode: e.payload.clip_mode || undefined,
+      });
+    });
+    if (isAborted?.()) return;
+
+    unlistenThumb = await listen<{ position: number; episode_cache_id?: string | null }>(
+      "thumbnail_ready",
+      (e) => {
+        if (!isMine(e.payload)) return;
+        patch(e.payload.position, { thumbnailReady: true });
+      }
+    );
+    if (isAborted?.()) return;
+
     await invoke("resume_episode_clips", { episodeCacheId: episodeId, clips: specs, lowPriority });
   } catch (err) {
     console.error("[resume] failed:", err);
   } finally {
     patches.flushNow();
     unsubOperation?.();
-    unlistenClip();
-    unlistenThumb();
+    unlistenClip?.();
+    unlistenThumb?.();
     if (!quiet) useAppStateStore.setState({ resumingEpisodeId: null, reencodeProgress: null });
   }
 }

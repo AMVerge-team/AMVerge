@@ -206,6 +206,10 @@ export const useUIStateStore = create<UIStateStore>()(
             name: "amverge.ui.v1",
             merge: (persisted, current) => {
                 const raw = (persisted as Partial<UIState> | undefined) ?? {};
+                const clampFinite = (val: unknown, fallback: number, min: number, max: number) =>
+                    typeof val === "number" && Number.isFinite(val)
+                        ? Math.min(max, Math.max(min, val))
+                        : fallback;
                 const toursSeen: Record<string, boolean> = {
                     ...(raw.toursSeen ?? {}),
                 };
@@ -218,6 +222,10 @@ export const useUIStateStore = create<UIStateStore>()(
                 return {
                     ...current,
                     ...raw,
+                    cols: Math.round(clampFinite(raw.cols, current.cols, 1, 12)),
+                    sidebarWidthPx: clampFinite(raw.sidebarWidthPx, current.sidebarWidthPx, 180, 900),
+                    previewSplitPct: clampFinite(raw.previewSplitPct, current.previewSplitPct, 15, 85),
+                    flowPlayerHeightPx: clampFinite(raw.flowPlayerHeightPx, current.flowPlayerHeightPx, 120, 800),
                     toursSeen,
                     sceneScoutTourSeen: Boolean(toursSeen.sceneScout ?? raw.sceneScoutTourSeen),
                     gettingStartedSeen: Boolean(toursSeen.gettingStarted ?? raw.gettingStartedSeen),
