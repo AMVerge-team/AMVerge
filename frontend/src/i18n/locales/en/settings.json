@@ -167,7 +167,7 @@
       "title": "Integrations",
       "davinci": {
         "label": "DaVinci Resolve Compatibility",
-        "description": "Send exported clips straight to the DaVinci Resolve timeline (Studio only)."
+        "description": "Add clips directly to the DaVinci Resolve timeline without exporting, or send exported clips automatically (Studio only)."
       }
     },
     "sceneScout": {

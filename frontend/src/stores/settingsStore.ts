@@ -78,6 +78,7 @@ export type GeneralSettings = {
     hideDisabledFeatures: boolean;
     davinciResolveEnabled: boolean;
     davinciExportSelected: boolean;
+    davinciCompoundClip: boolean;
     scoutAutoUpgradeDatabases: boolean;
     scoutBackupBeforeUpgrade: boolean;
     scoutIndexingQuality: ScoutIndexingQuality;
@@ -113,6 +114,7 @@ export type GeneralSettingsStore = GeneralSettings & {
     setScenepacksEnabled: (enabled: boolean) => void;
     setDavinciResolveEnabled: (enabled: boolean) => void;
     setDavinciExportSelected: (selected: boolean) => void;
+    setDavinciCompoundClip: (enabled: boolean) => void;
     resetGeneralSettings: () => void;
     setSceneDetectionMethod: (method: SceneDetectionMethod) => void;
     setImportMethod: (method: importMethod) => void;
@@ -171,6 +173,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
     hideDisabledFeatures: false,
     davinciResolveEnabled: false,
     davinciExportSelected: false,
+    davinciCompoundClip: false,
     scoutAutoUpgradeDatabases: false,
     scoutBackupBeforeUpgrade: true,
     scoutIndexingQuality: "balanced",
@@ -333,6 +336,8 @@ export const useGeneralSettingsStore = create<GeneralSettingsStore>()(
                 set({ davinciResolveEnabled: enabled }),
             setDavinciExportSelected: (selected) =>
                 set({ davinciExportSelected: selected }),
+            setDavinciCompoundClip: (enabled) =>
+                set({ davinciCompoundClip: enabled }),
 
             resetGeneralSettings: () => set(DEFAULT_GENERAL_SETTINGS),
             setPostExportPassesEnabled: (enabled) => set({ postExportPassesEnabled: enabled }),

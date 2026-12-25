@@ -156,6 +156,7 @@ fn main() {
             commands::editor_import::abort_editor_import,
             commands::editor_import::davinci_resolve::detect_davinci_resolve,
             commands::editor_import::davinci_resolve::import_clips_to_davinci,
+            commands::editor_import::davinci_resolve::add_clips_to_davinci_timeline,
             commands::preview::check_video_codec,
             commands::preview::get_audio_streams,
             commands::preview::probe_export_source_streams,
