@@ -306,6 +306,39 @@
     box-shadow: inset 0 0 0 1px var(--accent);
 }
 
+@container previewContainer (max-width: 400px) {
+    .video-frame > .controls {
+        flex-wrap: wrap;
+        height: auto;
+        padding: 4px 6px 4px;
+        row-gap: 2px;
+        column-gap: 2px;
+    }
+
+    .video-frame > .controls .progress {
+        order: -1;
+        flex: 1 0 100%;
+        height: 12px;
+    }
+
+    .controls .time-display {
+        margin-right: auto;
+        font-size: 0.72rem;
+        padding: 0 3px;
+    }
+
+    .controls button {
+        width: 26px;
+        height: 26px;
+        font-size: 12px;
+    }
+
+    .controls .speed-btn {
+        height: 26px;
+        font-size: 0.72rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
     .controls .volume-popup,

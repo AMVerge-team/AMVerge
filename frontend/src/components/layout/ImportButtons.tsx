@@ -89,7 +89,7 @@ export default function ImportButtons({ showImportControls = true }: { showImpor
         style={
           previewCollapsed
             ? undefined
-            : { paddingRight: `calc(max(280px, ${100 - previewSplitPct}%) + 10px)` }
+            : { paddingRight: `calc(max(var(--right-pane-min-width, 360px), ${100 - previewSplitPct}%) + 10px)` }
         }
       >
         <div className="import-buttons-container home-toolbar-buttons">

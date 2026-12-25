@@ -15,6 +15,7 @@
 .window-wrapper {
     display: flex;
     flex-direction: column;
+    --right-pane-min-width: 360px;
 }
 
 .window-body {
@@ -67,7 +68,13 @@
 }
 
 .right-pane {
-    min-width: 360px;
+    min-width: var(--right-pane-min-width, 360px);
+}
+
+@media (max-width: 1120px) {
+    .window-wrapper {
+        --right-pane-min-width: 280px;
+    }
 }
 
 .right-pane.collapsed {

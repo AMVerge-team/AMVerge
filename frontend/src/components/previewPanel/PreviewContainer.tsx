@@ -769,15 +769,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
         <div className="export-settings-row">
           <div className="export-setting-group export-profile-group">
-            <label className="export-label">
-            </label>
             <div className="export-dir-row">
               <Dropdown
                 className="export-profile-select"
                 options={exportProfileOptions}
                 value={activeExportProfile.id}
                 onChange={setActiveExportProfileId}
-                preferredDirection="down"
+                preferredDirection="auto"
                 showTriggerDescription={false}
               />
               <Tooltip content={t("export.editSettings")}>
@@ -794,8 +792,6 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         </div>
 
         <div className="export-path-section">
-          <label className="export-label">
-          </label>
           <div className="export-dir-row">
             <input
               type="text"
@@ -888,6 +884,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                   preferredDirection="up"
                   // the closed picker shows the language; the title stays in the open list
                   showTriggerDescription={false}
+                  placeholder="—"
                   disabled={audioStreamOptions.length === 0}
                 />
               </div>

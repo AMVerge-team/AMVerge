@@ -165,7 +165,9 @@ export function SelectionActionBar() {
               onClick={quickAddToPinned}
             >
               <FaLayerGroup />
-              <span>{compact ? "Add" : `Add to ${pinnedPack.name}`}</span>
+              <span className={compact ? "selection-action-bar-pack-label" : undefined}>
+                {compact ? pinnedPack.name : `Add to ${pinnedPack.name}`}
+              </span>
             </button>
           </Tooltip>
         )}
@@ -176,7 +178,7 @@ export function SelectionActionBar() {
               onClick={() => setShowModal(true)}
             >
               <FaLayerGroup />
-              <span>{compact ? "Add" : pinnedPack ? "Other pack..." : t("addToScenepack.title")}</span>
+              <span>{compact ? (pinnedPack ? "Other…" : "Pack") : pinnedPack ? "Other pack..." : t("addToScenepack.title")}</span>
             </button>
           </Tooltip>
         )}
