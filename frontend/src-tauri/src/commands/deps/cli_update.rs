@@ -8,10 +8,14 @@ use crate::state::ActiveInstall;
 use crate::utils::logging::console_log;
 use crate::utils::sidecar::{ai_env_python, ai_env_ready, bundled_cli_version, uv_cache_dir};
 
-use super::install::{rocm_win_torch_spec, run_uv_step_with_lock_retry};
+use super::install::{
+    restore_preserved_onnxruntime_alt, rocm_win_torch_spec, run_uv_step_with_lock_retry,
+};
 #[cfg(windows)]
 use super::packs::TORCH_ROCM_WIN_INDEX;
-use super::packs::{has_required_dist, NELUX_PIN_GPU_DECODE, PACKS, TORCH_PIN_GPU_DECODE};
+use super::packs::{
+    has_required_dist, preserved_onnxruntime_alt, NELUX_PIN_GPU_DECODE, PACKS, TORCH_PIN_GPU_DECODE,
+};
 use super::status::{installed_distributions, uv_command, windows_amd_rocm_probe};
 
 /// Preserve Windows ROCm torch/torchvision versions and their `[device-gfx*]` extra across CLI updates
@@ -198,6 +202,7 @@ pub async fn update_ai_cli(
     if has_nelux {
         extras.push("nelux");
     }
+    let onnx_alt = preserved_onnxruntime_alt(&installed_dists);
     let rocm_win_pins = if cfg!(windows) {
         let detected = windows_amd_rocm_probe().map(|(_, extra)| extra);
         rocm_win_update_pins(&installed_dists, detected)
@@ -232,7 +237,16 @@ pub async fn update_ai_cli(
             let _ = &rocm_win_pins;
             Ok(cmd)
         };
-        let result = run_uv_step_with_lock_retry(&app_for_task, &state_for_task, "cli", build, "CLI update");
+        let mut result = run_uv_step_with_lock_retry(&app_for_task, &state_for_task, "cli", build, "CLI update");
+        if result.is_ok() {
+            result = restore_preserved_onnxruntime_alt(
+                &app_for_task,
+                &state_for_task,
+                "cli",
+                &python_for_task,
+                onnx_alt.as_ref(),
+            );
+        }
         // same as pack installs: the wheel cache is a second copy of every download
         if let Ok(cache) = uv_cache_dir(&app_for_task) {
             let _ = std::fs::remove_dir_all(cache);

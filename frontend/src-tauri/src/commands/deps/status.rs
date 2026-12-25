@@ -474,55 +474,86 @@ pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Opt
         return None;
     }
 
-    // Check verified AMD PCI Device IDs first (unambiguous even when DriverDesc is generic
-    // "AMD Radeon(TM) Graphics" on APUs, and disambiguates Krackan 1 vs Krackan 2 840M/820M).
-    // RDNA4: Navi 48 -> gfx1201, Navi 44 -> gfx1200
-    if ["DEV_7550", "DEV_7551", "DEV_7552"]
-        .iter()
-        .any(|id| dev_upper.contains(id))
-    {
-        return Some("device-gfx1201");
-    }
-    if dev_upper.contains("DEV_7590") {
-        return Some("device-gfx1200");
-    }
-    // RDNA3.5: Strix Halo -> gfx1151, Strix Point -> gfx1150, Krackan -> gfx1152, Krackan2 -> gfx1153
-    if dev_upper.contains("DEV_1586") {
-        return Some("device-gfx1151");
-    }
-    if dev_upper.contains("DEV_150E") {
-        return Some("device-gfx1150");
-    }
-    if dev_upper.contains("DEV_1114") {
-        return Some("device-gfx1152");
-    }
-    if dev_upper.contains("DEV_1902") {
-        return Some("device-gfx1153");
-    }
-    // RDNA3: Navi 31 -> gfx1100, Navi 32 -> gfx1101, Navi 33 -> gfx1102, Phoenix/Hawk Point -> gfx1103
-    if ["DEV_7448", "DEV_7449", "DEV_744A", "DEV_744B", "DEV_744C", "DEV_745E"]
-        .iter()
-        .any(|id| dev_upper.contains(id))
-    {
-        return Some("device-gfx1100");
-    }
-    if ["DEV_7460", "DEV_7461", "DEV_7470", "DEV_747E"]
-        .iter()
-        .any(|id| dev_upper.contains(id))
-    {
-        return Some("device-gfx1101");
-    }
-    if ["DEV_73F0", "DEV_7480", "DEV_7483", "DEV_7489", "DEV_7499", "DEV_749F"]
-        .iter()
-        .any(|id| dev_upper.contains(id))
-    {
-        return Some("device-gfx1102");
-    }
-    if ["DEV_15BF", "DEV_15C8", "DEV_1900"]
-        .iter()
-        .any(|id| dev_upper.contains(id))
-    {
-        return Some("device-gfx1103");
+    // Check verified AMD PCI Device IDs first (gated on VEN_1002 so other vendors sharing a device
+    // hex code can never false-match). This is unambiguous even when DriverDesc is generic
+    // "AMD Radeon(TM) Graphics" on APUs, and disambiguates Krackan 1 vs Krackan 2 840M/820M.
+    if is_amd_vendor {
+        // RDNA4: Navi 48 -> gfx1201, Navi 44 -> gfx1200
+        if ["DEV_7550", "DEV_7551", "DEV_7552"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1201");
+        }
+        if dev_upper.contains("DEV_7590") {
+            return Some("device-gfx1200");
+        }
+        // RDNA3.5: Strix Halo -> gfx1151, Strix Point -> gfx1150, Krackan -> gfx1152, Krackan2 -> gfx1153
+        if dev_upper.contains("DEV_1586") {
+            return Some("device-gfx1151");
+        }
+        if dev_upper.contains("DEV_150E") {
+            return Some("device-gfx1150");
+        }
+        if dev_upper.contains("DEV_1114") {
+            return Some("device-gfx1152");
+        }
+        if dev_upper.contains("DEV_1902") {
+            return Some("device-gfx1153");
+        }
+        // RDNA3: Navi 31 -> gfx1100, Navi 32 -> gfx1101, Navi 33 -> gfx1102, Phoenix/Hawk Point -> gfx1103
+        if ["DEV_7448", "DEV_7449", "DEV_744A", "DEV_744B", "DEV_744C", "DEV_745E"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1100");
+        }
+        if ["DEV_7460", "DEV_7461", "DEV_7470", "DEV_747E"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1101");
+        }
+        if ["DEV_73F0", "DEV_7480", "DEV_7483", "DEV_7489", "DEV_7499", "DEV_749F"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1102");
+        }
+        if ["DEV_15BF", "DEV_15C8", "DEV_1900", "DEV_1901"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1103");
+        }
+        // RDNA2: Navi 21 -> gfx1030, Navi 22 -> gfx1031, Navi 23 -> gfx1032, Navi 24 -> gfx1034, Rembrandt -> gfx1035
+        if ["DEV_73A1", "DEV_73A3", "DEV_73A5", "DEV_73AF", "DEV_73BF"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1030");
+        }
+        if dev_upper.contains("DEV_73DF") {
+            return Some("device-gfx1031");
+        }
+        if ["DEV_73E1", "DEV_73E3", "DEV_73EF", "DEV_73FF"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1032");
+        }
+        if ["DEV_7421", "DEV_7422", "DEV_7423", "DEV_7424", "DEV_743F"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1034");
+        }
+        if ["DEV_1681", "DEV_164D"]
+            .iter()
+            .any(|id| dev_upper.contains(id))
+        {
+            return Some("device-gfx1035");
+        }
     }
 
     // Reject legacy AMD families before matching marketing numbers (e.g. Radeon HD 7900 / 6800 / 5700,
@@ -587,6 +618,22 @@ pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Opt
     }
 
     // RDNA2 (RX 6000 / PRO W6000 / 600M - wheels available on stable.repo.amd.com/rocm/whl-next/)
+    // Check Navi 23 mobile RX 6800S / 6700S and Navi 22 mobile RX 6800M / 6850M before desktop 6800 / 6700
+    if lower.contains("6800s")
+        || lower.contains("6700s")
+        || lower.contains("6650")
+        || lower.contains("6600")
+        || lower.contains("w6600")
+    {
+        return Some("device-gfx1032");
+    }
+    if lower.contains("6850m")
+        || lower.contains("6800m")
+        || lower.contains("6750")
+        || lower.contains("6700")
+    {
+        return Some("device-gfx1031");
+    }
     if lower.contains("6950")
         || lower.contains("6900")
         || lower.contains("6800")
@@ -594,12 +641,6 @@ pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Opt
         || lower.contains("v620")
     {
         return Some("device-gfx1030");
-    }
-    if lower.contains("6750") || lower.contains("6700") {
-        return Some("device-gfx1031");
-    }
-    if lower.contains("6650") || lower.contains("6600") || lower.contains("w6600") {
-        return Some("device-gfx1032");
     }
     if lower.contains("6550")
         || lower.contains("6500")
@@ -1056,11 +1097,44 @@ mod disk_usage_tests {
             amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_15BF")),
             Some("device-gfx1103")
         );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_1901")),
+            Some("device-gfx1103")
+        );
 
-        // RDNA2
+        // RDNA2 (desktop + mobile Navi 22/23 disambiguation + PCI IDs)
         assert_eq!(
             amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6650 XT", Some("PCI\\VEN_1002&DEV_73EF")),
             Some("device-gfx1032")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6800S", None),
+            Some("device-gfx1032")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6700S", None),
+            Some("device-gfx1032")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6800M", None),
+            Some("device-gfx1031")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6850M XT", None),
+            Some("device-gfx1031")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6800 XT", Some("PCI\\VEN_1002&DEV_73BF")),
+            Some("device-gfx1030")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_1681")),
+            Some("device-gfx1035")
+        );
+        // Non-AMD vendor sharing a hex device ID must not false-match AMD
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("Intel(R) Arc Graphics", Some("PCI\\VEN_8086&DEV_7590")),
+            None
         );
 
         // Unsupported legacy AMD adapters and non-AMD cards must return None (safe CPU fallback)

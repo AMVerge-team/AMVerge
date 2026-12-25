@@ -17,10 +17,10 @@ use super::packs::TORCH_ROCM_INDEX;
 #[cfg(windows)]
 use super::packs::TORCH_ROCM_WIN_INDEX;
 use super::packs::{
-    has_required_dist, Pack, AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE,
-    NELUX_PIN_GPU_DECODE, PACKS, TORCHVISION_PIN_ROCM_WIN, TORCH_CUDA_INDEX,
-    TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY, TORCH_PIN_GPU_DECODE, TORCH_PIN_ROCM_WIN,
-    TORCH_XPU_INDEX,
+    has_required_dist, installed_dist_names_for, preserved_onnxruntime_alt, Pack,
+    AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE, NELUX_PIN_GPU_DECODE, PACKS,
+    TORCHVISION_PIN_ROCM_WIN, TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY,
+    TORCH_PIN_GPU_DECODE, TORCH_PIN_ROCM_WIN, TORCH_XPU_INDEX,
 };
 use super::progress::{emit_log, emit_progress, report_uv_progress, DiskWatcher, LiveStatus};
 use super::status::{
@@ -64,6 +64,63 @@ pub(crate) fn rocm_win_package_specs(gfx_extra: &str, include_torchvision: bool)
         ));
     }
     specs
+}
+
+/// Restore `onnxruntime-directml` / `onnxruntime-gpu` when `amverge`'s metadata pulls plain
+/// `onnxruntime` over `site-packages/onnxruntime/` during a pack install or CLI update.
+pub(crate) fn restore_preserved_onnxruntime_alt(
+    app: &AppHandle,
+    install_state: &ActiveInstall,
+    pack_id: &str,
+    python: &std::path::Path,
+    preserved: Option<&(&'static str, String)>,
+) -> Result<(), String> {
+    let Some((alt_name, alt_ver)) = preserved else {
+        return Ok(());
+    };
+    let after = installed_distributions(app, python)?;
+    if !after.contains_key("onnxruntime") {
+        return Ok(());
+    }
+    console_log(
+        "DEPS|onnx",
+        &format!("restoring {alt_name}=={alt_ver} after uv pulled conflicting onnxruntime"),
+    );
+    let build_uninstall = || -> Result<Command, String> {
+        let mut cmd = uv_command(app)?;
+        cmd.arg("pip")
+            .arg("uninstall")
+            .arg("--python")
+            .arg(python)
+            .arg("onnxruntime");
+        Ok(cmd)
+    };
+    run_uv_step_with_lock_retry(
+        app,
+        install_state,
+        pack_id,
+        build_uninstall,
+        "Removing conflicting onnxruntime",
+    )?;
+    let alt_spec = format!("{alt_name}=={alt_ver}");
+    let build_reinstall = || -> Result<Command, String> {
+        let mut cmd = uv_command(app)?;
+        cmd.arg("pip")
+            .arg("install")
+            .arg("--python")
+            .arg(python)
+            .arg("--reinstall-package")
+            .arg(alt_name)
+            .arg(&alt_spec);
+        Ok(cmd)
+    };
+    run_uv_step_with_lock_retry(
+        app,
+        install_state,
+        pack_id,
+        build_reinstall,
+        "Restoring onnxruntime acceleration",
+    )
 }
 
 pub(crate) fn resolve_install_backend(
@@ -353,6 +410,7 @@ pub(crate) fn install_ai_pack_inner(
 
     // 2. pack and torch in one resolution: splitting them let pypi win and install cpu torch
     let installed = installed_distributions(app, &python)?;
+    let onnx_alt = preserved_onnxruntime_alt(&installed);
     let variant_matches = installed
         .get("torch")
         .map(|v| torch_variant_matches(v, &target_backend, mps))
@@ -469,7 +527,9 @@ pub(crate) fn install_ai_pack_inner(
             // only the pack's own compiled deps; --upgrade alone would also move torch off its index
             for dist in pack.requires {
                 if !TORCH_FAMILY.contains(dist) {
-                    cmd.arg("--upgrade-package").arg(dist);
+                    for actual in installed_dist_names_for(&installed, dist) {
+                        cmd.arg("--upgrade-package").arg(actual);
+                    }
                 }
             }
         }
@@ -477,6 +537,7 @@ pub(crate) fn install_ai_pack_inner(
     };
 
     run_uv_step_with_lock_retry(app, install_state, pack.id, build_install, "Package install")?;
+    restore_preserved_onnxruntime_alt(app, install_state, pack.id, &python, onnx_alt.as_ref())?;
 
     // uv only warns about an extra the wheel lacks, so the step can "succeed" installing nothing; verify
     let after = installed_distributions(app, &python)?;

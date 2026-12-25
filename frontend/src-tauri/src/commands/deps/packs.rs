@@ -63,6 +63,23 @@ pub(crate) fn installed_dist_names_for<'a>(
     }
 }
 
+/// If an alternative `onnxruntime` package (`onnxruntime-directml` / `onnxruntime-gpu`) is installed
+/// without plain `onnxruntime`, return `(dist_name, version)` so installs/updates can restore it if
+/// `amverge` metadata pulls plain `onnxruntime` over `site-packages/onnxruntime/`.
+pub(crate) fn preserved_onnxruntime_alt(
+    installed: &std::collections::HashMap<String, String>,
+) -> Option<(&'static str, String)> {
+    if installed.contains_key("onnxruntime") {
+        return None;
+    }
+    for &alt in &["onnxruntime-directml", "onnxruntime-gpu"] {
+        if let Some(ver) = installed.get(alt) {
+            return Some((alt, ver.clone()));
+        }
+    }
+    None
+}
+
 /// intel xpu wheel index used on intel arc / xe gpus (windows & linux)
 pub(crate) const TORCH_XPU_INDEX: &str = "https://download.pytorch.org/whl/xpu";
 
