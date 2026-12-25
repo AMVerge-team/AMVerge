@@ -14,6 +14,8 @@ type Props = {
   /** null drops the cancel button, for a notice with only an ok */
   cancelLabel?: string | null;
   confirmDisabled?: boolean;
+  /** styles the confirm action in destructive danger red instead of accent green */
+  danger?: boolean;
 };
 
 // shared shape for the destructive confirmations in general settings
@@ -27,6 +29,7 @@ export function ConfirmModal({
   secondary,
   cancelLabel,
   confirmDisabled = false,
+  danger = false,
 }: Props) {
   const { t } = useTranslation("settings");
   // undefined falls back to the shared cancel label; null hides the button
@@ -69,7 +72,7 @@ export function ConfirmModal({
           )}
           <button
             type="button"
-            className="episode-modal-btn primary"
+            className={`episode-modal-btn ${danger ? "danger" : "primary"}`}
             onClick={onConfirm}
             disabled={busy || confirmDisabled}
           >

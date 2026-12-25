@@ -18,7 +18,7 @@ import useImportExport from "../../hooks/useImportExport";
 import { CATEGORY_CHIPS, CategoryFilter, PREFIX_FILTERS } from "./types";
 import { buildCommands } from "./buildCommands";
 import { openShortcutsModal } from "../common/ShortcutsModal";
-import { matchesShortcut } from "../../features/shortcuts/matcher";
+import { isMacPlatform, matchesShortcut } from "../../features/shortcuts/matcher";
 
 const FOCUS_DELAY_MS = 40;
 
@@ -486,7 +486,7 @@ export default function CommandPalette() {
             </span>
             {activeCommand?.filePath && (
               <span>
-                <kbd>ALT</kbd>
+                <kbd>{isMacPlatform() ? "⌥" : "ALT"}</kbd>
                 <kbd><MdKeyboardReturn /></kbd> Reveal
               </span>
             )}

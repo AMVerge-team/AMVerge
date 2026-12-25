@@ -16,9 +16,26 @@
 
 .aid-note {
     margin: 0;
+    min-width: 0;
     color: rgba(255, 255, 255, 0.6);
     font-size: 11.5px;
     line-height: 1.5;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.aid-storage-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-width: 0;
+    margin-bottom: 12px;
+}
+
+.aid-storage-row .aid-note {
+    flex: 1 1 240px;
+    min-width: 0;
 }
 
 /* inline override inside a note: an action, but not important enough to sit

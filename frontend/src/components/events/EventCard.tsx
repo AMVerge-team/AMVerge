@@ -82,30 +82,20 @@ export default function EventCard({ event, onOpen, preview = false, onDelete, is
         <span className="event-card-type" title={eventTypeLabel(event)}>
           {eventTypeBadge(event)}
         </span>
-        {!preview && (
-          <button
-            type="button"
-            className={`event-card-save-btn${saved ? " is-saved" : ""}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleSavedEvent(event.id);
-            }}
-            title={saved ? "Remove from saved" : "Save event"}
-            aria-label={saved ? "Remove from saved" : "Save event"}
-          >
-            {saved ? <FaBookmark aria-hidden="true" /> : <FaRegBookmark aria-hidden="true" />}
-          </button>
-        )}
         {videoSrc && (
           <span className="event-card-video-badge" title="Includes announcement video">
             <FaPlay aria-hidden="true" /> Video
           </span>
         )}
-        {isNew && <span className="event-card-new">NEW!</span>}
-        {/* Marks the viewer's own live events apart from everyone else's in a
-            list that mixes both. */}
-        {isOwn && isLive(event) && <span className="event-card-approved">APPROVED</span>}
-        {status && <span className={`event-card-status is-${status.tone}`}>{status.text}</span>}
+        {(isNew || (isOwn && isLive(event)) || status) && (
+          <div className="event-card-badges">
+            {isNew && <span className="event-card-new">NEW!</span>}
+            {/* Marks the viewer's own live events apart from everyone else's in a
+                list that mixes both. */}
+            {isOwn && isLive(event) && <span className="event-card-approved">APPROVED</span>}
+            {status && <span className={`event-card-status is-${status.tone}`}>{status.text}</span>}
+          </div>
+        )}
       </div>
 
       <div className="event-card-body">
@@ -136,7 +126,7 @@ export default function EventCard({ event, onOpen, preview = false, onDelete, is
     return <div className={className}>{body}</div>;
   }
 
-  // the delete control sits outside the card button, since nested buttons swallow the click
+  // save and delete controls sit outside the card button, since nested buttons are invalid HTML and swallow clicks
   return (
     <div className="event-card-slot">
       <button
@@ -149,18 +139,30 @@ export default function EventCard({ event, onOpen, preview = false, onDelete, is
         {body}
       </button>
 
-      {onDelete && (
-        <Tooltip content="Delete event">
-          <button
-            type="button"
-            className="event-card-delete"
-            onClick={() => onDelete(event.id)}
-            aria-label={`Delete ${event.title || "event"}`}
-          >
-            <FaTrash aria-hidden="true" />
-          </button>
-        </Tooltip>
-      )}
+      <div className="event-card-actions">
+        <button
+          type="button"
+          className={`event-card-save-btn${saved ? " is-saved" : ""}`}
+          onClick={() => toggleSavedEvent(event.id)}
+          title={saved ? "Remove from saved" : "Save event"}
+          aria-label={saved ? "Remove from saved" : "Save event"}
+        >
+          {saved ? <FaBookmark aria-hidden="true" /> : <FaRegBookmark aria-hidden="true" />}
+        </button>
+
+        {onDelete && (
+          <Tooltip content="Delete event">
+            <button
+              type="button"
+              className="event-card-delete"
+              onClick={() => onDelete(event.id)}
+              aria-label={`Delete ${event.title || "event"}`}
+            >
+              <FaTrash aria-hidden="true" />
+            </button>
+          </Tooltip>
+        )}
+      </div>
     </div>
   );
 }

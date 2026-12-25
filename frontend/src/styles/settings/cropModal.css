@@ -190,7 +190,7 @@
 .res-input-group span {
     font-family: var(--app-font);
     font-size: 0.8rem;
-    color: rgba(255, 255, 255, 0.3);
+    color: rgba(255, 255, 255, 0.65);
     margin-right: 6px;
 }
 
@@ -217,7 +217,36 @@
 
 .zoom-section input[type="range"] {
     width: 100%;
-    margin-top: 5px;
+    margin-top: 8px;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    accent-color: var(--accent);
+    outline: none;
+    cursor: pointer;
+}
+
+.zoom-section input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #0a0a0a;
+    cursor: pointer;
+    box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.5);
+}
+
+.zoom-section input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #0a0a0a;
+    cursor: pointer;
 }
 
 .crop-modal-footer {
@@ -298,7 +327,7 @@
     to { transform: rotate(360deg); }
 }
 
-button:disabled {
+.crop-modal-overlay button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }

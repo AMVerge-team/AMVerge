@@ -455,7 +455,7 @@ export default function GeneralSettings({
                 onClick={() => {
                   setShowFactoryResetConfirm(true);
                 }}
-                style={{ width: "auto", padding: "0 16px", marginBottom: 0, color: "red" }}
+                style={{ width: "auto", padding: "0 16px", marginBottom: 0, color: "#ff7882", borderColor: "rgba(220, 53, 69, 0.55)" }}
               >
                 {t("resetToDefaults")}
               </button>
@@ -469,6 +469,7 @@ export default function GeneralSettings({
             title={t("general.maintenance.factoryReset.label")}
             message={factoryResetConfirmation}
             confirmLabel={t("common:reset")}
+            danger
             onClose={() => setShowFactoryResetConfirm(false)}
             onConfirm={() => {
               setShowFactoryResetConfirm(false);
