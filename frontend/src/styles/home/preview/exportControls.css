@@ -29,20 +29,58 @@
     padding-bottom: 12px;
     margin-bottom: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     grid-area: header;
 }
 
 .export-after-effects {
-    margin-left: auto;
-    min-width: 0;
-    overflow-wrap: anywhere;
+    display: contents;
 }
 
 .export-after-effects .buttons {
-    padding: 6px 12px;
+    margin: 0 0 0 auto;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 30px;
+    padding: 5px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    line-height: 18px;
     white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.export-after-effects .buttons:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.export-after-effects .buttons:disabled:hover {
+    border-color: white;
+    background: rgba(15, 0, 0, 0.1);
+    color: white;
+}
+
+.export-after-effects [role="alert"] {
+    flex: 1 0 100%;
+    min-width: 0;
+    margin-top: 2px;
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #fca5a5;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
 }
 
 .header-icon {
