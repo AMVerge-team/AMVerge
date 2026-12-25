@@ -74,7 +74,7 @@
   align-items: center;
   justify-content: center;
   background: rgba(12, 12, 16, 0.94);
-  border: 1.5px solid rgba(var(--accent-rgb, 239, 68, 68), 0.9);
+  border: 1.5px solid rgb(var(--accent-rgb, 239 68 68) / 0.9);
   cursor: col-resize;
   transition: background 120ms ease, border-color 120ms ease;
 }
@@ -167,12 +167,12 @@
 }
 
 .clip-edit-btn.primary {
-  background: rgba(var(--accent-rgb, 239, 68, 68), 0.18);
+  background: rgb(var(--accent-rgb, 239 68 68) / 0.18);
   border-color: var(--accent);
 }
 
 .clip-edit-btn.primary:hover:not(:disabled) {
-  background: rgba(var(--accent-rgb, 239, 68, 68), 0.3);
+  background: rgb(var(--accent-rgb, 239 68 68) / 0.3);
 }
 
 .clip-edit-btn.icon-only {

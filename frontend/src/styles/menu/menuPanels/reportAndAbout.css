@@ -47,8 +47,8 @@
     align-items: center;
     text-align: center;
     padding: 16px 20px;
-    background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.1) 0%, rgba(255, 255, 255, 0.02) 100%);
-    border: 1px solid rgba(var(--accent-rgb), 0.25);
+    background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.1) 0%, rgba(255, 255, 255, 0.02) 100%);
+    border: 1px solid rgb(var(--accent-rgb) / 0.25);
     border-radius: 12px;
     margin-bottom: 2px;
 }
@@ -93,7 +93,7 @@
 
 .about-card:hover {
     background: rgba(255, 255, 255, 0.045);
-    border-color: rgba(var(--accent-rgb), 0.3);
+    border-color: rgb(var(--accent-rgb) / 0.3);
 }
 
 .about-card-header {
@@ -161,8 +161,8 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: rgba(var(--accent-rgb), 0.15);
-    border: 1px solid rgba(var(--accent-rgb), 0.35);
+    background: rgb(var(--accent-rgb) / 0.15);
+    border: 1px solid rgb(var(--accent-rgb) / 0.35);
     color: var(--accent);
     font-weight: 700;
     font-size: 0.72rem;
@@ -174,8 +174,8 @@
 }
 
 .about-card-steps code {
-    background: rgba(var(--accent-rgb), 0.12);
-    border: 1px solid rgba(var(--accent-rgb), 0.25);
+    background: rgb(var(--accent-rgb) / 0.12);
+    border: 1px solid rgb(var(--accent-rgb) / 0.25);
     padding: 1px 6px;
     border-radius: 4px;
     color: var(--accent);
@@ -244,15 +244,15 @@
 }
 
 .about-link-btn.discord {
-    background: rgba(var(--accent-rgb), 0.12);
-    border-color: rgba(var(--accent-rgb), 0.35);
+    background: rgb(var(--accent-rgb) / 0.12);
+    border-color: rgb(var(--accent-rgb) / 0.35);
     color: var(--accent);
 }
 
 .about-link-btn.discord:hover {
     background: var(--accent);
     color: #000000;
-    box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.35);
+    box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.35);
 }
 
 .about-link-btn.github:hover {

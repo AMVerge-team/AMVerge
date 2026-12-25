@@ -122,6 +122,24 @@ function hexToRgbTriplet(hex: string): string | null {
   return `${r} ${g} ${b}`;
 }
 
+/** returns black or white foreground with >=4.58:1 WCAG contrast over any solid hex accent */
+export function getAccentContrastColor(hex: string): "#000000" | "#ffffff" {
+  const cleaned = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(cleaned)) return "#000000";
+
+  const linear = (channel: number) => {
+    const s = channel / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = linear(parseInt(cleaned.slice(0, 2), 16));
+  const g = linear(parseInt(cleaned.slice(2, 4), 16));
+  const b = linear(parseInt(cleaned.slice(4, 6), 16));
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const darkContrast = (luminance + 0.05) / 0.05;
+  const lightContrast = 1.05 / (luminance + 0.05);
+  return darkContrast >= lightContrast ? "#000000" : "#ffffff";
+}
+
 const CJK_FALLBACK_STACK =
   "'Noto Sans SC Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei'";
 
@@ -161,6 +179,10 @@ export function applyThemeSettings(settings: ThemeSettings) {
     root.style.setProperty("--accent-rgb", rgb);
     body.style.setProperty("--accent-rgb", rgb);
   }
+
+  const accentContrast = getAccentContrastColor(settings.accentColor);
+  root.style.setProperty("--accent-contrast", accentContrast);
+  body.style.setProperty("--accent-contrast", accentContrast);
 
   const panelRgb = hexToRgbTriplet(settings.episodePanelColor ?? DEFAULT_THEME_SETTINGS.episodePanelColor);
   if (panelRgb) {

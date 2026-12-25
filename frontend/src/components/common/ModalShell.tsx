@@ -1,9 +1,24 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { FaTimes } from '../icons/animated';
 
 import Tooltip from "./Tooltip";
 import { useEscapeToClose } from "./useEscapeToClose";
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not(:disabled)",
+  "input:not(:disabled):not([type='hidden'])",
+  "select:not(:disabled)",
+  "textarea:not(:disabled)",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.hasAttribute("inert") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"
+  );
+}
 
 type ModalShellProps = {
   open: boolean;
@@ -23,6 +38,8 @@ export default function ModalShell({
 }: ModalShellProps) {
   const { t } = useTranslation("shell");
   const [contentReady, setContentReady] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   useEscapeToClose(onClose, open);
 
   useEffect(() => {
@@ -32,6 +49,64 @@ export default function ModalShell({
     }
     const frame = requestAnimationFrame(() => setContentReady(true));
     return () => cancelAnimationFrame(frame);
+  }, [open]);
+
+  // trap keyboard focus inside the topmost modal and restore focus to the trigger on close
+  useEffect(() => {
+    if (!open) return;
+
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.contains(document.activeElement)) {
+      dialog.focus({ preventScroll: true });
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const currentDialog = dialogRef.current;
+      if (!currentDialog) return;
+
+      // defer to any nested modal mounted above this dialog
+      const openDialogs = document.querySelectorAll<HTMLElement>("[role='dialog'][aria-modal='true']");
+      if (openDialogs.length > 0 && openDialogs[openDialogs.length - 1] !== currentDialog) return;
+
+      const focusable = getFocusableElements(currentDialog);
+      if (focusable.length === 0) {
+        e.preventDefault();
+        currentDialog.focus({ preventScroll: true });
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (!active || !currentDialog.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+
+      if (e.shiftKey) {
+        if (active === first || active === currentDialog) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus({ preventScroll: true });
+      }
+    };
   }, [open]);
 
   if (!open) return null;
@@ -45,6 +120,8 @@ export default function ModalShell({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className={`app-modal${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"

@@ -173,12 +173,12 @@
 .info-steps::-webkit-scrollbar-thumb {
     background: var(--accent);
     border-radius: 10px;
-    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.3);
+    box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.3);
 }
 
 .info-steps::-webkit-scrollbar-thumb:hover {
     background: #fff;
-    box-shadow: 0 0 15px rgba(var(--accent-rgb), 0.6);
+    box-shadow: 0 0 15px rgb(var(--accent-rgb) / 0.6);
 }
 
 .steps-list {

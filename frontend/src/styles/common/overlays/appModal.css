@@ -33,6 +33,10 @@
     animation: app-modal-rise 0.12s ease;
 }
 
+.app-modal:focus {
+    outline: none;
+}
+
 .app-modal-close {
     position: absolute;
     top: 14px;
