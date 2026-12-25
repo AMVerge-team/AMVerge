@@ -91,11 +91,14 @@
       "label": "Encodages en parallèle",
       "locked": "Disponible seulement sur les cartes qui savent encoder plusieurs flux à la fois.",
       "description_one": "Nombre d'exports lancés en même temps. Ce codec en accepte jusqu'à {{count}}.",
+      "description_many": "Nombre d'exports lancés en même temps. Ce codec en accepte jusqu'à {{count}}.",
       "description_other": "Nombre d'exports lancés en même temps. Ce codec en accepte jusqu'à {{count}}."
     },
     "parallelMax_one": "Maximum ({{count}} export)",
+    "parallelMax_many": "Maximum ({{count}} exports)",
     "parallelMax_other": "Maximum ({{count}} exports)",
     "parallelCount_one": "{{count}} export",
+    "parallelCount_many": "{{count}} exports",
     "parallelCount_other": "{{count}} exports"
   },
   "icons": {
@@ -252,6 +255,7 @@
     "scenepacksOff": {
       "title": "Désactiver Scenepacks",
       "message_one": "Vous avez {{count}} Scenepack. Le supprimer aussi, ou seulement désactiver la fonctionnalité et le garder pour plus tard ?",
+      "message_many": "Vous avez {{count}} Scenepacks. Les supprimer aussi, ou seulement désactiver la fonctionnalité et les garder pour plus tard ?",
       "message_other": "Vous avez {{count}} Scenepacks. Les supprimer aussi, ou seulement désactiver la fonctionnalité et les garder pour plus tard ?",
       "delete": "Supprimer les Scenepacks",
       "keep": "Garder les Scenepacks",
@@ -270,6 +274,7 @@
     },
     "loading": "Chargement des modèles…",
     "count_one": "{{count}} modèle",
+    "count_many": "{{count}} modèles",
     "count_other": "{{count}} modèles",
     "notAvailable": "Indisponible",
     "downloaded": "Téléchargé",

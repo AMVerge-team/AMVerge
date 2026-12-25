@@ -28,6 +28,7 @@
   "contributorsLoading": "Se incarca contribuitorii de pe GitHub...",
   "contributorsFailed": "Nu s-au putut incarca contribuitorii de pe GitHub acum. Vezi lista completa pe",
   "commits_one": "{{count}} commit",
+  "commits_few": "{{count}} commit-uri",
   "commits_other": "{{count}} commit-uri",
   "enableTitle": "Activezi {{name}}?",
   "enableMessage": "{{name}} este dezactivat momentan. Vrei sa il activezi?",

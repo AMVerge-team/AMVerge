@@ -45,9 +45,15 @@ const placeholders = (s) => [...String(s).matchAll(/\{\{\s*([\w.]+)\s*(?:,[^}]*)
 const en = data.en ?? {};
 let keyCount = 0;
 for (const ns of Object.keys(en)) keyCount += Object.keys(en[ns]).length;
+const REQUIRED_EXTRA_PLURAL_SUFFIXES = {
+  "ro-RO": ["few"],
+  "fr-FR": ["many"],
+};
+const VALID_CLDR_PLURAL_SUFFIX = /^(.+)_(zero|one|two|few|many|other)$/;
 let missingLocaleKeys = 0;
 for (const lang of langs.filter((l) => l !== "en")) {
   const other = data[lang];
+  const requiredExtra = REQUIRED_EXTRA_PLURAL_SUFFIXES[lang] ?? [];
   for (const ns of new Set([...Object.keys(en), ...Object.keys(other)])) {
     if (!en[ns]) { errors.push(`${lang}/${ns}: namespace missing in en`); continue; }
     if (!other[ns]) { continue; }
@@ -56,7 +62,28 @@ for (const lang of langs.filter((l) => l !== "en")) {
       else if (placeholders(en[ns][key]) !== placeholders(other[ns][key]))
         errors.push(`${lang}/${ns}: placeholder mismatch in ${key}: en[${placeholders(en[ns][key])}] vs [${placeholders(other[ns][key])}]`);
     }
-    for (const key of Object.keys(other[ns])) if (!(key in en[ns])) errors.push(`${lang}/${ns}: extra key ${key}`);
+    for (const key of Object.keys(other[ns])) {
+      if (key in en[ns]) continue;
+      // allow CLDR plural categories (e.g. ro-RO _few, fr-FR _many) when en defines the base plural group
+      const pluralMatch = key.match(VALID_CLDR_PLURAL_SUFFIX);
+      const enBaseOther = pluralMatch ? `${pluralMatch[1]}_other` : null;
+      if (enBaseOther && enBaseOther in en[ns]) {
+        if (placeholders(en[ns][enBaseOther]) !== placeholders(other[ns][key]))
+          errors.push(`${lang}/${ns}: placeholder mismatch in ${key}: en[${placeholders(en[ns][enBaseOther])}] vs [${placeholders(other[ns][key])}]`);
+      } else {
+        errors.push(`${lang}/${ns}: extra key ${key}`);
+      }
+    }
+    for (const extraSuffix of requiredExtra) {
+      for (const key of Object.keys(other[ns])) {
+        if (!key.endsWith("_other")) continue;
+        const base = key.slice(0, -"_other".length);
+        const expected = `${base}_${extraSuffix}`;
+        if (`${base}_other` in en[ns] && !(expected in other[ns])) {
+          errors.push(`${lang}/${ns}: missing CLDR plural key ${expected}`);
+        }
+      }
+    }
   }
 }
 for (const lang of langs) for (const [ns, keys] of Object.entries(data[lang]))

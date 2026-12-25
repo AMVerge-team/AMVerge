@@ -54,7 +54,7 @@
 
 .preview-window-wrapper:hover .preview-window {
     border-color: var(--accent);
-    box-shadow: 0 0 15px rgba(var(--accent-rgb), 0.15);
+    box-shadow: 0 0 15px rgb(var(--accent-rgb) / 0.15);
 }
 
 .preview-window.empty {

@@ -30,6 +30,7 @@
     "bigger": "Vignettes plus grandes, moins de colonnes",
     "smaller": "Vignettes plus petites, plus de colonnes",
     "gridCols_one": "Grille : <strong>{{count}}</strong> colonne",
+    "gridCols_many": "Grille : <strong>{{count}}</strong> colonnes",
     "gridCols_other": "Grille : <strong>{{count}}</strong> colonnes",
     "unpin": "Détacher la fenêtre",
     "pin": "Garder la fenêtre au premier plan",
@@ -75,6 +76,7 @@
     "sceneScout": "Scene Scout",
     "events": "Community Events",
     "newEvents_one": "{{count}} nouvel événement",
+    "newEvents_many": "{{count}} nouveaux événements",
     "newEvents_other": "{{count}} nouveaux événements",
     "muteEvents": "Couper les notifications d'événements",
     "unmuteEvents": "Remettre les notifications d'événements"
@@ -135,6 +137,7 @@
     "episode": {
       "fallbackName": "Épisode {{id}}",
       "subtitle_one": "{{count}} scène découpée • {{path}}",
+      "subtitle_many": "{{count}} scènes découpées • {{path}}",
       "subtitle_other": "{{count}} scènes découpées • {{path}}",
       "readyInWorkspace": "Prêt dans l'espace de travail",
       "localFile": "Fichier vidéo local",
@@ -142,6 +145,7 @@
     },
     "scenepack": {
       "subtitle_one": "{{count}} scène dans la collection",
+      "subtitle_many": "{{count}} scènes dans la collection",
       "subtitle_other": "{{count}} scènes dans la collection",
       "meta": "Dossier Scenepack",
       "description": "Parcourez, filtrez et exportez en lot les clips réunis dans ce Scenepack."
@@ -149,8 +153,10 @@
     "scoutDb": {
       "subtitle": "{{episodes}} • {{scenes}}",
       "episodes_one": "{{count}} épisode",
+      "episodes_many": "{{count}} épisodes",
       "episodes_other": "{{count}} épisodes",
       "scenes_one": "{{count}} scène",
+      "scenes_many": "{{count}} scènes",
       "scenes_other": "{{count}} scènes",
       "description": "Ouvre cette base dans Scene Scout et y lance la recherche."
     },
@@ -175,6 +181,7 @@
     "selectAll": {
       "title": "Sélectionner tous les clips",
       "subtitle_one": "Mettre en évidence {{count}} scène de la grille",
+      "subtitle_many": "Mettre en évidence les {{count}} scènes de la grille",
       "subtitle_other": "Mettre en évidence les {{count}} scènes de la grille",
       "meta": "Sélection multiple",
       "description": "Sélectionne toutes les scènes pour les exporter en lot, les fusionner ou les regrouper en Scenepack."
@@ -182,6 +189,7 @@
     "clearSelection": {
       "title": "Effacer la sélection de clips",
       "subtitle_one": "Désélectionner {{count}} scène sélectionnée",
+      "subtitle_many": "Désélectionner les {{count}} scènes sélectionnées",
       "subtitle_other": "Désélectionner les {{count}} scènes sélectionnées",
       "meta": "Tout désélectionner",
       "description": "Vide la sélection dans toute la grille."
@@ -208,6 +216,7 @@
       "description": "Masque ou rétablit le panneau de lecture et les commandes d'export, à droite."
     },
     "columns_one": "Actuellement {{count}} colonne par ligne",
+    "columns_many": "Actuellement {{count}} colonnes par ligne",
     "columns_other": "Actuellement {{count}} colonnes par ligne",
     "zoomIn": {
       "title": "Grille : agrandir (vignettes plus grandes)",

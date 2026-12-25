@@ -587,7 +587,7 @@
 .event-card.is-ended.is-selected {
   opacity: 1;
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 0 16px rgba(var(--accent-rgb), 0.28);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 16px rgb(var(--accent-rgb) / 0.28);
 }
 
 
@@ -623,7 +623,7 @@
 }
 
 .events-view-btn.is-active {
-  background: rgba(var(--accent-rgb), 0.2);
+  background: rgb(var(--accent-rgb) / 0.2);
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -661,7 +661,7 @@
 }
 
 .event-card-save-btn.is-saved {
-  background: rgba(var(--accent-rgb), 0.22);
+  background: rgb(var(--accent-rgb) / 0.22);
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -752,12 +752,12 @@
 
 .events-sb-chip:hover {
   background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(var(--accent-rgb), 0.45);
+  border-color: rgb(var(--accent-rgb) / 0.45);
   color: #ffffff;
 }
 
 .events-sb-chip.is-active {
-  background: rgba(var(--accent-rgb), 0.18);
+  background: rgb(var(--accent-rgb) / 0.18);
   border-color: var(--accent);
   color: #ffffff;
   font-weight: 600;
@@ -825,6 +825,7 @@
 
 .events-sb-switch-track.is-on .events-sb-switch-thumb {
   transform: translateX(16px);
+  background: var(--accent-contrast, #0b0b0d);
 }
 
 .events-sb-saved-block {
@@ -869,8 +870,8 @@
   gap: 5px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(var(--accent-rgb), 0.35);
-  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgb(var(--accent-rgb) / 0.35);
+  background: rgb(var(--accent-rgb) / 0.1);
   color: #ffffff;
   text-align: left;
   cursor: pointer;
@@ -880,7 +881,7 @@
 .events-next-card:hover,
 .events-next-card.is-active {
   border-color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.18);
+  background: rgb(var(--accent-rgb) / 0.18);
 }
 
 .events-next-top {
@@ -945,8 +946,8 @@
 }
 
 .events-sidebar-row.is-active {
-  background: rgba(var(--accent-rgb), 0.16);
-  border-color: rgba(var(--accent-rgb), 0.45);
+  background: rgb(var(--accent-rgb) / 0.16);
+  border-color: rgb(var(--accent-rgb) / 0.45);
 }
 
 .events-sidebar-row-main {
@@ -999,7 +1000,7 @@
   align-self: flex-start;
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(var(--accent-rgb), 0.16);
+  background: rgb(var(--accent-rgb) / 0.16);
   color: var(--accent);
   font-size: 9.5px;
   font-weight: 700;

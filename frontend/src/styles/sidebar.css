@@ -316,7 +316,7 @@ body.is-resizing-sidebar {
     border-color: var(--accent);
     color: #000000;
     opacity: 1;
-    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.4);
+    box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.4);
     transform: translateY(-1px);
 }
 

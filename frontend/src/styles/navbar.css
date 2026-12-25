@@ -165,7 +165,7 @@
     background: var(--accent);
     border-color: var(--accent);
     color: #000000;
-    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.4);
+    box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.4);
 }
 
 .navbar-engine-pill {
@@ -184,17 +184,17 @@
 
 .navbar-engine-pill:hover {
     background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(var(--accent-rgb), 0.4);
+    border-color: rgb(var(--accent-rgb) / 0.4);
 }
 
 .navbar-engine-pill.ai {
-    border-color: rgba(var(--accent-rgb), 0.3);
-    background: rgba(var(--accent-rgb), 0.08);
+    border-color: rgb(var(--accent-rgb) / 0.3);
+    background: rgb(var(--accent-rgb) / 0.08);
 }
 
 .navbar-engine-pill.ai:hover {
     border-color: var(--accent);
-    background: rgba(var(--accent-rgb), 0.15);
+    background: rgb(var(--accent-rgb) / 0.15);
 }
 
 .engine-dot {
@@ -289,8 +289,8 @@
 
 .window-control.folder-btn:hover {
     color: var(--accent);
-    border-color: rgba(var(--accent-rgb), 0.35);
-    background: rgba(var(--accent-rgb), 0.1);
+    border-color: rgb(var(--accent-rgb) / 0.35);
+    background: rgb(var(--accent-rgb) / 0.1);
 }
 
 .window-control.pin-btn.pinned {

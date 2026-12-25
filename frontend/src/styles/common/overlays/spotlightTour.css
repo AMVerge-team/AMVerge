@@ -30,7 +30,7 @@
     position: fixed;
     border-radius: 10px;
     border: 2px solid var(--accent);
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6), 0 0 18px rgba(var(--accent-rgb), 0.45);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6), 0 0 18px rgb(var(--accent-rgb) / 0.45);
     pointer-events: none;
     transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
 }
@@ -43,7 +43,7 @@
     padding: 16px 18px 14px;
     border-radius: 12px;
     background: rgba(16, 16, 20, 0.97);
-    border: 1px solid rgba(var(--accent-rgb), 0.4);
+    border: 1px solid rgb(var(--accent-rgb) / 0.4);
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
     color: rgba(255, 255, 255, 0.85);
     transition: top 0.25s ease, left 0.25s ease, opacity 0.15s ease;
@@ -111,7 +111,7 @@
 }
 
 .spotlight-tour-btn.is-primary {
-    background: rgba(var(--accent-rgb), 0.2);
+    background: rgb(var(--accent-rgb) / 0.2);
     border-color: var(--accent);
     color: var(--accent);
     font-weight: 700;

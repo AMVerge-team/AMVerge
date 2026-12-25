@@ -1,7 +1,7 @@
 .bugreport-panel {
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: rgba(var(--accent-rgb), 0.5) rgba(255, 255, 255, 0.05);
+    scrollbar-color: rgb(var(--accent-rgb) / 0.5) rgba(255, 255, 255, 0.05);
     padding: 24px 28px;
     gap: 20px;
 }
@@ -12,8 +12,8 @@
     align-items: center;
     text-align: center;
     padding: 20px 24px;
-    background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.1) 0%, rgba(255, 255, 255, 0.02) 100%);
-    border: 1px solid rgba(var(--accent-rgb), 0.25);
+    background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.1) 0%, rgba(255, 255, 255, 0.02) 100%);
+    border: 1px solid rgb(var(--accent-rgb) / 0.25);
     border-radius: 12px;
 }
 
@@ -118,7 +118,7 @@
 .bugreport-field textarea:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.2);
 }
 
 .bugreport-file-input {
@@ -222,12 +222,12 @@
     font-family: inherit;
     cursor: pointer;
     transition: all 0.15s ease;
-    box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.35);
+    box-shadow: 0 0 16px rgb(var(--accent-rgb) / 0.35);
 }
 
 .bugreport-submit-btn:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.55);
+    box-shadow: 0 0 20px rgb(var(--accent-rgb) / 0.55);
 }
 
 .bugreport-submit-btn:disabled {
@@ -267,8 +267,8 @@
 }
 
 .bugreport-autofill-btn:hover:not(:disabled) {
-    background: rgba(var(--accent-rgb), 0.22);
-    border-color: rgba(var(--accent-rgb), 0.55);
+    background: rgb(var(--accent-rgb) / 0.22);
+    border-color: rgb(var(--accent-rgb) / 0.55);
     transform: translateY(-1px);
 }
 

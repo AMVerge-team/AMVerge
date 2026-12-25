@@ -39,7 +39,7 @@
 
 .credits-member-card:hover {
     background: rgba(255, 255, 255, 0.05);
-    border-color: rgba(var(--accent-rgb), 0.4);
+    border-color: rgb(var(--accent-rgb) / 0.4);
     transform: translateY(-1px);
 }
 
@@ -47,8 +47,8 @@
     width: 36px;
     height: 36px;
     border-radius: 8px;
-    background: rgba(var(--accent-rgb), 0.12);
-    border: 1px solid rgba(var(--accent-rgb), 0.3);
+    background: rgb(var(--accent-rgb) / 0.12);
+    border: 1px solid rgb(var(--accent-rgb) / 0.3);
     object-fit: cover;
     flex-shrink: 0;
 }
@@ -95,7 +95,7 @@
 }
 
 .credits-translators-link:hover {
-    color: rgba(var(--accent-rgb), 1);
+    color: rgb(var(--accent-rgb) / 1);
 }
 
 .credits-translators-list {
@@ -120,8 +120,8 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: rgba(var(--accent-rgb), 0.12);
-    border: 1px solid rgba(var(--accent-rgb), 0.28);
+    background: rgb(var(--accent-rgb) / 0.12);
+    border: 1px solid rgb(var(--accent-rgb) / 0.28);
     object-fit: cover;
     flex-shrink: 0;
 }
@@ -145,6 +145,6 @@
 
 .credits-translator-toggle:hover {
     background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(var(--accent-rgb), 0.4);
+    border-color: rgb(var(--accent-rgb) / 0.4);
     color: #ffffff;
 }

@@ -13,6 +13,7 @@
     "loadingDatabases": "Se incarca colectiile...",
     "noDatabases": "Nicio colectie inca. Creeaza una pentru o serie sau un pachet de clipuri ca sa poti cauta prin episoade.",
     "sceneCount_one": "{{count}} scena",
+    "sceneCount_few": "{{count}} scene",
     "sceneCount_other": "{{count}} scene",
     "empty": "goala"
   },
@@ -93,6 +94,7 @@
   "searchField": {
     "placeholderOne": "Descrie o scena pentru a cauta in \"{{name}}\"...",
     "placeholderMany_one": "Descrie o scena pentru a cauta in {{count}} colectie selectata...",
+    "placeholderMany_few": "Descrie o scena pentru a cauta in {{count}} colectii selectate...",
     "placeholderMany_other": "Descrie o scena pentru a cauta in {{count}} colectii selectate...",
     "selectedDatabaseFallback": "colectia selectata",
     "placeholderAny": "Descrie o scena pe care o cauti...",
@@ -128,6 +130,7 @@
     "selectAll": "Selecteaza tot",
     "listLabel": "Colectii",
     "episodeCount_one": "{{count}} videoclip",
+    "episodeCount_few": "{{count}} videoclipuri",
     "episodeCount_other": "{{count}} videoclipuri",
     "confirmFlow": "Gaseste clipuri potrivite"
   },
