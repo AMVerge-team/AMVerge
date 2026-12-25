@@ -1,6 +1,10 @@
 import VideoPlayer from "./VideoPlayer.tsx"
 import React from "react";
-import { SendToAfterEffects } from "./SendToAfterEffects";
+import {
+  SendToAfterEffects,
+  isAfterEffectsSupportedPlatform,
+  resolveAfterEffectsScene,
+} from "./SendToAfterEffects";
 import { logScopedError } from "../../utils/errorHandling";
 import { useTranslation } from "react-i18next";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
@@ -762,8 +766,11 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         <div className="export-header">
           <FaFileExport className="header-icon" />
           <span className="export-title">{t("export.title")}</span>
-          {activePageForPreview === "sceneScout" && /Windows/i.test(navigator.userAgent) && (
-            <SendToAfterEffects scene={sourceClipObj?.database ? sceneRange : null} />
+          {activePageForPreview === "sceneScout" && isAfterEffectsSupportedPlatform() && (
+            <SendToAfterEffects
+              scene={hasSource ? resolveAfterEffectsScene(sourceClipObj) : null}
+              active={props.active !== false}
+            />
           )}
         </div>
 

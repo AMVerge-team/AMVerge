@@ -24,7 +24,7 @@ pub use scene_to_ae::*;
 
 #[cfg(target_os = "windows")]
 mod errors;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 mod executables;
 mod process;
 mod scripts;
@@ -33,7 +33,7 @@ mod staging;
 
 #[cfg(target_os = "windows")]
 pub(crate) use errors::*;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) use executables::*;
 pub(crate) use process::*;
 pub(crate) use scripts::*;
