@@ -8,12 +8,13 @@ import {
   EXPORT_CONTAINER_OPTIONS,
   getExportWorkflowOptions,
   getActiveExportProfile,
+  getCodecFamily,
   getExportProfileSummary,
   getParallelExportLimit,
   isCodecGpuEligible,
   normalizeExportProfile,
   resolveEffectiveGpuBackend,
-  resolveGpuEncoderForCodec,
+  resolveGpuBackendAndEncoderForCodec,
   supportsAudioMode,
   supportsContainerSelection,
   usesEncoding,
@@ -74,19 +75,27 @@ export default function ExportSection() {
   const showAudioSetting = supportsAudioMode(activeProfile.workflow);
   const showContainerSetting = supportsContainerSelection(activeProfile.workflow);
 
-  const codecGpuEligible = isCodecGpuEligible(activeProfile.codec);
-  const encoderLockedToCpu = encodingWorkflow && !codecGpuEligible;
-
-  const effectiveGpuBackend = resolveEffectiveGpuBackend(
-    activeProfile.gpuBackend,
-    gpuCapabilities.preferredBackend,
-    gpuCapabilities.availableBackends
+  const isProResCodec = getCodecFamily(activeProfile.codec) === "prores";
+  const codecGpuEligible = isCodecGpuEligible(
+    activeProfile.codec,
+    gpuProbeComplete ? gpuCapabilities : undefined
   );
-  const selectedGpuEncoder = resolveGpuEncoderForCodec(
+  const encoderLockedToCpu =
+    encodingWorkflow && (isProResCodec ? gpuProbeComplete && !codecGpuEligible : !codecGpuEligible);
+
+  const resolvedGpu = resolveGpuBackendAndEncoderForCodec(
     activeProfile.codec,
     gpuCapabilities,
-    effectiveGpuBackend
+    activeProfile.gpuBackend
   );
+  const effectiveGpuBackend =
+    resolvedGpu?.backend ??
+    resolveEffectiveGpuBackend(
+      activeProfile.gpuBackend,
+      gpuCapabilities.preferredBackend,
+      gpuCapabilities.availableBackends
+    );
+  const selectedGpuEncoder = resolvedGpu?.encoder ?? null;
   const gpuReadyForCodec = Boolean(selectedGpuEncoder);
   const parallelLimit = getParallelExportLimit(activeProfile, gpuCapabilities);
 
@@ -149,13 +158,13 @@ export default function ExportSection() {
     updateExportProfile,
   ]);
 
-  // codecs that have no gpu encoder path (for example prores) must be cpu
+  // codecs that have no gpu encoder path on this host must be cpu
   useEffect(() => {
-    if (!encoderLockedToCpu) return;
+    if (!gpuProbeComplete || !encoderLockedToCpu) return;
     if (activeProfile.hardwareMode === "cpu") return;
 
     updateExportProfile(activeProfile.id, { hardwareMode: "cpu" });
-  }, [activeProfile.hardwareMode, activeProfile.id, encoderLockedToCpu, updateExportProfile]);
+  }, [activeProfile.hardwareMode, activeProfile.id, encoderLockedToCpu, gpuProbeComplete, updateExportProfile]);
 
   useEffect(() => {
     const normalized = normalizeExportProfile(

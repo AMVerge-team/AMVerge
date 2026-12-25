@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -29,6 +29,7 @@ fn backend_encoder_name(backend: &str, family: &str) -> Option<&'static str> {
         ("intel", "av1") => Some("av1_qsv"),
         ("videotoolbox", "h264") => Some("h264_videotoolbox"),
         ("videotoolbox", "h265") => Some("hevc_videotoolbox"),
+        ("videotoolbox", "prores") => Some("prores_videotoolbox"),
         ("vaapi", "h264") => Some("h264_vaapi"),
         ("vaapi", "h265") => Some("hevc_vaapi"),
         ("vaapi", "av1") => Some("av1_vaapi"),
@@ -125,6 +126,8 @@ fn build_encoder_probe_args<'a>(encoder: &'a str, vaapi_device: Option<&'a str>)
     ]);
     if vaapi_device.is_some() {
         args.extend(["-vf", "format=nv12,hwupload", "-c:v", encoder]);
+    } else if encoder == "prores_videotoolbox" {
+        args.extend(["-c:v", encoder]);
     } else {
         let pix_fmt = if encoder.ends_with("_qsv") { "nv12" } else { "yuv420p" };
         args.extend(["-c:v", encoder, "-pix_fmt", pix_fmt]);
@@ -154,6 +157,7 @@ fn build_gpu_encoder_capabilities(
     mut probe: impl FnMut(&str) -> bool,
 ) -> GpuEncoderCapabilitiesPayload {
     let mut available_backends: Vec<&'static str> = Vec::new();
+    let mut backend_encoders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut h264_encoder: Option<String> = None;
 
     for backend in GPU_BACKEND_PRIORITY {
@@ -168,6 +172,7 @@ fn build_gpu_encoder_capabilities(
                 h264_encoder = Some(encoder.to_string());
             }
             available_backends.push(backend);
+            backend_encoders.insert(backend.to_string(), vec![encoder.to_string()]);
         }
     }
 
@@ -177,12 +182,29 @@ fn build_gpu_encoder_capabilities(
         .unwrap_or("none")
         .to_string();
 
-    let mut select_probed_encoder = |family: &str| -> Option<String> {
-        for &backend in &available_backends {
+    for &backend in &available_backends {
+        for family in ["h265", "av1", "prores"] {
             let Some(name) = backend_encoder_name(backend, family) else {
                 continue;
             };
             if available_video_encoders.contains(name) && probe(name) {
+                backend_encoders
+                    .entry(backend.to_string())
+                    .or_default()
+                    .push(name.to_string());
+            }
+        }
+    }
+
+    let select_probed_encoder = |family: &str| -> Option<String> {
+        for &backend in &available_backends {
+            let Some(name) = backend_encoder_name(backend, family) else {
+                continue;
+            };
+            if backend_encoders
+                .get(backend)
+                .is_some_and(|list| list.iter().any(|enc| enc == name))
+            {
                 return Some(name.to_string());
             }
         }
@@ -191,8 +213,11 @@ fn build_gpu_encoder_capabilities(
 
     let h265_encoder = select_probed_encoder("h265");
     let av1_encoder = select_probed_encoder("av1");
-    let has_gpu_encoder =
-        h264_encoder.is_some() || h265_encoder.is_some() || av1_encoder.is_some();
+    let prores_encoder = select_probed_encoder("prores");
+    let has_gpu_encoder = h264_encoder.is_some()
+        || h265_encoder.is_some()
+        || av1_encoder.is_some()
+        || prores_encoder.is_some();
 
     let max_parallel_exports =
         max_parallel_exports_for_backend(&preferred_backend, has_gpu_encoder);
@@ -206,9 +231,11 @@ fn build_gpu_encoder_capabilities(
         preferred_backend,
         available_backends: available_backends.into_iter().map(str::to_string).collect(),
         available_video_encoders: available_video_encoders_sorted,
+        backend_encoders,
         h264_encoder,
         h265_encoder,
         av1_encoder,
+        prores_encoder,
         max_parallel_exports,
     }
 }
@@ -448,29 +475,65 @@ mod tests {
             "av1_qsv",
         ]);
         let caps = build_gpu_encoder_capabilities(listed, |enc| {
-            matches!(enc, "h264_nvenc" | "hevc_nvenc" | "h264_qsv" | "av1_qsv")
+            matches!(
+                enc,
+                "h264_nvenc" | "hevc_nvenc" | "h264_qsv" | "hevc_qsv" | "av1_qsv"
+            )
         });
 
         assert_eq!(caps.available_backends, vec!["nvidia", "intel"]);
         assert_eq!(caps.h264_encoder.as_deref(), Some("h264_nvenc"));
         assert_eq!(caps.h265_encoder.as_deref(), Some("hevc_nvenc"));
         assert_eq!(caps.av1_encoder.as_deref(), Some("av1_qsv"));
+        assert_eq!(
+            caps.backend_encoders.get("nvidia").map(Vec::as_slice),
+            Some(&["h264_nvenc".to_string(), "hevc_nvenc".to_string()][..])
+        );
+        assert_eq!(
+            caps.backend_encoders.get("intel").map(Vec::as_slice),
+            Some(&["h264_qsv".to_string(), "hevc_qsv".to_string(), "av1_qsv".to_string()][..])
+        );
     }
 
     #[test]
-    fn videotoolbox_allows_parallel_exports_and_omits_av1() {
+    fn videotoolbox_allows_parallel_exports_probes_prores_and_omits_av1() {
         assert_eq!(backend_encoder_name("videotoolbox", "av1"), None);
+        assert_eq!(
+            backend_encoder_name("videotoolbox", "prores"),
+            Some("prores_videotoolbox")
+        );
+        let prores_args = build_encoder_probe_args("prores_videotoolbox", None);
+        assert!(!prores_args.contains(&"-pix_fmt"));
 
-        let listed = encoder_set(&["h264_videotoolbox", "hevc_videotoolbox", "av1_videotoolbox"]);
+        let listed = encoder_set(&[
+            "h264_videotoolbox",
+            "hevc_videotoolbox",
+            "prores_videotoolbox",
+            "av1_videotoolbox",
+        ]);
         let caps = build_gpu_encoder_capabilities(listed, |enc| {
-            matches!(enc, "h264_videotoolbox" | "hevc_videotoolbox")
+            matches!(
+                enc,
+                "h264_videotoolbox" | "hevc_videotoolbox" | "prores_videotoolbox"
+            )
         });
 
         assert!(caps.has_gpu_encoder);
         assert_eq!(caps.preferred_backend, "videotoolbox");
         assert_eq!(caps.h264_encoder.as_deref(), Some("h264_videotoolbox"));
         assert_eq!(caps.h265_encoder.as_deref(), Some("hevc_videotoolbox"));
+        assert_eq!(caps.prores_encoder.as_deref(), Some("prores_videotoolbox"));
         assert_eq!(caps.av1_encoder, None);
+        assert_eq!(
+            caps.backend_encoders.get("videotoolbox").map(Vec::as_slice),
+            Some(
+                &[
+                    "h264_videotoolbox".to_string(),
+                    "hevc_videotoolbox".to_string(),
+                    "prores_videotoolbox".to_string(),
+                ][..]
+            )
+        );
         assert_eq!(caps.max_parallel_exports, VIDEOTOOLBOX_MAX_PARALLEL_EXPORTS);
     }
 

@@ -51,9 +51,11 @@ pub struct GpuEncoderCapabilitiesPayload {
     pub preferred_backend: String,
     pub available_backends: Vec<String>,
     pub available_video_encoders: Vec<String>,
+    pub backend_encoders: std::collections::BTreeMap<String, Vec<String>>,
     pub h264_encoder: Option<String>,
     pub h265_encoder: Option<String>,
     pub av1_encoder: Option<String>,
+    pub prores_encoder: Option<String>,
     pub max_parallel_exports: u8,
 }
 
@@ -64,9 +66,11 @@ impl Default for GpuEncoderCapabilitiesPayload {
             preferred_backend: "none".to_string(),
             available_backends: Vec::new(),
             available_video_encoders: Vec::new(),
+            backend_encoders: std::collections::BTreeMap::new(),
             h264_encoder: None,
             h265_encoder: None,
             av1_encoder: None,
+            prores_encoder: None,
             max_parallel_exports: 1,
         }
     }
