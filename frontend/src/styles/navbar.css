@@ -47,7 +47,7 @@
     min-width: 0;
 }
 
-.navbar span {
+.navbar h1 span {
     color: var(--accent);
 }
 

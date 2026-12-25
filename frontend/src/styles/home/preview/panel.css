@@ -7,8 +7,8 @@
     padding: 20px 24px 24px;
     overflow-y: auto;
     overflow-x: hidden;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--accent-rgb) / 0.28) transparent;
     overscroll-behavior-y: contain;
     scroll-padding-block: 20px;
     container-type: inline-size;
@@ -22,9 +22,17 @@
 }
 
 .preview-container::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+    width: 6px;
+    background: transparent;
+}
+
+.preview-container::-webkit-scrollbar-thumb {
+    background: rgb(var(--accent-rgb) / 0.25);
+    border-radius: 999px;
+}
+
+.preview-container::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--accent-rgb) / 0.55);
 }
 
 .preview-windows-layout {
@@ -118,4 +126,24 @@
 
 .preview-empty-title {
     font-weight: 600;
+}
+
+@media (max-height: 640px) {
+    .preview-container {
+        padding: 10px 14px 14px;
+    }
+
+    .preview-window {
+        max-height: 155px;
+    }
+
+    .preview-container .clip-filmstrip-bar {
+        padding: 5px 8px;
+        gap: 5px;
+        margin-top: 6px;
+    }
+
+    .preview-container .clip-filmstrip-track {
+        height: 32px;
+    }
 }

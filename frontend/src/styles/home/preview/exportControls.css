@@ -314,13 +314,13 @@
     min-width: 0;
 }
 
-/* switches and language picker stay on one row, tightening their gap and dropdown width as the panel narrows */
+/* switches, resolve toggle, and language picker share a bottom control baseline and wrap cleanly when narrow */
 .export-options-row .export-dir-row {
     display: flex;
-    flex-wrap: nowrap;
-    align-items: start;
+    flex-wrap: wrap;
+    align-items: flex-end;
     justify-content: center;
-    gap: 10px clamp(6px, calc(12cqi - 24px), 32px);
+    gap: 10px clamp(6px, 2.8cqi, 18px);
 }
 
 .export-options-row .export-dir-item {
@@ -336,9 +336,9 @@
 }
 
 .export-options-row .export-language-option {
-    flex: 0 1 150px;
-    width: clamp(72px, calc(45cqi - 56px), 150px);
-    min-width: 72px;
+    flex: 1 1 88px;
+    min-width: 88px;
+    max-width: 150px;
 }
 
 .export-language-option .audio-stream-field {
@@ -449,13 +449,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 32px;
     padding: 0;
     border: none;
     background: none;
     color: rgba(255, 255, 255, 0.45);
-    font-size: 32px;
+    font-size: 28px;
     line-height: 1;
     cursor: pointer;
     transition: color 0.2s ease, filter 0.2s ease;
@@ -603,7 +603,7 @@
     box-shadow: none;
 }
 
-@container exportPanel (min-width: 520px) {
+@container previewContainer (min-width: 568px) {
     .export-panel {
         grid-template-columns: minmax(0, 1fr) 130px;
         grid-template-areas:
@@ -651,4 +651,20 @@
 .export-panel .custom-checkbox>.checkmark {
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.05);
+}
+
+@media (max-height: 640px) {
+    .export-panel {
+        margin-top: 8px;
+        padding: 12px 14px;
+        gap: 10px;
+    }
+
+    .export-header {
+        padding-bottom: 8px;
+    }
+
+    .export-main-button {
+        height: 36px;
+    }
 }
