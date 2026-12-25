@@ -12,7 +12,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use tauri::AppHandle;
 
 use super::cli::scout_root;
-use super::db_read::{resolve_db_path, strip_verbatim_prefix};
+use super::db_read::{cross_os_file_name, resolve_db_path, strip_verbatim_prefix};
 use super::types::{ScoutEnqueueResult, ScoutQueueItem};
 
 const MAX_SCAN_DEPTH: usize = 16;
@@ -78,6 +78,17 @@ fn normalize_path_str(raw: &str) -> String {
     strip_verbatim_prefix(canon)
 }
 
+/// Canonical deduplication key: preserves case sensitivity on Linux while normalizing case and
+/// slashes consistently on Windows and macOS across `completed_paths`, `index_queue`, and scans.
+fn path_dedupe_key(raw: &str) -> String {
+    let norm = normalize_path_str(raw);
+    if cfg!(any(windows, target_os = "macos")) {
+        norm_slash_path(&norm).to_lowercase()
+    } else {
+        norm_slash_path(&norm)
+    }
+}
+
 fn normalize_detector(raw: Option<&str>) -> Option<String> {
     let val = raw?.trim().to_ascii_lowercase();
     match val.as_str() {
@@ -89,11 +100,7 @@ fn normalize_detector(raw: Option<&str>) -> Option<String> {
 }
 
 fn file_display_name(path: &str) -> String {
-    Path::new(path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(str::to_string)
-        .unwrap_or_else(|| path.to_string())
+    cross_os_file_name(path)
 }
 
 fn norm_slash_path(raw: &str) -> String {
@@ -120,7 +127,8 @@ fn record_media_root(conn: &Connection, folder_path: &str) {
     }
     let norm = norm_slash_path(folder_path);
     let parts: Vec<&str> = norm.split('/').filter(|p| !p.is_empty()).collect();
-    if parts.len() < 2 {
+    // skip bare filesystem roots (`/` or Windows `C:`), while permitting top-level Unix folders like `/Anime`
+    if parts.is_empty() || (parts.len() == 1 && parts[0].ends_with(':')) {
         return;
     }
     let _ = conn.execute(
@@ -136,20 +144,26 @@ fn open_rw(path: &Path) -> Result<Connection, String> {
     let conn = Connection::open(path).map_err(|e| format!("Failed to open database: {e}"))?;
     conn.busy_timeout(Duration::from_millis(5000))
         .map_err(|e| format!("Failed to configure busy_timeout: {e}"))?;
+    // Verify schema version BEFORE enabling WAL or mutating tables so legacy v1-v3 DBs stay untouched until upgraded.
+    let uv: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(|e| format!("Failed reading database schema version: {e}"))?;
+    if uv < 4 {
+        return Err(format!(
+            "Database uses legacy schema v{uv} and must be upgraded to v4 before modifying its queue."
+        ));
+    }
+    if uv > 4 {
+        return Err(format!(
+            "Database uses unsupported schema v{uv} (expected v4)."
+        ));
+    }
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;",
     )
     .map_err(|e| format!("Failed to configure SQLite WAL pragmas: {e}"))?;
-    let uv: i64 = conn
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .unwrap_or(0);
-    if uv > 4 {
-        return Err(format!(
-            "Database uses unsupported schema v{uv} (expected v4)."
-        ));
-    }
     Ok(conn)
 }
 
@@ -209,20 +223,23 @@ fn collect_dir_videos(
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else { return };
-    let mut paths: Vec<PathBuf> = entries
+    let mut entries_with_type: Vec<(PathBuf, bool)> = entries
         .flatten()
-        .filter(|e| e.file_type().map(|t| !t.is_symlink()).unwrap_or(false))
-        .map(|e| e.path())
+        .filter_map(|e| {
+            let is_symlink = e.file_type().ok()?.is_symlink();
+            Some((e.path(), is_symlink))
+        })
         .collect();
-    paths.sort_by(|a, b| {
+    entries_with_type.sort_by(|(a, _), (b, _)| {
         natural_cmp(
             &a.to_string_lossy().to_lowercase(),
             &b.to_string_lossy().to_lowercase(),
         )
     });
-    for path in paths {
+    for (path, is_symlink) in entries_with_type {
         if path.is_dir() {
-            if recursive {
+            // never recurse into symlinked directories (avoids cycles), but allow symlinked video files below
+            if recursive && !is_symlink {
                 collect_dir_videos(&path, depth + 1, true, out, skipped_unsupported);
             }
         } else if path.is_file() {
@@ -235,7 +252,7 @@ fn collect_dir_videos(
     }
 }
 
-/// Single-pass case-insensitive discovery returning `(video_path, source_folder_opt)`, folder roots, and skipped count.
+/// Single-pass discovery returning `(video_path, source_folder_opt)`, folder roots, and skipped count.
 fn scan_video_paths(inputs: &[String], recursive: bool) -> (Vec<(String, Option<String>)>, Vec<String>, u64) {
     let mut seen: HashSet<String> = HashSet::new();
     let mut discovered: Vec<(String, Option<String>)> = Vec::new();
@@ -256,7 +273,7 @@ fn scan_video_paths(inputs: &[String], recursive: bool) -> (Vec<(String, Option<
         if canon.is_file() {
             if is_supported_video(&canon) {
                 let norm = strip_verbatim_prefix(canon);
-                if seen.insert(norm.clone()) {
+                if seen.insert(path_dedupe_key(&norm)) {
                     discovered.push((norm, None));
                 }
             } else {
@@ -269,7 +286,7 @@ fn scan_video_paths(inputs: &[String], recursive: bool) -> (Vec<(String, Option<
             collect_dir_videos(&canon, 0, recursive, &mut dir_videos, &mut skipped_unsupported);
             for vp in dir_videos {
                 let norm = strip_verbatim_prefix(fs::canonicalize(&vp).unwrap_or(vp));
-                if seen.insert(norm.clone()) {
+                if seen.insert(path_dedupe_key(&norm)) {
                     discovered.push((norm, Some(root_str.clone())));
                 }
             }
@@ -314,7 +331,9 @@ fn expand_legacy_directory_rows(conn: &Connection) -> Result<usize, String> {
             .prepare("SELECT path FROM index_queue WHERE is_directory = 0")
             .map_err(|e| e.to_string())?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
-        existing_paths.extend(rows.flatten());
+        for qp in rows.flatten() {
+            existing_paths.insert(path_dedupe_key(&qp));
+        }
     }
 
     let mut next_pos: i64 = conn
@@ -330,7 +349,8 @@ fn expand_legacy_directory_rows(conn: &Connection) -> Result<usize, String> {
         }
         let canon_det = normalize_detector(detector.as_deref());
         for (vp, src_folder) in discovered {
-            if existing_paths.contains(&vp) {
+            let key = path_dedupe_key(&vp);
+            if existing_paths.contains(&key) {
                 continue;
             }
             conn.execute(
@@ -347,7 +367,7 @@ fn expand_legacy_directory_rows(conn: &Connection) -> Result<usize, String> {
                 ],
             )
             .map_err(|e| e.to_string())?;
-            existing_paths.insert(vp);
+            existing_paths.insert(key);
             next_pos += 1;
             expanded += 1;
         }
@@ -441,7 +461,7 @@ fn enqueue_sync(
             .map_err(|e| e.to_string())?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
         for fp in rows.flatten() {
-            completed_paths.insert(normalize_path_str(&fp).to_lowercase());
+            completed_paths.insert(path_dedupe_key(&fp));
         }
     }
 
@@ -460,7 +480,7 @@ fn enqueue_sync(
             })
             .map_err(|e| e.to_string())?;
         for (qp, qid, qst) in rows.flatten() {
-            existing_queue.insert(qp.to_lowercase(), (qid, qst));
+            existing_queue.insert(path_dedupe_key(&qp), (qid, qst));
         }
     }
 
@@ -480,7 +500,7 @@ fn enqueue_sync(
         && !discovered.is_empty()
         && discovered
             .iter()
-            .all(|(vp, _)| completed_paths.contains(&vp.to_lowercase()));
+            .all(|(vp, _)| completed_paths.contains(&path_dedupe_key(vp)));
     let allow_reindex = force_reprocess || auto_reindex_all_files;
 
     {
@@ -504,7 +524,7 @@ fn enqueue_sync(
             .map_err(|e| e.to_string())?;
 
         for (vp, src_folder) in discovered {
-            let key = vp.to_lowercase();
+            let key = path_dedupe_key(&vp);
             let already_indexed = completed_paths.contains(&key);
             if !allow_reindex && already_indexed {
                 skipped_already_indexed += 1;
@@ -532,7 +552,7 @@ fn enqueue_sync(
                 continue;
             }
 
-            insert_stmt
+            let inserted = insert_stmt
                 .execute(params![
                     vp,
                     if recursive { 1 } else { 0 },
@@ -543,10 +563,14 @@ fn enqueue_sync(
                 ])
                 .map_err(|e| e.to_string())?;
             existing_queue.insert(key, (-1, "pending".to_string()));
-            next_pos += 1;
-            added += 1;
-            if item_force_reprocess {
-                reindexed += 1;
+            if inserted > 0 {
+                next_pos += 1;
+                added += 1;
+                if item_force_reprocess {
+                    reindexed += 1;
+                }
+            } else {
+                skipped_duplicates += 1;
             }
         }
     }
@@ -688,14 +712,18 @@ pub async fn scout_queue_clear(
     let db_path = resolve_db_path(&database, Path::new(&root));
     let only_failed = failed_only.unwrap_or(false);
     tokio::task::spawn_blocking(move || -> Result<u64, String> {
-        let conn = open_rw(&db_path)?;
-        ensure_queue_columns(&conn)?;
+        let mut conn = open_rw(&db_path)?;
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        ensure_queue_columns(&tx)?;
         let sql = if only_failed {
             "DELETE FROM index_queue WHERE status = 'failed'"
         } else {
             "DELETE FROM index_queue WHERE status != 'processing'"
         };
-        let count = conn.execute(sql, []).map_err(|e| e.to_string())? as u64;
+        let count = tx.execute(sql, []).map_err(|e| e.to_string())? as u64;
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(count)
     })
     .await
@@ -832,13 +860,16 @@ pub async fn scout_queue_mark_item(
     let root = scout_root(&app, custom_path.as_deref())?;
     let db_path = resolve_db_path(&database, Path::new(&root));
     tokio::task::spawn_blocking(move || -> Result<bool, String> {
-        let conn = open_rw(&db_path)?;
-        ensure_queue_columns(&conn)?;
+        let mut conn = open_rw(&db_path)?;
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        ensure_queue_columns(&tx)?;
         let changed = match status.as_str() {
-            "completed" | "delete" => conn
+            "completed" | "delete" => tx
                 .execute("DELETE FROM index_queue WHERE id = ?", params![item_id])
                 .map_err(|e| e.to_string())?,
-            "pending" => conn
+            "pending" => tx
                 .execute(
                     "UPDATE index_queue SET status = 'pending', error = NULL WHERE id = ?",
                     params![item_id],
@@ -850,7 +881,7 @@ pub async fn scout_queue_mark_item(
                     .chars()
                     .take(1000)
                     .collect();
-                conn.execute(
+                tx.execute(
                     "UPDATE index_queue SET status = 'failed', error = ? WHERE id = ?",
                     params![err_msg, item_id],
                 )
@@ -858,6 +889,7 @@ pub async fn scout_queue_mark_item(
             }
             other => return Err(format!("Unsupported queue item status: {other}")),
         };
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(changed > 0)
     })
     .await
@@ -878,20 +910,26 @@ pub async fn scout_queue_reset_stale(
             if !db_path.is_file() {
                 continue;
             }
-            if let Ok(conn) = open_rw(&db_path) {
-                let has_table: bool = conn
-                    .query_row(
-                        "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='index_queue'",
-                        [],
-                        |r| r.get(0),
-                    )
-                    .unwrap_or(false);
-                if has_table && ensure_queue_columns(&conn).is_ok() {
-                    if let Ok(n) = conn.execute(
-                        "UPDATE index_queue SET status = 'pending' WHERE status = 'processing'",
-                        [],
-                    ) {
-                        total += n as u64;
+            if let Ok(mut conn) = open_rw(&db_path) {
+                if let Ok(tx) =
+                    conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                {
+                    let has_table: bool = tx
+                        .query_row(
+                            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='index_queue'",
+                            [],
+                            |r| r.get(0),
+                        )
+                        .unwrap_or(false);
+                    if has_table && ensure_queue_columns(&tx).is_ok() {
+                        if let Ok(n) = tx.execute(
+                            "UPDATE index_queue SET status = 'pending' WHERE status = 'processing'",
+                            [],
+                        ) {
+                            if tx.commit().is_ok() {
+                                total += n as u64;
+                            }
+                        }
                     }
                 }
             }
@@ -1062,5 +1100,106 @@ mod tests {
         .unwrap();
         assert_eq!(res.added, 0);
         assert_eq!(res.skipped_already_indexed, 2);
+    }
+
+    #[test]
+    fn open_rw_refuses_legacy_v3_db_without_converting_to_wal() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("legacy_v3.scoutdb");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "PRAGMA journal_mode = DELETE;
+                 CREATE TABLE processed_videos (id INTEGER PRIMARY KEY, filepath TEXT UNIQUE);
+                 CREATE TABLE index_queue (id INTEGER PRIMARY KEY, path TEXT UNIQUE);
+                 PRAGMA user_version = 3;",
+            )
+            .unwrap();
+        }
+        let err = open_rw(&db).unwrap_err();
+        assert!(err.contains("legacy schema v3"), "unexpected err: {err}");
+        assert!(!tmp.path().join("legacy_v3.scoutdb-wal").exists());
+
+        let conn = Connection::open(&db).unwrap();
+        let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+        assert_ne!(mode.to_lowercase(), "wal");
+    }
+
+    #[test]
+    fn enqueue_deduplicates_unnormalized_existing_queue_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("dedupe.scoutdb");
+        create_test_db(&db);
+
+        let dir = tmp.path().join("media");
+        fs::create_dir_all(&dir).unwrap();
+        let ep = dir.join("ep01.mkv");
+        fs::write(&ep, b"x").unwrap();
+
+        // Store an unnormalized relative-segment form in index_queue (e.g. media/./ep01.mkv)
+        let unnormalized = format!("{}/./ep01.mkv", dir.to_string_lossy());
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute(
+                "INSERT INTO index_queue (path, is_directory, recursive) VALUES (?, 0, 1)",
+                params![unnormalized],
+            )
+            .unwrap();
+        }
+
+        let res = enqueue_sync(
+            &db,
+            vec![ep.to_string_lossy().to_string()],
+            false,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(res.added, 0);
+        assert_eq!(res.skipped_duplicates, 1);
+        assert_eq!(res.items.len(), 1);
+    }
+
+    #[test]
+    fn record_media_root_accepts_top_level_unix_dir_and_rejects_roots() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("roots.scoutdb");
+        create_test_db(&db);
+        let conn = open_rw(&db).unwrap();
+
+        record_media_root(&conn, "/");
+        record_media_root(&conn, "C:/");
+        record_media_root(&conn, "/Anime");
+
+        let mut stmt = conn.prepare("SELECT root_path FROM media_roots").unwrap();
+        let roots: Vec<String> = stmt
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .flatten()
+            .collect();
+        assert_eq!(roots, vec!["/Anime"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn collect_dir_videos_includes_symlinked_files_and_skips_symlinked_dirs() {
+        use std::os::unix::fs::symlink;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let real_dir = tmp.path().join("real");
+        let scan_dir = tmp.path().join("scan");
+        fs::create_dir_all(&real_dir).unwrap();
+        fs::create_dir_all(&scan_dir).unwrap();
+
+        let real_vid = real_dir.join("ep01.mkv");
+        fs::write(&real_vid, b"x").unwrap();
+        symlink(&real_vid, scan_dir.join("link_ep01.mkv")).unwrap();
+        symlink(&scan_dir, scan_dir.join("loop_dir")).unwrap();
+
+        let mut out = Vec::new();
+        let mut skipped = 0u64;
+        collect_dir_videos(&scan_dir, 0, true, &mut out, &mut skipped);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].file_name().unwrap(), "link_ep01.mkv");
     }
 }

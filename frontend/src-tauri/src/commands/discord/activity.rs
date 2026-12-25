@@ -56,22 +56,37 @@ fn clamp_text(value: Option<&String>) -> Option<String> {
 
 /// kept in one place so the preview and what friends see cannot diverge
 pub(super) fn build_activity(update: &PresenceUpdate, started_at: u64) -> Value {
+    let large_image = update
+        .large_image
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_LARGE_IMAGE);
+    let large_text = clamp_text(update.large_text.as_ref())
+        .unwrap_or_else(|| DEFAULT_LARGE_TEXT.to_string());
+
     let mut assets = json!({
-        "large_image": update.large_image.as_deref().unwrap_or(DEFAULT_LARGE_IMAGE),
-        "large_text": update.large_text.as_deref().unwrap_or(DEFAULT_LARGE_TEXT),
+        "large_image": large_image,
+        "large_text": large_text,
     });
     if update.links {
         // art sends to the server, text sends to the site
         assets["large_url"] = json!(DISCORD_URL);
-        assets["small_url"] = json!(DISCORD_URL);
     }
     // a small icon without its tooltip renders as a bare dot: pair or omit
     if let (Some(image), Some(text)) = (
-        update.small_image.as_deref().filter(|s| !s.is_empty()),
+        update
+            .small_image
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
         clamp_text(update.small_text.as_ref()),
     ) {
         assets["small_image"] = json!(image);
         assets["small_text"] = json!(text);
+        if update.links {
+            assets["small_url"] = json!(DISCORD_URL);
+        }
     }
 
     let mut activity = json!({ "assets": assets });
@@ -91,4 +106,61 @@ pub(super) fn build_activity(update: &PresenceUpdate, started_at: u64) -> Value 
         activity["timestamps"] = json!({ "start": started_at });
     }
     activity
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omits_small_url_when_small_asset_absent() {
+        let update = PresenceUpdate {
+            details: Some("Editing".into()),
+            links: true,
+            show_elapsed: false,
+            ..Default::default()
+        };
+        let act = build_activity(&update, 100);
+        let assets = act["assets"].as_object().unwrap();
+        assert_eq!(assets.get("large_url").and_then(Value::as_str), Some(DISCORD_URL));
+        assert!(assets.get("small_url").is_none(), "small_url should not be set without small_image/small_text");
+    }
+
+    #[test]
+    fn includes_small_url_only_when_small_pair_and_links_enabled() {
+        let update = PresenceUpdate {
+            small_image: Some("edit_icon".into()),
+            small_text: Some("Editing".into()),
+            links: true,
+            show_elapsed: false,
+            ..Default::default()
+        };
+        let act = build_activity(&update, 100);
+        let assets = act["assets"].as_object().unwrap();
+        assert_eq!(assets.get("small_image").and_then(Value::as_str), Some("edit_icon"));
+        assert_eq!(assets.get("small_text").and_then(Value::as_str), Some("Editing"));
+        assert_eq!(assets.get("small_url").and_then(Value::as_str), Some(DISCORD_URL));
+    }
+
+    #[test]
+    fn clamps_large_text_and_falls_back_when_too_short() {
+        let too_short = PresenceUpdate {
+            large_text: Some("x".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            build_activity(&too_short, 0)["assets"]["large_text"].as_str(),
+            Some(DEFAULT_LARGE_TEXT)
+        );
+
+        let too_long = PresenceUpdate {
+            large_text: Some("a".repeat(200)),
+            ..Default::default()
+        };
+        let clamped = build_activity(&too_long, 0)["assets"]["large_text"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(clamped.chars().count(), TEXT_MAX);
+    }
 }

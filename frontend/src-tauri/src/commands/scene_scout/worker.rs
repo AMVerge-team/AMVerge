@@ -2,17 +2,20 @@
 
 use std::collections::HashMap;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 
 use super::cli::forward_stderr;
 use super::types::ScoutIndexProgress;
 use crate::utils::logging::console_log;
-use crate::utils::process::bind_to_app_lifetime;
+use crate::utils::process::{
+    bind_to_app_lifetime, kill_process_tree, kill_process_tree_async, read_lossy_line_async,
+};
 use crate::utils::sidecar::amverge_ai_command;
 
 struct PendingCleanup {
@@ -32,6 +35,7 @@ impl Drop for PendingCleanup {
 pub struct SceneScoutWorkerHandle {
     pub pid: u32,
     pub root: String,
+    pub gpu_standby: bool,
     pub compute_device: Option<String>,
     stdin: Arc<tokio::sync::Mutex<tokio::process::ChildStdin>>,
     pending: Arc<Mutex<HashMap<u64, mpsc::UnboundedSender<serde_json::Value>>>>,
@@ -39,9 +43,35 @@ pub struct SceneScoutWorkerHandle {
     alive: Arc<AtomicBool>,
 }
 
+/// checks liveness and registers a pending waiter atomically under `pending.lock()` so a
+/// concurrent reader EOF (`alive = false` -> `pending.clear()`) can never cause a permanent hang
+fn try_register_pending(
+    pending: &Mutex<HashMap<u64, mpsc::UnboundedSender<serde_json::Value>>>,
+    alive: &AtomicBool,
+    id: u64,
+    tx: mpsc::UnboundedSender<serde_json::Value>,
+) -> Result<(), String> {
+    let mut map = pending
+        .lock()
+        .map_err(|_| "Daemon pending map poisoned".to_string())?;
+    if !alive.load(Ordering::SeqCst) {
+        return Err("Daemon connection closed unexpectedly".to_string());
+    }
+    map.insert(id, tx);
+    Ok(())
+}
+
 impl SceneScoutWorkerHandle {
     pub fn is_alive(&self) -> bool {
         self.alive.load(Ordering::SeqCst)
+    }
+
+    fn register_pending(
+        &self,
+        id: u64,
+        tx: mpsc::UnboundedSender<serde_json::Value>,
+    ) -> Result<(), String> {
+        try_register_pending(&self.pending, &self.alive, id, tx)
     }
 
     async fn write_line(&self, req: &serde_json::Value) -> Result<(), String> {
@@ -67,18 +97,9 @@ impl SceneScoutWorkerHandle {
     where
         F: FnMut(serde_json::Value),
     {
-        if !self.is_alive() {
-            return Err("Daemon connection closed unexpectedly".to_string());
-        }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst) + 1;
         let (tx, mut rx) = mpsc::unbounded_channel();
-        {
-            let mut map = self
-                .pending
-                .lock()
-                .map_err(|_| "Daemon pending map poisoned".to_string())?;
-            map.insert(id, tx);
-        }
+        self.register_pending(id, tx)?;
         let _cleanup = PendingCleanup { id, pending: Arc::clone(&self.pending) };
 
         req["id"] = serde_json::json!(id);
@@ -103,25 +124,74 @@ pub struct SceneScoutWorkerSession {
 impl SceneScoutWorkerSession {
     pub async fn shutdown(&mut self) {
         self.handle.alive.store(false, Ordering::SeqCst);
-        let _ = self
-            .handle
-            .write_line(&serde_json::json!({"action": "shutdown"}))
-            .await;
-        let _ = self.child.kill().await;
+        if let Ok(mut map) = self.handle.pending.lock() {
+            map.clear();
+        }
+        let _ = tokio::time::timeout(
+            Duration::from_millis(200),
+            self.handle
+                .write_line(&serde_json::json!({"action": "shutdown"})),
+        )
+        .await;
+        if tokio::time::timeout(Duration::from_millis(500), self.child.wait())
+            .await
+            .is_err()
+        {
+            if self.handle.pid != 0 {
+                let _ = kill_process_tree_async(self.handle.pid).await;
+            }
+            let _ = self.child.kill().await;
+            let _ = tokio::time::timeout(Duration::from_millis(500), self.child.wait()).await;
+        }
     }
 }
 
 #[derive(Default)]
 pub struct SceneScoutWorkerState {
     pub inner: Arc<tokio::sync::Mutex<Option<SceneScoutWorkerSession>>>,
+    /// lock-free mirror of the running daemon's pid so app exit can kill its process group even if `inner` is contended
+    active_pid: Arc<AtomicU32>,
 }
 
 impl SceneScoutWorkerState {
+    pub(super) fn sync_active_pid(&self, session: &Option<SceneScoutWorkerSession>) {
+        let pid = session.as_ref().map(|s| s.handle.pid).unwrap_or(0);
+        self.active_pid.store(pid, Ordering::SeqCst);
+    }
+
+    pub(super) fn clear_active_pid(&self) {
+        self.active_pid.store(0, Ordering::SeqCst);
+    }
+
     /// windows cannot change files a running daemon has loaded, so the ai env's installers stop it first
     pub async fn stop_daemon(&self, reason: &str) {
-        if let Some(mut session) = self.inner.lock().await.take() {
+        let taken = {
+            let mut guard = self.inner.lock().await;
+            let s = guard.take();
+            self.clear_active_pid();
+            s
+        };
+        if let Some(mut session) = taken {
             console_log("SCOUT|daemon", &format!("stopping the daemon for {reason}"));
             session.shutdown().await;
+        }
+    }
+
+    /// synchronous best-effort shutdown for `RunEvent::Exit`: kills the entire daemon process group
+    /// even when `inner` is held by an in-flight async task
+    pub fn kill_on_exit(&self) {
+        let mut pid = self.active_pid.swap(0, Ordering::SeqCst);
+        if let Ok(mut guard) = self.inner.try_lock() {
+            if let Some(mut session) = guard.take() {
+                if pid == 0 {
+                    pid = session.handle.pid;
+                }
+                session.handle.alive.store(false, Ordering::SeqCst);
+                let _ = session.child.start_kill();
+            }
+        }
+        if pid != 0 {
+            let _ = kill_process_tree(pid);
         }
     }
 }
@@ -183,8 +253,9 @@ fn spawn_scout_worker(
     let pending_reader = Arc::clone(&pending);
     let alive_reader = Arc::clone(&alive);
     tokio::spawn(async move {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        while let Ok(Some(line)) = read_lossy_line_async(&mut reader, &mut buf).await {
             let Ok(resp) = serde_json::from_str::<serde_json::Value>(&line) else {
                 continue;
             };
@@ -214,6 +285,7 @@ fn spawn_scout_worker(
     let handle = SceneScoutWorkerHandle {
         pid,
         root: root.to_string(),
+        gpu_standby,
         compute_device: compute_device.map(str::to_string),
         stdin: Arc::new(tokio::sync::Mutex::new(stdin)),
         pending,
@@ -232,6 +304,21 @@ pub(super) fn emit_loading_model(app: &AppHandle) {
     );
 }
 
+fn worker_config_matches(
+    is_alive: bool,
+    cur_root: &str,
+    cur_gpu_standby: bool,
+    cur_device: &Option<String>,
+    root: &str,
+    gpu_standby: bool,
+    normalized_device: &Option<String>,
+) -> bool {
+    is_alive
+        && cur_root == root
+        && cur_gpu_standby == gpu_standby
+        && cur_device == normalized_device
+}
+
 /// returns a cloneable handle to the running daemon, spawning or respawning as needed
 pub(super) async fn ensure_worker(
     app: &AppHandle,
@@ -243,10 +330,16 @@ pub(super) async fn ensure_worker(
     prewarm_standby: bool,
 ) -> Option<SceneScoutWorkerHandle> {
     let normalized = normalize_compute_device(compute_device);
-    let mismatch = guard.as_ref().map_or(true, |session| {
-        !session.handle.is_alive()
-            || session.handle.root != root
-            || session.handle.compute_device != normalized
+    let mismatch = guard.as_ref().is_none_or(|session| {
+        !worker_config_matches(
+            session.handle.is_alive(),
+            &session.handle.root,
+            session.handle.gpu_standby,
+            &session.handle.compute_device,
+            root,
+            gpu_standby,
+            &normalized,
+        )
     });
     if mismatch {
         if announce_loading {
@@ -261,4 +354,58 @@ pub(super) async fn ensure_worker(
         }
     }
     guard.as_ref().map(|session| session.handle.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_config_matches_detects_gpu_standby_toggle() {
+        assert!(worker_config_matches(
+            true,
+            "/data",
+            true,
+            &None,
+            "/data",
+            true,
+            &None
+        ));
+        assert!(!worker_config_matches(
+            true,
+            "/data",
+            true,
+            &None,
+            "/data",
+            false,
+            &None
+        ));
+        assert!(!worker_config_matches(
+            false,
+            "/data",
+            true,
+            &None,
+            "/data",
+            true,
+            &None
+        ));
+    }
+
+    #[test]
+    fn register_pending_rejects_after_alive_cleared_without_leaking_entry() {
+        let pending: Mutex<HashMap<u64, mpsc::UnboundedSender<serde_json::Value>>> =
+            Mutex::new(HashMap::new());
+        let alive = AtomicBool::new(false);
+        let (tx, _rx) = mpsc::unbounded_channel();
+
+        let err = try_register_pending(&pending, &alive, 1, tx).unwrap_err();
+        assert!(err.contains("closed unexpectedly"));
+        assert!(pending.lock().unwrap().is_empty());
+
+        // When alive is true, registration inserts cleanly
+        alive.store(true, Ordering::SeqCst);
+        let (tx2, _rx2) = mpsc::unbounded_channel();
+        try_register_pending(&pending, &alive, 2, tx2).expect("live daemon should register");
+        assert!(pending.lock().unwrap().contains_key(&2));
+    }
 }
