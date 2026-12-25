@@ -5,6 +5,7 @@ import { SceneScoutIcon } from "../../icons/animated";
 
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { useUIStateStore } from "../../../stores/UIStore";
+import { useEscapeToClose } from "../../common/useEscapeToClose";
 import { addClipsToScenepack } from "../../../utils/scenepackAdd";
 import { VIDEO_EXTENSIONS } from "../../../utils/videoExtensions";
 import { formatPackDuration } from "./ScenepacksHero";
@@ -45,6 +46,11 @@ export function ScenepackHeader({ pack }: { pack: ScenepackEntry }) {
   const isPinned = activeTargetId === pack.id;
   const dur = formatPackDuration(pack.clips);
 
+  useEscapeToClose(() => {
+    setDraft(pack.name);
+    setEditing(false);
+  }, editing);
+
   const commitRename = () => {
     const trimmed = draft.trim();
     if (trimmed && trimmed !== pack.name) renameScenepack(pack.id, trimmed);
@@ -73,6 +79,8 @@ export function ScenepackHeader({ pack }: { pack: ScenepackEntry }) {
             onKeyDown={(e) => {
               if (e.key === "Enter") commitRename();
               if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
                 setDraft(pack.name);
                 setEditing(false);
               }

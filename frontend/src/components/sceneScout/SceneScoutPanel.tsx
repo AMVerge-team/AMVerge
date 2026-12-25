@@ -75,6 +75,7 @@ export function SceneScoutPanel() {
   const setVideosHidden = useSceneScoutStore((s) => s.setVideosHidden);
   const refresh = useSceneScoutStore((s) => s.refresh);
   const displayNames = useSceneScoutStore((s) => s.displayNames);
+  const upgradingPaths = useSceneScoutStore((s) => s.upgradingPaths);
 
   const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
   const dragHoverDatabase = useSceneScoutStore((s) => s.dragHoverDatabase);
@@ -171,8 +172,16 @@ export function SceneScoutPanel() {
   const targetsFor = (path: string) => (isHighlighted(path) ? highlightPaths : [path]);
 
   const toggleSearch = (paths: string[], active: boolean) => {
-    if (active) addToSearch(paths.filter((p) => !inSearch(p)));
-    else removeFromSearch(paths);
+    if (active) {
+      const eligible = paths.filter((p) => {
+        if (inSearch(p)) return false;
+        const db = databases.find((d) => samePath(d.path, p));
+        return db ? isScoutDatabaseReady(db) : true;
+      });
+      if (eligible.length > 0) addToSearch(eligible);
+    } else {
+      removeFromSearch(paths);
+    }
   };
 
   useEffect(() => {
@@ -223,8 +232,14 @@ export function SceneScoutPanel() {
     if (e.detail >= 2) {
       if (e.detail % 2 === 0) {
         const meta = databases.find((d) => samePath(d.path, path));
+        if (meta && upgradingPaths.some((p) => samePath(p, path))) {
+          return;
+        }
         if (meta && meta.schemaStatus === "needs_upgrade") {
           promptDatabaseUpgrade([meta]);
+          return;
+        }
+        if (meta && !isScoutDatabaseReady(meta)) {
           return;
         }
         toggleSearch(targetsFor(path), !inSearch(path));
@@ -417,6 +432,10 @@ export function SceneScoutPanel() {
     const isExpanded = Boolean(expandedDatabases[path]);
     const lit = isHighlighted(path);
     const searched = inSearch(path);
+    const ready = isScoutDatabaseReady(database);
+    const needsUpgrade = database.schemaStatus === "needs_upgrade";
+    const unsupportedNewer = database.schemaStatus === "unsupported_newer";
+    const isUpgrading = upgradingPaths.some((p) => samePath(p, path));
     const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
     const isDragTarget = dragHoverDatabase !== null && samePath(dragHoverDatabase, path);
@@ -425,16 +444,28 @@ export function SceneScoutPanel() {
     if (isExpanded) rowClass += " is-open";
     if (searched) rowClass += " is-search-active";
     if (isDragTarget) rowClass += " is-drag-drop-target";
+    if (unsupportedNewer) rowClass += " is-unsupported";
 
     const hiddenHere = (videosByDatabase[path] ?? []).filter((v) =>
       hiddenVideos.some((h) => samePath(h, v.filepath))
     ).length;
 
+    const toggleDisabled = isUpgrading || unsupportedNewer;
+    const toggleTooltip = isUpgrading
+      ? "Upgrading to schema v4…"
+      : needsUpgrade
+        ? `Uses schema v${database.schemaVersion ?? "?"}. Click to upgrade to v4.`
+        : unsupportedNewer
+          ? `Unsupported schema v${database.schemaVersion ?? "?"} — update AMVerge`
+          : searched
+            ? "Included in search"
+            : "Excluded from search";
+
     return (
       <div key={path} className="episode-panel-folder">
         <div
           className={rowClass}
-          data-scout-db-path={isScoutDatabaseReady(database) ? path : undefined}
+          data-scout-db-path={ready ? path : undefined}
           onClick={onRowClick(path, order)}
           onContextMenu={openMenu(path)}
         >
@@ -450,39 +481,45 @@ export function SceneScoutPanel() {
           >
             <FaChevronRight className="episode-panel-caret-icon" aria-hidden="true" />
           </button>
-          <Tooltip
-            content={
-              database.schemaStatus === "needs_upgrade"
-                ? `Uses schema v${database.schemaVersion ?? "?"}. Click to upgrade to v4.`
-                : searched
-                  ? "Included in search"
-                  : "Excluded from search"
-            }
-          >
-            <button
-              type="button"
-              className={`scout-active-toggle${searched ? " is-active" : ""}`}
-              onDoubleClick={stop}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (database.schemaStatus === "needs_upgrade") {
-                  promptDatabaseUpgrade([database]);
-                  return;
+          <Tooltip content={toggleTooltip}>
+            {toggleDisabled ? (
+              <span className="tooltip-anchor">
+                <button
+                  type="button"
+                  className="scout-active-toggle"
+                  disabled
+                  onDoubleClick={stop}
+                  onClick={stop}
+                  aria-label={toggleTooltip}
+                  aria-pressed={false}
+                />
+              </span>
+            ) : (
+              <button
+                type="button"
+                className={`scout-active-toggle${searched ? " is-active" : ""}`}
+                onDoubleClick={stop}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (needsUpgrade) {
+                    promptDatabaseUpgrade([database]);
+                    return;
+                  }
+                  toggleSearch([path], !searched);
+                  if (!searched) setActiveDatabase(path);
+                }}
+                aria-label={
+                  needsUpgrade
+                    ? `Upgrade ${database.name} to schema v4`
+                    : searched
+                      ? `Stop searching ${database.name}`
+                      : `Search ${database.name}`
                 }
-                toggleSearch([path], !searched);
-                if (!searched) setActiveDatabase(path);
-              }}
-              aria-label={
-                database.schemaStatus === "needs_upgrade"
-                  ? `Upgrade ${database.name} to schema v4`
-                  : searched
-                    ? `Stop searching ${database.name}`
-                    : `Search ${database.name}`
-              }
-              aria-pressed={searched}
-            >
-              {searched && <FaCheck aria-hidden="true" />}
-            </button>
+                aria-pressed={searched}
+              >
+                {searched && <FaCheck aria-hidden="true" />}
+              </button>
+            )}
           </Tooltip>
           {database.videoCount === 0 ? (
             <FiDatabase className="episode-panel-import-icon scene-scout-row-icon" aria-hidden="true" />
@@ -494,7 +531,9 @@ export function SceneScoutPanel() {
             className="episode-panel-episode-name"
             hoverTargetSelector=".episode-panel-row"
           />
-          {database.schemaStatus === "needs_upgrade" && (
+          {isUpgrading ? (
+            <span className="scout-schema-badge is-upgrade">Upgrading…</span>
+          ) : needsUpgrade ? (
             <Tooltip
               content={`Uses schema v${database.schemaVersion ?? "?"}. Click to upgrade to v4.`}
             >
@@ -511,7 +550,13 @@ export function SceneScoutPanel() {
                 <span>v{database.schemaVersion ?? "?"}</span>
               </button>
             </Tooltip>
-          )}
+          ) : unsupportedNewer ? (
+            <Tooltip
+              content={`Unsupported schema v${database.schemaVersion ?? "?"} — created by a newer AMVerge version`}
+            >
+              <span className="scout-schema-badge is-unsupported">v{database.schemaVersion ?? "?"}</span>
+            </Tooltip>
+          ) : null}
           {pendingSyncs[path] && (
             <Tooltip
               content={
@@ -862,8 +907,15 @@ export function SceneScoutPanel() {
 
         const n = menu.paths.length;
         const single = n === 1 ? databases.find((d) => samePath(d.path, menu.paths[0])) ?? null : null;
-        const toAdd = menu.paths.filter((p) => !inSearch(p));
-        const allActive = toAdd.length === 0;
+        const singleReady = single ? isScoutDatabaseReady(single) : false;
+        const singleUpgrading = single ? upgradingPaths.some((p) => samePath(p, single.path)) : false;
+        const singleNeedsUpgrade = single?.schemaStatus === "needs_upgrade" && !singleUpgrading;
+        const readyPaths = menu.paths.filter((p) => {
+          const db = databases.find((d) => samePath(d.path, p));
+          return db ? isScoutDatabaseReady(db) : true;
+        });
+        const toAdd = readyPaths.filter((p) => !inSearch(p));
+        const allActive = readyPaths.length > 0 && toAdd.length === 0;
         return (
           <ContextMenu
             id="scene-scout-database"
@@ -872,7 +924,7 @@ export function SceneScoutPanel() {
             onClose={close}
             className="scene-scout-db-menu"
           >
-            {single && single.schemaStatus === "needs_upgrade" && (
+            {singleNeedsUpgrade && single && (
               <button
                 type="button"
                 className="episode-context-menu-item"
@@ -885,7 +937,7 @@ export function SceneScoutPanel() {
                 Upgrade to v4
               </button>
             )}
-            {single && single.schemaStatus !== "needs_upgrade" && (
+            {single && singleReady && (
               <button
                 type="button"
                 className="episode-context-menu-item"
@@ -902,8 +954,9 @@ export function SceneScoutPanel() {
             <button
               type="button"
               className="episode-context-menu-item"
+              disabled={readyPaths.length === 0}
               onClick={() => {
-                toggleSearch(menu.paths, !allActive);
+                toggleSearch(readyPaths, !allActive);
                 close();
               }}
             >

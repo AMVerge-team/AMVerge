@@ -28,6 +28,7 @@ export function SceneScoutHero() {
   const searching = useSceneScoutStore((s) => s.searching);
   const storeError = useSceneScoutStore((s) => s.error);
   const addToSearch = useSceneScoutStore((s) => s.addToSearch);
+  const openedDatabase = useSceneScoutStore((s) => s.openedDatabase);
   const setActiveDatabase = useSceneScoutStore((s) => s.setActiveDatabase);
   const highlighted = useSceneScoutStore((s) => s.highlightedDatabases);
   const setHighlighted = useSceneScoutStore((s) => s.setHighlightedDatabases);
@@ -56,11 +57,16 @@ export function SceneScoutHero() {
   const inSearch = (path: string) => selectedDatabases.some((p) => samePath(p, path));
   const labelFor = (path: string, fallback: string) => displayNames[path] ?? fallback;
 
-  // add videos goes to the collection outlined in the sidebar. Nothing outlined means they have not
-  // picked one, and the button sends them to create one instead of guessing a target
+  // prefer the highlighted collection, falling back to opened/selected/first ready collection
   const readyDatabases = databases.filter(isScoutDatabaseReady);
   const highlightedReady = highlighted.length > 0 && readyDatabases.some((d) => samePath(d.path, highlighted[0]));
-  const addTarget = highlightedReady ? highlighted[0] : null;
+  const openedReady = Boolean(openedDatabase && readyDatabases.some((d) => samePath(d.path, openedDatabase)));
+  const selectedReady = selectedDatabases.find((p) => readyDatabases.some((d) => samePath(d.path, p))) ?? null;
+  const addTarget = highlightedReady
+    ? highlighted[0]
+    : openedReady
+      ? openedDatabase
+      : selectedReady ?? readyDatabases[0]?.path ?? null;
   const addTargetName = addTarget
     ? labelFor(addTarget, databases.find((d) => samePath(d.path, addTarget))?.name ?? t("hero.databaseFallback"))
     : null;

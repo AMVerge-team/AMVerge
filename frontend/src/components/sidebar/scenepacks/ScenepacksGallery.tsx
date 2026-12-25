@@ -13,13 +13,15 @@ import type { ScenepackEntry } from "../../../types/domain";
 
 function PackCoverCollage({ pack }: { pack: ScenepackEntry }) {
   const customCover = imageThumbnail(pack.thumbnail);
-  if (customCover) {
+  const [brokenCover, setBrokenCover] = useState<string | null>(null);
+  if (customCover && brokenCover !== customCover) {
     return (
       <img
         className="sp-card-cover-single"
         src={mediaSrc(customCover)}
         alt=""
         loading="lazy"
+        onError={() => setBrokenCover(customCover)}
       />
     );
   }

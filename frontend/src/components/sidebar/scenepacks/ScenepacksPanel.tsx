@@ -3,12 +3,13 @@ import type React from "react";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { FaChevronRight, FaLayerGroup, FaFolderPlus, FaSortAlphaDown, FaSortAlphaUp, FaTrashAlt, FaSearch, FaTimes, FaSpinner, FaFolderOpen } from '../../icons/animated';
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import Tooltip from "../../common/Tooltip";
 import HoverMarqueeText from "../../common/HoverMarqueeText";
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { countPendingForPack, useScenepackPendingStore } from "../../../stores/scenepackPendingStore";
 import { revealScenepackStorage } from "../../../utils/scenepackStorage";
+import { mediaSrc } from "../../../utils/mediaSrc";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import { useUIStateStore } from "../../../stores/UIStore";
 import type { ScenepackEntry, ScenepackFolder } from "../../../types/domain";
@@ -85,6 +86,7 @@ export function ScenepacksPanel() {
   const [thumbnailModal, setThumbnailModal] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDelete | null>(null);
+  const [brokenCovers, setBrokenCovers] = useState<Set<string>>(() => new Set());
 
   const claimMenu = useContextMenuStore((s) => s.openContextMenu);
   const activeContextMenu = useContextMenuStore((s) => s.activeMenu);
@@ -421,6 +423,8 @@ export function ScenepacksPanel() {
     const isDrop = dropTarget?.kind === "episode" && dropTarget.episodeId === sp.id;
     const pendingCount = countPendingForPack(pending, sp.id);
     const cover = scenepackCover(sp);
+    const coverKey = cover ? `${sp.id}:${cover}` : null;
+    const showCover = Boolean(cover && coverKey && !brokenCovers.has(coverKey));
 
     return (
       <div
@@ -437,13 +441,18 @@ export function ScenepacksPanel() {
         }}
         onContextMenu={(e) => openItemMenu(e, sp.id, "scenepack")}
       >
-        {cover ? (
+        {showCover && cover && coverKey ? (
           <img
             className="scenepack-thumbnail"
-            src={convertFileSrc(cover)}
+            src={mediaSrc(cover)}
             draggable={false}
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = "none";
+            onError={() => {
+              setBrokenCovers((prev) => {
+                if (prev.has(coverKey)) return prev;
+                const next = new Set(prev);
+                next.add(coverKey);
+                return next;
+              });
             }}
           />
         ) : (
