@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { open } from "@tauri-apps/plugin-shell";
 import { FaChevronLeft, FaChevronRight, FaImage, FaPlay } from "react-icons/fa";
 import { FaArrowLeft, FaCalendarAlt, FaCheckCircle, FaDiscord, FaEdit, FaExternalLinkAlt, FaTrash, FaTrophy } from '../icons/animated';
 
+import { openSafeExternalUrl, parseSafeHttpsUrl } from "../../utils/safeUrl";
 import RichText from "./RichText";
 import { formatCooldown, useCooldown } from "./useCooldown";
 import {
@@ -35,8 +35,10 @@ export default function EventDetail({ event, onBack, onEdit, onDelete, preview =
   const editCooldown = useCooldown(editCooldownUntil);
   const ended = hasEnded(event);
   const status = statusLabel(event);
-  const coverSrc = event.thumbnailDataUrl || event.thumbnailUrl;
-  const videoSrc = event.announcementVideoUrl?.trim() || null;
+  const coverSrc = event.thumbnailDataUrl || parseSafeHttpsUrl(event.thumbnailUrl);
+  const videoSrc = parseSafeHttpsUrl(event.announcementVideoUrl);
+  const safeDiscordInviteUrl = parseSafeHttpsUrl(event.discordInviteUrl);
+  const safeHyettaUrl = parseSafeHttpsUrl(event.hyettaUrl);
   const hasBothMedia = Boolean(videoSrc && coverSrc);
   const [activeSlide, setActiveSlide] = useState<"video" | "image">(videoSrc ? "video" : "image");
 
@@ -48,7 +50,7 @@ export default function EventDetail({ event, onBack, onEdit, onDelete, preview =
 
   const handleJoin = () => {
     if (preview) return;
-    void open(event.discordInviteUrl);
+    void openSafeExternalUrl(safeDiscordInviteUrl);
   };
 
   return (
@@ -221,18 +223,18 @@ export default function EventDetail({ event, onBack, onEdit, onDelete, preview =
                   : "Edit"}
             </button>
           )}
-          {event.hyettaUrl && (
+          {safeHyettaUrl && (
             <button
               type="button"
               className="event-secondary-btn"
-              onClick={() => void open(event.hyettaUrl as string)}
+              onClick={() => void openSafeExternalUrl(safeHyettaUrl)}
               disabled={preview}
             >
               <FaExternalLinkAlt aria-hidden="true" /> View on Hyetta
             </button>
           )}
           {/* a hyetta group may have no discord */}
-          {(preview || event.discordInviteUrl) && (
+          {(preview || safeDiscordInviteUrl) && (
             <button
               type="button"
               className="event-join-btn"

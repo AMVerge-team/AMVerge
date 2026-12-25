@@ -12,11 +12,33 @@ import {
 
 export * from "./language";
 
+type LocaleModule = { default: Record<string, unknown> };
+type LocaleLoader = () => Promise<LocaleModule>;
 type Resources = Record<string, Record<string, Record<string, unknown>>>;
 
 // only English is eagerly bundled; non-English locales are lazy-loaded on demand
-const enModules = import.meta.glob<{ default: Record<string, unknown> }>("./locales/en/*.json", { eager: true });
-const lazyModules = import.meta.glob<{ default: Record<string, unknown> }>("./locales/*/*.json");
+const enModules = import.meta.glob<LocaleModule>("./locales/en/*.json", { eager: true });
+const lazyModules = import.meta.glob<LocaleModule>([
+    "./locales/*/*.json",
+    "!./locales/en/*.json",
+]);
+
+type NamespaceLoader = { ns: string; load: LocaleLoader };
+
+function buildLocaleLoaders(): Map<string, NamespaceLoader[]> {
+    const map = new Map<string, NamespaceLoader[]>();
+    for (const [path, load] of Object.entries(lazyModules)) {
+        const match = path.match(/\.\/locales\/([^/]+)\/([^/]+)\.json$/);
+        if (!match) continue;
+        const [, lang, ns] = match;
+        const list = map.get(lang) ?? [];
+        list.push({ ns, load });
+        map.set(lang, list);
+    }
+    return map;
+}
+
+const localeLoaders = buildLocaleLoaders();
 
 export function collectResources(): Resources {
     const resources: Resources = {};
@@ -34,31 +56,58 @@ export const NAMESPACES = Object.keys(resources.en ?? {});
 
 const loadedLanguages = new Set<string>(["en"]);
 const loadingLanguages = new Map<string, Promise<void>>();
+let cjkFontPromise: Promise<void> | null = null;
+let applySeq = 0;
 
-async function loadLocale(language: ResolvedLanguage): Promise<void> {
-    if (loadedLanguages.has(language)) return;
-    const inflight = loadingLanguages.get(language);
-    if (inflight) return inflight;
+export function hasLocaleLoader(language: ResolvedLanguage): boolean {
+    if (language === "en") return NAMESPACES.length > 0;
+    return (localeLoaders.get(language)?.length ?? 0) > 0;
+}
 
-    const prefix = `./locales/${language}/`;
-    const entries = Object.entries(lazyModules).filter(([path]) => path.startsWith(prefix));
+export function needsCjkFont(language: string): boolean {
+    return /^(zh|ja|ko)\b/i.test(language);
+}
 
-    const promise = (async () => {
-        await Promise.all(
-            entries.map(async ([path, loader]) => {
-                const match = path.match(/\.\/locales\/[^/]+\/([^/]+)\.json$/);
-                if (!match) return;
-                const mod = await loader();
-                i18n.addResourceBundle(language, match[1], mod.default, true, true);
-            })
-        );
-        loadedLanguages.add(language);
-    })().finally(() => {
-        loadingLanguages.delete(language);
-    });
+export function ensureLocaleFont(language: ResolvedLanguage): Promise<void> {
+    if (!needsCjkFont(language)) return Promise.resolve();
+    if (!cjkFontPromise) {
+        cjkFontPromise = import("@fontsource-variable/noto-sans-sc")
+            .then(() => undefined)
+            .catch((err) => {
+                cjkFontPromise = null;
+                console.warn("[i18n] could not load CJK variable font", err);
+            });
+    }
+    return cjkFontPromise;
+}
 
-    loadingLanguages.set(language, promise);
-    return promise;
+export async function loadLocaleResources(language: ResolvedLanguage): Promise<void> {
+    if (language === "en" || loadedLanguages.has(language)) return;
+    const existing = loadingLanguages.get(language);
+    if (existing) return existing;
+
+    const entries = localeLoaders.get(language);
+    if (!entries?.length) return;
+
+    const pending = Promise.all(
+        entries.map(async ({ ns, load }) => {
+            const mod = await load();
+            const data = mod.default;
+            (resources[language] ??= {})[ns] = data;
+            if (i18n.isInitialized) {
+                i18n.addResourceBundle(language, ns, data, true, true);
+            }
+        }),
+    )
+        .then(() => {
+            loadedLanguages.add(language);
+        })
+        .finally(() => {
+            loadingLanguages.delete(language);
+        });
+
+    loadingLanguages.set(language, pending);
+    return pending;
 }
 
 type LanguageState = {
@@ -78,13 +127,26 @@ export const useLanguageStore = create<LanguageState>((set) => ({
     },
 }));
 
-async function applyLanguage(language: ResolvedLanguage) {
+export async function applyLanguage(language: ResolvedLanguage): Promise<void> {
+    const seq = ++applySeq;
     if (typeof document !== "undefined") document.documentElement.lang = language;
-    await loadLocale(language);
+    try {
+        await Promise.all([loadLocaleResources(language), ensureLocaleFont(language)]);
+    } catch (err) {
+        console.warn(`[i18n] failed to load locale "${language}", falling back to English`, err);
+        return;
+    }
+    if (seq !== applySeq) return;
     if (i18n.language !== language) await i18n.changeLanguage(language);
 }
 
 let initialized = false;
+let i18nReadyPromise: Promise<void> = Promise.resolve();
+
+/** awaits initial non-English locale/font load so the first rendered frame never flashes English */
+export function waitForI18n(): Promise<void> {
+    return i18nReadyPromise;
+}
 
 /** runs before the first render so the first frame is already in the right language */
 export function initI18n() {
@@ -115,9 +177,7 @@ export function initI18n() {
         react: { useSuspense: false },
     });
 
-    if (language !== "en") {
-        void applyLanguage(language);
-    }
+    i18nReadyPromise = language === "en" ? Promise.resolve() : applyLanguage(language);
 
     return i18n;
 }
