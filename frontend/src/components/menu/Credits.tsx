@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-shell";
 import { FaHeart, FaGithub, FaCodeBranch, FaGlobe } from "../icons/animated";
 import { logScopedError } from "../../utils/errorHandling";
+import { openSafeExternalUrl, parseSafeHttpsUrl } from "../../utils/safeUrl";
 
 type GithubContributor = {
   login: string;
@@ -136,7 +136,7 @@ export default function Credits() {
               <button
                 type="button"
                 className="info-tour-link"
-                onClick={() => void open("https://github.com/AMVerge-team/AMVerge/graphs/contributors")}
+                onClick={() => void openSafeExternalUrl("https://github.com/AMVerge-team/AMVerge/graphs/contributors")}
               >
                 {t("menu:about.community.github")}</button>
               .
@@ -145,28 +145,32 @@ export default function Credits() {
             <p className="about-card-text">{t("release202:contributorsLoading")}</p>
           ) : (
             <div className="credits-team-grid">
-              {contributors.map((member) => (
+              {contributors.map((member) => {
+                const safeAvatarUrl = parseSafeHttpsUrl(member.avatarUrl);
+                return (
                 <div
                   key={member.login}
                   className="credits-member-card"
-                  onClick={() => void open(member.htmlUrl)}
+                  onClick={() => void openSafeExternalUrl(member.htmlUrl, ["github.com"])}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      void open(member.htmlUrl);
+                      void openSafeExternalUrl(member.htmlUrl, ["github.com"]);
                     }
                   }}
                   role="button"
                   tabIndex={0}
                 >
-                  <img
-                    className="member-avatar"
-                    src={member.avatarUrl}
-                    alt={member.login}
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
-                  />
+                  {safeAvatarUrl && (
+                    <img
+                      className="member-avatar"
+                      src={safeAvatarUrl}
+                      alt={member.login}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
                   <div className="member-info">
                     <span className="member-name">{member.login}</span>
                     <span className="member-role">
@@ -174,7 +178,8 @@ export default function Credits() {
                     </span>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -192,7 +197,7 @@ export default function Credits() {
               className="about-link-btn github"
               onClick={(e) => {
                 e.preventDefault();
-                void open("https://github.com/AMVerge-team/AMVerge");
+                void openSafeExternalUrl("https://github.com/AMVerge-team/AMVerge");
               }}
             >
               <FaGithub style={{ marginRight: 8, fontSize: "1.1rem" }} />
@@ -209,7 +214,7 @@ export default function Credits() {
             <button
               type="button"
               className="credits-translators-link"
-              onClick={() => void open("https://amverge.app/translate")}
+              onClick={() => void openSafeExternalUrl("https://amverge.app/translate")}
             >
               {t("credits.helpTranslate")}
             </button>
@@ -229,12 +234,13 @@ export default function Credits() {
                     });
               const meta = localeLabel ? `${localeLabel} · ${linesLabel}` : linesLabel;
 
+              const safeTranslatorAvatar = parseSafeHttpsUrl(translator.avatarUrl);
               return (
                 <div key={translator.name} className="credits-translator-pill">
-                  {translator.avatarUrl && (
+                  {safeTranslatorAvatar && (
                     <img
                       className="translator-avatar"
-                      src={translator.avatarUrl}
+                      src={safeTranslatorAvatar}
                       alt={translator.name}
                       onError={(e) => {
                         e.currentTarget.style.display = "none";

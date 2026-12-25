@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "connect-src ipc: http://ipc.localhost https://*.r2.cloudflarestorage.com; media-src 'self' asset: http://asset.localhost https: blob:",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' asset: http://asset.localhost https://asset.localhost https: data: blob:; media-src 'self' asset: http://asset.localhost https://asset.localhost https: blob:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost asset: http://asset.localhost https://asset.localhost blob: https://*.r2.cloudflarestorage.com https://api.github.com https://api.imgur.com https://tsukyio.com https://amverge.tsukyio.com; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'",
       "dangerousDisableAssetCspModification": ["style-src"],
       "assetProtocol": {
         "enable": true,
@@ -30,9 +30,11 @@
             "**",
             "$HOME/**/*",
             "$APPDATA/**/*",
-            "$LOCALDATA/**/*"
+            "$LOCALDATA/**/*",
+            "$APPCACHE/**/*",
+            "$TEMP/**/*"
           ],
-          "requireLiteralLeadingDot": false
+          "requireLiteralLeadingDot": true
         }
       }
     }

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { open } from "@tauri-apps/plugin-shell";
 import {
   FaCalendarAlt,
   FaCalendarPlus,
@@ -17,6 +16,7 @@ import {
 
 import { askNotice } from "../../features/notice/notice";
 import { useEventsStore } from "../../stores/eventsStore";
+import { openSafeExternalUrl, parseSafeHttpsUrl } from "../../utils/safeUrl";
 import DeleteEventModal from "./DeleteEventModal";
 import RichText from "./RichText";
 import {
@@ -69,6 +69,7 @@ export default function EventDetailPane() {
     const toIcsDate = (iso: string) =>
       new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
     const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, "\\$&");
+    const safeInviteForIcs = parseSafeHttpsUrl(ev.discordInviteUrl);
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -80,7 +81,7 @@ export default function EventDetailPane() {
       `DTEND:${toIcsDate(ev.endsAt)}`,
       `SUMMARY:${esc(ev.title)}`,
       ...(ev.description ? [`DESCRIPTION:${esc(ev.description)}`] : []),
-      ...(ev.discordInviteUrl ? [`URL:${ev.discordInviteUrl}`] : []),
+      ...(safeInviteForIcs ? [`URL:${safeInviteForIcs}`] : []),
       "END:VEVENT",
       "END:VCALENDAR",
     ].join("\r\n");
@@ -139,7 +140,7 @@ export default function EventDetailPane() {
   };
 
   if (!detailEvent) {
-    const featCover = featuredEvent?.thumbnailDataUrl || featuredEvent?.thumbnailUrl;
+    const featCover = featuredEvent?.thumbnailDataUrl || parseSafeHttpsUrl(featuredEvent?.thumbnailUrl);
     return (
       <div className="ev-inspector is-empty">
         <div className="ev-inspector-empty-top">
@@ -187,8 +188,9 @@ export default function EventDetailPane() {
     );
   }
 
-  const coverSrc = detailEvent.thumbnailDataUrl || detailEvent.thumbnailUrl;
-  const videoSrc = detailEvent.announcementVideoUrl?.trim() || null;
+  const coverSrc = detailEvent.thumbnailDataUrl || parseSafeHttpsUrl(detailEvent.thumbnailUrl);
+  const videoSrc = parseSafeHttpsUrl(detailEvent.announcementVideoUrl);
+  const safeDiscordInviteUrl = parseSafeHttpsUrl(detailEvent.discordInviteUrl);
   const status = statusLabel(detailEvent);
   const countdown = countdownLabel(detailEvent);
   const isOwn = Boolean(profile?.id) && detailEvent.hostDiscordId === profile?.id;
@@ -283,19 +285,19 @@ export default function EventDetailPane() {
 
         {/* Inline action buttons right below content (no giant empty gap) */}
         <div className="ev-inspector-actions">
-          {detailEvent.discordInviteUrl && (
+          {safeDiscordInviteUrl && (
             <div className="ev-inspector-primary-row">
               <button
                 type="button"
                 className="ev-inspector-discord-btn"
-                onClick={() => void open(detailEvent.discordInviteUrl)}
+                onClick={() => void openSafeExternalUrl(safeDiscordInviteUrl)}
               >
                 <FaDiscord aria-hidden="true" /> Join on Discord
               </button>
               <button
                 type="button"
                 className={`ev-inspector-icon-btn${copiedInvite ? " is-copied" : ""}`}
-                onClick={() => void copyDiscordInvite(detailEvent.discordInviteUrl)}
+                onClick={() => void copyDiscordInvite(safeDiscordInviteUrl)}
                 title={copiedInvite ? "Copied!" : "Copy Discord invite"}
                 aria-label={copiedInvite ? "Copied!" : "Copy Discord invite"}
               >
