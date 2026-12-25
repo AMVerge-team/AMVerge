@@ -7,7 +7,6 @@ import PreviewAllToggle from "../common/PreviewAllToggle";
 import { SelectionCount } from "../clipsGrid/SelectionCount";
 import { isScoutDatabaseReady, samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { AddEpisodeButton } from "./AddEpisodeButton";
-import { ScoutError } from "./ScoutError";
 import { heroFlipPending } from "../../features/sceneScout/heroTransition";
 import { ScoutInfoButton } from "./ScoutInfoButton";
 import { ScoutModeTabs } from "./ScoutModeTabs";
@@ -29,7 +28,6 @@ export function SceneScoutToolbar() {
   const showHero = useSceneScoutStore((s) => s.showHero);
   const loading = useSceneScoutStore((s) => s.loading);
   const openQueueModal = useSceneScoutStore((s) => s.openQueueModal);
-  const storeError = useSceneScoutStore((s) => s.error);
 
   // padded so the row ends at the grid's edge instead of running under the preview pane
   const clearOfPreview = usePreviewPaneClearance();
@@ -94,11 +92,6 @@ export function SceneScoutToolbar() {
 
           <PreviewAllToggle />
           <SelectionCount />
-
-          {/* inline, so the row keeps home's height and the preview pane never shifts */}
-          {storeError && (
-            <ScoutError message={storeError} className="events-error scene-scout-toolbar-error" />
-          )}
         </div>
       </div>
     </main>

@@ -1295,16 +1295,57 @@
     container-type: size;
 }
 
+/* full-width inline error below the search field or above the flow player, never cramped in the 1-line toolbar */
+.scene-scout-view-error {
+    flex: none;
+    padding: 0 15px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.scene-scout-view-error .scout-error {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    overflow: visible;
+}
+
+.scene-scout-view-error .scout-error-text {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.scene-scout-view-error .scout-error-more {
+    flex: 0 0 auto;
+    margin-left: 0;
+    white-space: nowrap;
+}
+
+.scene-scout-flow-error {
+    padding-top: 6px;
+}
+
 /* label + video as one piece: the largest that fits, so the label rides along with the video */
 .scene-scout-flow-player-box {
     display: flex;
     flex-direction: column;
     gap: 6px;
     width: min(100cqw, (100cqh - var(--flow-label-height)) * 16 / 9);
+    max-height: 100%;
+    min-height: 0;
 }
 
 /* fixed calibri, never the user's chosen app font */
 .scene-scout-flow-player-role {
+    flex: none;
     font-family: var(--ui-font);
     font-size-adjust: none;
     color: var(--accent);
@@ -1315,12 +1356,13 @@
     line-height: 13px;
 }
 
-/* 16:9 at the box's width, so the border always hugs the video */
-/* min-height 0: an aspect-ratio box still grows to fit its content, so a 4:3 clip made it taller than its room,
-   and the bottom-anchored player then pushed the extra off the top where it can't be scrolled to */
+/* definite 16:9 height derived from the size container so non-16:9 videos inside VideoPlayer
+   never expand vertically and shove the label up behind the toolbar */
 .scene-scout-flow-player-frame {
     position: relative;
     width: 100%;
+    height: min(calc(100cqh - var(--flow-label-height)), calc(100cqw * 9 / 16));
+    max-height: calc(100cqh - var(--flow-label-height));
     aspect-ratio: 16 / 9;
     min-height: 0;
     border-radius: 12px;
@@ -1573,8 +1615,13 @@ body.scene-scout-resizing {
     transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.scout-active-toggle:hover {
+.scout-active-toggle:hover:not(:disabled) {
     border-color: var(--accent);
+}
+
+.scout-active-toggle:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
 }
 
 .scout-active-toggle.is-active {

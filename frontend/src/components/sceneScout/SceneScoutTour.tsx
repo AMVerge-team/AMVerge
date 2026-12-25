@@ -21,6 +21,7 @@ export function SceneScoutTour() {
   const tutorialCreateCollection = useSceneScoutStore((s) => s.tutorialCreateCollection);
   const tutorialAddSampleVideos = useSceneScoutStore((s) => s.tutorialAddSampleVideos);
   const runSearch = useSceneScoutStore((s) => s.runSearch);
+  const setFocusedClip = useAppStateStore((s) => s.setFocusedClip);
   const setFocusedClipId = useAppStateStore((s) => s.setFocusedClipId);
 
   const focusedClipId = useAppStateStore((s) => s.focusedClipId);
@@ -176,7 +177,11 @@ export function SceneScoutTour() {
         title: "4. Hover & Click to Preview",
         onNext: () => {
           const first = useSceneScoutStore.getState().results[0];
-          if (first) setFocusedClipId(hitToClipItem(first, 0).id);
+          if (first) {
+            const item = hitToClipItem(first, 0);
+            setFocusedClip(item.src);
+            setFocusedClipId(item.id);
+          }
         },
         body: (
           <>

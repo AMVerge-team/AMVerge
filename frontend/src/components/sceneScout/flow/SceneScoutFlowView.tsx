@@ -8,6 +8,7 @@ import { ImportIcon } from "../../icons/ToolbarIcons";
 import { pickFlowClip } from "../../../features/sceneScout/pickFlowClip";
 import { useSceneScoutStore } from "../../../stores/sceneScoutStore";
 import { useUIStateStore } from "../../../stores/UIStore";
+import { ScoutError } from "../ScoutError";
 import { FlowPlayer } from "./FlowPlayer";
 
 /** the clip and the grid each keep at least this much height while dragging the bar */
@@ -18,6 +19,7 @@ const MIN_GRID_PX = 160;
 export function SceneScoutFlowView() {
   const { t } = useTranslation("scout");
   const flowFrom = useSceneScoutStore((s) => s.flowFrom);
+  const flowError = useSceneScoutStore((s) => s.flowError);
   const noDatabase = useSceneScoutStore((s) => s.selectedDatabases.length === 0);
   const startFlowSearch = useSceneScoutStore((s) => s.startFlowSearch);
   const playerHeight = useUIStateStore((s) => s.flowPlayerHeightPx);
@@ -65,6 +67,12 @@ export function SceneScoutFlowView() {
 
   return (
     <div ref={viewRef} className="scene-scout-view scene-scout-flow-view">
+      {flowError && (
+        <div className="scene-scout-view-error scene-scout-flow-error">
+          <ScoutError message={flowError} />
+        </div>
+      )}
+
       <div ref={inputRef} className="scene-scout-flow-input" style={{ height: playerHeight }}>
         <FlowPlayer
           source={flowFrom}

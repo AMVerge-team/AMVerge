@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { FaImage } from '../../icons/animated';
 
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
+import { mediaSrc } from "../../../utils/mediaSrc";
 import { useEscapeToClose } from "../../common/useEscapeToClose";
 
 const ACCEPTED = ["png", "jpg", "jpeg", "webp", "gif"];
@@ -27,6 +28,7 @@ export default function ScenepackThumbnailModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [brokenPreview, setBrokenPreview] = useState<string | null>(null);
   const unlistenRef = useRef<(() => void) | null>(null);
 
   useEscapeToClose(onClose);
@@ -109,12 +111,13 @@ export default function ScenepackThumbnailModal({
           onClick={browse}
           disabled={busy}
         >
-          {currentThumbnail ? (
+          {currentThumbnail && brokenPreview !== currentThumbnail ? (
             <img
               className="scenepack-thumb-preview"
-              src={convertFileSrc(currentThumbnail)}
+              src={mediaSrc(currentThumbnail)}
               alt=""
               draggable={false}
+              onError={() => setBrokenPreview(currentThumbnail)}
             />
           ) : (
             <FaImage aria-hidden="true" className="scenepack-thumb-icon" />
