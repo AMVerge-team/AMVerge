@@ -358,6 +358,14 @@ export default function CharacterBuildModal() {
   }, [closeModal]);
 
   useEscapeToClose(() => {
+    if (coverPickerCharId) {
+      setCoverPickerCharId(null);
+      return;
+    }
+    if (anilistOpen) {
+      setAnilistOpen(false);
+      return;
+    }
     if (editingId) {
       setEditingId(null);
       return;
