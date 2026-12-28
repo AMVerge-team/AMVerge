@@ -603,6 +603,22 @@
     box-shadow: none;
 }
 
+@media (max-height: 640px) {
+    .export-panel {
+        margin-top: 8px;
+        padding: 12px 14px;
+        gap: 10px;
+    }
+
+    .export-header {
+        padding-bottom: 8px;
+    }
+
+    .export-main-button {
+        height: 36px;
+    }
+}
+
 @container previewContainer (min-width: 568px) {
     .export-panel {
         grid-template-columns: minmax(0, 1fr) 130px;
@@ -651,20 +667,4 @@
 .export-panel .custom-checkbox>.checkmark {
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.05);
-}
-
-@media (max-height: 640px) {
-    .export-panel {
-        margin-top: 8px;
-        padding: 12px 14px;
-        gap: 10px;
-    }
-
-    .export-header {
-        padding-bottom: 8px;
-    }
-
-    .export-main-button {
-        height: 36px;
-    }
 }

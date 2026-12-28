@@ -63,7 +63,7 @@ export default function FolderRow({
         },
       })}
       onContextMenu={(e) => openFolderContextMenu(folder.id, e)}
-      style={{ paddingLeft: `${8 + depth * 12}px` }}
+      style={{ paddingLeft: `${8 + Math.min(depth, 4) * 10}px` }}
     >
       <Tooltip
         content={folder.isExpanded ? t("episodePanel.row.collapseFolder") : t("episodePanel.row.expandFolder")}
