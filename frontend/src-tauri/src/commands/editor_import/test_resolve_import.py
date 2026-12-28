@@ -533,6 +533,146 @@ class ResolveImportUnitTests(unittest.TestCase):
         self.assertIn("2 of 3", res2["warning"])
         self.assertIn("Compound Clip", res2["warning"])
 
+    def test_index_clip_never_binds_mismatched_extra_path_when_file_path_present(self):
+        ep1 = os.path.abspath("/videos/ep01.mkv")
+        ep2 = os.path.abspath("/videos/ep02.mkv")
+        clip_ep1 = FakeMediaPoolItem(ep1, fps="24", frames=50000)
+        clip_ep2 = FakeMediaPoolItem(ep2, fps="24", frames=10000)
+        clip_no_path = FakeMediaPoolItem("", fps="24", frames=2400)
+
+        index = {}
+        ri.index_clip(index, clip_ep2)
+        # Even though clip_ep1 has more frames, its non-empty File Path differs from ep2.
+        ri.index_clip(index, clip_ep1, extra_path=ep2)
+        self.assertIs(ri.lookup_clip(index, ep1), clip_ep1)
+        self.assertIs(ri.lookup_clip(index, ep2), clip_ep2)
+
+        # When Resolve omits File Path on a 1-file import, extra_path fallback still binds.
+        ep3 = os.path.abspath("/videos/ep03.mkv")
+        ri.index_clip(index, clip_no_path, extra_path=ep3)
+        self.assertIs(ri.lookup_clip(index, ep3), clip_no_path)
+
+    def test_reordered_batch_import_maps_each_clip_to_its_own_episode(self):
+        ep1 = os.path.abspath("/videos/ep01.mkv")
+        ep2 = os.path.abspath("/videos/ep02.mkv")
+
+        class SortedBatchMediaPool(FakeMediaPool):
+            def ImportMedia(self, arg):
+                self.import_calls.append(arg)
+                paths = [x["FilePath"] if isinstance(x, dict) else x for x in arg]
+                created = self._add_paths(paths)
+                # Simulate Resolve returning clips sorted by bin/filename ([ep01, ep02])
+                # even when requested as [ep02, ep01].
+                return sorted(created, key=lambda c: c.file_path)
+
+        timeline = FakeTimeline(name="Edit 1", fps="24")
+        mp = SortedBatchMediaPool(
+            clip_metadata={
+                ep1: {"fps": "24", "frames": 50000},
+                ep2: {"fps": "24", "frames": 10000},
+            },
+            timeline=timeline,
+        )
+        project = FakeProject(mp, timeline=timeline)
+        resolve = FakeResolve(project, version=(20, 0, 0, 0, ""))
+
+        res = ri.run_import(
+            resolve,
+            {
+                "clips": [
+                    {"path": ep2, "startSec": 2.0, "endSec": 4.0},
+                    {"path": ep1, "startSec": 10.0, "endSec": 12.0},
+                ],
+                "appendToTimeline": True,
+                "compoundClip": False,
+            },
+            check_exists=False,
+        )
+
+        self.assertEqual(mp.import_calls, [[ep2, ep1]])
+        self.assertEqual(res["placedCount"], 2)
+        sent = mp.append_calls[0]
+        self.assertEqual(sent[0]["mediaPoolItem"].file_path, ep2)
+        self.assertEqual(sent[1]["mediaPoolItem"].file_path, ep1)
+        self.assertIsNot(sent[0]["mediaPoolItem"], sent[1]["mediaPoolItem"])
+
+    def test_partial_batch_import_retries_missing_and_reports_true_failures(self):
+        p1 = os.path.abspath("/videos/ep01.mkv")
+        p2 = os.path.abspath("/videos/ep02.mkv")
+
+        class PartialBatchMediaPool(FakeMediaPool):
+            def ImportMedia(self, arg):
+                self.import_calls.append(arg)
+                paths = [x["FilePath"] if isinstance(x, dict) else x for x in arg]
+                # Batch returns only p1 (drops p2 silently instead of failing the whole batch).
+                return self._add_paths(paths)
+
+        # Case 1: p2 fails batch AND per-file retries -> reported in failed & appendToTimeline=False.
+        mp = PartialBatchMediaPool(
+            clip_metadata={p1: {"fps": "24", "frames": 2400}},
+            fail_import_paths={p2},
+            timeline=FakeTimeline(name="Edit 1", fps="24"),
+        )
+        storage = FakeMediaStorage(mp, enabled=False)
+        project = FakeProject(mp, timeline=mp._timeline)
+        resolve = FakeResolve(project, version=(20, 0, 0, 0, ""), media_storage=storage)
+
+        res = ri.run_import(
+            resolve,
+            {
+                "clips": [{"path": p1}, {"path": p2}],
+                "appendToTimeline": False,
+            },
+            check_exists=False,
+        )
+        # Retried p2 individually via ImportMedia and MediaStorage after batch returned only [clip1].
+        self.assertIn([p2], mp.import_calls)
+        self.assertEqual(storage.calls, [[p2]])
+        self.assertEqual(res["placedCount"], 1)
+        self.assertEqual(res["requestedCount"], 2)
+        self.assertIsNotNone(res["warning"])
+        self.assertIn("1 of 2", res["warning"])
+
+        # Case 2: p2 is dropped by batch ImportMedia, then succeeds via per-file MediaStorage fallback.
+        class BatchOnlyDropsP2MediaPool(FakeMediaPool):
+            def ImportMedia(self, arg):
+                self.import_calls.append(arg)
+                paths = [x["FilePath"] if isinstance(x, dict) else x for x in arg]
+                allowed = [p for p in paths if p != p2]
+                return self._add_paths(allowed)
+
+        timeline2 = FakeTimeline(name="Edit 2", fps="24")
+        mp2 = BatchOnlyDropsP2MediaPool(
+            clip_metadata={
+                p1: {"fps": "24", "frames": 2400},
+                p2: {"fps": "24", "frames": 3600},
+            },
+            timeline=timeline2,
+        )
+        storage2 = FakeMediaStorage(mp2, enabled=True)
+        project2 = FakeProject(mp2, timeline=timeline2)
+        resolve2 = FakeResolve(project2, version=(20, 0, 0, 0, ""), media_storage=storage2)
+
+        res2 = ri.run_import(
+            resolve2,
+            {
+                "clips": [
+                    {"path": p1, "startSec": 1.0, "endSec": 2.0},
+                    {"path": p2, "startSec": 3.0, "endSec": 5.0},
+                ],
+                "appendToTimeline": True,
+                "compoundClip": False,
+            },
+            check_exists=False,
+        )
+        self.assertEqual(storage2.calls, [[p2]])
+        self.assertEqual(res2["placedCount"], 2)
+        self.assertEqual(res2["requestedCount"], 2)
+        self.assertIsNone(res2["warning"])
+        sent2 = mp2.append_calls[0]
+        self.assertEqual(sent2[0]["mediaPoolItem"].file_path, p1)
+        self.assertEqual(sent2[1]["mediaPoolItem"].file_path, p2)
+
 
 if __name__ == "__main__":
     unittest.main()

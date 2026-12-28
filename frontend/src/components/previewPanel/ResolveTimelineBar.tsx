@@ -58,7 +58,8 @@ export function ResolveTimelineBar({ hasSelectedClips, selectedCount }: ResolveT
 
     const activePage = useUIStateStore.getState().activePage;
     const { clips, selectedClips, selectedClipsByEpisode } = useAppStateStore.getState();
-    const { episodes } = useEpisodePanelRuntimeStore.getState();
+    const { episodes, openedEpisodeId: openedEpisodeIdAtStart } =
+      useEpisodePanelRuntimeStore.getState();
     const { scenepacks, openedScenepackId } = useScenepacksStore.getState();
     const openedScenepack = openedScenepackId
       ? scenepacks.find((sp) => sp.id === openedScenepackId) ?? null
@@ -74,6 +75,20 @@ export function ResolveTimelineBar({ hasSelectedClips, selectedCount }: ResolveT
     });
     const specs = pickedClips.flatMap(clipResolveSpecs);
     if (specs.length === 0) return;
+
+    const sentClipIds = new Set(pickedClips.map((c) => c.id));
+    const sentByEpisode = new Map<string, Set<string>>();
+    if (activePage === "home") {
+      for (const ep of episodes) {
+        const ids = selectedClipsByEpisode[ep.id];
+        if (!ids || ids.length === 0) continue;
+        const idSet = new Set(ids);
+        const matched = ep.clips.filter((c) => idSet.has(c.id)).map((c) => c.id);
+        if (matched.length > 0) {
+          sentByEpisode.set(ep.id, new Set(matched));
+        }
+      }
+    }
 
     if (findRemoteResolveUrl(specs)) {
       setFeedback({ kind: "error", text: t("export.resolveRemoteUnsupported") });
@@ -154,12 +169,33 @@ export function ResolveTimelineBar({ hasSelectedClips, selectedCount }: ResolveT
         scheduleFeedbackClear(SUCCESS_FEEDBACK_MS);
       }
 
-      // Only clear selection when every requested clip landed on the timeline.
-      if (!isPartial) {
-        if (activePage === "home") {
-          useAppStateStore.getState().clearAllEpisodeSelections();
-        } else {
-          useAppStateStore.getState().setSelectedClips(new Set());
+      // Only clear selection when every requested clip landed on the timeline,
+      // the user is still on the originating page, and only remove the sent IDs.
+      if (!isPartial && useUIStateStore.getState().activePage === activePage) {
+        if (activePage === "home" && sentByEpisode.size > 0) {
+          for (const [epId, sentIds] of sentByEpisode) {
+            const store = useAppStateStore.getState();
+            const currentIds = store.selectedClipsByEpisode[epId];
+            if (!currentIds || currentIds.length === 0) continue;
+            const remaining = currentIds.filter((id) => !sentIds.has(id));
+            if (remaining.length !== currentIds.length) {
+              store.setEpisodeSelection(epId, remaining);
+            }
+          }
+        } else if (
+          (activePage !== "home" ||
+            useEpisodePanelRuntimeStore.getState().openedEpisodeId === openedEpisodeIdAtStart) &&
+          (activePage !== "scenepacks" ||
+            useScenepacksStore.getState().openedScenepackId === openedScenepackId)
+        ) {
+          const store = useAppStateStore.getState();
+          const remaining = new Set<string>();
+          for (const id of store.selectedClips) {
+            if (!sentClipIds.has(id)) remaining.add(id);
+          }
+          if (remaining.size !== store.selectedClips.size) {
+            store.setSelectedClips(remaining);
+          }
         }
       }
     } catch (err) {

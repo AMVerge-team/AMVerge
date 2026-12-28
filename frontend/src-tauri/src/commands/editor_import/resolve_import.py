@@ -154,7 +154,15 @@ def index_clip(index, clip, extra_path=None):
     if not clip or not is_source_media_clip(clip):
         return
     new_frames = clip_total_frames(clip) or 0
-    for p in (clip_file_path(clip), extra_path):
+    actual_path = clip_file_path(clip)
+    actual_keys = path_keys(actual_path)
+    paths_to_index = [actual_path]
+    if extra_path:
+        extra_keys = path_keys(extra_path)
+        # Never bind extra_path when Resolve already reports a different File Path.
+        if not actual_keys or any(k in actual_keys for k in extra_keys):
+            paths_to_index.append(extra_path)
+    for p in paths_to_index:
         for key in path_keys(p):
             if not key:
                 continue
@@ -202,12 +210,40 @@ def _try_media_storage_import(resolve, paths):
         return []
 
 
+def _import_single_path(resolve, media_pool, path):
+    one = _as_list(media_pool.ImportMedia([path]))
+    if not one:
+        one = _try_media_storage_import(resolve, [path])
+    if not one:
+        one = _as_list(media_pool.ImportMedia([{"FilePath": path}]))
+    return one
+
+
 def import_media(resolve, media_pool, paths):
     """Import paths into the Media Pool via ImportMedia (with MediaStorage and
-    clip-info fallbacks, then per-file retry so one bad file cannot sink the
-    batch). Returns (imported_pairs, failed_paths)."""
+    clip-info fallbacks, then per-file retry for any requested paths still
+    missing from the Media Pool so one bad file cannot sink a batch and
+    reordered batch returns never mis-map paths). Returns (imported_pairs,
+    failed_paths)."""
     if not paths:
         return [], []
+
+    if len(paths) == 1:
+        p = paths[0]
+        one = _import_single_path(resolve, media_pool, p)
+        if not one:
+            return [], [p]
+        known = {}
+        if len(one) == 1:
+            pairs = [(p, one[0])]
+            index_clip(known, one[0], extra_path=p)
+        else:
+            pairs = [(None, clip) for clip in one]
+            for clip in one:
+                index_clip(known, clip)
+        if lookup_clip(known, p) is None:
+            return pairs, [p]
+        return pairs, []
 
     imported = _as_list(media_pool.ImportMedia(paths))
     if not imported:
@@ -215,23 +251,32 @@ def import_media(resolve, media_pool, paths):
     if not imported:
         imported = _as_list(media_pool.ImportMedia([{"FilePath": p} for p in paths]))
 
-    if imported:
-        pairs = []
-        if len(imported) == len(paths):
-            pairs = list(zip(paths, imported))
-        else:
-            pairs = [(None, clip) for clip in imported]
+    # Never zip multi-path batch results positionally: Resolve may return clips
+    # in bin/filename order rather than input order.
+    pairs = [(None, clip) for clip in imported]
+
+    known = clips_by_path(media_pool)
+    for clip in imported:
+        index_clip(known, clip)
+
+    missing = [p for p in paths if lookup_clip(known, p) is None]
+    if not missing:
         return pairs, []
 
-    pairs = []
     failed = []
-    for p in paths:
-        one = _as_list(media_pool.ImportMedia([p]))
+    for p in missing:
+        one = _import_single_path(resolve, media_pool, p)
         if not one:
-            one = _try_media_storage_import(resolve, [p])
-        if one:
+            failed.append(p)
+            continue
+        if len(one) == 1:
             pairs.append((p, one[0]))
+            index_clip(known, one[0], extra_path=p)
         else:
+            for clip in one:
+                pairs.append((None, clip))
+                index_clip(known, clip)
+        if lookup_clip(known, p) is None:
             failed.append(p)
     return pairs, failed
 
@@ -582,7 +627,18 @@ def run_import(resolve, config, check_exists=True):
     append_to_timeline = bool(config.get("appendToTimeline", True))
     if not append_to_timeline:
         imported_count = len(unique_paths) - len(failed)
-        msg = "Imported %d clip(s) into the DaVinci Resolve media pool." % imported_count
+        warning = None
+        if failed:
+            warning = (
+                "Imported %d of %d clip(s) into the DaVinci Resolve media pool; %d clip(s) could not be imported."
+                % (imported_count, len(unique_paths), len(failed))
+            )
+            msg = "Imported %d of %d clip(s) into the DaVinci Resolve media pool." % (
+                imported_count,
+                len(unique_paths),
+            )
+        else:
+            msg = "Imported %d clip(s) into the DaVinci Resolve media pool." % imported_count
         return {
             "placedCount": imported_count,
             "requestedCount": len(unique_paths),
@@ -590,7 +646,7 @@ def run_import(resolve, config, check_exists=True):
             "timelineCreated": False,
             "compoundCreated": False,
             "compoundName": None,
-            "warning": None,
+            "warning": warning,
             "message": msg,
         }
 

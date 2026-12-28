@@ -412,4 +412,198 @@ describe("ResolveTimelineBar", () => {
     expect([...useAppStateStore.getState().selectedClips]).toEqual(["ep1_1", "ep1_2"]);
     expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({ ep1: ["ep1_1", "ep1_2"] });
   });
+
+  it("does not wipe Home selection when a Scenepacks Resolve import finishes after switching pages", async () => {
+    const spClip = makeSceneClip({ id: "sp_1", episodeId: undefined, startSec: 5, endSec: 9 });
+    const homeClip = makeSceneClip({ id: "ep1_1", episodeId: "ep1", startSec: 10, endSec: 14 });
+    const ep1: EpisodeEntry = {
+      id: "ep1",
+      displayName: "Episode 01.mkv",
+      videoPath: "/videos/ep01.mkv",
+      folderId: null,
+      importedAt: 1,
+      clips: [homeClip],
+    };
+
+    useUIStateStore.setState({ activePage: "scenepacks" });
+    useEpisodePanelRuntimeStore.setState({ episodes: [ep1], openedEpisodeId: "ep1" });
+    useScenepacksStore.setState({
+      scenepacks: [{ id: "pack-1", name: "Action", folderId: null, createdAt: 1, clips: [] }],
+      openedScenepackId: "pack-1",
+      activeTargetScenepackId: null,
+    });
+    useAppStateStore.setState({
+      clips: [spClip],
+      selectedClips: new Set(["sp_1"]),
+      selectedClipsByEpisode: {},
+    });
+
+    let resolveIpc!: (value: unknown) => void;
+    mockIPC(
+      () =>
+        new Promise((resolve) => {
+          resolveIpc = resolve;
+        })
+    );
+
+    await act(async () => {
+      root.render(createElement(ResolveTimelineBar, { hasSelectedClips: true, selectedCount: 1 }));
+    });
+
+    await act(async () => {
+      (container.querySelector(".resolve-timeline-btn") as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+
+    // While Resolve is launching/importing, switch to Home and select an episode clip.
+    useUIStateStore.setState({ activePage: "home" });
+    useAppStateStore.setState({
+      clips: [homeClip],
+      selectedClips: new Set(["ep1_1"]),
+      selectedClipsByEpisode: { ep1: ["ep1_1"] },
+    });
+
+    await act(async () => {
+      resolveIpc({
+        placedCount: 1,
+        requestedCount: 1,
+        timelineName: "Main Edit",
+        timelineCreated: false,
+        compoundCreated: false,
+        compoundName: null,
+        warning: null,
+        message: "Sent 1 clip(s)",
+      });
+      await Promise.resolve();
+    });
+
+    expect([...useAppStateStore.getState().selectedClips]).toEqual(["ep1_1"]);
+    expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({ ep1: ["ep1_1"] });
+  });
+
+  it("removes only sent clip IDs on completion and preserves newly added selections while in flight", async () => {
+    const ep1Clip1 = makeSceneClip({ id: "ep1_1", episodeId: "ep1", startSec: 10, endSec: 14 });
+    const ep1Clip2 = makeSceneClip({ id: "ep1_2", episodeId: "ep1", startSec: 20, endSec: 24 });
+    const ep2Clip1 = makeSceneClip({
+      id: "ep2_1",
+      episodeId: "ep2",
+      originalPath: "/videos/ep02.mkv",
+      startSec: 2,
+      endSec: 5,
+    });
+    const ep1: EpisodeEntry = {
+      id: "ep1",
+      displayName: "Episode 01.mkv",
+      videoPath: "/videos/ep01.mkv",
+      folderId: null,
+      importedAt: 1,
+      clips: [ep1Clip1, ep1Clip2],
+    };
+    const ep2: EpisodeEntry = {
+      id: "ep2",
+      displayName: "Episode 02.mkv",
+      videoPath: "/videos/ep02.mkv",
+      folderId: null,
+      importedAt: 2,
+      clips: [ep2Clip1],
+    };
+
+    useUIStateStore.setState({ activePage: "home" });
+    useEpisodePanelRuntimeStore.setState({ episodes: [ep1, ep2], openedEpisodeId: "ep1" });
+    useAppStateStore.setState({
+      clips: ep1.clips,
+      selectedClips: new Set(["ep1_1"]),
+      selectedClipsByEpisode: { ep1: ["ep1_1"] },
+    });
+
+    let resolveHomeIpc!: (value: unknown) => void;
+    mockIPC(
+      () =>
+        new Promise((resolve) => {
+          resolveHomeIpc = resolve;
+        })
+    );
+
+    await act(async () => {
+      root.render(createElement(ResolveTimelineBar, { hasSelectedClips: true, selectedCount: 1 }));
+    });
+
+    await act(async () => {
+      (container.querySelector(".resolve-timeline-btn") as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+
+    // User selects another clip on ep1 and one on ep2 while Resolve is still working.
+    useAppStateStore.setState({
+      selectedClips: new Set(["ep1_1", "ep1_2"]),
+      selectedClipsByEpisode: { ep1: ["ep1_1", "ep1_2"], ep2: ["ep2_1"] },
+    });
+
+    await act(async () => {
+      resolveHomeIpc({
+        placedCount: 1,
+        requestedCount: 1,
+        timelineName: "Main Edit",
+        timelineCreated: false,
+        compoundCreated: false,
+        compoundName: null,
+        warning: null,
+        message: "Sent 1 clip(s)",
+      });
+      await Promise.resolve();
+    });
+
+    expect([...useAppStateStore.getState().selectedClips]).toEqual(["ep1_2"]);
+    expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({
+      ep1: ["ep1_2"],
+      ep2: ["ep2_1"],
+    });
+
+    // Same guarantee on Scenepacks: newly selected clip survives when earlier send finishes.
+    const sp1 = makeSceneClip({ id: "sp_1", episodeId: undefined, startSec: 1, endSec: 4 });
+    const sp2 = makeSceneClip({ id: "sp_2", episodeId: undefined, startSec: 6, endSec: 9 });
+    useUIStateStore.setState({ activePage: "scenepacks" });
+    useScenepacksStore.setState({
+      scenepacks: [{ id: "pack-1", name: "Action", folderId: null, createdAt: 1, clips: [] }],
+      openedScenepackId: "pack-1",
+      activeTargetScenepackId: null,
+    });
+    useAppStateStore.setState({
+      clips: [sp1, sp2],
+      selectedClips: new Set(["sp_1"]),
+      selectedClipsByEpisode: { ep1: ["ep1_2"] },
+    });
+
+    let resolveSpIpc!: (value: unknown) => void;
+    mockIPC(
+      () =>
+        new Promise((resolve) => {
+          resolveSpIpc = resolve;
+        })
+    );
+
+    await act(async () => {
+      (container.querySelector(".resolve-timeline-btn") as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+
+    useAppStateStore.setState({ selectedClips: new Set(["sp_1", "sp_2"]) });
+
+    await act(async () => {
+      resolveSpIpc({
+        placedCount: 1,
+        requestedCount: 1,
+        timelineName: "Main Edit",
+        timelineCreated: false,
+        compoundCreated: false,
+        compoundName: null,
+        warning: null,
+        message: "Sent 1 clip(s)",
+      });
+      await Promise.resolve();
+    });
+
+    expect([...useAppStateStore.getState().selectedClips]).toEqual(["sp_2"]);
+    expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({ ep1: ["ep1_2"] });
+  });
 });
