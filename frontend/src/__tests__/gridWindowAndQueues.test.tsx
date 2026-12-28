@@ -40,6 +40,7 @@ import ClipsContainer from "../components/clipsGrid/ClipsContainer";
 import { LazyClip } from "../components/clipsGrid/LazyClip";
 import ScenepacksPage from "../pages/ScenepacksPage";
 import SceneScoutPage from "../pages/SceneScoutPage";
+import { useSceneScoutStore } from "../stores/sceneScoutStore";
 import { clearScoutThumbCache, useScoutThumbnailQueue } from "../features/sceneScout/useScoutThumbnailQueue";
 import type { ClipItem, EpisodeEntry } from "../types/domain";
 
@@ -143,6 +144,12 @@ describe("AMV-3 grid window, page unmount, single-clip download, and preview que
     useScenePreviewStore.getState().reset();
     useWebpLoadingStore.getState().reset();
     useWebpLoadingStore.setState({ pausedEpisodeId: null });
+    useSceneScoutStore.setState({
+      mode: "search",
+      results: [],
+      flowResults: [],
+      heroDismissed: true,
+    });
     useCharacterStore.setState({
       resultsByScope: {},
       checkedScopes: {},
@@ -346,6 +353,128 @@ describe("AMV-3 grid window, page unmount, single-clip download, and preview que
 
       expect(useAppStateStore.getState().clips).toEqual(epB.clips);
       expect(useAppStateStore.getState().importToken).toBe("epB:200");
+      expect(useAppStateStore.getState().clipsOwnerPage).toBe("home");
+    });
+
+    it("clears foreign Scenepacks clips when episode storage is cleared (openedEpisodeId becomes null)", () => {
+      const epA = makeEpisode("epA", 2, 100);
+      useEpisodePanelRuntimeStore.setState({ episodes: [epA], openedEpisodeId: "epA" });
+      useAppStateStore.setState({
+        clips: epA.clips,
+        importedVideoPath: epA.videoPath,
+        importToken: "epA:100",
+        clipsOwnerPage: "home",
+      });
+      useScenepacksStore.setState({
+        openedScenepackId: "sp1",
+        scenepacks: [
+          {
+            id: "sp1",
+            name: "Pack 1",
+            folderId: null,
+            createdAt: 1,
+            clips: [
+              {
+                episodeId: "epA",
+                sceneIndex: 0,
+                input: "/pack/clip0.mp4",
+                clipPath: "/pack/clip0.mp4",
+                thumbnail: "/pack/thumb0.jpg",
+              },
+            ],
+          },
+        ],
+      });
+      useUIStateStore.setState({ activePage: "scenepacks", toursSeen: { scenepacks: true } });
+
+      const root = createRoot(container!);
+      act(() => {
+        root.render(createElement(ScenepacksPage));
+      });
+      expect(useAppStateStore.getState().clips.map((c) => c.id)).toEqual(["sp1_0"]);
+      expect(useAppStateStore.getState().clipsOwnerPage).toBe("scenepacks");
+
+      // simulate Settings -> Storage -> Clear Episode Storage while on Scenepacks, then focusing/selecting a pack clip
+      act(() => {
+        useEpisodePanelRuntimeStore.setState({ episodes: [], openedEpisodeId: null });
+        useAppStateStore.setState({
+          focusedClip: "/pack/clip0.mp4",
+          focusedClipId: "sp1_0",
+          selectedClips: new Set(["sp1_0"]),
+        });
+      });
+
+      act(() => {
+        useUIStateStore.setState({ activePage: "home" });
+        root.unmount();
+      });
+
+      const app = useAppStateStore.getState();
+      expect(app.clips).toEqual([]);
+      expect(app.importedVideoPath).toBeNull();
+      expect(app.focusedClip).toBeNull();
+      expect(app.focusedClipId).toBeNull();
+      expect([...app.selectedClips]).toEqual([]);
+      expect(app.clipsOwnerPage).toBe("home");
+    });
+
+    it("clears foreign SceneScout clips when episode storage is cleared (openedEpisodeId becomes null)", () => {
+      const epA = makeEpisode("epA", 2, 100);
+      useEpisodePanelRuntimeStore.setState({ episodes: [epA], openedEpisodeId: "epA" });
+      useAppStateStore.setState({
+        clips: epA.clips,
+        importedVideoPath: epA.videoPath,
+        importToken: "epA:100",
+        clipsOwnerPage: "home",
+      });
+      useSceneScoutStore.setState({
+        mode: "search",
+        heroDismissed: true,
+        results: [
+          {
+            database: "show.scoutdb",
+            score: 0.9,
+            videoPath: "/videos/scout.mkv",
+            sceneIndex: 0,
+            startMs: 1000,
+            endMs: 4000,
+            startSec: 1,
+            endSec: 4,
+            thumbnailB64: "AAAA",
+          } as never,
+        ],
+      });
+      useUIStateStore.setState({ activePage: "sceneScout", sceneScoutTourSeen: true });
+
+      const root = createRoot(container!);
+      act(() => {
+        root.render(createElement(SceneScoutPage));
+      });
+      expect(useAppStateStore.getState().clips.length).toBe(1);
+      expect(useAppStateStore.getState().clipsOwnerPage).toBe("sceneScout");
+
+      // clear episode storage while on Scene Scout, then return to Home
+      act(() => {
+        useEpisodePanelRuntimeStore.setState({ episodes: [], openedEpisodeId: null });
+        useAppStateStore.setState({
+          focusedClip: "/videos/scout.mkv",
+          focusedClipId: useAppStateStore.getState().clips[0].id,
+          selectedClips: new Set([useAppStateStore.getState().clips[0].id]),
+        });
+      });
+
+      act(() => {
+        useUIStateStore.setState({ activePage: "home" });
+        root.unmount();
+      });
+
+      const app = useAppStateStore.getState();
+      expect(app.clips).toEqual([]);
+      expect(app.importedVideoPath).toBeNull();
+      expect(app.focusedClip).toBeNull();
+      expect(app.focusedClipId).toBeNull();
+      expect([...app.selectedClips]).toEqual([]);
+      expect(app.clipsOwnerPage).toBe("home");
     });
   });
 
@@ -932,6 +1061,406 @@ describe("AMV-3 grid window, page unmount, single-clip download, and preview que
       });
     });
 
+    it("stops Home's local webpQueue when hiding or clearing openedEpisodeId without wiping another page's stores", async () => {
+      const batchCalls: Array<Array<{ sceneId: string }>> = [];
+      let resolveBatch1!: (value: unknown) => void;
+
+      mockIPC((cmd, args) => {
+        if (cmd === "generate_scene_webp_batch") {
+          const jobs = (args as { jobs: Array<{ sceneId: string }> }).jobs;
+          batchCalls.push(jobs);
+          if (batchCalls.length === 1) {
+            return new Promise((res) => {
+              resolveBatch1 = res;
+            });
+          }
+          return {
+            items: jobs.map((j) => ({ sceneId: j.sceneId, path: `/cache/${j.sceneId}.webp`, cached: false })),
+          };
+        }
+        if (cmd === "lookup_scene_webp_cache_batch") {
+          return { items: [] };
+        }
+        return null;
+      }, { shouldMockEvents: true });
+
+      const origRaf = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) =>
+        window.setTimeout(() => cb(0), 0)) as typeof requestAnimationFrame;
+
+      try {
+        // 24 clips guarantees multiple batches (visible batch size is 16)
+        const ep = { ...makeEpisode("epWebp", 24, 100), importMethod: "webp_files" as const };
+        useEpisodePanelRuntimeStore.setState({ episodes: [ep], openedEpisodeId: "epWebp" });
+        useAppStateStore.setState({ clips: ep.clips, importToken: "epWebp:100", clipsOwnerPage: "home" });
+        useUIStateStore.setState({ activePage: "home" });
+
+        const root = createRoot(container!);
+        await act(async () => {
+          root.render(createElement(ClipsContainer, { active: true }));
+          await flushMicrotasks(10);
+        });
+
+        expect(batchCalls.length).toBe(1);
+
+        // leave Home for Scenepacks while batch 1 is still in flight; Scenepacks writes its own stores
+        await act(async () => {
+          useUIStateStore.setState({ activePage: "scenepacks" });
+          useScenePreviewStore.getState().setAnimated("sp1_0", "/cache/sp1_0.webp");
+          useWebpLoadingStore.getState().setProgress(3, 1);
+          await flushMicrotasks(6);
+        });
+
+        // clear openedEpisodeId while hidden: must stop locally without wiping Scenepacks's stores
+        await act(async () => {
+          useEpisodePanelRuntimeStore.setState({ episodes: [], openedEpisodeId: null });
+          await flushMicrotasks(6);
+        });
+
+        // late resolution of Home's in-flight batch 1 must NOT dispatch batch 2 or touch shared stores
+        await act(async () => {
+          resolveBatch1({
+            items: batchCalls[0].map((j) => ({
+              sceneId: j.sceneId,
+              path: `/cache/${j.sceneId}.webp`,
+              cached: false,
+            })),
+          });
+          await new Promise((r) => setTimeout(r, 30));
+          await flushMicrotasks(10);
+        });
+
+        expect(batchCalls.length).toBe(1);
+        expect(useScenePreviewStore.getState().animatedByClipId).toEqual({
+          sp1_0: "/cache/sp1_0.webp",
+        });
+        expect(useWebpLoadingStore.getState().total).toBe(3);
+        expect(useWebpLoadingStore.getState().done).toBe(1);
+
+        act(() => {
+          root.unmount();
+        });
+      } finally {
+        globalThis.requestAnimationFrame = origRaf;
+      }
+    });
+
+    it("clears Home's own webp loading progress when switching to a page without ClipsContainer and does not stick on return", async () => {
+      const batchCalls: Array<Array<{ sceneId: string }>> = [];
+      let resolveBatch1!: (value: unknown) => void;
+
+      mockIPC((cmd, args) => {
+        if (cmd === "generate_scene_webp_batch") {
+          const jobs = (args as { jobs: Array<{ sceneId: string }> }).jobs;
+          batchCalls.push(jobs);
+          return new Promise((res) => {
+            resolveBatch1 = res;
+          });
+        }
+        if (cmd === "lookup_scene_webp_cache_batch") {
+          return { items: [] };
+        }
+        return null;
+      }, { shouldMockEvents: true });
+
+      const origRaf = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) =>
+        window.setTimeout(() => cb(0), 0)) as typeof requestAnimationFrame;
+
+      try {
+        // 1 clip -> single in-flight batch covers the whole episode
+        const ep = { ...makeEpisode("epEvents", 1, 100), importMethod: "webp_files" as const };
+        useEpisodePanelRuntimeStore.setState({ episodes: [ep], openedEpisodeId: "epEvents" });
+        useAppStateStore.setState({ clips: ep.clips, importToken: "epEvents:100", clipsOwnerPage: "home" });
+        useUIStateStore.setState({ activePage: "home" });
+
+        const root = createRoot(container!);
+        await act(async () => {
+          root.render(createElement(ClipsContainer, { active: true }));
+          await new Promise((r) => setTimeout(r, 20));
+        });
+
+        expect(batchCalls.length).toBe(1);
+        expect(useWebpLoadingStore.getState().total).toBe(1);
+        expect(useWebpLoadingStore.getState().done).toBe(0);
+
+        // switch to Events (no ClipsContainer mounts) -> Home's own progress must clear instead of freezing
+        await act(async () => {
+          useUIStateStore.setState({ activePage: "events" });
+          await new Promise((r) => setTimeout(r, 20));
+        });
+        expect(useWebpLoadingStore.getState().total).toBe(0);
+        expect(useWebpLoadingStore.getState().done).toBe(0);
+
+        // batch finishes while hidden -> cached locally in cacheRef, still doesn't touch loading store
+        await act(async () => {
+          resolveBatch1({
+            items: batchCalls[0].map((j) => ({
+              sceneId: j.sceneId,
+              path: `/cache/${j.sceneId}.webp`,
+              cached: false,
+            })),
+          });
+          await new Promise((r) => setTimeout(r, 20));
+        });
+        expect(useWebpLoadingStore.getState().total).toBe(0);
+
+        // return to Home -> cached clip republishes from cacheRef without re-dispatching or sticking progress
+        await act(async () => {
+          useUIStateStore.setState({ activePage: "home" });
+          await new Promise((r) => setTimeout(r, 20));
+        });
+        expect(batchCalls.length).toBe(1);
+        expect(useWebpLoadingStore.getState().total).toBe(0);
+        expect(useWebpLoadingStore.getState().done).toBe(0);
+        expect(useScenePreviewStore.getState().animatedByClipId["epEvents_scene_0"]).toBe(
+          "/cache/epEvents_scene_0::animated.webp"
+        );
+
+        act(() => {
+          root.unmount();
+        });
+      } finally {
+        globalThis.requestAnimationFrame = origRaf;
+      }
+    });
+
+    it("publishes re-demanded clips and settles loading progress when returning to Home before a pre-hide batch resolves", async () => {
+      const batchCalls: Array<Array<{ sceneId: string }>> = [];
+      let resolveBatch2!: (value: unknown) => void;
+
+      mockIPC((cmd, args) => {
+        if (cmd === "generate_scene_webp_batch") {
+          const jobs = (args as { jobs: Array<{ sceneId: string }> }).jobs;
+          batchCalls.push(jobs);
+          // Batch 1 is the first synchronous clip; Batch 2 holds the remaining visible batch (16 clips)
+          if (batchCalls.length === 2) {
+            return new Promise((res) => {
+              resolveBatch2 = res;
+            });
+          }
+          return {
+            items: jobs.map((j) => ({ sceneId: j.sceneId, path: `/cache/${j.sceneId}.webp`, cached: false })),
+          };
+        }
+        if (cmd === "lookup_scene_webp_cache_batch") {
+          return { items: [] };
+        }
+        return null;
+      }, { shouldMockEvents: true });
+
+      const origRaf = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) =>
+        window.setTimeout(() => cb(0), 0)) as typeof requestAnimationFrame;
+
+      try {
+        // 20 clips -> Batch 1 (1 clip), Batch 2 (16 clips, held deferred), Batch 3 (remaining 3 clips)
+        const ep = { ...makeEpisode("epReentry", 20, 100), importMethod: "webp_files" as const };
+        useEpisodePanelRuntimeStore.setState({ episodes: [ep], openedEpisodeId: "epReentry" });
+        useAppStateStore.setState({ clips: ep.clips, importToken: "epReentry:100", clipsOwnerPage: "home" });
+        useUIStateStore.setState({ activePage: "home" });
+
+        const root = createRoot(container!);
+        await act(async () => {
+          root.render(createElement(ClipsContainer, { active: true }));
+          await new Promise((r) => setTimeout(r, 20));
+        });
+        expect(batchCalls.length).toBe(2);
+        expect(batchCalls[1].length).toBe(16);
+
+        // leave Home while Batch 2 is in flight (stopWebpQueue bumps epoch & clears demandRef; Scenepacks resets scenePreviewStore)
+        await act(async () => {
+          useUIStateStore.setState({ activePage: "scenepacks" });
+          useScenePreviewStore.getState().reset();
+          await flushMicrotasks(6);
+        });
+
+        // return to Home BEFORE Batch 2 resolves (re-demands uncached clips while processingRef is still true)
+        await act(async () => {
+          useUIStateStore.setState({ activePage: "home" });
+          await new Promise((r) => setTimeout(r, 20));
+        });
+
+        // now Batch 2 resolves -> all 16 re-demanded clips must publish & settle, then Batch 3 finishes the rest
+        await act(async () => {
+          resolveBatch2({
+            items: batchCalls[1].map((j) => ({
+              sceneId: j.sceneId,
+              path: `/cache/${j.sceneId}.webp`,
+              cached: false,
+            })),
+          });
+          await new Promise((r) => setTimeout(r, 60));
+        });
+
+        const animated = useScenePreviewStore.getState().animatedByClipId;
+        for (let i = 0; i < 20; i++) {
+          expect(animated[`epReentry_scene_${i}`]).toBe(`/cache/epReentry_scene_${i}::animated.webp`);
+        }
+        expect(useWebpLoadingStore.getState().total).toBe(0);
+        expect(useWebpLoadingStore.getState().done).toBe(0);
+
+        act(() => {
+          root.unmount();
+        });
+      } finally {
+        globalThis.requestAnimationFrame = origRaf;
+      }
+    });
+
+    it("avoids 1-frame foreign clips/importToken commit, grid remount, scroll reset, and foreign WebP batches on return to Home", async () => {
+      const batchCalls: Array<Array<{ sceneId: string }>> = [];
+      mockIPC((cmd, args) => {
+        if (cmd === "generate_scene_webp_batch") {
+          const jobs = (args as { jobs: Array<{ sceneId: string }> }).jobs;
+          batchCalls.push(jobs);
+          return {
+            items: jobs.map((j) => ({ sceneId: j.sceneId, path: `/cache/${j.sceneId}.webp`, cached: false })),
+          };
+        }
+        if (cmd === "lookup_scene_webp_cache_batch") {
+          return { items: [] };
+        }
+        return null;
+      }, { shouldMockEvents: true });
+
+      const epA = { ...makeEpisode("epA", 3, 100), importMethod: "webp_files" as const };
+      useEpisodePanelRuntimeStore.setState({ episodes: [epA], openedEpisodeId: "epA" });
+      useAppStateStore.setState({
+        clips: epA.clips,
+        importedVideoPath: epA.videoPath,
+        importToken: "epA:100",
+        clipsOwnerPage: "home",
+      });
+      useScenepacksStore.setState({
+        openedScenepackId: "sp1",
+        scenepacks: [
+          {
+            id: "sp1",
+            name: "Pack 1",
+            folderId: null,
+            createdAt: 1,
+            clips: [
+              {
+                episodeId: "epOther",
+                sceneIndex: 0,
+                input: "/videos/other.mkv",
+                originalPath: "/videos/other.mkv",
+                startSec: 0,
+                endSec: 3,
+                thumbnail: "/cache/sp1_0.jpg",
+              },
+            ],
+          },
+        ],
+      });
+      useSceneScoutStore.setState({
+        mode: "search",
+        heroDismissed: true,
+        results: [
+          {
+            database: "show.scoutdb",
+            score: 0.95,
+            videoPath: "/videos/scout.mkv",
+            sceneIndex: 0,
+            startMs: 5000,
+            endMs: 8000,
+            startSec: 5,
+            endSec: 8,
+            thumbnailB64: "AAAA",
+          } as never,
+        ],
+      });
+      useUIStateStore.setState({
+        activePage: "home",
+        toursSeen: { scenepacks: true },
+        sceneScoutTourSeen: true,
+      });
+
+      function AppShellHarness() {
+        const activePage = useUIStateStore((s) => s.activePage);
+        return createElement(
+          "div",
+          null,
+          createElement(
+            "div",
+            { "data-testid": "home-shell", style: { display: activePage === "home" ? "contents" : "none" } },
+            createElement(ClipsContainer, { active: activePage === "home" })
+          ),
+          activePage === "scenepacks" ? createElement(ScenepacksPage) : null,
+          activePage === "sceneScout" ? createElement(SceneScoutPage) : null
+        );
+      }
+
+      const root = createRoot(container!);
+      await act(async () => {
+        root.render(createElement(AppShellHarness));
+        await flushMicrotasks(10);
+      });
+
+      const homeShell = container!.querySelector('[data-testid="home-shell"]') as HTMLElement;
+      const homeScroller = homeShell.querySelector(".clips-container") as HTMLElement;
+      const homeGridBefore = homeShell.querySelector(".clips-grid") as HTMLElement;
+      expect(homeGridBefore).toBeTruthy();
+
+      const scrollToSpy = vi.spyOn(homeScroller, "scrollTo");
+      act(() => {
+        homeScroller.scrollTop = 420;
+        homeScroller.dispatchEvent(new Event("scroll"));
+      });
+
+      // Home -> Scenepacks
+      await act(async () => {
+        useUIStateStore.setState({ activePage: "scenepacks" });
+        await flushMicrotasks(10);
+      });
+      expect(useAppStateStore.getState().clipsOwnerPage).toBe("scenepacks");
+
+      batchCalls.length = 0;
+      scrollToSpy.mockClear();
+
+      // Scenepacks -> Home (Home renders before ScenepacksPage passive cleanup runs)
+      await act(async () => {
+        useUIStateStore.setState({ activePage: "home" });
+        await flushMicrotasks(10);
+      });
+
+      const allRequestedSceneIdsFromSp = batchCalls.flatMap((b) => b.map((j) => j.sceneId));
+      expect(allRequestedSceneIdsFromSp.some((id) => id.startsWith("sp1_"))).toBe(false);
+      expect(homeShell.querySelector(".clips-grid")).toBe(homeGridBefore);
+      expect(scrollToSpy).not.toHaveBeenCalledWith({ top: 0 });
+      expect(homeScroller.scrollTop).toBe(420);
+      expect(useAppStateStore.getState().importToken).toBe("epA:100");
+      expect(useAppStateStore.getState().clipsOwnerPage).toBe("home");
+
+      // Home -> SceneScout -> Home
+      await act(async () => {
+        useUIStateStore.setState({ activePage: "sceneScout" });
+        await flushMicrotasks(10);
+      });
+      expect(useAppStateStore.getState().clipsOwnerPage).toBe("sceneScout");
+
+      batchCalls.length = 0;
+      scrollToSpy.mockClear();
+
+      await act(async () => {
+        useUIStateStore.setState({ activePage: "home" });
+        await flushMicrotasks(10);
+      });
+
+      const allRequestedSceneIdsFromScout = batchCalls.flatMap((b) => b.map((j) => j.sceneId));
+      expect(allRequestedSceneIdsFromScout.every((id) => id.startsWith("epA_"))).toBe(true);
+      expect(homeShell.querySelector(".clips-grid")).toBe(homeGridBefore);
+      expect(scrollToSpy).not.toHaveBeenCalledWith({ top: 0 });
+      expect(homeScroller.scrollTop).toBe(420);
+      expect(useAppStateStore.getState().importToken).toBe("epA:100");
+      expect(useAppStateStore.getState().clipsOwnerPage).toBe("home");
+
+      act(() => {
+        root.unmount();
+      });
+    });
+
     it("clears blocking character filter and stale pendingEpisodeJump targets cleanly", () => {
       const ep = makeEpisode("ep1", 3, 100);
       useEpisodePanelRuntimeStore.setState({ episodes: [ep], openedEpisodeId: "ep1" });
@@ -1203,6 +1732,78 @@ describe("AMV-3 grid window, page unmount, single-clip download, and preview que
         });
       } finally {
         globalThis.requestAnimationFrame = origRaf;
+      }
+    });
+
+    it("does not re-enqueue a failed null thumbnail while its pending rAF update awaits flush", async () => {
+      let extractCount = 0;
+      mockIPC((cmd) => {
+        if (cmd === "extract_scout_thumbnail_memory") {
+          extractCount += 1;
+          return null;
+        }
+        return null;
+      });
+
+      const queuedRafs: FrameRequestCallback[] = [];
+      const origRaf = globalThis.requestAnimationFrame;
+      const origCancelRaf = globalThis.cancelAnimationFrame;
+      globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+        queuedRafs.push(cb);
+        return queuedRafs.length;
+      }) as typeof requestAnimationFrame;
+      globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+
+      try {
+        useUIStateStore.setState({ activePage: "sceneScout" });
+        const initialClips = [
+          makeClip("ep1", 0, { id: "hit_fail", startSec: 12, scoutNeedsThumb: true, thumbnail: "" }),
+        ];
+        useAppStateStore.setState({
+          importToken: "scout_fail_1",
+          clips: initialClips,
+        });
+
+        function Harness() {
+          useScoutThumbnailQueue();
+          return null;
+        }
+
+        const root = createRoot(container!);
+        await act(async () => {
+          root.render(createElement(Harness));
+          await flushMicrotasks(10);
+        });
+
+        // extraction returned null -> scheduled in pendingUpdatesRef waiting for rAF, removed from inFlightRef
+        expect(extractCount).toBe(1);
+        expect(queuedRafs.length).toBe(1);
+
+        // clips array updates before rAF flushes (e.g. sibling linkLibraryClips patch)
+        await act(async () => {
+          useAppStateStore.setState({
+            clips: [{ ...initialClips[0] }],
+          });
+          await flushMicrotasks(10);
+        });
+
+        // must NOT have re-enqueued hit_fail while its null settlement is pending in pendingUpdatesRef
+        expect(extractCount).toBe(1);
+
+        // flushing rAF settles scoutNeedsThumb to false
+        await act(async () => {
+          queuedRafs.shift()?.(0);
+          await flushMicrotasks(6);
+        });
+        expect(useAppStateStore.getState().clips[0].scoutNeedsThumb).toBe(false);
+        expect(extractCount).toBe(1);
+
+        act(() => {
+          root.unmount();
+        });
+      } finally {
+        globalThis.requestAnimationFrame = origRaf;
+        globalThis.cancelAnimationFrame = origCancelRaf;
       }
     });
   });

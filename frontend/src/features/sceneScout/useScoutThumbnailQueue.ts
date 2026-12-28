@@ -158,7 +158,13 @@ export function useScoutThumbnailQueue(): void {
 
     for (const clip of clips) {
       if (!clip.scoutNeedsThumb) continue;
-      if (inFlightRef.current.get(clip.id) === epoch || queuedIdsRef.current.has(clip.id)) continue;
+      if (
+        inFlightRef.current.get(clip.id) === epoch ||
+        queuedIdsRef.current.has(clip.id) ||
+        pendingUpdatesRef.current.has(clip.id)
+      ) {
+        continue;
+      }
       const src = clip.originalPath || clip.src;
       const startSec = clip.startSec ?? 0;
       const cacheKey = scoutThumbCacheKey(src, startSec);

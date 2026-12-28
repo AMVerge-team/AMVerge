@@ -75,6 +75,7 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   const pendingLoadRef = useRef<Set<string>>(new Set());
   const loadTotalRef = useRef(0);
   const loadDoneRef = useRef(0);
+  const ownerRef = useRef<symbol>(Symbol("webpQueue"));
 
   // once per frame at most: app reads this counter, and scrolling a webp episode moves it for every tile
   const publishFrameRef = useRef<number | null>(null);
@@ -82,19 +83,32 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
     if (publishFrameRef.current !== null) return;
     publishFrameRef.current = requestAnimationFrame(() => {
       publishFrameRef.current = null;
-      useWebpLoadingStore.getState().setProgress(loadTotalRef.current, loadDoneRef.current);
+      useWebpLoadingStore.getState().setProgress(loadTotalRef.current, loadDoneRef.current, ownerRef.current);
     });
   }, []);
 
-  useEffect(
-    () => () => {
-      if (publishFrameRef.current !== null) {
-        cancelAnimationFrame(publishFrameRef.current);
-        publishFrameRef.current = null;
-      }
-    },
-    []
-  );
+  const clearLocalLoadProgress = useCallback(() => {
+    // a frame queued before stopping/resetting would republish stale counts over another page's store
+    if (publishFrameRef.current !== null) {
+      cancelAnimationFrame(publishFrameRef.current);
+      publishFrameRef.current = null;
+    }
+    pendingLoadRef.current.clear();
+    loadTotalRef.current = 0;
+    loadDoneRef.current = 0;
+  }, []);
+
+  const stopWebpQueue = useCallback(() => {
+    // stops this queue instance locally and clears only its own progress (never wiping another page's stores)
+    epochRef.current += 1;
+    demandRef.current.clear();
+    inFlightRef.current.clear();
+    inFlightSigRef.current.clear();
+    clearLocalLoadProgress();
+    useWebpLoadingStore.getState().clearProgressIfOwner(ownerRef.current);
+  }, [clearLocalLoadProgress]);
+
+  useEffect(() => () => stopWebpQueue(), [stopWebpQueue]);
 
   const markLoading = useCallback((demandKey: string) => {
     if (pendingLoadRef.current.has(demandKey)) return;
@@ -120,16 +134,9 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   }, [publishLoadProgress]);
 
   const resetLoadProgress = useCallback(() => {
-    // a frame queued before the reset would republish the old counts over it
-    if (publishFrameRef.current !== null) {
-      cancelAnimationFrame(publishFrameRef.current);
-      publishFrameRef.current = null;
-    }
-    pendingLoadRef.current.clear();
-    loadTotalRef.current = 0;
-    loadDoneRef.current = 0;
+    clearLocalLoadProgress();
     useWebpLoadingStore.getState().reset();
-  }, []);
+  }, [clearLocalLoadProgress]);
 
   const rememberWebp = useCallback((key: string, path: string, sig: string) => {
     const cache = cacheRef.current;
@@ -229,25 +236,31 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
             jobs: batch.map((demand) => demand.job),
           });
 
-          // a batch from before an episode switch is cached but not published
+          // a batch from before an episode switch or hide is cached locally; only publish if this epoch
+          // is still active or the active queue explicitly re-demanded that exact clip/range after re-entry
           const fresh = epoch === epochRef.current;
           for (const item of result.items ?? []) {
             // item.sceneId echoes back the demand key we sent
             const sentSig = sentSigs.get(item.sceneId);
             if (item.path && sentSig) {
               rememberWebp(item.sceneId, item.path, sentSig);
-              finishLoading(item.sceneId, true);
+              const currentDemand = demandRef.current.get(item.sceneId);
+              const reDemanded = Boolean(currentDemand && jobSignature(currentDemand.job) === sentSig);
               if (fresh) {
-                const currentDemand = demandRef.current.get(item.sceneId);
-                if (!currentDemand || jobSignature(currentDemand.job) === sentSig) {
+                finishLoading(item.sceneId, true);
+                if (!currentDemand || reDemanded) {
                   demandRef.current.delete(item.sceneId);
                   publishResult(item.sceneId, item.path);
                 }
+              } else if (reDemanded) {
+                finishLoading(item.sceneId, true);
+                demandRef.current.delete(item.sceneId);
+                publishResult(item.sceneId, item.path);
               }
             }
             if (item.error) {
-              finishLoading(item.sceneId, false);
               if (fresh) {
+                finishLoading(item.sceneId, false);
                 const currentDemand = demandRef.current.get(item.sceneId);
                 if (!currentDemand || !sentSig || jobSignature(currentDemand.job) === sentSig) {
                   demandRef.current.delete(item.sceneId);
@@ -263,10 +276,8 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
               if (!currentDemand || !sentSig || jobSignature(currentDemand.job) === sentSig) {
                 demandRef.current.delete(demand.demandKey);
               }
+              finishLoading(demand.demandKey, false);
             }
-          }
-          for (const demand of batch) {
-            finishLoading(demand.demandKey, false);
           }
         } finally {
           if (epoch === epochRef.current) {
@@ -464,13 +475,10 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
 
   const resetWebpQueue = useCallback(() => {
     // drops pending work but keeps cacheref (keys are unique clip ids with range signatures); epoch fences in-flight batches
-    epochRef.current += 1;
-    demandRef.current.clear();
-    inFlightRef.current.clear();
-    inFlightSigRef.current.clear();
+    stopWebpQueue();
     resetLoadProgress();
     useScenePreviewStore.getState().reset();
-  }, [resetLoadProgress]);
+  }, [resetLoadProgress, stopWebpQueue]);
 
   // resume picks up exactly the demands that piled up while paused
   useEffect(
@@ -513,6 +521,7 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
     reportWebpDemand,
     downgradeWebpDemand,
     primeFromDiskCache,
+    stopWebpQueue,
     resetWebpQueue,
   };
 }

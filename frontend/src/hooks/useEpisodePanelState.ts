@@ -43,9 +43,14 @@ export function openEpisodeById(
 	// fixed per episode import, not per open
 	appState.setImportToken(`${episodeId}:${selectedEpisode.importedAt ?? 0}`);
 
-	startTransition(() => {
-		appState.setClips(selectedEpisode.clips);
-	});
+	if (showHome && appState.clipsOwnerPage !== "home") {
+		// commit home clips and ownership synchronously so Home never paints a frame of foreign pack/scout clips
+		useAppStateStore.setState({ clips: selectedEpisode.clips, clipsOwnerPage: "home" });
+	} else {
+		startTransition(() => {
+			useAppStateStore.setState({ clips: selectedEpisode.clips, clipsOwnerPage: "home" });
+		});
+	}
 }
 
 /** reopens the episode the last session had open, on whatever page the app starts on */
