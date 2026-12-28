@@ -576,6 +576,7 @@
     font-weight: var(--font-weight-heading);
     letter-spacing: normal;
     line-height: 20px;
+    white-space: normal;
     display: flex;
     align-items: center;
     justify-content: center;
