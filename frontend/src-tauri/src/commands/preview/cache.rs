@@ -11,7 +11,7 @@ use crate::utils::logging::console_log;
 /// past this the least recently used previews are deleted
 const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_WEBP_CACHE_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_THUMB_CACHE_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_FILMSTRIP_CACHE_BYTES: u64 = 128 * 1024 * 1024;
 
 /// a temp file this old belongs to an encode that died, not one still running
 const STALE_TMP_AGE: Duration = Duration::from_secs(60 * 60);
@@ -34,16 +34,30 @@ pub(crate) fn preview_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn all_preview_cache_dirs(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
-    let mut dirs = vec![preview_cache_dir(app)?];
-    if let Ok(cache_root) = app.path().app_cache_dir() {
+/// Ephemeral preview cache directories cleared by `clear_preview_cache` and
+/// sized by `preview_cache_size`. Intentionally excludes `clip_thumbs` because
+/// `extract_clip_thumbnail` paths are persisted directly into `episodes.json`.
+fn all_preview_cache_dirs_for(
+    primary: PathBuf,
+    cache_root: Option<PathBuf>,
+    data_root: Option<PathBuf>,
+) -> Vec<PathBuf> {
+    let mut dirs = vec![primary];
+    if let Some(cache_root) = cache_root {
         dirs.push(cache_root.join("filmstrips"));
-        dirs.push(cache_root.join("clip_thumbs"));
     }
-    if let Ok(data_root) = app.path().app_data_dir() {
+    if let Some(data_root) = data_root {
         dirs.push(data_root.join("preview_webp_cache"));
     }
-    Ok(dirs)
+    dirs
+}
+
+fn all_preview_cache_dirs(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
+    Ok(all_preview_cache_dirs_for(
+        preview_cache_dir(app)?,
+        app.path().app_cache_dir().ok(),
+        app.path().app_data_dir().ok(),
+    ))
 }
 
 /// marks a cached preview as just used, so pruning keeps it longest
@@ -81,7 +95,8 @@ fn entries(dir: &Path) -> Vec<Entry> {
             let lossy = path.to_string_lossy();
             let in_progress = lossy.ends_with(".tmp.mp4")
                 || lossy.ends_with(".tmp.webp")
-                || lossy.ends_with(".tmp.jpg");
+                || lossy.ends_with(".tmp.jpg")
+                || lossy.ends_with(".concat.txt");
             Some(Entry { size: meta.len(), modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), path, in_progress })
         })
         .collect()
@@ -139,7 +154,6 @@ fn prune_dir_in_background(dir: PathBuf, max_bytes: u64, flag: &'static AtomicBo
 static PRUNING: AtomicBool = AtomicBool::new(false);
 static WEBP_PRUNING: AtomicBool = AtomicBool::new(false);
 static FILMSTRIP_PRUNING: AtomicBool = AtomicBool::new(false);
-static THUMB_PRUNING: AtomicBool = AtomicBool::new(false);
 
 /// prunes on a blocking thread without making the caller wait
 pub(crate) fn prune_in_background(app: &AppHandle) {
@@ -159,11 +173,16 @@ pub(crate) fn prune_webp_dir_in_background(dir: PathBuf) {
 }
 
 pub(crate) fn prune_filmstrips_in_background(dir: PathBuf) {
-    prune_dir_in_background(dir, MAX_THUMB_CACHE_BYTES, &FILMSTRIP_PRUNING);
+    prune_dir_in_background(dir, MAX_FILMSTRIP_CACHE_BYTES, &FILMSTRIP_PRUNING);
 }
 
-pub(crate) fn prune_clip_thumbs_in_background(dir: PathBuf) {
-    prune_dir_in_background(dir, MAX_THUMB_CACHE_BYTES, &THUMB_PRUNING);
+fn clear_cache_dirs(dirs: &[PathBuf]) -> u64 {
+    for dir in dirs {
+        for entry in entries(dir).into_iter().filter(|e| !e.in_progress) {
+            let _ = std::fs::remove_file(&entry.path);
+        }
+    }
+    dirs.iter().map(|d| total_size(d)).sum()
 }
 
 #[cfg(test)]
@@ -214,6 +233,78 @@ mod tests {
         });
         assert!(!TEST_FLAG.load(Ordering::Acquire));
     }
+
+    #[test]
+    fn preview_cache_dirs_exclude_persisted_clip_thumbs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache_root = tmp.path().join("cache");
+        let data_root = tmp.path().join("data");
+        let primary = cache_root.join("scene_range_previews");
+
+        let dirs = all_preview_cache_dirs_for(
+            primary.clone(),
+            Some(cache_root.clone()),
+            Some(data_root.clone()),
+        );
+        assert!(dirs.contains(&primary));
+        assert!(dirs.contains(&cache_root.join("filmstrips")));
+        assert!(dirs.contains(&data_root.join("preview_webp_cache")));
+        assert!(
+            !dirs.contains(&cache_root.join("clip_thumbs")),
+            "clip_thumbs holds persisted trimmed/split thumbnails and must never be bulk-cleared"
+        );
+    }
+
+    #[test]
+    fn clear_cache_dirs_spares_active_concat_and_tmp_and_keeps_clip_thumbs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache_root = tmp.path().join("cache");
+        let data_root = tmp.path().join("data");
+        let primary = cache_root.join("scene_range_previews");
+        let filmstrips = cache_root.join("filmstrips");
+        let clip_thumbs = cache_root.join("clip_thumbs");
+        let webp_cache = data_root.join("preview_webp_cache");
+
+        for d in [&primary, &filmstrips, &clip_thumbs, &webp_cache] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+
+        let finished_mp4 = file(&primary, "done.mp4", 120, 60);
+        let active_tmp_mp4 = file(&primary, "merged_abc.tmp.mp4", 64, 5);
+        let active_concat = file(&primary, "merged_abc.1234.concat.txt", 48, 5);
+        let finished_strip = file(&filmstrips, "fs_deadbeef.jpg", 90, 60);
+        let active_strip_tmp = file(&filmstrips, "fs_live.1.2.tmp.jpg", 32, 5);
+        let finished_webp = file(&webp_cache, "scene_1.webp", 200, 60);
+        let active_webp_tmp = file(&webp_cache, "scene_2.1.2.tmp.webp", 40, 5);
+        let persisted_thumb = file(&clip_thumbs, "th_trimmed.jpg", 80, 600);
+
+        let dirs = all_preview_cache_dirs_for(primary, Some(cache_root), Some(data_root));
+        let remaining = clear_cache_dirs(&dirs);
+
+        assert!(!finished_mp4.exists());
+        assert!(!finished_strip.exists());
+        assert!(!finished_webp.exists());
+        assert!(active_tmp_mp4.exists(), "in-flight .tmp.mp4 must survive clear");
+        assert!(active_concat.exists(), "active .concat.txt must survive clear");
+        assert!(active_strip_tmp.exists(), "in-flight .tmp.jpg must survive clear");
+        assert!(active_webp_tmp.exists(), "in-flight .tmp.webp must survive clear");
+        assert!(persisted_thumb.exists(), "persisted clip_thumbs must never be deleted");
+        assert_eq!(remaining, 64 + 48 + 32 + 40);
+    }
+
+    #[test]
+    fn prune_spares_fresh_concat_list_and_removes_stale_concat_list() {
+        let tmp = tempfile::tempdir().unwrap();
+        let active_concat = file(tmp.path(), "merged_live.1.concat.txt", 100, 10);
+        let stale_concat = file(tmp.path(), "merged_dead.2.concat.txt", 100, 2 * 60 * 60);
+        let old_mp4 = file(tmp.path(), "old.mp4", 100, 300);
+
+        prune(tmp.path(), 50);
+
+        assert!(active_concat.exists(), "active concat list must not be evicted");
+        assert!(!stale_concat.exists(), "stale concat list from crashed merge should be cleaned");
+        assert!(!old_mp4.exists(), "finished preview over cap should be evicted");
+    }
 }
 
 /// bytes the preview cache holds, for settings
@@ -229,14 +320,7 @@ pub async fn preview_cache_size(app: AppHandle) -> Result<u64, String> {
 #[tauri::command]
 pub async fn clear_preview_cache(app: AppHandle) -> Result<u64, String> {
     let dirs = all_preview_cache_dirs(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        for dir in &dirs {
-            for entry in entries(dir).into_iter().filter(|e| !e.in_progress) {
-                let _ = std::fs::remove_file(&entry.path);
-            }
-        }
-        dirs.iter().map(|d| total_size(d)).sum()
-    })
-    .await
-    .map_err(|e| format!("cache clear task failed: {e}"))
+    tauri::async_runtime::spawn_blocking(move || clear_cache_dirs(&dirs))
+        .await
+        .map_err(|e| format!("cache clear task failed: {e}"))
 }

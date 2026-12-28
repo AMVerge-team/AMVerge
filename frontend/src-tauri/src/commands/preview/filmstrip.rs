@@ -3,7 +3,7 @@ use std::process::Command;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
-use super::cache::{prune_clip_thumbs_in_background, prune_filmstrips_in_background};
+use super::cache::prune_filmstrips_in_background;
 use crate::utils::ffmpeg::resolve_bundled_tool;
 use crate::utils::process::{apply_no_window, output_bound};
 
@@ -341,7 +341,6 @@ pub async fn extract_clip_thumbnail(
     }
 
     publish_temp_file(&tmp_path, &out_path)?;
-    prune_clip_thumbs_in_background(cache_dir);
     Ok(out_path.to_string_lossy().to_string())
 }
 
