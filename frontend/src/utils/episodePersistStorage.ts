@@ -208,7 +208,9 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
   let written = new Map<string, StoredEpisode>();
   let pending: { name: string; value: StorageValue<S> } | null = null;
   let writing = false;
+  let activeRemoves = 0;
   let inFlightFlush: Promise<void> | null = null;
+  let inFlightRemove: Promise<void> | null = null;
   let cooldown: number | null = null;
   // incremented on removeItem so an in-flight write can never resurrect cleared episodes
   let generation = 0;
@@ -239,8 +241,16 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
     }
   };
 
+  const scheduleCooldown = () => {
+    if (cooldown !== null) return;
+    cooldown = window.setTimeout(() => {
+      cooldown = null;
+      void flush();
+    }, BURST_GAP_MS);
+  };
+
   const flush = async () => {
-    if (writing || !pending) return;
+    if (writing || activeRemoves > 0 || !pending) return;
     writing = true;
     const { name, value } = pending;
     pending = null;
@@ -254,12 +264,13 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
       } finally {
         writing = false;
         inFlightFlush = null;
-        // changes during the gap wait and go out together as the newest state
-        if (gen === generation) {
-          cooldown = window.setTimeout(() => {
-            cooldown = null;
+        if (activeRemoves === 0) {
+          if (gen === generation) {
+            // changes during the gap wait and go out together as the newest state
+            scheduleCooldown();
+          } else if (pending !== null) {
             void flush();
-          }, BURST_GAP_MS);
+          }
         }
       }
     })();
@@ -298,6 +309,7 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
     },
     removeItem: async (name) => {
       generation += 1;
+      activeRemoves += 1;
       if (cooldown !== null) {
         window.clearTimeout(cooldown);
         cooldown = null;
@@ -305,10 +317,28 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
       pending = null;
       lastList = undefined;
       written = new Map();
-      if (inFlightFlush) {
-        await inFlightFlush.catch(() => {});
+      const prevRemove = inFlightRemove;
+      const removeRun = (async () => {
+        if (prevRemove) {
+          await prevRemove.catch(() => {});
+        }
+        if (inFlightFlush) {
+          await inFlightFlush.catch(() => {});
+        }
+        await removeSplit(name);
+      })();
+      inFlightRemove = removeRun;
+      try {
+        await removeRun;
+      } finally {
+        activeRemoves -= 1;
+        if (activeRemoves === 0) {
+          inFlightRemove = null;
+          if (pending !== null && cooldown === null) {
+            void flush();
+          }
+        }
       }
-      await removeSplit(name);
     },
   };
 }

@@ -242,7 +242,11 @@ useEpisodePanelRuntimeStore.subscribe((state, prev) => {
 
 // a foreground job ending lets the background lane go on
 useAppStateStore.subscribe((state, prev) => {
-  if ((prev.activeOperation && !state.activeOperation) || (prev.bgProgress && !state.bgProgress)) {
+  if (
+    (prev.activeOperation && !state.activeOperation) ||
+    (prev.bgProgress && !state.bgProgress) ||
+    (prev.bgImportProgress && !state.bgImportProgress)
+  ) {
     void pump();
   }
 });

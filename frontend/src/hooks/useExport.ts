@@ -14,7 +14,7 @@ import {
 } from "../features/export/postPasses";
 import { pickPassTargets, type PassClipPicks } from "../features/export/passTargets";
 import { clipExportSpecs, needsReencodeProfile, separateExportNumbers, singleClipBaseName } from "../features/export/clipSpecs";
-import { isMergedClip } from "../features/clips/mergeClips";
+import { flattenLeafClips, isMergedClip } from "../features/clips/mergeClips";
 import { deliverExportedFiles } from "../features/export/deliverExports";
 import { claimProcess } from "../features/processes/singleProcess";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../features/export/remuxPolicy";
@@ -49,16 +49,29 @@ type Params = {
 };
 
 /** checks both global merge and any unified in-grid merged clips when global merge is off */
-function selectionNeedsReencodeProfile(
+export function selectionNeedsReencodeProfile(
   clips: ClipItem[],
   options: { workflow: string; codec: string } | null | undefined,
   mergeEnabled: boolean
 ): boolean {
-  if (needsReencodeProfile(clips, options, mergeEnabled)) return true;
-  if (!mergeEnabled) {
-    return clips.some((c) => isMergedClip(c) && needsReencodeProfile([c], options, true));
+  if (mergeEnabled) {
+    return needsReencodeProfile(clips.flatMap(flattenLeafClips), options, true);
   }
-  return false;
+  return clips.some((c) => isMergedClip(c) && needsReencodeProfile(flattenLeafClips(c), options, true));
+}
+
+function clearExportedSelection(
+  openedEpisodeAtStart: string | null,
+  pageAtStart: ReturnType<typeof useUIStateStore.getState>["activePage"]
+): void {
+  if (openedEpisodeAtStart) {
+    // clears selectedClipsByEpisode and only clears selectedClips if still on Home with that episode open
+    useAppStateStore.getState().clearEpisodeSelection(openedEpisodeAtStart);
+    return;
+  }
+  if (useUIStateStore.getState().activePage === pageAtStart) {
+    useAppStateStore.getState().setSelectedClips(new Set());
+  }
 }
 
 export function useExport({ onRPCUpdate }: Params) {
@@ -190,7 +203,8 @@ export function useExport({ onRPCUpdate }: Params) {
       mergeFileName: string | undefined,
       passes: PostExportPasses,
       picks: PassClipPicks,
-      openedEpisodeAtStart: string | null
+      openedEpisodeAtStart: string | null,
+      pageAtStart: ReturnType<typeof useUIStateStore.getState>["activePage"]
     ) => {
       const sep = pathSeparatorFor(dir);
       let stagingDir: string | null = null;
@@ -243,14 +257,7 @@ export function useExport({ onRPCUpdate }: Params) {
         if (openedEpisodeAtStart) {
           useEpisodePanelMetadataStore.getState().markEpisodeExported(openedEpisodeAtStart);
         }
-        if (
-          !openedEpisodeAtStart ||
-          useEpisodePanelRuntimeStore.getState().openedEpisodeId === openedEpisodeAtStart
-        ) {
-          useAppStateStore.getState().setSelectedClips(new Set());
-        } else {
-          useAppStateStore.getState().clearEpisodeSelection(openedEpisodeAtStart);
-        }
+        clearExportedSelection(openedEpisodeAtStart, pageAtStart);
         rpcFinished();
       } catch (err) {
         const videoPath = selected[0]?.originalPath || selected[0]?.src;
@@ -304,8 +311,9 @@ export function useExport({ onRPCUpdate }: Params) {
       if (!selection) return;
       const { picks, passes: passesSnapshot } = selection;
 
+      const pageAtStart = useUIStateStore.getState().activePage;
       const openedEpisodeAtStart =
-        useUIStateStore.getState().activePage === "home"
+        pageAtStart === "home"
           ? useEpisodePanelRuntimeStore.getState().openedEpisodeId
           : null;
 
@@ -317,7 +325,7 @@ export function useExport({ onRPCUpdate }: Params) {
         (kind) => picks[kind].size > 0 && picks[kind].size < selected.length
       );
       if (mergeEnabled && partialPass) {
-        await exportMergedWithPasses(selected, dir, mergeFileName, passesSnapshot, picks, openedEpisodeAtStart);
+        await exportMergedWithPasses(selected, dir, mergeFileName, passesSnapshot, picks, openedEpisodeAtStart, pageAtStart);
         return;
       }
 
@@ -390,14 +398,7 @@ export function useExport({ onRPCUpdate }: Params) {
         if (openedEpisodeAtStart) {
           useEpisodePanelMetadataStore.getState().markEpisodeExported(openedEpisodeAtStart);
         }
-        if (
-          !openedEpisodeAtStart ||
-          useEpisodePanelRuntimeStore.getState().openedEpisodeId === openedEpisodeAtStart
-        ) {
-          useAppStateStore.getState().setSelectedClips(new Set());
-        } else {
-          useAppStateStore.getState().clearEpisodeSelection(openedEpisodeAtStart);
-        }
+        clearExportedSelection(openedEpisodeAtStart, pageAtStart);
         rpcFinished();
       } catch (err) {
         const videoPath = selected[0]?.originalPath || selected[0]?.src;

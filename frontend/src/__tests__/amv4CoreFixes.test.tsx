@@ -25,13 +25,20 @@ import { useToolsRunState } from "../features/processes/singleProcess";
 import { useAiDepsStore } from "../stores/aiDepsStore";
 import { useSceneScoutStore } from "../stores/sceneScoutStore";
 import { usePassTargetsStore } from "../features/export/passTargets";
+import { answerNotice, useNoticeStore } from "../features/notice/notice";
 import { parseManifestInitialClips } from "../features/import/manifest";
 import { finishEpisodeClips, hasClipsToFinish, isResumable } from "../features/import/resumeEpisode";
-import { clearReencodeQueue, queueReencode } from "../features/import/reencodeQueue";
-import { coalescedPersistStorage } from "../utils/episodePersistStorage";
+import {
+  clearReencodeQueue,
+  dropFromReencodeQueue,
+  queueBackgroundReencode,
+  queueReencode,
+} from "../features/import/reencodeQueue";
+import { coalescedPersistStorage, episodePersistStorage } from "../utils/episodePersistStorage";
 import { computeNaturalCropRect } from "../components/common/CropModal";
 import PassTargetsModal from "../components/jobs/PassTargetsModal";
-import { useExport } from "../hooks/useExport";
+import { selectionNeedsReencodeProfile, useExport } from "../hooks/useExport";
+import { DEFAULT_EXPORT_PROFILES, DEFAULT_EXPORT_PROFILE_ID } from "../features/export/profiles";
 import type { ClipItem, EpisodeEntry } from "../types/domain";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,7 +90,12 @@ describe("AMV-4 core fixes", () => {
     useUIStateStore.setState({ activePage: "home" });
     useStorageMoveStore.setState({ stage: null });
     useToolsRunState.setState({ running: false });
-    useGeneralSettingsStore.setState({ postExportPassesEnabled: false });
+    useNoticeStore.setState({ queue: [] });
+    useGeneralSettingsStore.setState({
+      postExportPassesEnabled: false,
+      exportProfiles: DEFAULT_EXPORT_PROFILES,
+      activeExportProfileId: DEFAULT_EXPORT_PROFILE_ID,
+    });
     clearReencodeQueue();
   });
 
@@ -144,7 +156,7 @@ describe("AMV-4 core fixes", () => {
     expect(useAppStateStore.getState().reencodeQueue).toEqual([]);
   });
 
-  it("FE-P2-06: parseManifestInitialClips scenes fallback uses empty thumbnail & thumbnailReady=false", () => {
+  it("FE-P2-06: parseManifestInitialClips scenes fallback uses empty thumbnail with thumbnailReady=true", () => {
     const clips = parseManifestInitialClips(
       {
         source: { videoPath: "/videos/show.mkv" },
@@ -154,8 +166,186 @@ describe("AMV-4 core fixes", () => {
     );
     expect(clips).toHaveLength(1);
     expect(clips[0].thumbnail).toBe("");
-    expect(clips[0].thumbnailReady).toBe(false);
+    expect(clips[0].thumbnailReady).toBe(true);
     expect(clips[0].src).toBe("/videos/show.mkv");
+  });
+
+  it("P1-2: selectionNeedsReencodeProfile flattens mergedClips for mixed copy/reencode detection across export paths", async () => {
+    const copyLeaf = makeClip({ id: "ep1_1", clipPath: "/cache/ep1/s1.mp4", clipMode: "copy" });
+    const reencodeLeaf = makeClip({ id: "ep1_2", sceneIndex: 2, clipPath: "/cache/ep1/s2.mp4", clipMode: "reencode" });
+    const copyLeaf2 = makeClip({ id: "ep1_3", sceneIndex: 3, clipPath: "/cache/ep1/s3.mp4", clipMode: "copy" });
+    const reencodeLeaf2 = makeClip({ id: "ep1_4", sceneIndex: 4, clipPath: "/cache/ep1/s4.mp4", clipMode: "reencode" });
+
+    const mixedMerged = makeClip({
+      id: "merged_mixed",
+      clipPath: undefined,
+      clipMode: "merged",
+      mergedClips: [copyLeaf, reencodeLeaf],
+    });
+    const pureCopyMerged = makeClip({
+      id: "merged_copy",
+      clipPath: undefined,
+      clipMode: "merged",
+      mergedClips: [copyLeaf, copyLeaf2],
+    });
+    const pureReencodeMerged = makeClip({
+      id: "merged_reencode",
+      clipPath: undefined,
+      clipMode: "merged",
+      mergedClips: [reencodeLeaf, reencodeLeaf2],
+    });
+
+    const remuxProfile = { workflow: "video_remux", codec: "copy" };
+    const reencodeProfile = { workflow: "video_reencode", codec: "h264_main" };
+
+    expect(selectionNeedsReencodeProfile([mixedMerged], remuxProfile, false)).toBe(true);
+    expect(selectionNeedsReencodeProfile([mixedMerged], remuxProfile, true)).toBe(true);
+    expect(selectionNeedsReencodeProfile([copyLeaf, pureReencodeMerged], remuxProfile, true)).toBe(true);
+    expect(selectionNeedsReencodeProfile([copyLeaf, pureReencodeMerged], remuxProfile, false)).toBe(false);
+    expect(selectionNeedsReencodeProfile([pureCopyMerged], remuxProfile, false)).toBe(false);
+    expect(selectionNeedsReencodeProfile([mixedMerged], reencodeProfile, false)).toBe(false);
+
+    // End-to-end through handleExport (global merge OFF) with video_remux profile: blocks export and shows notice
+    let exportInvoked = false;
+    mockIPC((cmd) => {
+      if (cmd === "export_clips") exportInvoked = true;
+      return null;
+    }, { shouldMockEvents: true });
+
+    useGeneralSettingsStore.setState({
+      activeExportProfileId: "remux-test",
+      exportProfiles: [
+        {
+          id: "remux-test",
+          name: "Remux",
+          icon: "remux",
+          workflow: "video_remux",
+          editorTarget: "none",
+          container: "mp4",
+          codec: "h264_main",
+          audioMode: "copy",
+          mergeEnabled: false,
+          hardwareMode: "auto",
+          nvidiaEncoderProfile: "unknown",
+          parallelExports: 1,
+        },
+      ],
+    });
+    const ep1 = makeEpisode("ep1", [mixedMerged]);
+    useEpisodePanelRuntimeStore.setState({ episodes: [ep1], openedEpisodeId: "ep1" });
+    useAppStateStore.setState({ clips: [mixedMerged] });
+
+    let latestApi: ReturnType<typeof useExport> | null = null;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root: Root = createRoot(container);
+    function Harness() {
+      const api = useExport({});
+      useEffect(() => {
+        latestApi = api;
+      }, [api]);
+      return null;
+    }
+    act(() => {
+      root.render(createElement(Harness));
+    });
+
+    try {
+      const exportPromise = latestApi!.handleExport(new Set(["merged_mixed"]), false);
+      await Promise.resolve();
+      expect(useNoticeStore.getState().queue).toHaveLength(1);
+      answerNotice(useNoticeStore.getState().queue[0].id, true);
+      await exportPromise;
+      expect(exportInvoked).toBe(false);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("P1-3: post-export selection clearing preserves another page's selection and clears Home episode selection cleanly", async () => {
+    let resolveExport!: (files: string[]) => void;
+    mockIPC((cmd) => {
+      if (cmd === "export_clips") {
+        return new Promise<string[]>((resolve) => {
+          resolveExport = resolve;
+        });
+      }
+      if (cmd === "unique_export_base_name") return "ep";
+      if (cmd === "probe_export_source_streams") return { videoCodec: "h264", audioCodecs: ["aac"] };
+      return null;
+    }, { shouldMockEvents: true });
+
+    let latestApi: ReturnType<typeof useExport> | null = null;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root: Root = createRoot(container);
+    function Harness() {
+      const api = useExport({});
+      useEffect(() => {
+        latestApi = api;
+      }, [api]);
+      return null;
+    }
+    act(() => {
+      root.render(createElement(Harness));
+    });
+
+    try {
+      // (a) Start export on Home (epA), switch to Scenepacks (openedEpisodeId stays "epA") and select pack clips
+      const epA = makeEpisode("epA", [makeClip({ id: "epA_1", episodeId: "epA", clipPath: "/cache/epA/s1.mp4", clipMode: "copy" })]);
+      useEpisodePanelRuntimeStore.setState({ episodes: [epA], openedEpisodeId: "epA" });
+      useUIStateStore.setState({ activePage: "home" });
+      useAppStateStore.setState({
+        clips: epA.clips,
+        selectedClips: new Set(["epA_1"]),
+        selectedClipsByEpisode: { epA: ["epA_1"] },
+      });
+
+      const homeExportPromise = latestApi!.handleExport(new Set(["epA_1"]), false);
+      await new Promise((r) => setTimeout(r, 15));
+
+      // Switch to Scenepacks and select a pack clip before export completes
+      useUIStateStore.setState({ activePage: "scenepacks" });
+      useAppStateStore.setState({ selectedClips: new Set(["sp1_0"]) });
+
+      resolveExport(["/exports/epA_0001.mp4"]);
+      await homeExportPromise;
+
+      // Scenepacks selection is preserved AND epA's saved episode selection was cleared
+      expect([...useAppStateStore.getState().selectedClips]).toEqual(["sp1_0"]);
+      expect(useAppStateStore.getState().selectedClipsByEpisode.epA).toBeUndefined();
+
+      // (b) Start export on Scenepacks (openedEpisodeAtStart = null), switch to Home and select Home clips
+      const packClip = makeClip({ id: "sp1_0", clipPath: "/pack/s0.mp4", clipMode: "copy" });
+      useUIStateStore.setState({ activePage: "scenepacks" });
+      useAppStateStore.setState({
+        clips: [packClip],
+        selectedClips: new Set(["sp1_0"]),
+        selectedClipsByEpisode: {},
+      });
+
+      const packExportPromise = latestApi!.handleExport(new Set(["sp1_0"]), false);
+      await new Promise((r) => setTimeout(r, 15));
+
+      // Switch to Home and select Home clip while pack export runs
+      useUIStateStore.setState({ activePage: "home" });
+      useAppStateStore.setState({
+        clips: epA.clips,
+        selectedClips: new Set(["epA_1"]),
+        selectedClipsByEpisode: { epA: ["epA_1"] },
+      });
+
+      resolveExport(["/exports/pack_0001.mp4"]);
+      await packExportPromise;
+
+      // Home selection must NOT be wiped by the finishing Scenepacks export
+      expect([...useAppStateStore.getState().selectedClips]).toEqual(["epA_1"]);
+      expect(useAppStateStore.getState().selectedClipsByEpisode.epA).toEqual(["epA_1"]);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
   });
 
   it("VC-P0-11 & FE-P1-09: handleDownloadSingleClip cancel preserves active job, and canceled batch skips rpcFinished", async () => {
@@ -269,6 +459,108 @@ describe("AMV-4 core fixes", () => {
     await gpuRun;
   });
 
+  it("P1-4: unwinding canceled minimized install cannot close or error a newly opened/started install", async () => {
+    const installCalls: Array<{
+      pack: string;
+      resolve: (status: unknown) => void;
+      reject: (err: Error) => void;
+    }> = [];
+
+    mockIPC((cmd, args) => {
+      if (cmd === "ai_env_status") {
+        return { managed: true, packs: { ml: false, depth: false }, gpuDecodeInstalled: false, torchVariant: "cpu" };
+      }
+      if (cmd === "install_ai_pack") {
+        const pack = (args as { pack: string }).pack;
+        return new Promise((resolve, reject) => {
+          installCalls.push({ pack, resolve, reject });
+        });
+      }
+      if (cmd === "abort_ai_install") {
+        // Rust returns immediately after killing PID, before install_ai_pack finishes unwinding
+        return null;
+      }
+      return null;
+    }, { shouldMockEvents: true });
+
+    // Start minimized "ml" install and cancel it while install_ai_pack #1 is still unwinding
+    useAiDepsStore.setState({
+      status: { managed: true, packs: { ml: false, depth: false } } as never,
+      open: false,
+      pack: "ml",
+      stage: "confirm",
+      job: null,
+      conflict: null,
+      error: null,
+    });
+    const mlRun = useAiDepsStore.getState().startInstall();
+    await Promise.resolve();
+    expect(installCalls).toHaveLength(1);
+
+    useAiDepsStore.getState().cancel();
+    await new Promise((r) => setTimeout(r, 15));
+    expect(useAiDepsStore.getState().stage).toBe("confirm");
+    expect(useAiDepsStore.getState().pack).toBeNull();
+
+    // Case A: Open confirm dialog for "depth" BEFORE stale "ml" install unwinds
+    let depthSettled: boolean | null = null;
+    const depthEnsure = useAiDepsStore.getState().ensurePack("depth").then((ok) => {
+      depthSettled = ok;
+      return ok;
+    });
+    await Promise.resolve();
+    expect(useAiDepsStore.getState().open).toBe(true);
+    expect(useAiDepsStore.getState().pack).toBe("depth");
+    expect(useAiDepsStore.getState().stage).toBe("confirm");
+
+    // Stale "ml" install now unwinds (resolving) -> must NOT close or reject "depth" dialog!
+    installCalls[0].resolve({ managed: true, packs: { ml: false, depth: false }, gpuDecodeInstalled: false, torchVariant: "cpu" });
+    await mlRun;
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(useAiDepsStore.getState().open).toBe(true);
+    expect(useAiDepsStore.getState().pack).toBe("depth");
+    expect(useAiDepsStore.getState().stage).toBe("confirm");
+    expect(depthSettled).toBeNull();
+
+    // Case B: Start "depth" install, minimize + cancel it, immediately open & start "upscale", then reject stale "depth"
+    const depthInstallRun = useAiDepsStore.getState().startInstall();
+    await Promise.resolve();
+    expect(installCalls).toHaveLength(2);
+    useAiDepsStore.getState().minimize();
+    useAiDepsStore.getState().cancel();
+    await new Promise((r) => setTimeout(r, 15));
+    expect(await depthEnsure).toBe(false);
+
+    const upscaleEnsure = useAiDepsStore.getState().ensurePack("upscale");
+    await Promise.resolve();
+    const upscaleInstallRun = useAiDepsStore.getState().startInstall();
+    await Promise.resolve();
+    expect(installCalls).toHaveLength(3);
+    expect(useAiDepsStore.getState().stage).toBe("installing");
+    expect(useAiDepsStore.getState().pack).toBe("upscale");
+
+    // Stale "depth" install rejects -> must NOT overwrite live "upscale" install with stage="error"
+    installCalls[1].reject(new Error("aborted"));
+    await depthInstallRun;
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(useAiDepsStore.getState().stage).toBe("installing");
+    expect(useAiDepsStore.getState().pack).toBe("upscale");
+    expect(useAiDepsStore.getState().error).toBeNull();
+
+    // Resolve live "upscale" install cleanly
+    installCalls[2].resolve({
+      managed: true,
+      packs: { ml: false, depth: false, upscale: true },
+      gpuDecodeInstalled: false,
+      torchVariant: "cpu",
+    });
+    await upscaleInstallRun;
+    expect(await upscaleEnsure).toBe(true);
+    expect(useAiDepsStore.getState().stage).toBe("done");
+  });
+
   it("FE-P1-15: sceneScoutStore deleteVideo ignores Home grid and clearResults fences in-flight searches", async () => {
     mockIPC((cmd) => {
       if (cmd === "scout_delete_video") return null;
@@ -315,7 +607,7 @@ describe("AMV-4 core fixes", () => {
     });
   });
 
-  it("FE-P1-19 & CORE-12: coalescedPersistStorage handles corrupt JSON and removeItem during flush", async () => {
+  it("FE-P1-19 & CORE-12 & P1-5: coalescedPersistStorage handles corrupt JSON and preserves concurrent setItem during removeItem", async () => {
     const key = "amverge_test_episodes_v1";
     localStorage.setItem(key, "{corrupt json");
     const storage = coalescedPersistStorage<{ episodes: { id: string }[] }>();
@@ -326,9 +618,119 @@ describe("AMV-4 core fixes", () => {
       storage.setItem(key, { state: { episodes: [{ id: "ep1" }] }, version: 0 });
       await storage.removeItem(key);
       expect(localStorage.getItem(key)).toBeNull();
+
+      // (a) setItem arriving while removeItem is awaiting an in-flight flush must NOT be orphaned
+      let releaseWrite1!: () => void;
+      let markWrite1Started!: () => void;
+      const write1Started = new Promise<void>((res) => {
+        markWrite1Started = res;
+      });
+      const origSetItem = episodePersistStorage.setItem;
+      const origRemoveItem = episodePersistStorage.removeItem;
+      let setCall = 0;
+      const setSpy = vi.spyOn(episodePersistStorage, "setItem").mockImplementation(async (k, v) => {
+        setCall += 1;
+        if (setCall === 1) {
+          markWrite1Started();
+          await new Promise<void>((res) => {
+            releaseWrite1 = res;
+          });
+        }
+        await origSetItem(k, v);
+      });
+
+      const storageA = coalescedPersistStorage<{ episodes: { id: string }[] }>();
+      storageA.setItem(key, { state: { episodes: [{ id: "ep_old" }] }, version: 0 });
+      await write1Started;
+      expect(setCall).toBe(1);
+
+      const removePromiseA = storageA.removeItem(key);
+      // New write arrives while Write #1 is still finishing
+      storageA.setItem(key, { state: { episodes: [{ id: "ep_new_during_flush" }] }, version: 0 });
+
+      releaseWrite1();
+      await removePromiseA;
+      await new Promise((r) => setTimeout(r, 20));
+
+      const storedAfterA = localStorage.getItem(key);
+      expect(storedAfterA).not.toBeNull();
+      expect(JSON.parse(storedAfterA!).state.episodes).toEqual([{ id: "ep_new_during_flush" }]);
+      setSpy.mockRestore();
+
+      // (b) setItem arriving while removeSplit/removeItem is awaiting must wait and write AFTER delete
+      let releaseRemove!: () => void;
+      let markRemoveStarted!: () => void;
+      const removeStarted = new Promise<void>((res) => {
+        markRemoveStarted = res;
+      });
+      const removeSpy = vi.spyOn(episodePersistStorage, "removeItem").mockImplementation(async (k) => {
+        markRemoveStarted();
+        await new Promise<void>((res) => {
+          releaseRemove = res;
+        });
+        await origRemoveItem(k);
+      });
+
+      const storageB = coalescedPersistStorage<{ episodes: { id: string }[] }>();
+      const removePromiseB = storageB.removeItem(key);
+      await removeStarted;
+
+      storageB.setItem(key, { state: { episodes: [{ id: "ep_new_during_remove" }] }, version: 0 });
+      await Promise.resolve();
+      // Must NOT have written concurrently before remove completed
+      expect(localStorage.getItem(key)).not.toContain("ep_new_during_remove");
+
+      releaseRemove();
+      await removePromiseB;
+      await new Promise((r) => setTimeout(r, 20));
+
+      const storedAfterB = localStorage.getItem(key);
+      expect(storedAfterB).not.toBeNull();
+      expect(JSON.parse(storedAfterB!).state.episodes).toEqual([{ id: "ep_new_during_remove" }]);
+      removeSpy.mockRestore();
     } finally {
       warnSpy.mockRestore();
       localStorage.removeItem(key);
+    }
+  });
+
+  it("P1-6: reencodeQueue resumes background cuts when bgImportProgress clears after activeOperation", async () => {
+    const resumedIds: string[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "resume_episode_clips") {
+        resumedIds.push((args as { episodeCacheId: string }).episodeCacheId);
+        return null;
+      }
+      return null;
+    }, { shouldMockEvents: true });
+
+    const uncut = makeClip({ id: "epBg_1", episodeId: "epBg", sceneIndex: 1, clipPath: undefined });
+    useEpisodePanelRuntimeStore.setState({
+      episodes: [makeEpisode("epBg", [uncut])],
+      openedEpisodeId: null,
+    });
+    useAppStateStore.setState({
+      activeOperation: "import",
+      bgProgress: null,
+      bgImportProgress: { done: 1, total: 2 },
+    });
+
+    try {
+      queueBackgroundReencode("epBg");
+      await new Promise((r) => setTimeout(r, 15));
+      expect(resumedIds).toEqual([]);
+
+      // Batch import cleanup clears activeOperation first while bgImportProgress is still non-null
+      useAppStateStore.getState().setActiveOperation(null);
+      await new Promise((r) => setTimeout(r, 15));
+      expect(resumedIds).toEqual([]);
+
+      // Clearing bgImportProgress (with bgProgress already null) must wake pump() and start background cuts
+      useAppStateStore.getState().setBgImportProgress(null);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(resumedIds).toEqual(["epBg"]);
+    } finally {
+      await dropFromReencodeQueue("epBg");
     }
   });
 
