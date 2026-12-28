@@ -588,8 +588,11 @@ pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Opt
     if lower.contains("890m") || lower.contains("880m") {
         return Some("device-gfx1150");
     }
-    if lower.contains("860m") || lower.contains("840m") || lower.contains("820m") {
+    if lower.contains("860m") || lower.contains("840m") {
         return Some("device-gfx1152");
+    }
+    if lower.contains("820m") {
+        return Some("device-gfx1153");
     }
 
     // RDNA3 (RX 7000 / PRO W7000 / 700M)
@@ -1058,7 +1061,7 @@ mod disk_usage_tests {
             Some("device-gfx1201")
         );
 
-        // RDNA3.5 (including 8065S, 820M -> gfx1152, and PCI ID disambiguation for Krackan1 vs Krackan2)
+        // RDNA3.5 (including 8065S, 820M -> gfx1153, and PCI ID disambiguation for Krackan1 vs Krackan2)
         assert_eq!(
             amd_rocm_gfx_extra_for_adapter("AMD Radeon 8065S Graphics", Some("PCI\\VEN_1002&DEV_1586")),
             Some("device-gfx1151")
@@ -1069,7 +1072,7 @@ mod disk_usage_tests {
         );
         assert_eq!(
             amd_rocm_gfx_extra_for_adapter("AMD Radeon 820M Graphics", None),
-            Some("device-gfx1152")
+            Some("device-gfx1153")
         );
         assert_eq!(
             amd_rocm_gfx_extra_for_adapter("AMD Radeon 840M Graphics", Some("PCI\\VEN_1002&DEV_1114")),
