@@ -369,6 +369,42 @@ async fn exchange_code(
     Ok(StoredSession { token, user })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum CallbackAction {
+    IgnoreMismatch { title: &'static str, body: &'static str },
+    Cancel(String),
+    Exchange { code: String },
+}
+
+fn evaluate_callback(callback: CallbackPayload, expected_state: &str) -> CallbackAction {
+    match callback {
+        CallbackPayload::Denied { error, state } => {
+            if state.as_deref() != Some(expected_state) {
+                return CallbackAction::IgnoreMismatch {
+                    title: "Ignored",
+                    body: "Sign-in state did not match.",
+                };
+            }
+            let msg = if error == "access_denied" {
+                "Discord sign-in was canceled.".to_string()
+            } else {
+                "Discord declined the sign-in request. Try again.".to_string()
+            };
+            CallbackAction::Cancel(msg)
+        }
+        CallbackPayload::Authorized { code, state } => {
+            // A stray local probe with a wrong state must not abort the user's real login.
+            if state != expected_state {
+                return CallbackAction::IgnoreMismatch {
+                    title: "Sign-in failed",
+                    body: "The sign-in request did not match. Try again from AMVerge.",
+                };
+            }
+            CallbackAction::Exchange { code }
+        }
+    }
+}
+
 /// starts the login and returns the authorize url; the result arrives as a `discord-login` event
 #[tauri::command]
 pub async fn begin_discord_login(
@@ -438,22 +474,15 @@ pub async fn begin_discord_login(
                     continue;
                 };
 
-                match callback {
-                    CallbackPayload::Denied { error, state } => {
-                        if state.as_deref().is_some_and(|s| s != expected_state) {
-                            let _ = stream
-                                .write_all(
-                                    browser_response(
-                                        "400 Bad Request",
-                                        "Ignored",
-                                        "Sign-in state did not match.",
-                                    )
-                                    .as_bytes(),
-                                )
-                                .await;
-                            let _ = stream.shutdown().await;
-                            continue;
-                        }
+                match evaluate_callback(callback, &expected_state) {
+                    CallbackAction::IgnoreMismatch { title, body } => {
+                        let _ = stream
+                            .write_all(browser_response("400 Bad Request", title, body).as_bytes())
+                            .await;
+                        let _ = stream.shutdown().await;
+                        continue;
+                    }
+                    CallbackAction::Cancel(msg) => {
                         let _ = stream
                             .write_all(
                                 browser_response(
@@ -465,30 +494,9 @@ pub async fn begin_discord_login(
                             )
                             .await;
                         let _ = stream.shutdown().await;
-                        let msg = if error == "access_denied" {
-                            "Discord sign-in was canceled.".to_string()
-                        } else {
-                            "Discord declined the sign-in request. Try again.".to_string()
-                        };
                         return Err(msg);
                     }
-                    CallbackPayload::Authorized { code, state } => {
-                        // A stray local probe with a wrong state must not abort the user's real login.
-                        if state != expected_state {
-                            let _ = stream
-                                .write_all(
-                                    browser_response(
-                                        "400 Bad Request",
-                                        "Sign-in failed",
-                                        "The sign-in request did not match. Try again from AMVerge.",
-                                    )
-                                    .as_bytes(),
-                                )
-                                .await;
-                            let _ = stream.shutdown().await;
-                            continue;
-                        }
-
+                    CallbackAction::Exchange { code } => {
                         let result = exchange_code(&code, &verifier, &task_redirect).await;
 
                         let page = match &result {
@@ -677,6 +685,65 @@ mod tests {
                 code: "123".to_string(),
                 state: "456".to_string()
             })
+        );
+    }
+
+    #[test]
+    fn stateless_or_mismatched_denied_callbacks_are_ignored_without_aborting_login() {
+        let stateless = parse_callback(
+            "GET /callback?error=access_denied HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            evaluate_callback(stateless, "expected-state"),
+            CallbackAction::IgnoreMismatch {
+                title: "Ignored",
+                body: "Sign-in state did not match.",
+            }
+        );
+
+        let mismatched = parse_callback(
+            "GET /callback?error=access_denied&state=wrong HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            evaluate_callback(mismatched, "expected-state"),
+            CallbackAction::IgnoreMismatch {
+                title: "Ignored",
+                body: "Sign-in state did not match.",
+            }
+        );
+
+        let matching = parse_callback(
+            "GET /callback?error=access_denied&state=expected-state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            evaluate_callback(matching, "expected-state"),
+            CallbackAction::Cancel("Discord sign-in was canceled.".to_string())
+        );
+
+        let mismatched_auth = parse_callback(
+            "GET /callback?code=abc&state=wrong HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            evaluate_callback(mismatched_auth, "expected-state"),
+            CallbackAction::IgnoreMismatch {
+                title: "Sign-in failed",
+                body: "The sign-in request did not match. Try again from AMVerge.",
+            }
+        );
+
+        let matching_auth = parse_callback(
+            "GET /callback?code=abc&state=expected-state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            evaluate_callback(matching_auth, "expected-state"),
+            CallbackAction::Exchange {
+                code: "abc".to_string()
+            }
         );
     }
 }

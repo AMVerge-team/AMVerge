@@ -146,6 +146,13 @@ async fn import_into_after_effects_via_jsx(media_paths: &[String]) -> Result<Str
         ));
     }
 
+    // AfterFX can forward -r to an existing instance and exit before AE reads the script.
+    let deferred_script = script_guard.disarm();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let _ = std::fs::remove_file(&deferred_script);
+    });
+
     Ok("After Effects import complete.".to_string())
 }
 

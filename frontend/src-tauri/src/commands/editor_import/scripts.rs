@@ -578,8 +578,8 @@ Write-Output '__EDITOR_NAME__ import complete.'
         .replace("__DIALOG_REJECT_EXPRESSION__", dialog_reject_expression)
 }
 
-#[cfg(any(target_os = "windows", test))]
-pub(crate) fn escape_ps_single_quoted(raw: &str) -> String {
+#[cfg(test)]
+fn escape_ps_single_quoted(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for ch in raw.chars() {
         match ch {
@@ -609,24 +609,34 @@ pub(crate) fn ps_utf8_string_literal(raw: &str) -> String {
 
 #[cfg(any(target_os = "windows", test))]
 pub(crate) struct TempScriptGuard {
-    path: PathBuf,
+    path: Option<PathBuf>,
 }
 
 #[cfg(any(target_os = "windows", test))]
 impl TempScriptGuard {
     pub(crate) fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self { path: Some(path) }
     }
 
     pub(crate) fn path(&self) -> &std::path::Path {
-        &self.path
+        self.path
+            .as_deref()
+            .expect("TempScriptGuard path accessed after disarm")
+    }
+
+    pub(crate) fn disarm(mut self) -> PathBuf {
+        self.path
+            .take()
+            .expect("TempScriptGuard disarmed twice")
     }
 }
 
 #[cfg(any(target_os = "windows", test))]
 impl Drop for TempScriptGuard {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        if let Some(path) = self.path.take() {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -679,5 +689,19 @@ mod tests {
             assert_eq!(guard.path(), file.as_path());
         }
         assert!(!file.exists());
+    }
+
+    #[test]
+    fn temp_script_guard_disarm_preserves_file_on_drop() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test_disarm.jsx");
+        fs::write(&file, "$.writeln('ok');").unwrap();
+        let kept = {
+            let guard = TempScriptGuard::new(file.clone());
+            assert_eq!(guard.path(), file.as_path());
+            guard.disarm()
+        };
+        assert_eq!(kept, file);
+        assert!(file.exists());
     }
 }

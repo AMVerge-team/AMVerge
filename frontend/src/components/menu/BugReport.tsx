@@ -45,8 +45,8 @@ export function redactBugReportLogs(serialized: string): string {
     .replace(/\b(?:sk-|ghp_|gho_|xoxb-|xoxp-|eyJ)[A-Za-z0-9._-]{10,}\b/g, "[REDACTED_SECRET]")
     .replace(/file:\/\/(?:localhost)?\/(?:[A-Za-z]:[\\/]|\/)?[^\r\n"'<>|)\]},;]+/gi, "[REDACTED_PATH]")
     .replace(/\\\\[A-Za-z0-9._-]+\\[^\r\n"'<>|)\]},;]+/g, "[REDACTED_PATH]")
-    .replace(/[A-Za-z]:[\\/][^\r\n\t"'<>|)\]},;]+/g, "[REDACTED_PATH]")
-    .replace(/\/(?:Users|home|Volumes|mnt|media)\/[^\r\n\t"'<>|)\]},;]+/gi, "[REDACTED_PATH]")
+    .replace(/(^|[^A-Za-z0-9_])([A-Za-z]:(?:\\|\/(?!\/))[^\r\n\t"'<>|)\]},;]+)/g, "$1[REDACTED_PATH]")
+    .replace(/(^|[\s"'(\[{=:,])(\/(?:Users|home|Volumes|mnt|media)\/[^\r\n\t"'<>|)\]},;]+)/gi, "$1[REDACTED_PATH]")
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]")
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[REDACTED_IP]");
 }
