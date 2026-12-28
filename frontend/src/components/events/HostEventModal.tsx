@@ -9,7 +9,7 @@ import DescriptionEditor from "./DescriptionEditor";
 import EventDetail from "./EventDetail";
 import EventPreviewStage from "./EventPreviewStage";
 import { useEventsStore } from "../../stores/eventsStore";
-import type { CommunityEvent, EventThumbnail } from "./types";
+import type { CommunityEvent, EventLocalPreview, EventThumbnail } from "./types";
 import {
   ALLOWED_THUMBNAIL_TYPES,
   DESCRIPTION_MAX,
@@ -184,10 +184,12 @@ export default function HostEventModal() {
     });
   };
 
-  const thumbnailDataUrl = thumbnail
+  const localThumbnailPreviewUrl = thumbnail
     ? `data:${thumbnail.mimeType};base64,${thumbnail.dataBase64}`
-    // an event in review has no public thumbnail url, so its cover comes inline
-    : editing?.thumbnailDataUrl ?? editing?.thumbnailUrl ?? null;
+    : null;
+  const hasThumbnailPreview = Boolean(
+    localThumbnailPreviewUrl || editing?.thumbnailDataUrl || editing?.thumbnailUrl
+  );
 
   // the preview uses the real eventcard and eventdetail, so it can't drift from the grid
   const draftHours = Math.min(
@@ -212,7 +214,7 @@ export default function HostEventModal() {
     description: form.description || "Your description will appear here.",
     discordInviteUrl: form.discordInviteUrl,
     hyettaUrl,
-    announcementVideoUrl: videoPreviewUrl ?? announcementVideoUrl,
+    announcementVideoUrl,
     prizePool: form.prizePool ? `$${form.prizePool}` : null,
     eventType: form.eventType,
     durationHours: draftHours,
@@ -220,10 +222,16 @@ export default function HostEventModal() {
     endsAt: draftEndsAt,
     hostDiscordId: profile?.id ?? "",
     hostName: form.hostName.trim() || null,
-    hasThumbnail: Boolean(thumbnailDataUrl),
-    thumbnailUrl: thumbnailDataUrl,
+    hasThumbnail: hasThumbnailPreview,
+    thumbnailUrl: editing?.thumbnailUrl ?? null,
+    thumbnailDataUrl: editing?.thumbnailDataUrl ?? null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+  };
+
+  const localPreview: EventLocalPreview = {
+    thumbnailUrl: localThumbnailPreviewUrl,
+    announcementVideoUrl: videoPreviewUrl,
   };
 
   const handlePickThumbnail = async (file: File | undefined) => {
@@ -537,7 +545,7 @@ export default function HostEventModal() {
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <FaImage aria-hidden="true" />
-                  {thumbnailDataUrl ? "Replace thumbnail" : "Choose thumbnail"}
+                  {hasThumbnailPreview ? "Replace thumbnail" : "Choose thumbnail"}
                 </button>
               </div>
 
@@ -812,9 +820,9 @@ export default function HostEventModal() {
 
               <div className="host-event-preview-stage">
                 {previewMode === "tile" ? (
-                  <EventPreviewStage draft={draft} />
+                  <EventPreviewStage draft={draft} localPreview={localPreview} />
                 ) : (
-                  <EventDetail event={draft} preview />
+                  <EventDetail event={draft} preview localPreview={localPreview} />
                 )}
               </div>
             </div>

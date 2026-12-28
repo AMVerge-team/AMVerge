@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import EventCard from "./EventCard";
-import type { CommunityEvent } from "./types";
+import type { CommunityEvent, EventLocalPreview } from "./types";
 
 const PLACEHOLDER_TITLES = [
   "Winter Collab",
@@ -38,7 +38,13 @@ function placeholder(title: string, index: number): CommunityEvent {
 }
 
 /** the draft tile among real neighbours, edges faded, as it will sit in the grid */
-export default function EventPreviewStage({ draft }: { draft: CommunityEvent }) {
+export default function EventPreviewStage({
+  draft,
+  localPreview,
+}: {
+  draft: CommunityEvent;
+  localPreview?: EventLocalPreview;
+}) {
   const placeholders = useMemo(
     () => PLACEHOLDER_TITLES.map((title, index) => placeholder(title, index)),
     []
@@ -58,7 +64,7 @@ export default function EventPreviewStage({ draft }: { draft: CommunityEvent }) 
         ))}
 
         <div className="event-preview-focus">
-          <EventCard event={draft} preview />
+          <EventCard event={draft} preview localPreview={localPreview} />
         </div>
 
         {after.map((event) => (

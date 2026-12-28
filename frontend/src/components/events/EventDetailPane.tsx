@@ -16,7 +16,7 @@ import {
 
 import { askNotice } from "../../features/notice/notice";
 import { useEventsStore } from "../../stores/eventsStore";
-import { openSafeExternalUrl, parseSafeHttpsUrl } from "../../utils/safeUrl";
+import { openSafeExternalUrl, parseSafeHttpsUrl, parseSafeImageDataUrl } from "../../utils/safeUrl";
 import DeleteEventModal from "./DeleteEventModal";
 import RichText from "./RichText";
 import {
@@ -140,7 +140,9 @@ export default function EventDetailPane() {
   };
 
   if (!detailEvent) {
-    const featCover = featuredEvent?.thumbnailDataUrl || parseSafeHttpsUrl(featuredEvent?.thumbnailUrl);
+    const featCover =
+      parseSafeImageDataUrl(featuredEvent?.thumbnailDataUrl) ||
+      parseSafeHttpsUrl(featuredEvent?.thumbnailUrl);
     return (
       <div className="ev-inspector is-empty">
         <div className="ev-inspector-empty-top">
@@ -188,7 +190,9 @@ export default function EventDetailPane() {
     );
   }
 
-  const coverSrc = detailEvent.thumbnailDataUrl || parseSafeHttpsUrl(detailEvent.thumbnailUrl);
+  const coverSrc =
+    parseSafeImageDataUrl(detailEvent.thumbnailDataUrl) ||
+    parseSafeHttpsUrl(detailEvent.thumbnailUrl);
   const videoSrc = parseSafeHttpsUrl(detailEvent.announcementVideoUrl);
   const safeDiscordInviteUrl = parseSafeHttpsUrl(detailEvent.discordInviteUrl);
   const status = statusLabel(detailEvent);

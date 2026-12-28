@@ -12,11 +12,16 @@ vi.mock("@tauri-apps/plugin-shell", () => ({
 import {
   isSafeHttpsUrl,
   openSafeExternalUrl,
+  parseSafeBlobUrl,
   parseSafeHttpsUrl,
+  parseSafeImageDataUrl,
+  parseSafeLocalImagePreviewUrl,
 } from "../utils/safeUrl";
 import StartupNotificationModal from "../components/dialogs/StartupNotificationModal";
+import EventCard from "../components/events/EventCard";
 import EventDetail from "../components/events/EventDetail";
 import EventDetailPane from "../components/events/EventDetailPane";
+import HostEventModal from "../components/events/HostEventModal";
 import Credits from "../components/menu/Credits";
 import { useEventsStore } from "../stores/eventsStore";
 import type { CommunityEvent } from "../components/events/types";
@@ -109,6 +114,54 @@ describe("safeUrl utilities", () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it("validates local image/blob preview URLs strictly and rejects unsafe schemes", () => {
+    const pngData = "data:image/png;base64,iVBORw0KGgo=";
+    const jpegData = "data:image/jpeg;base64,/9j/4AAQ";
+    const blobUrl = "blob:http://localhost:1420/550e8400-e29b-41d4-a716-446655440000";
+
+    expect(parseSafeImageDataUrl(pngData)).toBe(pngData);
+    expect(parseSafeImageDataUrl(jpegData)).toBe(jpegData);
+    expect(parseSafeImageDataUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBeNull();
+    expect(parseSafeImageDataUrl("data:text/html;base64,PHNjcmlwdD4=")).toBeNull();
+    expect(parseSafeImageDataUrl(blobUrl)).toBeNull();
+    expect(parseSafeImageDataUrl("https://cdn.amverge.app/cover.png")).toBeNull();
+    expect(parseSafeImageDataUrl("javascript:alert(1)")).toBeNull();
+
+    expect(parseSafeBlobUrl(blobUrl)).toBe(blobUrl);
+    expect(parseSafeBlobUrl("blob:https://tauri.localhost/video-1")).toBe(
+      "blob:https://tauri.localhost/video-1",
+    );
+    expect(parseSafeBlobUrl("blob:tauri://localhost/video-1")).toBe(
+      "blob:tauri://localhost/video-1",
+    );
+    expect(parseSafeBlobUrl("blob:null/550e8400-e29b-41d4-a716-446655440000")).toBe(
+      "blob:null/550e8400-e29b-41d4-a716-446655440000",
+    );
+    expect(parseSafeBlobUrl("blob:")).toBeNull();
+    expect(parseSafeBlobUrl("blob:null/")).toBeNull();
+    expect(parseSafeBlobUrl("blob:javascript:alert(1)")).toBeNull();
+    expect(parseSafeBlobUrl("blob:  javascript:alert(1)")).toBeNull();
+    expect(parseSafeBlobUrl("blob:data:text/html,hi")).toBeNull();
+    expect(parseSafeBlobUrl("blob:asset://localhost/etc/passwd")).toBeNull();
+    expect(parseSafeBlobUrl("blob:blob:javascript:alert(1)")).toBeNull();
+    expect(parseSafeBlobUrl("blob:about:blank")).toBeNull();
+    expect(parseSafeBlobUrl("blob:https://user:pass@evil.example/id")).toBeNull();
+    expect(parseSafeBlobUrl("blob:https://tauri.localhost")).toBeNull();
+    expect(parseSafeBlobUrl("blob:https://tauri.localhost/")).toBeNull();
+    expect(parseSafeBlobUrl("blob:tauri://localhost/")).toBeNull();
+    expect(parseSafeBlobUrl(pngData)).toBeNull();
+    expect(parseSafeBlobUrl("https://cdn.amverge.app/video.mp4")).toBeNull();
+    expect(parseSafeBlobUrl("http://insecure.example/video.mp4")).toBeNull();
+    expect(parseSafeBlobUrl("javascript:alert(1)")).toBeNull();
+
+    expect(parseSafeLocalImagePreviewUrl(pngData)).toBe(pngData);
+    expect(parseSafeLocalImagePreviewUrl(blobUrl)).toBe(blobUrl);
+    expect(parseSafeLocalImagePreviewUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBeNull();
+    expect(parseSafeLocalImagePreviewUrl("https://cdn.amverge.app/cover.png")).toBeNull();
+    expect(parseSafeLocalImagePreviewUrl("http://insecure.example/cover.png")).toBeNull();
+    expect(parseSafeLocalImagePreviewUrl("javascript:alert(1)")).toBeNull();
   });
 });
 
@@ -232,6 +285,347 @@ describe("safe URL enforcement in remote-content components", () => {
     await act(async () => {
       root.unmount();
     });
+  });
+
+  it("EventDetail rejects untrusted data:, blob:, http:, and javascript: URLs on remote event fields", async () => {
+    const blockedPairs: Array<[string, string]> = [
+      ["data:image/png;base64,iVBORw0KGgo=", "data:video/mp4;base64,AAAA"],
+      ["blob:https://amverge.app/cover-1", "blob:https://amverge.app/video-1"],
+      ["http://insecure.example/cover.png", "http://insecure.example/video.mp4"],
+      ["javascript:alert(1)", "javascript:alert(2)"],
+      ["file:///tmp/cover.png", "file:///tmp/video.mp4"],
+    ];
+
+    const root = createRoot(container!);
+    try {
+      for (const [thumbnailUrl, announcementVideoUrl] of blockedPairs) {
+        await act(async () => {
+          root.render(
+            createElement(EventDetail, {
+              event: makeEvent({
+                id: `remote-blocked-${thumbnailUrl}`,
+                thumbnailUrl,
+                thumbnailDataUrl: "javascript:alert(3)",
+                announcementVideoUrl,
+              }),
+            }),
+          );
+        });
+
+        expect(container!.querySelector("img")).toBeNull();
+        expect(container!.querySelector("video")).toBeNull();
+        expect(container!.querySelector(".event-media-switcher")).toBeNull();
+      }
+
+      // Invalid URLs passed even via localPreview are also rejected
+      await act(async () => {
+        root.render(
+          createElement(EventDetail, {
+            event: makeEvent({ id: "bad-local", thumbnailUrl: null, announcementVideoUrl: null }),
+            preview: true,
+            localPreview: {
+              thumbnailUrl: "data:image/svg+xml;base64,PHN2Zz4=",
+              announcementVideoUrl: "data:video/mp4;base64,AAAA",
+            },
+          }),
+        );
+      });
+      expect(container!.querySelector("img")).toBeNull();
+      expect(container!.querySelector("video")).toBeNull();
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+  });
+
+  it("EventDetail renders explicit local data:image/ cover + blob: video previews with media switcher", async () => {
+    const localCover = "data:image/png;base64,iVBORw0KGgo=";
+    const localVideo = "blob:http://localhost:1420/announcement-1";
+    const root = createRoot(container!);
+    try {
+      await act(async () => {
+        root.render(
+          createElement(EventDetail, {
+            event: makeEvent({ id: "preview-1", thumbnailUrl: null, announcementVideoUrl: null }),
+            preview: true,
+            localPreview: {
+              thumbnailUrl: localCover,
+              announcementVideoUrl: localVideo,
+            },
+          }),
+        );
+      });
+
+      const video = container!.querySelector<HTMLVideoElement>("video.event-detail-video");
+      expect(video).not.toBeNull();
+      expect(video!.getAttribute("src")).toBe(localVideo);
+      expect(video!.getAttribute("poster")).toBe(localCover);
+
+      const tabs = [...container!.querySelectorAll<HTMLButtonElement>(".event-media-tab")];
+      expect(tabs).toHaveLength(2);
+      expect(container!.querySelectorAll(".event-media-nav")).toHaveLength(2);
+      expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+      expect(tabs[1].getAttribute("aria-selected")).toBe("false");
+
+      // Switch to Cover tab
+      await act(async () => {
+        tabs[1].click();
+      });
+      const coverImg = container!.querySelector<HTMLImageElement>(".event-detail-banner img");
+      expect(coverImg).not.toBeNull();
+      expect(coverImg!.getAttribute("src")).toBe(localCover);
+      expect(container!.querySelector("video.event-detail-video")).toBeNull();
+
+      // Switch back to Video tab
+      await act(async () => {
+        tabs[0].click();
+      });
+      expect(container!.querySelector("video.event-detail-video")?.getAttribute("src")).toBe(localVideo);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+  });
+
+  it("HostEventModal preserves local cover + blob video preview and toggle buttons when switching Grid tile to Detail view", async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const createObjectUrlMock = vi.fn(() => "blob:http://localhost:1420/host-video-preview");
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { value: createObjectUrlMock, configurable: true, writable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectUrlMock, configurable: true, writable: true });
+
+    useEventsStore.setState({
+      hostFormOpen: true,
+      editingId: null,
+      mine: [],
+      profile: { id: "host-1", username: "HostUser", avatarUrl: null },
+      loginPending: false,
+      loginError: null,
+    });
+
+    const root = createRoot(container!);
+    try {
+      await act(async () => {
+        root.render(createElement(HostEventModal));
+      });
+      // ModalShell defers mounting its children by one animation frame after its mount effect
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+
+      const fileInputs = [...container!.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+      expect(fileInputs).toHaveLength(2);
+      const [thumbInput, videoInput] = fileInputs;
+
+      const coverFile = new File(["fake-png-bytes"], "cover.png", { type: "image/png" });
+      const videoFile = new File(["fake-mp4-bytes"], "teaser.mp4", { type: "video/mp4" });
+
+      // Pick cover image (FileReader resolves asynchronously)
+      await act(async () => {
+        Object.defineProperty(thumbInput, "files", { value: [coverFile], configurable: true });
+        thumbInput.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+
+      // Pick announcement video
+      await act(async () => {
+        Object.defineProperty(videoInput, "files", { value: [videoFile], configurable: true });
+        videoInput.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+      expect(createObjectUrlMock).toHaveBeenCalledWith(videoFile);
+
+      // Grid tile preview should show both cover image and Video badge
+      const tileImg = container!.querySelector<HTMLImageElement>(".event-preview-focus .event-card-thumb img");
+      expect(tileImg?.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+      expect(container!.querySelector(".event-preview-focus .event-card-video-badge")).not.toBeNull();
+
+      // Switch preview from Grid tile to Detail view
+      const nextPreviewBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Next preview"]');
+      expect(nextPreviewBtn).not.toBeNull();
+      await act(async () => {
+        nextPreviewBtn!.click();
+      });
+
+      expect(container!.querySelector(".host-event-carousel-label")?.textContent).toBe("Detail view");
+
+      // Detail view must preserve local video, poster cover, and cover/video toggle buttons
+      const detailVideo = container!.querySelector<HTMLVideoElement>(".event-detail-banner video.event-detail-video");
+      expect(detailVideo).not.toBeNull();
+      expect(detailVideo!.getAttribute("src")).toBe("blob:http://localhost:1420/host-video-preview");
+      expect(detailVideo!.getAttribute("poster")).toMatch(/^data:image\/png;base64,/);
+
+      const mediaTabs = [...container!.querySelectorAll<HTMLButtonElement>(".event-media-tab")];
+      expect(mediaTabs).toHaveLength(2);
+      expect(container!.querySelectorAll(".event-media-nav")).toHaveLength(2);
+
+      // Toggle to Cover slide in Detail view
+      await act(async () => {
+        mediaTabs[1].click();
+      });
+      const detailCoverImg = container!.querySelector<HTMLImageElement>(".event-detail-banner img");
+      expect(detailCoverImg).not.toBeNull();
+      expect(detailCoverImg!.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+
+      // Toggle back to Video slide
+      await act(async () => {
+        mediaTabs[0].click();
+      });
+      expect(container!.querySelector(".event-detail-banner video.event-detail-video")).not.toBeNull();
+
+      // Switch back to Grid tile and verify cover + video badge remain intact
+      await act(async () => {
+        nextPreviewBtn!.click();
+      });
+      expect(container!.querySelector(".host-event-carousel-label")?.textContent).toBe("Grid tile");
+      expect(
+        container!.querySelector(".event-preview-focus .event-card-thumb img")?.getAttribute("src"),
+      ).toMatch(/^data:image\/png;base64,/);
+      expect(container!.querySelector(".event-preview-focus .event-card-video-badge")).not.toBeNull();
+    } finally {
+      await act(async () => {
+        useEventsStore.setState({ hostFormOpen: false, editingId: null, profile: null });
+        root.unmount();
+      });
+      Object.defineProperty(URL, "createObjectURL", { value: originalCreateObjectURL, configurable: true, writable: true });
+      Object.defineProperty(URL, "revokeObjectURL", { value: originalRevokeObjectURL, configurable: true, writable: true });
+    }
+  });
+
+  it("HostEventModal edit mode keeps remote/inline media, supports cover replacement, and clears video on Remove", async () => {
+    const existingInlineCover = "data:image/png;base64,iVBORw0KGgo=";
+    const existingRemoteVideo = "https://cdn.amverge.app/events/existing-teaser.mp4";
+    const existingEvent = makeEvent({
+      id: "ev-edit-1",
+      title: "Editable Event",
+      hostDiscordId: "host-1",
+      hasThumbnail: true,
+      thumbnailUrl: null,
+      thumbnailDataUrl: existingInlineCover,
+      announcementVideoUrl: existingRemoteVideo,
+      status: "pending",
+    });
+
+    useEventsStore.setState({
+      hostFormOpen: true,
+      editingId: existingEvent.id,
+      mine: [existingEvent],
+      profile: { id: "host-1", username: "HostUser", avatarUrl: null },
+      loginPending: false,
+      loginError: null,
+    });
+
+    const root = createRoot(container!);
+    try {
+      await act(async () => {
+        root.render(createElement(HostEventModal));
+      });
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+
+      // Grid tile preview renders the unapproved event's inline thumbnailDataUrl + remote video badge
+      expect(
+        container!.querySelector(".event-preview-focus .event-card-thumb img")?.getAttribute("src"),
+      ).toBe(existingInlineCover);
+      expect(container!.querySelector(".event-preview-focus .event-card-video-badge")).not.toBeNull();
+
+      // Switch to Detail view: existing remote HTTPS video + inline cover + switcher tabs all render
+      const nextPreviewBtn = container!.querySelector<HTMLButtonElement>('button[aria-label="Next preview"]');
+      await act(async () => {
+        nextPreviewBtn!.click();
+      });
+      const detailVideo = container!.querySelector<HTMLVideoElement>(".event-detail-banner video.event-detail-video");
+      expect(detailVideo?.getAttribute("src")).toBe(existingRemoteVideo);
+      expect(detailVideo?.getAttribute("poster")).toBe(existingInlineCover);
+      expect(container!.querySelectorAll(".event-media-tab")).toHaveLength(2);
+
+      // Replace cover with a new local JPEG thumbnail
+      const [thumbInput] = [...container!.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+      const replacementCover = new File(["new-jpeg-bytes"], "replacement.jpg", { type: "image/jpeg" });
+      await act(async () => {
+        Object.defineProperty(thumbInput, "files", { value: [replacementCover], configurable: true });
+        thumbInput.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(
+        container!.querySelector<HTMLVideoElement>(".event-detail-banner video.event-detail-video")?.getAttribute("poster"),
+      ).toMatch(/^data:image\/jpeg;base64,/);
+
+      // Click Remove video: video and switcher tabs disappear in Detail view, leaving replaced cover
+      const removeVideoBtn = [...container!.querySelectorAll<HTMLButtonElement>("button")].find(
+        (btn) => btn.textContent?.trim() === "Remove",
+      );
+      expect(removeVideoBtn).toBeDefined();
+      await act(async () => {
+        removeVideoBtn!.click();
+      });
+      expect(container!.querySelector(".event-detail-banner video.event-detail-video")).toBeNull();
+      expect(container!.querySelector(".event-media-switcher")).toBeNull();
+      expect(container!.querySelector(".event-detail-banner img")?.getAttribute("src")).toMatch(
+        /^data:image\/jpeg;base64,/,
+      );
+
+      // Switch back to Grid tile: replaced cover stays visible and Video badge is gone
+      await act(async () => {
+        nextPreviewBtn!.click();
+      });
+      expect(
+        container!.querySelector(".event-preview-focus .event-card-thumb img")?.getAttribute("src"),
+      ).toMatch(/^data:image\/jpeg;base64,/);
+      expect(container!.querySelector(".event-preview-focus .event-card-video-badge")).toBeNull();
+    } finally {
+      await act(async () => {
+        useEventsStore.setState({ hostFormOpen: false, editingId: null, mine: [], profile: null });
+        root.unmount();
+      });
+    }
+  });
+
+  it("EventDetailPane and EventCard reject SVG data URLs in thumbnailDataUrl", async () => {
+    const svgEvent = makeEvent({
+      id: "ev-svg",
+      thumbnailUrl: null,
+      thumbnailDataUrl: "data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+",
+      announcementVideoUrl: "blob:https://amverge.app/not-allowed-remote",
+    });
+
+    const root = createRoot(container!);
+    try {
+      await act(async () => {
+        root.render(createElement(EventCard, { event: svgEvent }));
+      });
+      expect(container!.querySelector(".event-card-thumb img")).toBeNull();
+      expect(container!.querySelector(".event-card-video-badge")).toBeNull();
+
+      useEventsStore.setState({
+        active: [svgEvent],
+        past: [],
+        mine: [],
+        hyetta: [],
+        detailId: svgEvent.id,
+      });
+      await act(async () => {
+        root.render(createElement(EventDetailPane));
+      });
+      expect(container!.querySelector("img.ev-inspector-cover")).toBeNull();
+      expect(container!.querySelector(".ev-inspector-play-btn")).toBeNull();
+
+      // Empty inspector featured card also rejects SVG thumbnailDataUrl
+      await act(async () => {
+        useEventsStore.setState({ detailId: null });
+        root.render(createElement(EventDetailPane));
+      });
+      expect(container!.querySelector(".ev-inspector-featured-thumb img")).toBeNull();
+    } finally {
+      await act(async () => {
+        useEventsStore.setState({ active: [], detailId: null });
+        root.unmount();
+      });
+    }
   });
 
   it("Credits enforces github.com HTTPS allowlist for contributor profile links", async () => {

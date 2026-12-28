@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 import i18n, {
   NAMESPACES,
@@ -10,6 +12,8 @@ import i18n, {
   needsCjkFont,
   waitForI18n,
 } from "../i18n";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("lazy i18n loading & CJK font gating", () => {
   it("eagerly bundles only English resources and provides lazy loaders for all supported languages", () => {
@@ -67,6 +71,382 @@ describe("lazy i18n loading & CJK font gating", () => {
     const finalSwitch = applyLanguage("en");
     await Promise.all([staleSwitch, finalSwitch]);
     expect(i18n.language).toBe("en");
+  });
+});
+
+describe("atomic i18n failure handling and stale-seq protection", () => {
+  afterEach(() => {
+    vi.doUnmock("../i18n/locales/ro-RO/common.json");
+    vi.doUnmock("../i18n/locales/ru-RU/common.json");
+    vi.doUnmock("@fontsource-variable/noto-sans-sc");
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+  });
+
+  it("keeps previous language in sync across UI, store, picker, storage, and <html lang> when target chunk fails", async () => {
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+
+    vi.doMock("../i18n/locales/ro-RO/common.json", () => {
+      throw new Error("Simulated Romanian common chunk failure");
+    });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      const i18nMod = await import("../i18n");
+      const { default: LanguagePicker } = await import("../components/settings/general/LanguagePicker");
+
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      // Switch to French first
+      const switchedToFrench = await i18nMod.useLanguageStore.getState().setPreference("fr-FR");
+      expect(switchedToFrench).toBe(true);
+      expect(i18nMod.default.language).toBe("fr-FR");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("fr-FR");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("fr-FR");
+      expect(document.documentElement.lang).toBe("fr-FR");
+      expect(i18nMod.readLanguagePreference()).toBe("fr-FR");
+
+      await act(async () => {
+        root.render(createElement(LanguagePicker));
+      });
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("Français");
+
+      // Attempt to switch from French to Romanian while ro-RO/common.json fails
+      const switchedToRomanian = await i18nMod.useLanguageStore.getState().setPreference("ro-RO");
+      expect(switchedToRomanian).toBe(false);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      // UI, store, picker, persisted preference, and <html lang> must all stay on French
+      expect(i18nMod.default.language).toBe("fr-FR");
+      expect(i18nMod.default.hasResourceBundle("ro-RO", "common")).toBe(false);
+      expect(i18nMod.default.hasResourceBundle("ro-RO", "settings")).toBe(false);
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("fr-FR");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("fr-FR");
+      expect(document.documentElement.lang).toBe("fr-FR");
+      expect(i18nMod.readLanguagePreference()).toBe("fr-FR");
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("Français");
+      expect(container.querySelector(".dropdown-trigger")?.textContent).not.toContain("Română");
+
+      // Warning accurately states we kept fr-FR instead of claiming fallback to English
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('keeping "fr-FR"'),
+        expect.anything(),
+      );
+    } finally {
+      warnSpy.mockRestore();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it("ignores a late failure from an earlier seq so it never undoes a newer selection", async () => {
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+
+    let releaseFailure!: () => void;
+    const failureGate = new Promise<void>((resolve) => {
+      releaseFailure = resolve;
+    });
+
+    vi.doMock("../i18n/locales/ro-RO/common.json", async () => {
+      await failureGate;
+      throw new Error("Late Romanian chunk failure");
+    });
+    vi.doMock("@fontsource-variable/noto-sans-sc", () => ({}));
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const i18nMod = await import("../i18n");
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      expect(await i18nMod.useLanguageStore.getState().setPreference("fr-FR")).toBe(true);
+      expect(i18nMod.default.language).toBe("fr-FR");
+
+      // Kick off a slow failing switch to ro-RO, then immediately pick zh-CN
+      const slowRoSwitch = i18nMod.useLanguageStore.getState().setPreference("ro-RO");
+      const newerZhSwitch = i18nMod.useLanguageStore.getState().setPreference("zh-CN");
+
+      expect(await newerZhSwitch).toBe(true);
+      expect(i18nMod.default.language).toBe("zh-CN");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("zh-CN");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("zh-CN");
+      expect(document.documentElement.lang).toBe("zh-CN");
+      expect(i18nMod.readLanguagePreference()).toBe("zh-CN");
+
+      // Now let the earlier ro-RO switch fail; it must NOT touch the newer zh-CN selection
+      releaseFailure();
+      expect(await slowRoSwitch).toBe(false);
+
+      expect(i18nMod.default.language).toBe("zh-CN");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("zh-CN");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("zh-CN");
+      expect(document.documentElement.lang).toBe("zh-CN");
+      expect(i18nMod.readLanguagePreference()).toBe("zh-CN");
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("keeps startup fallback state consistent on English without clobbering saved preference when persisted locale chunk fails during initI18n", async () => {
+    vi.resetModules();
+    localStorage.setItem("amverge.language.v1", JSON.stringify({ preference: "ro-RO" }));
+    document.documentElement.lang = "en";
+
+    vi.doMock("../i18n/locales/ro-RO/common.json", () => {
+      throw new Error("Startup Romanian chunk failure");
+    });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      const i18nMod = await import("../i18n");
+      const { default: LanguagePicker } = await import("../components/settings/general/LanguagePicker");
+
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      await act(async () => {
+        root.render(createElement(LanguagePicker));
+      });
+
+      expect(i18nMod.default.language).toBe("en");
+      expect(document.documentElement.lang).toBe("en");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("en");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("en");
+      expect(localStorage.getItem("amverge.language.v1")).toBe(
+        JSON.stringify({ preference: "ro-RO" }),
+      );
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("English");
+    } finally {
+      warnSpy.mockRestore();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('defaults legacy "system" storage preference to English and keeps English intact when switching to a failing locale', async () => {
+    vi.resetModules();
+    localStorage.setItem("amverge.language.v1", JSON.stringify({ preference: "system" }));
+    document.documentElement.lang = "en";
+
+    vi.doMock("../i18n/locales/ro-RO/common.json", () => {
+      throw new Error("Simulated Romanian chunk failure after legacy system fallback");
+    });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      const i18nMod = await import("../i18n");
+      const { default: LanguagePicker } = await import("../components/settings/general/LanguagePicker");
+
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      expect(i18nMod.default.language).toBe("en");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("en");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("en");
+      expect(document.documentElement.lang).toBe("en");
+      expect(i18nMod.readLanguagePreference()).toBe("en");
+
+      await act(async () => {
+        root.render(createElement(LanguagePicker));
+      });
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("English");
+
+      const switched = await i18nMod.useLanguageStore.getState().setPreference("ro-RO");
+      expect(switched).toBe(false);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(i18nMod.default.language).toBe("en");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("en");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("en");
+      expect(document.documentElement.lang).toBe("en");
+      expect(i18nMod.readLanguagePreference()).toBe("en");
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("English");
+    } finally {
+      warnSpy.mockRestore();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it("allows retrying a locale cleanly after a transient chunk load failure", async () => {
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+
+    let shouldFail = true;
+    vi.doMock("../i18n/locales/ro-RO/common.json", async (importOriginal) => {
+      if (shouldFail) {
+        throw new Error("Transient Romanian chunk failure");
+      }
+      return importOriginal();
+    });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const i18nMod = await import("../i18n");
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      expect(await i18nMod.useLanguageStore.getState().setPreference("fr-FR")).toBe(true);
+      expect(i18nMod.default.language).toBe("fr-FR");
+
+      // First attempt fails and leaves French active without poisoning loadingLanguages
+      expect(await i18nMod.useLanguageStore.getState().setPreference("ro-RO")).toBe(false);
+      expect(i18nMod.default.language).toBe("fr-FR");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("fr-FR");
+      expect(document.documentElement.lang).toBe("fr-FR");
+
+      // Second attempt succeeds once the chunk becomes reachable
+      shouldFail = false;
+      expect(await i18nMod.useLanguageStore.getState().setPreference("ro-RO")).toBe(true);
+      expect(i18nMod.default.language).toBe("ro-RO");
+      expect(i18nMod.default.hasResourceBundle("ro-RO", "common")).toBe(true);
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("ro-RO");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("ro-RO");
+      expect(document.documentElement.lang).toBe("ro-RO");
+      expect(i18nMod.readLanguagePreference()).toBe("ro-RO");
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("lazy-loads ru-RU cleanly and preserves atomic seq-guarded rollback on failure and retry", async () => {
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+
+    let mode: "fail" | "delayedFail" | "ok" = "fail";
+    let releaseDelayedFail!: () => void;
+    const delayedFailGate = new Promise<void>((resolve) => {
+      releaseDelayedFail = resolve;
+    });
+
+    vi.doMock("../i18n/locales/ru-RU/common.json", async (importOriginal) => {
+      if (mode === "fail") {
+        throw new Error("Simulated Russian common chunk failure");
+      }
+      if (mode === "delayedFail") {
+        await delayedFailGate;
+        throw new Error("Late Russian common chunk failure");
+      }
+      return importOriginal();
+    });
+    const cjkFontLoader = vi.fn(() => ({}));
+    vi.doMock("@fontsource-variable/noto-sans-sc", () => cjkFontLoader());
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      const i18nMod = await import("../i18n");
+      const { default: LanguagePicker } = await import("../components/settings/general/LanguagePicker");
+
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      const enClose = i18nMod.t("common:close");
+      expect(Object.keys(i18nMod.collectResources())).toEqual(["en"]);
+      expect(i18nMod.default.hasResourceBundle("ru-RU", "common")).toBe(false);
+
+      expect(await i18nMod.useLanguageStore.getState().setPreference("fr-FR")).toBe(true);
+      await act(async () => {
+        root.render(createElement(LanguagePicker));
+      });
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("Français");
+
+      // Failed ru-RU load keeps fr-FR atomic across i18next, store, picker, storage, and <html lang>
+      let switchedFailedRu = true;
+      await act(async () => {
+        switchedFailedRu = await i18nMod.useLanguageStore.getState().setPreference("ru-RU");
+      });
+      expect(switchedFailedRu).toBe(false);
+      expect(i18nMod.default.language).toBe("fr-FR");
+      expect(i18nMod.default.hasResourceBundle("ru-RU", "common")).toBe(false);
+      expect(i18nMod.default.hasResourceBundle("ru-RU", "settings")).toBe(false);
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("fr-FR");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("fr-FR");
+      expect(document.documentElement.lang).toBe("fr-FR");
+      expect(i18nMod.readLanguagePreference()).toBe("fr-FR");
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("Français");
+      expect(container.querySelector(".dropdown-trigger")?.textContent).not.toContain("Русский");
+
+      // Stale failing ru-RU switch never clobbers a newer switch to en
+      warnSpy.mockClear();
+      mode = "delayedFail";
+      let staleRuResult = true;
+      let newerEnResult = false;
+      await act(async () => {
+        const staleRuSwitch = i18nMod.useLanguageStore.getState().setPreference("ru-RU");
+        const newerEnSwitch = i18nMod.useLanguageStore.getState().setPreference("en");
+        newerEnResult = await newerEnSwitch;
+        releaseDelayedFail();
+        staleRuResult = await staleRuSwitch;
+      });
+      expect(newerEnResult).toBe(true);
+      expect(staleRuResult).toBe(false);
+      expect(i18nMod.default.language).toBe("en");
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("en");
+      expect(document.documentElement.lang).toBe("en");
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      // Once reachable, ru-RU lazy-loads cleanly and switches atomically without loading the CJK font
+      mode = "ok";
+      let switchedRu = false;
+      await act(async () => {
+        switchedRu = await i18nMod.useLanguageStore.getState().setPreference("ru-RU");
+      });
+      expect(switchedRu).toBe(true);
+      expect(i18nMod.default.language).toBe("ru-RU");
+      expect(i18nMod.default.hasResourceBundle("ru-RU", "common")).toBe(true);
+      expect(i18nMod.default.hasResourceBundle("ru-RU", "settings")).toBe(true);
+      expect(i18nMod.t("common:close")).toBeTruthy();
+      expect(i18nMod.t("common:close")).not.toBe(enClose);
+      expect(i18nMod.useLanguageStore.getState().preference).toBe("ru-RU");
+      expect(i18nMod.useLanguageStore.getState().language).toBe("ru-RU");
+      expect(document.documentElement.lang).toBe("ru-RU");
+      expect(i18nMod.readLanguagePreference()).toBe("ru-RU");
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("Русский");
+      expect(cjkFontLoader).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
   });
 });
 

@@ -46,6 +46,12 @@ export type EventThumbnail = {
   dataBase64: string;
 };
 
+/** local unsaved media previews created by HostEventModal, kept separate from remote CommunityEvent URLs */
+export type EventLocalPreview = {
+  thumbnailUrl?: string | null;
+  announcementVideoUrl?: string | null;
+};
+
 export type EventSubmission = {
   title: string;
   description: string;

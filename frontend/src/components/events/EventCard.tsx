@@ -4,9 +4,15 @@ import { FaCalendarAlt, FaTrash, FaTrophy } from '../icons/animated';
 
 import Tooltip from "../common/Tooltip";
 import { useEventsStore } from "../../stores/eventsStore";
+import {
+  parseSafeBlobUrl,
+  parseSafeHttpsUrl,
+  parseSafeImageDataUrl,
+  parseSafeLocalImagePreviewUrl,
+} from "../../utils/safeUrl";
 
 import { countdownLabel, eventTypeBadge, eventTypeLabel, formatSchedule, hasEnded, isLive, statusLabel } from "./format";
-import type { CommunityEvent } from "./types";
+import type { CommunityEvent, EventLocalPreview } from "./types";
 
 const HOVER_PREVIEW_DELAY_MS = 250;
 
@@ -15,6 +21,8 @@ type EventCardProps = {
   onOpen?: (id: string) => void;
   /** rendered inside the host form's preview, where it must not be clickable */
   preview?: boolean;
+  /** explicit local unsaved media previews (data:image/ or blob:), kept separate from remote event URLs */
+  localPreview?: EventLocalPreview;
   /** shows a delete control. only passed for events the signed-in host may remove */
   onDelete?: (id: string) => void;
   /** flags an event the user has not seen before, for this visit only */
@@ -26,13 +34,27 @@ type EventCardProps = {
 };
 
 /** grid tile, kept presentational so the host form previews a draft with the same component */
-export default function EventCard({ event, onOpen, preview = false, onDelete, isNew = false, isOwn = false, isSelected = false }: EventCardProps) {
+export default function EventCard({
+  event,
+  onOpen,
+  preview = false,
+  localPreview,
+  onDelete,
+  isNew = false,
+  isOwn = false,
+  isSelected = false,
+}: EventCardProps) {
   const ended = hasEnded(event);
   const countdown = countdownLabel(event);
   const status = statusLabel(event);
   // pending/denied events cannot be served from the public thumbnail route, so use the host's inline data url first
-  const coverSrc = event.thumbnailDataUrl || event.thumbnailUrl;
-  const videoSrc = event.announcementVideoUrl?.trim() || null;
+  const coverSrc =
+    parseSafeLocalImagePreviewUrl(localPreview?.thumbnailUrl) ||
+    parseSafeImageDataUrl(event.thumbnailDataUrl) ||
+    parseSafeHttpsUrl(event.thumbnailUrl);
+  const videoSrc =
+    parseSafeBlobUrl(localPreview?.announcementVideoUrl) ||
+    parseSafeHttpsUrl(event.announcementVideoUrl);
   const [hoverPlaying, setHoverPlaying] = useState(false);
   const hoverTimerRef = useRef<number | null>(null);
   const saved = useEventsStore((s) => s.savedEventIds.includes(event.id));

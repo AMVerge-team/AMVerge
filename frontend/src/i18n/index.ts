@@ -92,14 +92,17 @@ export async function loadLocaleResources(language: ResolvedLanguage): Promise<v
     const pending = Promise.all(
         entries.map(async ({ ns, load }) => {
             const mod = await load();
-            const data = mod.default;
-            (resources[language] ??= {})[ns] = data;
-            if (i18n.isInitialized) {
-                i18n.addResourceBundle(language, ns, data, true, true);
-            }
+            return { ns, data: mod.default };
         }),
     )
-        .then(() => {
+        .then((loaded) => {
+            const langResources = (resources[language] ??= {});
+            for (const { ns, data } of loaded) {
+                langResources[ns] = data;
+                if (i18n.isInitialized) {
+                    i18n.addResourceBundle(language, ns, data, true, true);
+                }
+            }
             loadedLanguages.add(language);
         })
         .finally(() => {
@@ -113,31 +116,78 @@ export async function loadLocaleResources(language: ResolvedLanguage): Promise<v
 type LanguageState = {
     preference: LanguagePreference;
     language: ResolvedLanguage;
-    setPreference: (preference: LanguagePreference) => void;
+    setPreference: (preference: LanguagePreference) => Promise<boolean>;
 };
 
-export const useLanguageStore = create<LanguageState>((set) => ({
+export const useLanguageStore = create<LanguageState>(() => ({
     preference: "en",
     language: "en",
     setPreference: (preference) => {
-        writeLanguagePreference(preference);
         const language = resolveLanguage(preference);
-        set({ preference, language });
-        void applyLanguage(language);
+        return applyLanguage(language, { preference, persist: true });
     },
 }));
 
-export async function applyLanguage(language: ResolvedLanguage): Promise<void> {
+function activeResolvedLanguage(): ResolvedLanguage {
+    if (i18n.isInitialized && SUPPORTED_LANGUAGES.includes(i18n.language as ResolvedLanguage)) {
+        return i18n.language as ResolvedLanguage;
+    }
+    return "en";
+}
+
+type ApplyLanguageOptions = {
+    preference?: LanguagePreference;
+    persist?: boolean;
+};
+
+export async function applyLanguage(
+    language: ResolvedLanguage,
+    options?: ApplyLanguageOptions,
+): Promise<boolean> {
     const seq = ++applySeq;
-    if (typeof document !== "undefined") document.documentElement.lang = language;
+    const prevLanguage = activeResolvedLanguage();
+
     try {
         await Promise.all([loadLocaleResources(language), ensureLocaleFont(language)]);
+        if (seq !== applySeq) return false;
+
+        if (i18n.language !== language) {
+            await i18n.changeLanguage(language);
+            if (seq !== applySeq) return false;
+        }
     } catch (err) {
-        console.warn(`[i18n] failed to load locale "${language}", falling back to English`, err);
-        return;
+        // Guard rollback with seq so a late failure never overrides a newer selection
+        if (seq !== applySeq) return false;
+
+        const keptLanguage = activeResolvedLanguage() || prevLanguage;
+        console.warn(`[i18n] failed to load locale "${language}", keeping "${keptLanguage}"`, err);
+        if (typeof document !== "undefined") {
+            document.documentElement.lang = keptLanguage;
+        }
+        const state = useLanguageStore.getState();
+        if (state.language !== keptLanguage || state.preference !== keptLanguage) {
+            useLanguageStore.setState({
+                preference: keptLanguage,
+                language: keptLanguage,
+            });
+        }
+        return false;
     }
-    if (seq !== applySeq) return;
-    if (i18n.language !== language) await i18n.changeLanguage(language);
+
+    if (typeof document !== "undefined") {
+        document.documentElement.lang = language;
+    }
+
+    const nextPreference = options?.preference;
+    if (nextPreference !== undefined) {
+        useLanguageStore.setState({ preference: nextPreference, language });
+        if (options?.persist) {
+            writeLanguagePreference(nextPreference);
+        }
+    } else {
+        useLanguageStore.setState({ language });
+    }
+    return true;
 }
 
 let initialized = false;
@@ -155,8 +205,11 @@ export function initI18n() {
 
     const preference = readLanguagePreference();
     const language = resolveLanguage(preference);
-    useLanguageStore.setState({ preference, language });
-    if (typeof document !== "undefined") document.documentElement.lang = language;
+    useLanguageStore.setState({
+        preference: "en",
+        language: "en",
+    });
+    if (typeof document !== "undefined") document.documentElement.lang = "en";
 
     void i18n.use(initReactI18next).init({
         resources,
@@ -177,7 +230,10 @@ export function initI18n() {
         react: { useSuspense: false },
     });
 
-    i18nReadyPromise = language === "en" ? Promise.resolve() : applyLanguage(language);
+    i18nReadyPromise =
+        language === "en"
+            ? Promise.resolve()
+            : applyLanguage(language, { preference, persist: false }).then(() => undefined);
 
     return i18n;
 }
