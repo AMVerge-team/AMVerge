@@ -241,9 +241,9 @@ pub async fn list_models(app: AppHandle) -> Result<ModelsListPayload, String> {
 pub async fn download_model(app: AppHandle, key: String) -> Result<ModelsActionResult, String> {
     validate_model_key(&key)?;
     let _mutation_guard = MODEL_MUTATION_LOCK.lock().await;
-    if STORAGE_MOVE_LOCK.try_lock().is_err() {
-        return Err("Wait for the storage move to finish before downloading models.".to_string());
-    }
+    let _storage_guard = STORAGE_MOVE_LOCK.try_lock().map_err(|_| {
+        "Wait for the storage move to finish before downloading models.".to_string()
+    })?;
     let app_for_task = app.clone();
     tokio::task::spawn_blocking(move || -> Result<ModelsActionResult, String> {
         let out = run_models(&app_for_task, &["models", "--json", "--download", &key])?;
@@ -258,9 +258,9 @@ pub async fn download_model(app: AppHandle, key: String) -> Result<ModelsActionR
 pub async fn delete_model(app: AppHandle, key: String) -> Result<ModelsActionResult, String> {
     validate_model_key(&key)?;
     let _mutation_guard = MODEL_MUTATION_LOCK.lock().await;
-    if STORAGE_MOVE_LOCK.try_lock().is_err() {
-        return Err("Wait for the storage move to finish before deleting models.".to_string());
-    }
+    let _storage_guard = STORAGE_MOVE_LOCK.try_lock().map_err(|_| {
+        "Wait for the storage move to finish before deleting models.".to_string()
+    })?;
     let app_for_task = app.clone();
     tokio::task::spawn_blocking(move || -> Result<ModelsActionResult, String> {
         let out = run_models(&app_for_task, &["models", "--json", "--delete", &key])?;

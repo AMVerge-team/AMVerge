@@ -91,6 +91,17 @@ fn sha1_hex_12(input: &str) -> String {
     format!("{h0:08x}{:04x}", h1 >> 16)
 }
 
+#[cfg(any(windows, test))]
+fn strip_windows_verbatim_prefix(raw: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        std::borrow::Cow::Owned(format!(r"\\{rest}"))
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        std::borrow::Cow::Borrowed(rest)
+    } else {
+        std::borrow::Cow::Borrowed(raw)
+    }
+}
+
 /// Matches `amverge.core.infra.ipc.build_video_cache_prefix(input_video)` (`scenes_<sha1[:12]>`).
 fn video_cache_prefix(video_path: &Path) -> Option<String> {
     let resolved = fs::canonicalize(video_path).ok()?;
@@ -107,7 +118,7 @@ fn video_cache_prefix(video_path: &Path) -> Option<String> {
     };
     let resolved_raw = resolved.to_string_lossy();
     #[cfg(windows)]
-    let resolved_str = resolved_raw.strip_prefix(r"\\?\").unwrap_or(&resolved_raw);
+    let resolved_str = strip_windows_verbatim_prefix(&resolved_raw);
     #[cfg(not(windows))]
     let resolved_str = resolved_raw.as_ref();
 
@@ -863,5 +874,25 @@ mod tests {
         fs::write(out.join(format!("{prefix}_transnet_secs.npy")), b"1").unwrap();
         fs::write(out.join(format!("{prefix}_transnet_frames.npy")), b"2").unwrap();
         assert!(has_exact_transnet_cache(&out, &video));
+    }
+
+    #[test]
+    fn strip_windows_verbatim_prefix_restores_unc_and_drive_paths() {
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\?\UNC\nas\anime\ep01.mkv"),
+            r"\\nas\anime\ep01.mkv"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\?\C:\Videos\ep01.mkv"),
+            r"C:\Videos\ep01.mkv"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\nas\anime\ep01.mkv"),
+            r"\\nas\anime\ep01.mkv"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"C:\Videos\ep01.mkv"),
+            r"C:\Videos\ep01.mkv"
+        );
     }
 }

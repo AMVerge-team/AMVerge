@@ -238,26 +238,48 @@ pub(super) fn try_read_database_info_v4(raw: &str, root: &str) -> Option<ScoutDa
     }
 }
 
+fn classify_sqlite_error(err: &rusqlite::Error) -> DbInfoRead {
+    match err {
+        rusqlite::Error::SqliteFailure(sqlite_err, _)
+            if matches!(
+                sqlite_err.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            ) =>
+        {
+            DbInfoRead::BusyOrError
+        }
+        rusqlite::Error::SqliteFailure(sqlite_err, _)
+            if matches!(
+                sqlite_err.code,
+                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+            ) =>
+        {
+            DbInfoRead::NotScoutDb
+        }
+        _ => DbInfoRead::NotScoutDb,
+    }
+}
+
 fn read_database_info_file_any(path: &Path) -> DbInfoRead {
     if !path.is_file() {
         return DbInfoRead::NotScoutDb;
     }
     let conn = match open_ro(path) {
         Ok(c) => c,
-        Err(_) => return DbInfoRead::BusyOrError,
+        Err(ref e) => return classify_sqlite_error(e),
     };
     let tables = match table_set(&conn) {
         Ok(t) => t,
-        Err(_) => return DbInfoRead::BusyOrError,
+        Err(ref e) => return classify_sqlite_error(e),
     };
     let uv: i64 = match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
         Ok(v) => v,
-        Err(_) => return DbInfoRead::BusyOrError,
+        Err(ref e) => return classify_sqlite_error(e),
     };
     match is_legit_scene_scout_schema(&conn, &tables, uv) {
         Ok(true) => {}
         Ok(false) => return DbInfoRead::NotScoutDb,
-        Err(_) => return DbInfoRead::BusyOrError,
+        Err(ref e) => return classify_sqlite_error(e),
     }
 
     let size_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -266,6 +288,7 @@ fn read_database_info_file_any(path: &Path) -> DbInfoRead {
         .and_then(|s| s.to_str())
         .unwrap_or("database")
         .to_string();
+
     let mut meta: HashMap<String, String> = HashMap::new();
     if tables.contains("db_metadata") {
         if let Ok(mut stmt) = conn.prepare("SELECT key, value FROM db_metadata") {
@@ -431,7 +454,12 @@ pub(super) fn try_list_databases_v4(root: &str) -> Option<Vec<ScoutDatabase>> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
-            p.is_file()
+            let is_apple_double = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("._"));
+            !is_apple_double
+                && p.is_file()
                 && p.extension()
                     .and_then(|ext| ext.to_str())
                     .map(|ext| LISTED_SUFFIXES.contains(&ext.to_lowercase().as_str()))
@@ -860,5 +888,69 @@ mod tests {
             Some("precut")
         );
         assert_eq!(unresolved, vec![v3_db.to_string_lossy().to_string()]);
+    }
+
+    #[test]
+    fn skips_thumbs_db_corrupt_files_and_appledouble_entries_without_falling_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let valid_db = tmp.path().join("frieren.scoutdb");
+        create_v4_fixture(&valid_db);
+
+        // Windows Explorer Thumbs.db (OLE Compound File header, not SQLite)
+        std::fs::write(
+            tmp.path().join("Thumbs.db"),
+            b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1not a sqlite database at all",
+        )
+        .unwrap();
+
+        // macOS AppleDouble resource fork (non-SQLite bytes)
+        std::fs::write(
+            tmp.path().join("._foo.scoutdb"),
+            b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ",
+        )
+        .unwrap();
+
+        // AppleDouble prefix must be skipped even if its contents happen to be valid SQLite
+        create_v4_fixture(&tmp.path().join("._valid_shadow.scoutdb"));
+
+        // Corrupt SQLite file (valid header prefix + garbage page payload)
+        let mut corrupt = b"SQLite format 3\0".to_vec();
+        corrupt.extend_from_slice(&[0xFF; 4096]);
+        std::fs::write(tmp.path().join("broken.sqlite"), &corrupt).unwrap();
+
+        let root = tmp.path().to_string_lossy().to_string();
+        let listed = try_list_databases_v4(&root)
+            .expect("non-SQLite/AppleDouble/corrupt files must not force CLI fallback");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "frieren");
+
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+                None,
+            )),
+            DbInfoRead::BusyOrError
+        ));
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_LOCKED),
+                None,
+            )),
+            DbInfoRead::BusyOrError
+        ));
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_NOTADB),
+                None,
+            )),
+            DbInfoRead::NotScoutDb
+        ));
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
+                None,
+            )),
+            DbInfoRead::NotScoutDb
+        ));
     }
 }
