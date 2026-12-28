@@ -295,9 +295,14 @@
     transition: border-color 0.15s ease, color 0.15s ease;
 }
 
-.event-secondary-btn:hover {
+.event-secondary-btn:hover:not(:disabled) {
     border-color: var(--accent);
     color: #fff;
+}
+
+.event-secondary-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 /* fixed calibri, never the user's chosen app font: error text has to be read exactly */

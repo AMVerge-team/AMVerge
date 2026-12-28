@@ -255,6 +255,12 @@ describe("VIS-4 modals, console, settings, and events visual fixes", () => {
     const postExportCss = readCss("common/overlays/postExportModal.css");
     const importTerminalCss = readCss("common/overlays/importTerminal.css");
     const sidebarCss = readCss("sidebar.css");
+    const baseCss = readCss("base.css");
+    const eventsBrowserCss = readCss("events/browser.css");
+    const aiInstallCss = readCss("common/overlays/aiInstall.css");
+    const sceneScoutCss = readCss("sceneScout.css");
+    const scenepacksCss = readCss("scenepacks.css");
+    const spotlightTourCss = readCss("common/overlays/spotlightTour.css");
     const consoleCss = readCss("menu/console.css");
     const exportProfilesCss = readCss("settings/settings/exportProfiles.css");
     const cropModalCss = readCss("settings/cropModal.css");
@@ -263,15 +269,41 @@ describe("VIS-4 modals, console, settings, and events visual fixes", () => {
     const episodeModalZ = readZIndex(sidebarCss, ".episode-modal-overlay");
     const pxmZ = readZIndex(postExportCss, ".pxm-overlay");
     const loadingZ = readZIndex(importTerminalCss, ".loading-overlay");
+    const scoutCtxZ = readZIndex(sceneScoutCss, ".scout-queue-ctx-menu");
+    const spAddZ = readZIndex(scenepacksCss, ".sp-add-overlay");
+    const spotlightTourZ = readZIndex(spotlightTourCss, ".spotlight-tour");
 
-    expect(episodeModalZ).toBe(11500);
+    expect(episodeModalZ).toBe(10800);
     expect(pxmZ).toBe(10000);
+    expect(spAddZ).toBe(10500);
+    expect(spotlightTourZ).toBe(11000);
     expect(episodeModalZ).toBeGreaterThan(pxmZ);
+    expect(episodeModalZ).toBeGreaterThan(scoutCtxZ);
+    expect(episodeModalZ).toBeGreaterThan(spAddZ);
+    expect(episodeModalZ).toBeLessThan(spotlightTourZ);
     expect(loadingZ).toBeGreaterThanOrEqual(10000);
     expect(consoleCss).toContain(".level-log");
     expect(exportProfilesCss).toContain(".setting-description a");
     expect(cropModalCss).toContain(".crop-modal-overlay button:disabled");
     expect(cropModalCss).not.toMatch(/^button:disabled\s*\{/m);
     expect(shortcutsModalCss.match(/\.shortcuts-modal-tabs\s*\{/g)).toHaveLength(1);
+
+    const disabledTargets: Array<[string, string]> = [
+      [sidebarCss, ".episode-panel-action"],
+      [baseCss, ".buttons"],
+      [eventsBrowserCss, ".event-secondary-btn"],
+      [aiInstallCss, ".aid-link-btn"],
+      [sceneScoutCss, ".flow-db-prompt-option"],
+    ];
+
+    for (const [css, selector] of disabledTargets) {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      expect(css).toMatch(new RegExp(`${escaped}:hover:not\\(:disabled\\)\\s*\\{`));
+      expect(css).not.toMatch(new RegExp(`${escaped}:hover\\s*\\{`));
+      const disabledMatch = css.match(new RegExp(`${escaped}:disabled\\s*\\{([^}]*)\\}`));
+      expect(disabledMatch).not.toBeNull();
+      expect(disabledMatch![1]).toMatch(/opacity:\s*0\.45;/);
+      expect(disabledMatch![1]).toMatch(/cursor:\s*not-allowed;/);
+    }
   });
 });

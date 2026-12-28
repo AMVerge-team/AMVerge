@@ -130,7 +130,7 @@ body::before {
     cursor: pointer;
 }
 
-.buttons:hover {
+.buttons:hover:not(:disabled) {
     border-color: var(--accent);
     background: rgb(var(--accent-rgb) / 0.16);
     color: var(--accent);
@@ -213,6 +213,11 @@ body::before {
 
 .discord-contact:hover {
     opacity: 0.8;
+}
+
+.buttons:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 /* every inline error message in the app. a long or log-like message (a file path, cli

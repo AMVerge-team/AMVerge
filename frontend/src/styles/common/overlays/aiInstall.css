@@ -50,8 +50,13 @@
     cursor: pointer;
 }
 
-.aid-link-btn:hover {
+.aid-link-btn:hover:not(:disabled) {
     color: #fff;
+}
+
+.aid-link-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 .aid-facts {
