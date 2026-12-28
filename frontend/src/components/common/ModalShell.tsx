@@ -14,6 +14,12 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
+const BLOCKING_OVERLAY_SELECTOR =
+  ".crop-modal-overlay, .pxm-overlay, .episode-modal-overlay";
+
+const PORTALED_POPOVER_SELECTOR =
+  ".scout-queue-import-menu, .scout-queue-library-popover, .episode-context-menu, .dropdown-menu.is-portal";
+
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => !el.hasAttribute("inert") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"
@@ -70,6 +76,14 @@ export default function ModalShell({
       const openDialogs = document.querySelectorAll<HTMLElement>("[role='dialog'][aria-modal='true']");
       if (openDialogs.length > 0 && openDialogs[openDialogs.length - 1] !== currentDialog) return;
 
+      // bail out when a higher blocking overlay is mounted above this modal
+      if (document.querySelector(BLOCKING_OVERLAY_SELECTOR)) return;
+
+      const active = document.activeElement as HTMLElement | null;
+
+      // allow keyboard navigation inside portaled menus/popovers opened from this modal
+      if (active?.closest(PORTALED_POPOVER_SELECTOR)) return;
+
       const focusable = getFocusableElements(currentDialog);
       if (focusable.length === 0) {
         e.preventDefault();
@@ -79,7 +93,6 @@ export default function ModalShell({
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      const active = document.activeElement as HTMLElement | null;
 
       if (!active || !currentDialog.contains(active)) {
         e.preventDefault();

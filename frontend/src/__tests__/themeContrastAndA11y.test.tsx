@@ -1,8 +1,28 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import i18next from "i18next";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(() => Promise.resolve(null)),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(() => Promise.resolve(null)),
+}));
+
 import ModalShell from "../components/common/ModalShell";
+import CropModal from "../components/common/CropModal";
+import AiInstallModal from "../components/jobs/AiInstallModal";
+import StorageMoveModal from "../components/jobs/StorageMoveModal";
+import PostExportPassesModal from "../components/jobs/PostExportPassesModal";
+import { useAiDepsStore } from "../stores/aiDepsStore";
+import { useStorageMoveStore } from "../stores/storageMoveStore";
+import { usePassRunStore } from "../stores/passRunStore";
 import { COLOR_PRESETS } from "../features/theme/colorPresets";
 import {
   applyThemeSettings,
@@ -141,6 +161,197 @@ describe("VIS-1 CSS validity, theme contrast, focus trap, and CLDR plurals", () 
       expect(document.activeElement).toBe(trigger);
     } finally {
       HTMLElement.prototype.getClientRects = origRects;
+      await act(async () => root.unmount());
+      host.remove();
+      trigger.remove();
+    }
+  });
+
+  it("sets role='dialog' and aria-modal='true' on CropModal, AiInstallModal, StorageMoveModal, and PostExportPassesModal", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    const prevAiState = useAiDepsStore.getState();
+    const prevStorageState = useStorageMoveStore.getState();
+    const prevPassState = usePassRunStore.getState();
+
+    try {
+      await act(async () => {
+        root.render(
+          <CropModal
+            image="data:image/png;base64,iVBORw0KGgo="
+            title="Crop Wallpaper"
+            onClose={() => {}}
+            onCropComplete={() => {}}
+          />
+        );
+      });
+      const cropDialog = document.body.querySelector<HTMLElement>(".crop-modal");
+      expect(cropDialog?.getAttribute("role")).toBe("dialog");
+      expect(cropDialog?.getAttribute("aria-modal")).toBe("true");
+
+      useAiDepsStore.setState({
+        open: true,
+        pack: "depth",
+        stage: "confirm",
+        percent: 0,
+        indeterminate: false,
+        message: "",
+        logs: [],
+        error: null,
+        conflict: null,
+      });
+      await act(async () => {
+        root.render(<AiInstallModal />);
+      });
+      const aiDialog = host.querySelector<HTMLElement>(".pxm-modal.aid-modal");
+      expect(aiDialog?.getAttribute("role")).toBe("dialog");
+      expect(aiDialog?.getAttribute("aria-modal")).toBe("true");
+
+      useStorageMoveStore.setState({
+        open: true,
+        stage: "moving",
+        title: "Moving AI Storage",
+        percent: 40,
+        indeterminate: false,
+        message: "Copying...",
+        logs: [],
+        error: null,
+      });
+      await act(async () => {
+        root.render(<StorageMoveModal />);
+      });
+      const storageDialog = host.querySelector<HTMLElement>(".pxm-modal.aid-modal");
+      expect(storageDialog?.getAttribute("role")).toBe("dialog");
+      expect(storageDialog?.getAttribute("aria-modal")).toBe("true");
+
+      usePassRunStore.setState({
+        active: true,
+        minimized: false,
+        label: "Upscale",
+        jobDone: 0,
+        jobTotal: 1,
+        percent: 30,
+        message: "Running pass",
+        previewSrc: null,
+        logs: [],
+        finished: false,
+        errors: [],
+      });
+      await act(async () => {
+        root.render(<PostExportPassesModal />);
+      });
+      const passDialog = host.querySelector<HTMLElement>(".pxm-modal");
+      expect(passDialog?.getAttribute("role")).toBe("dialog");
+      expect(passDialog?.getAttribute("aria-modal")).toBe("true");
+    } finally {
+      await act(async () => root.unmount());
+      useAiDepsStore.setState(prevAiState);
+      useStorageMoveStore.setState(prevStorageState);
+      usePassRunStore.setState(prevPassState);
+      host.remove();
+    }
+  });
+
+  it("does not steal focus from nested blocking overlays or portaled menus while keeping standalone ModalShell trapped", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open Modal";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const origRects = HTMLElement.prototype.getClientRects;
+    HTMLElement.prototype.getClientRects = function () {
+      return [{ width: 40, height: 24, top: 0, left: 0, right: 40, bottom: 24, x: 0, y: 0, toJSON() {} }] as unknown as DOMRectList;
+    };
+
+    const root = createRoot(host);
+    const tempNodes: HTMLElement[] = [];
+
+    try {
+      await act(async () => {
+        root.render(
+          <ModalShell open onClose={() => {}} label="Settings">
+            <button type="button" id="shell-first">First</button>
+            <button type="button" id="shell-last">Last</button>
+          </ModalShell>
+        );
+      });
+      await act(async () => {
+        await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+        await new Promise((r) => setTimeout(r, 30));
+      });
+
+      const dialog = host.querySelector<HTMLElement>("[role='dialog']")!;
+      expect(dialog).not.toBeNull();
+
+      // Blocking overlays (even mounted before ModalShell in DOM order or lacking aria-modal) must not lose focus
+      for (const overlayClass of ["crop-modal-overlay", "pxm-overlay", "episode-modal-overlay"]) {
+        const overlay = document.createElement("div");
+        overlay.className = overlayClass;
+        const innerBtn = document.createElement("button");
+        innerBtn.type = "button";
+        innerBtn.textContent = `Overlay ${overlayClass}`;
+        overlay.appendChild(innerBtn);
+        // Insert before host to verify bail-out works regardless of DOM order
+        document.body.insertBefore(overlay, host);
+        tempNodes.push(overlay);
+
+        innerBtn.focus();
+        const tabEvt = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+        document.dispatchEvent(tabEvt);
+        expect(tabEvt.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(innerBtn);
+
+        const shiftTabEvt = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+        document.dispatchEvent(shiftTabEvt);
+        expect(shiftTabEvt.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(innerBtn);
+
+        overlay.remove();
+      }
+
+      // Portaled menus/popovers opened from a ModalShell must retain keyboard focus on Tab/Shift+Tab
+      for (const popoverClasses of [
+        ["scout-queue-import-menu"],
+        ["scout-queue-library-popover"],
+        ["episode-context-menu"],
+        ["dropdown-menu", "is-portal"],
+      ]) {
+        const popover = document.createElement("div");
+        popover.classList.add(...popoverClasses);
+        const menuItem = document.createElement("button");
+        menuItem.type = "button";
+        menuItem.textContent = "Menu Item";
+        popover.appendChild(menuItem);
+        document.body.appendChild(popover);
+        tempNodes.push(popover);
+
+        menuItem.focus();
+        const tabEvt = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+        document.dispatchEvent(tabEvt);
+        expect(tabEvt.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(menuItem);
+
+        const shiftTabEvt = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+        document.dispatchEvent(shiftTabEvt);
+        expect(shiftTabEvt.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(menuItem);
+
+        popover.remove();
+      }
+
+      // Once overlays/popovers are closed, standalone ModalShell still traps focus
+      trigger.focus();
+      const trapEvt = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+      document.dispatchEvent(trapEvt);
+      expect(trapEvt.defaultPrevented).toBe(true);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    } finally {
+      HTMLElement.prototype.getClientRects = origRects;
+      for (const node of tempNodes) node.remove();
       await act(async () => root.unmount());
       host.remove();
       trigger.remove();
