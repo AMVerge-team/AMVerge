@@ -200,6 +200,7 @@
     "notNow": "以后再说",
     "install": "安装",
     "progress": "进度",
+    "largeDownloadHint": "",
     "speed": "速度：",
     "size": "大小：",
     "elapsed": "已用时间：",
