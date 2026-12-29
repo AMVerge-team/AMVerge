@@ -200,6 +200,7 @@
     "notNow": "Nu acum",
     "install": "Instaleaza",
     "progress": "Progres",
+    "largeDownloadHint": "",
     "speed": "Viteza: ",
     "size": "Dimensiune: ",
     "elapsed": "A durat: ",
