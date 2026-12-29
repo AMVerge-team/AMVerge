@@ -200,6 +200,7 @@
     "notNow": "Plus tard",
     "install": "Installer",
     "progress": "Progression",
+    "largeDownloadHint": "",
     "speed": "Vitesse : ",
     "size": "Taille : ",
     "elapsed": "Temps écoulé : ",
