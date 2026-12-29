@@ -26,6 +26,9 @@
     "dropScoutFlow": "",
     "dropScoutCreate": "",
     "dropScoutFlowCreate": "",
+    "dropScoutImport": "",
+    "dropScoutImportMany": "",
+    "dropScoutImportAndQueue": "",
     "dropScoutNoCollection": "",
     "resizeSidebar": "调整侧边栏宽度"
   },
