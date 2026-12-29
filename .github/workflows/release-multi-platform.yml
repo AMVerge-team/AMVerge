@@ -616,6 +616,23 @@ jobs:
 
       - name: Re-sign embedded Python sidecar binaries
         run: |
+          codesign_retry() {
+            local attempt=1
+            local max_attempts=5
+            while true; do
+              if codesign "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "codesign failed after $max_attempts attempts: $*"
+                return 1
+              fi
+              echo "codesign attempt $attempt failed, retrying in $((attempt * 2))s..."
+              sleep $((attempt * 2))
+              attempt=$((attempt + 1))
+            done
+          }
+
           SIDECAR_ROOT="$UNIVERSAL_APP_PATH/Contents/Resources/bin"
 
           find "$SIDECAR_ROOT" -type f -print0 | while IFS= read -r -d '' f; do
@@ -623,28 +640,35 @@ jobs:
               */Python.framework/*) continue ;;
             esac
             if file -b "$f" | grep -q 'Mach-O'; then
-              codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$f"
+              codesign_retry --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$f"
             fi
           done
 
           find "$SIDECAR_ROOT" -type d -name 'Python.framework' -print0 | while IFS= read -r -d '' framework; do
             find "$framework" -type f \( -name '*.so' -o -name '*.dylib' \) -print0 | while IFS= read -r -d '' inner; do
               if file -b "$inner" | grep -q 'Mach-O'; then
-                codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$inner"
+                codesign_retry --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$inner"
               fi
             done
 
             VERSION_DIR="$(readlink "$framework/Versions/Current")"
             if [ -n "$VERSION_DIR" ] && [ -d "$framework/Versions/$VERSION_DIR" ]; then
-              codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$framework/Versions/$VERSION_DIR"
+              codesign_retry --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$framework/Versions/$VERSION_DIR"
             fi
-            codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$framework"
+            codesign_retry --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$framework"
             codesign --verify --strict --verbose=2 "$framework"
           done
 
       - name: Re-sign universal app bundle (final)
         run: |
-          codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$UNIVERSAL_APP_PATH"
+          for attempt in 1 2 3 4 5; do
+            if codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp --options runtime "$UNIVERSAL_APP_PATH"; then
+              break
+            fi
+            [ "$attempt" -eq 5 ] && exit 1
+            echo "codesign app attempt $attempt failed, retrying..."
+            sleep $((attempt * 2))
+          done
           codesign --verify --strict --deep --verbose=2 "$UNIVERSAL_APP_PATH"
 
       - name: Create universal DMG
@@ -698,7 +722,14 @@ jobs:
       - name: Sign universal DMG
         run: |
           DMG_PATH="frontend/src-tauri/target/universal-apple-darwin/release/bundle/dmg/AMVerge-macos-universal.dmg"
-          codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp "$DMG_PATH"
+          for attempt in 1 2 3 4 5; do
+            if codesign --force --sign "$EFFECTIVE_SIGNING_IDENTITY" --timestamp "$DMG_PATH"; then
+              break
+            fi
+            [ "$attempt" -eq 5 ] && exit 1
+            echo "codesign DMG attempt $attempt failed, retrying..."
+            sleep $((attempt * 2))
+          done
 
       - name: Notarize and staple universal DMG
         run: |

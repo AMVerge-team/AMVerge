@@ -111,24 +111,35 @@ async function copyIfMissing(sourcePath, destinationPath) {
   await fs.cp(sourcePath, destinationPath, { recursive: true });
 }
 
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 function codesignApp(appPath, signIdentity) {
   const identity = signIdentity?.trim();
 
   // Use ad-hoc signing when no identity is supplied (local/dev fallback).
   const signValue = identity && identity.length > 0 ? identity : "-";
 
-  try {
-    const args = ["--force", "--deep", "--sign", signValue];
+  const args = ["--force", "--deep", "--sign", signValue];
+  if (signValue !== "-") {
+    args.push("--timestamp", "--options", "runtime");
+  }
+  args.push(appPath);
 
-    if (signValue !== "-") {
-      args.push("--timestamp", "--options", "runtime");
+  const maxAttempts = signValue !== "-" ? 5 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      execFileSync("codesign", args, { stdio: "inherit" });
+      return;
+    } catch (error) {
+      if (attempt >= maxAttempts) {
+        throw new Error(`codesign failed after ${maxAttempts} attempts: ${error.message}`);
+      }
+      const delayMs = attempt * 2000;
+      console.warn(`codesign attempt ${attempt} failed, retrying in ${delayMs / 1000}s...`);
+      sleepSync(delayMs);
     }
-
-    args.push(appPath);
-
-    execFileSync("codesign", args, { stdio: "inherit" });
-  } catch (error) {
-    throw new Error(`codesign failed: ${error.message}`);
   }
 }
 
