@@ -2,6 +2,14 @@ name: Mac Dev Build
 
 on:
   workflow_dispatch:
+    inputs:
+      macos_arm_runner:
+        description: "Apple Silicon runner image"
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+        default: macos-26
 
 jobs:
   build-macos-arch:
@@ -32,13 +40,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: ${{ inputs.macos_arm_runner || 'macos-26' }}
             arch_label: apple-silicon
             rust_target: aarch64-apple-darwin
             tauri_config: tauri.macos.conf.json
             sidecar_dir: amverge-aarch64-apple-darwin
             app_artifact_name: amverge-macos-arm64-app
-          - runner: macos-15
+          - runner: macos-15-intel
             arch_label: intel
             rust_target: x86_64-apple-darwin
             tauri_config: tauri.macos.intel.conf.json
@@ -87,7 +95,7 @@ jobs:
         run: cargo install tauri-cli --version '^2.0'
 
       - name: Install Rosetta 2 (Intel Mac emulation)
-        if: matrix.rust_target == 'x86_64-apple-darwin'
+        if: matrix.rust_target == 'x86_64-apple-darwin' && runner.arch == 'ARM64'
         run: sudo softwareupdate --install-rosetta --agree-to-license
 
       - name: Cache FFmpeg binaries
@@ -175,7 +183,7 @@ jobs:
   package-universal-macos:
     name: Package Universal macOS DMG
     needs: build-macos-arch
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}

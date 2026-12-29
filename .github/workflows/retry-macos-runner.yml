@@ -1,0 +1,68 @@
+name: Retry Unacquired macOS Runners
+
+on:
+  workflow_run:
+    workflows:
+      - Release Multi Platform
+      - Release macOS Only
+      - Mac Dev Build
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-if-unacquired:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Inspect jobs and rerun only unacquired macOS runner failures
+        run: |
+          set -euo pipefail
+          JOBS_JSON="$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs" --paginate)"
+
+          SHOULD_RETRY="$(printf '%s' "$JOBS_JSON" | python3 -c '
+          import json, sys
+
+          data = json.load(sys.stdin)
+          jobs = data.get("jobs", [])
+
+          # never retry if any job actually executed steps and failed
+          real_failures = [
+              j for j in jobs
+              if j.get("conclusion") == "failure" and len(j.get("steps") or []) > 0
+          ]
+          if real_failures:
+              print("no: real step failure detected")
+              sys.exit(0)
+
+          unacquired_mac = [
+              j for j in jobs
+              if j.get("conclusion") == "cancelled"
+              and (j.get("runner_id") or 0) == 0
+              and len(j.get("steps") or []) == 0
+              and ("macos" in (j.get("name") or "").lower())
+          ]
+          if unacquired_mac:
+              print("yes:" + ",".join(j.get("name", "") for j in unacquired_mac))
+          else:
+              print("no: no unacquired macos jobs")
+          ')"
+
+          echo "Decision: $SHOULD_RETRY"
+          case "$SHOULD_RETRY" in
+            yes:*)
+              echo "Waiting 60s before rerunning failed jobs for run $RUN_ID (attempt $RUN_ATTEMPT)..."
+              sleep 60
+              gh run rerun "$RUN_ID" --failed --repo "${{ github.repository }}"
+              ;;
+            *)
+              echo "Skipping automatic rerun."
+              ;;
+          esac

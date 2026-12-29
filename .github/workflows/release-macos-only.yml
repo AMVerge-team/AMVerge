@@ -2,6 +2,14 @@ name: Release macOS Only
 
 on:
   workflow_dispatch:
+    inputs:
+      macos_arm_runner:
+        description: "Apple Silicon runner image"
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+        default: macos-26
 
 permissions:
   contents: read
@@ -35,14 +43,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: ${{ inputs.macos_arm_runner || 'macos-26' }}
             arch_label: apple-silicon
             rust_target: aarch64-apple-darwin
             tauri_config: tauri.macos.conf.json
             sidecar_dir: amverge-aarch64-apple-darwin
             app_artifact_name: amverge-macos-arm64-app
             updater_artifact_name: amverge-macos-arm64-updater
-          - runner: macos-15
+          - runner: macos-15-intel
             arch_label: intel
             rust_target: x86_64-apple-darwin
             tauri_config: tauri.macos.intel.conf.json
@@ -92,43 +100,20 @@ jobs:
         run: cargo install tauri-cli --version '^2.0'
 
       - name: Install Rosetta 2 (Intel Mac emulation)
-        if: matrix.rust_target == 'x86_64-apple-darwin'
+        if: matrix.rust_target == 'x86_64-apple-darwin' && runner.arch == 'ARM64'
         run: sudo softwareupdate --install-rosetta --agree-to-license
 
       - name: Stage FFmpeg binaries for the sidecar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          FFMPEG_DIR="$GITHUB_WORKSPACE/frontend/.ffmpeg-bin"
-          mkdir -p "$FFMPEG_DIR"
-
           if [ "${{ matrix.rust_target }}" = "x86_64-apple-darwin" ]; then
             echo "Installing pinned x86_64 ffmpeg/ffprobe for Intel target"
             bash frontend/scripts/fetch-ffmpeg.sh macos-x86_64
           else
-            echo "Installing arm64 ffmpeg/ffprobe from Homebrew for Apple Silicon target"
-            brew install ffmpeg
-            cp "$(which ffmpeg)" "$FFMPEG_DIR/ffmpeg"
-            cp "$(which ffprobe)" "$FFMPEG_DIR/ffprobe"
+            echo "Installing pinned arm64 ffmpeg/ffprobe for Apple Silicon target"
+            bash frontend/scripts/fetch-ffmpeg.sh macos-arm64
           fi
-
-          chmod +x "$FFMPEG_DIR/ffmpeg" "$FFMPEG_DIR/ffprobe"
-
-          echo "Validating FFmpeg architecture for target ${{ matrix.rust_target }}"
-          FFMPEG_INFO="$(file "$FFMPEG_DIR/ffmpeg")"
-          FFPROBE_INFO="$(file "$FFMPEG_DIR/ffprobe")"
-          echo "$FFMPEG_INFO"
-          echo "$FFPROBE_INFO"
-
-          if [ "${{ matrix.rust_target }}" = "x86_64-apple-darwin" ]; then
-            echo "$FFMPEG_INFO" | grep -q "x86_64" || { echo "ffmpeg arch mismatch: expected x86_64"; exit 1; }
-            echo "$FFPROBE_INFO" | grep -q "x86_64" || { echo "ffprobe arch mismatch: expected x86_64"; exit 1; }
-          else
-            echo "$FFMPEG_INFO" | grep -q "arm64" || { echo "ffmpeg arch mismatch: expected arm64"; exit 1; }
-            echo "$FFPROBE_INFO" | grep -q "arm64" || { echo "ffprobe arch mismatch: expected arm64"; exit 1; }
-          fi
-
-          echo "FFMPEG_BIN_DIR=$FFMPEG_DIR" >> "$GITHUB_ENV"
 
       - name: Build Python sidecar
         working-directory: frontend
@@ -218,7 +203,7 @@ jobs:
   package-universal-macos:
     name: Package Universal macOS DMG
     needs: build-macos-arch
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
