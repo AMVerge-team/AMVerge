@@ -2,10 +2,11 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::backend::{http_client, read_config_var};
-use crate::utils::logging::console_log;
+use crate::utils::logging::{console_log, emit_rust_warn};
 
 const BUILD_NOTIFICATIONS_API_URL: Option<&str> = option_env!("AMVERGE_NOTIFICATIONS_API_URL");
 const BUILD_ADMIN_API_URL: Option<&str> = option_env!("VITE_ADMIN_API_URL");
+const BUILD_API_BASE_URL: Option<&str> = option_env!("AMVERGE_API_BASE_URL");
 const BUILD_NOTIFICATIONS_API_KEY: Option<&str> = option_env!("AMVERGE_NOTIFICATIONS_API_KEY");
 const BUILD_BUG_REPORT_API_KEY: Option<&str> = option_env!("AMVERGE_BUG_REPORT_API_KEY");
 
@@ -107,6 +108,7 @@ fn parse_notification_row(row: &serde_json::Value) -> Option<StartupNotification
 pub async fn fetch_startup_notification(app: AppHandle) -> Result<Option<StartupNotification>, String> {
     let base_url = read_config_var("AMVERGE_NOTIFICATIONS_API_URL", BUILD_NOTIFICATIONS_API_URL)
         .or_else(|| read_config_var("VITE_ADMIN_API_URL", BUILD_ADMIN_API_URL))
+        .or_else(|| read_config_var("AMVERGE_API_BASE_URL", BUILD_API_BASE_URL))
         .ok_or_else(|| "Startup notifications URL is not configured.".to_string())?;
 
     let app_version = app.package_info().version.to_string();
@@ -181,7 +183,11 @@ pub async fn fetch_startup_notification(app: AppHandle) -> Result<Option<Startup
         {
             array.clone()
         } else if let Some(object) = parsed_json.get("notification") {
-            vec![object.clone()]
+            if object.is_null() {
+                Vec::new()
+            } else {
+                vec![object.clone()]
+            }
         } else if parsed_json.is_object() {
             vec![parsed_json.clone()]
         } else if let Some(array) = parsed_json.as_array() {
@@ -197,6 +203,7 @@ pub async fn fetch_startup_notification(app: AppHandle) -> Result<Option<Startup
 
     if rows.is_empty() {
         if let Some(err) = last_error {
+            emit_rust_warn(&app, "commands/notifications.rs:fetch_startup_notification", &err);
             return Err(err);
         }
         return Ok(None);

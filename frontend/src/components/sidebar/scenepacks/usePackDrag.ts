@@ -12,7 +12,7 @@ type DragState = {
   pointerId: number;
 };
 
-/** pointer drag (the window eats native drag events); the row under the cursor comes from elementFromPoint */
+/** pointer drag (the window eats native drag events); the row under the cursor comes from elementfrompoint */
 export function usePackDrag(moveScenepackToFolder: (packId: string, folderId: string | null) => void) {
   const [dropTarget, setDropTarget] = useState<string | "root" | null>(null);
   const dragRef = useRef<DragState | null>(null);

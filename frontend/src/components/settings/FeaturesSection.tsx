@@ -2,20 +2,24 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
+import Dropdown from "../common/Dropdown";
 import SettingRow from "../common/SettingRow";
 import SettingsSection from "../common/SettingsSection";
 import Tooltip from "../common/Tooltip";
 import AiModelsSection from "./AiModelsSection";
 import { ConfirmModal } from "./general/ConfirmModal";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
+import { selectAiComputeDevice, useAiComputeDevices } from "../../hooks/useAiComputeDevices";
 import { useAppStateStore } from "../../stores/appStore";
 import { runningProcess } from "../../features/processes/singleProcess";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useScenepacksStore } from "../../stores/scenepackStore";
+import { useCharacterStore } from "../../stores/characterStore";
 import { clearScenepacksStorage } from "../../utils/scenepackStorage";
 import { FEATURES, type FeatureId } from "../../features/featureToggles";
 import {
+  TORCH_BACKEND_LABELS,
   VISIBLE_PACK_IDS,
   estimateDownloadMb,
   formatSizeMb,
@@ -24,12 +28,15 @@ import {
   type AiPackId,
 } from "../../features/aiDeps/packs";
 
-/** Settings > Features: switch major features on and off; storage breakdown lives in Settings > Storage */
+/** settings > features: switch major features on and off; storage breakdown lives in settings > storage */
 export default function FeaturesSection() {
   const { t } = useTranslation("settingsExport");
   const settings = useGeneralSettingsStore();
   const status = useAiDepsStore((s) => s.status);
   const gpuPreference = useAiDepsStore((s) => s.gpuPreference);
+  const { options: computeDeviceOptions, showDeviceSelector } = useAiComputeDevices(
+    settings.scoutComputeDevice,
+  );
   const scenepacksCount = useScenepacksStore((s) => s.scenepacks.length);
   const [busy, setBusy] = useState<FeatureId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +61,7 @@ export default function FeaturesSection() {
     }
     if (id === "depthPass") settings.updatePostExportPasses("depth", { enabled: false });
     if (id === "upscalePass") settings.updatePostExportPasses("upscale", { enabled: false });
+    if (id === "characterRecognition") useCharacterStore.getState().closeModal();
   };
 
   const toggle = async (id: FeatureId, next: boolean) => {
@@ -83,9 +91,73 @@ export default function FeaturesSection() {
     }
   };
 
-  // a cpu torch on a machine with an nvidia gpu runs every ai feature far slower than it could
+  // a cpu torch on a machine with a supported GPU runs every ai feature far slower than it could
+  const activeBackend = status?.torchVariant ?? status?.recommendedBackend ?? "cpu";
+  const activeBackendLabel = TORCH_BACKEND_LABELS[activeBackend];
   const gpuRepairAvailable = Boolean(status?.envReady && status?.torchVariant === "cpu");
+  const showGpuSection = Boolean(status) && (gpuRepairAvailable || showDeviceSelector);
   const allAiInstalled = Boolean(status) && VISIBLE_PACK_IDS.every((id) => isPackInstalled(status, id));
+  const workspaceFeatures = FEATURES.filter((feature) => !feature.pack);
+  const aiFeatures = FEATURES.filter((feature) => Boolean(feature.pack));
+
+  const renderFeatureRow = (feature: (typeof FEATURES)[number]) => {
+    const enabled = settings[feature.setting];
+    const installed = feature.pack ? isPackInstalled(status, feature.pack) : true;
+    // the text follows the switch; a pack not on disk yet adds its download size
+    const onOff = enabled ? t("common:on") : t("common:off");
+    const needsDownload = Boolean(feature.pack) && !installed && managed;
+    const downloadSize = needsDownload
+      ? formatSizeMb(estimateDownloadMb(status, feature.pack!, gpuPreference))
+      : "";
+    const stateText = !needsDownload
+      ? feature.pack && installed && !enabled ? t("features.state.offDownloaded") : onOff
+      : enabled
+        ? t("features.state.onDownload", { size: downloadSize })
+        : t("features.state.offDownload", { size: downloadSize });
+    // a running import uses this pack, so installing or removing it underneath breaks the episode
+    const lockedByImport = feature.id === "aiSceneDetection" && importRunning;
+    return (
+      <SettingRow
+        key={feature.id}
+        label={feature.label}
+        description={feature.description}
+        control={
+          <div className="aid-pack-row">
+            <span className={`aid-state${enabled ? " installed" : ""}`}>{stateText}</span>
+            {/* off with its files still on disk: offer the space back */}
+            {feature.pack && !enabled && installed && managed ? (
+              <button
+                type="button"
+                className="aid-btn"
+                onClick={() => void freeUpSpace(feature.id, feature.pack!)}
+                disabled={busy !== null || lockedByImport}
+              >
+                {busy === feature.id ? t("features.removing") : t("features.freeUpSpace")}
+              </button>
+            ) : null}
+            <Tooltip content={t("features.lockedByImport")} disabled={!lockedByImport}>
+              {/* a disabled button gets no hover events, so the span carries the tooltip */}
+              <span style={{ display: "inline-flex" }}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enabled}
+                  aria-label={feature.label}
+                  className="aid-switch"
+                  onClick={() => void toggle(feature.id, !enabled)}
+                  disabled={
+                    busy !== null ||
+                    lockedByImport ||
+                    (Boolean(feature.pack) && !enabled && status?.uvAvailable === false && managed)
+                  }
+                />
+              </span>
+            </Tooltip>
+          </div>
+        }
+      />
+    );
+  };
 
   const installAllAiFeatures = async () => {
     setError(null);
@@ -115,110 +187,85 @@ export default function FeaturesSection() {
           }
         />
 
-        <SettingRow
-          label={t("release202:installAll")}
-          description={
-            allAiInstalled
-              ? t("release202:allInstalledDescription")
-              : t("release202:installAllDescription")
-          }
-          control={
-            <button
-              type="button"
-              className={`aid-btn${allAiInstalled ? "" : " aid-btn-primary"}`}
-              onClick={() => void installAllAiFeatures()}
-              disabled={allAiInstalled || !status || busy !== null || (managed && status.uvAvailable === false)}
-            >
-              {allAiInstalled ? t("release202:allInstalled") : t("release202:installAll")}
-            </button>
-          }
-        />
-
-        <SettingsSection id="features.list" title={t("shell:settingsPage.tabs.features")} tourTarget="features-list">
-          {FEATURES.map((feature) => {
-            const enabled = settings[feature.setting];
-            const installed = feature.pack ? isPackInstalled(status, feature.pack) : true;
-            // the text follows the switch; a pack not on disk yet adds its download size
-            const onOff = enabled ? t("common:on") : t("common:off");
-            const needsDownload = Boolean(feature.pack) && !installed && managed;
-            const downloadSize = needsDownload
-              ? formatSizeMb(estimateDownloadMb(status, feature.pack!, gpuPreference))
-              : "";
-            const stateText = !needsDownload
-              ? feature.pack && installed && !enabled ? t("features.state.offDownloaded") : onOff
-              : enabled
-                ? t("features.state.onDownload", { size: downloadSize })
-                : t("features.state.offDownload", { size: downloadSize });
-            // a running import uses this pack, so installing or removing it underneath breaks the episode
-            const lockedByImport = feature.id === "aiSceneDetection" && importRunning;
-            return (
-              <SettingRow
-                key={feature.id}
-                label={feature.label}
-                description={feature.description}
-                control={
-                  <div className="aid-pack-row">
-                    <span className={`aid-state${enabled ? " installed" : ""}`}>{stateText}</span>
-                    {/* off with its files still on disk: offer the space back */}
-                    {feature.pack && !enabled && installed && managed ? (
-                      <button
-                        type="button"
-                        className="aid-btn"
-                        onClick={() => void freeUpSpace(feature.id, feature.pack!)}
-                        disabled={busy !== null || lockedByImport}
-                      >
-                        {busy === feature.id ? t("features.removing") : t("features.freeUpSpace")}
-                      </button>
-                    ) : null}
-                    <Tooltip content={t("features.lockedByImport")} disabled={!lockedByImport}>
-                      {/* a disabled button gets no hover events, so the span carries the tooltip */}
-                      <span style={{ display: "inline-flex" }}>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={enabled}
-                          aria-label={feature.label}
-                          className="aid-switch"
-                          onClick={() => void toggle(feature.id, !enabled)}
-                          disabled={
-                            busy !== null ||
-                            lockedByImport ||
-                            (Boolean(feature.pack) && !enabled && status?.uvAvailable === false && managed)
-                          }
-                        />
-                      </span>
-                    </Tooltip>
-                  </div>
-                }
-              />
-            );
-          })}
+        <SettingsSection id="features.workspace" title={t("features.workspaceSection")}>
+          {workspaceFeatures.map(renderFeatureRow)}
         </SettingsSection>
 
-        {gpuRepairAvailable ? (
+        <SettingsSection id="features.aiPacks" title={t("features.aiFeaturesSection")} tourTarget="features-list">
+          <SettingRow
+            label={t("release202:installAll")}
+            description={
+              allAiInstalled
+                ? t("release202:allInstalledDescription")
+                : t("release202:installAllDescription")
+            }
+            control={
+              <button
+                type="button"
+                className={`aid-btn${allAiInstalled ? "" : " aid-btn-primary"}`}
+                onClick={() => void installAllAiFeatures()}
+                disabled={allAiInstalled || !status || busy !== null || (managed && status.uvAvailable === false)}
+              >
+                {allAiInstalled ? t("release202:allInstalled") : t("release202:installAll")}
+              </button>
+            }
+          />
+          {aiFeatures.map(renderFeatureRow)}
+        </SettingsSection>
+
+        {showGpuSection && status ? (
           <SettingsSection id="features.gpu" title={t("features.gpu.section")}>
             <SettingRow
-              label="PyTorch"
+              label={t("features.gpu.activeBackendLabel")}
               description={
-                status?.gpuAvailable
-                  ? t("features.gpu.cpuWithNvidia")
-                  : t("features.gpu.cpuInstalled")
+                status.gpuName && activeBackend !== "cpu"
+                  ? `${activeBackendLabel} (${status.gpuName})`
+                  : activeBackendLabel
               }
               control={
-                <button
-                  type="button"
-                  className="aid-btn aid-btn-primary"
-                  onClick={() => void useAiDepsStore.getState().repairGpu()}
-                  disabled={busy !== null}
-                >
-                  {t("features.gpu.reinstall")}
-                </button>
+                gpuRepairAvailable ? (
+                  <button
+                    type="button"
+                    className="aid-btn aid-btn-primary"
+                    onClick={() => void useAiDepsStore.getState().repairGpu()}
+                    disabled={busy !== null}
+                  >
+                    {t("features.gpu.reinstall")}
+                  </button>
+                ) : (
+                  <span className={`aid-state${activeBackend !== "cpu" ? " installed" : ""}`}>
+                    {activeBackendLabel}
+                  </span>
+                )
               }
             />
+            {gpuRepairAvailable ? (
+              <p className="setting-description" style={{ marginTop: 4 }}>
+                {status.gpuAvailable
+                  ? t("features.gpu.cpuWithGpu", {
+                      backend: TORCH_BACKEND_LABELS[status.recommendedBackend ?? "cuda"],
+                    })
+                  : t("features.gpu.cpuInstalled")}
+              </p>
+            ) : null}
+            {showDeviceSelector ? (
+              <SettingRow
+                label={t("features.gpu.deviceLabel")}
+                description={t("features.gpu.deviceDescription")}
+                control={
+                  <Dropdown
+                    className="settings-wide-dropdown"
+                    options={computeDeviceOptions}
+                    value={settings.scoutComputeDevice}
+                    onChange={selectAiComputeDevice}
+                  />
+                }
+              />
+            ) : null}
           </SettingsSection>
         ) : null}
 
-        <SettingsSection id="features.models" title={t("features.modelWeights")}>
+        <SettingsSection id="features.models" title={t("features.modelWeights")} defaultOpen={false}>
           <AiModelsSection />
         </SettingsSection>
 

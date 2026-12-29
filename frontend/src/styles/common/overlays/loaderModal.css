@@ -33,6 +33,7 @@
 .lm-btn {
     width: 24px;
     height: 24px;
+    padding: 0;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.05);
@@ -45,6 +46,11 @@
     justify-content: center;
     cursor: pointer;
     transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.lm-btn svg {
+    display: block;
+    flex: none;
 }
 
 .lm-btn:hover {

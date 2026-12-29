@@ -1,221 +1,316 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useUIStateStore } from "../../stores/UIStore";
+import { useSceneScoutStore } from "../../stores/sceneScoutStore";
+import { useAppStateStore } from "../../stores/appStore";
+import { TUTORIAL_CLIPS } from "../../features/sceneScout/tutorialDemo";
+import { hitToClipItem } from "../../features/sceneScout/hitToClip";
+import { SpotlightTour, type TourStep } from "../common/SpotlightTour";
 
-type Step = {
-  /** data-scout-tour anchors to highlight, first one on screen wins; none on screen centers the card */
-  targets: string[];
-  title: string;
-  body: ReactNode;
-  /** only part of some layouts, so left out when its target is missing instead of centered */
-  optional?: boolean;
-};
-
-const STEPS: Step[] = [
-  {
-    targets: [],
-    title: "Welcome to Scene Scout",
-    body: (
-      <>
-        Find any scene by describing it, like <i>"girl crying in the rain"</i>. Scene Scout indexes your
-        episodes into a <b>database</b> once, then searches them in seconds.
-      </>
-    ),
-  },
-  {
-    targets: ["db-actions"],
-    title: "1. Create or open a database",
-    body: (
-      <>
-        Use <b>+</b> to create a new database, or the <b>database arrow</b> to import a database file you already have. One
-        database per series works well.
-      </>
-    ),
-  },
-  {
-    targets: ["all-databases", "db-empty"],
-    title: "2. All databases",
-    body: (
-      <>
-        Every database you created or opened is listed here. Being in this list does <b>not</b> mean it
-        gets searched. To search one, <b>double-click</b> it or <b>drag</b> it up into Searching.
-      </>
-    ),
-  },
-  {
-    targets: ["searching", "db-empty"],
-    title: "3. Searching",
-    body: (
-      <>
-        Only databases in <b>Searching</b> are searched. Move one up by <b>double-clicking</b> it,{" "}
-        <b>dragging</b> it here, or <b>right-clicking</b> it. Expand a database here to search only some of
-        its episodes.
-      </>
-    ),
-  },
-  {
-    targets: ["hero-dbs"],
-    title: "Quick pick",
-    body: <>Clicking a database here also adds it to Searching, or takes it out again.</>,
-    optional: true,
-  },
-  {
-    targets: ["add-episode"],
-    title: "4. Add episodes",
-    body: (
-      <>
-        <b>Add Episode</b> indexes episodes into the selected database. It takes a while, but only once per
-        episode.
-      </>
-    ),
-  },
-  {
-    targets: ["search-field"],
-    title: "5. Describe a scene",
-    body: (
-      <>
-        Describe the scene you want, press <b>Enter</b>, select the clips you're looking for, then export it like
-        any clip.
-      </>
-    ),
-  },
-  {
-    targets: ["mode-tabs"],
-    title: "Search and Match",
-    body: (
-      <>
-        <b>Search</b> finds scenes from a description. <b>Match</b> takes a clip you already have and finds
-        scenes that look like they could come right after it.
-      </>
-    ),
-  },
-];
-
-type Box = { top: number; left: number; width: number; height: number };
-
-const PAD = 6;
-const GAP = 14;
-const MARGIN = 12;
-
-function findTarget(targets: string[]): Box | null {
-  for (const target of targets) {
-    const el = document.querySelector(`[data-scout-tour="${target}"]`);
-    const r = el?.getBoundingClientRect();
-    if (r && r.width > 0 && r.height > 0) {
-      return { top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 };
-    }
-  }
-  return null;
-}
-
-// right of the target, else left, else below, else above, always kept on screen
-function placeCard(box: Box | null, w: number, h: number) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  if (!box) return { left: (vw - w) / 2, top: (vh - h) / 2 };
-  const clampTop = (t: number) => Math.min(Math.max(t, MARGIN), vh - h - MARGIN);
-  const clampLeft = (l: number) => Math.min(Math.max(l, MARGIN), vw - w - MARGIN);
-  if (box.left + box.width + GAP + w <= vw - MARGIN) return { left: box.left + box.width + GAP, top: clampTop(box.top) };
-  if (box.left - GAP - w >= MARGIN) return { left: box.left - GAP - w, top: clampTop(box.top) };
-  if (box.top + box.height + GAP + h <= vh - MARGIN) return { left: clampLeft(box.left), top: box.top + box.height + GAP };
-  return { left: clampLeft(box.left), top: clampTop(box.top - GAP - h) };
-}
-
-/** first-visit walkthrough of scene scout, highlighting each part of the page in turn */
+/** interactive in-ui walkthrough: centered welcome card, then hands-on core loop + spotlighted feature tour */
 export function SceneScoutTour() {
-  const setSeen = useUIStateStore((s) => s.setSceneScoutTourSeen);
+  const setTourSeen = useUIStateStore((s) => s.setTourSeen);
   const setSidebarEnabled = useUIStateStore((s) => s.setSidebarEnabled);
-  const [index, setIndex] = useState(0);
-  const [box, setBox] = useState<Box | null>(null);
-  const [cardSize, setCardSize] = useState({ w: 340, h: 180 });
-  const cardRef = useRef<HTMLDivElement>(null);
+  const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
 
-  const steps = STEPS.filter((s) => !s.optional || findTarget(s.targets));
-  const step = steps[Math.min(index, steps.length - 1)];
-  const last = index >= steps.length - 1;
+  const tutorialStep = useSceneScoutStore((s) => s.tutorialStep);
+  const startTutorial = useSceneScoutStore((s) => s.startTutorial);
+  const endTutorial = useSceneScoutStore((s) => s.endTutorial);
+  const setQuery = useSceneScoutStore((s) => s.setQuery);
+  const showHero = useSceneScoutStore((s) => s.showHero);
+  const tutorialCreateCollection = useSceneScoutStore((s) => s.tutorialCreateCollection);
+  const tutorialAddSampleVideos = useSceneScoutStore((s) => s.tutorialAddSampleVideos);
+  const runSearch = useSceneScoutStore((s) => s.runSearch);
+  const setFocusedClipId = useAppStateStore((s) => s.setFocusedClipId);
 
-  const finish = () => setSeen(true);
-  const next = () => (last ? finish() : setIndex((i) => i + 1));
-  const back = () => setIndex((i) => Math.max(0, i - 1));
+  const focusedClipId = useAppStateStore((s) => s.focusedClipId);
 
-  // the databases live in the sidebar, so it has to be showing
+  // post-preview info steps: 0 = collection settings, 1 = manage collections, 2 = reference image search, 3 = match & toolbar
+  const [infoOffset, setInfoOffset] = useState(0);
+  // the tour opens on a centered welcome card (like getting started); the spotlight steps follow
+  const [introDone, setIntroDone] = useState(false);
+
+  const step = tutorialStep ?? 0;
+  const previewDone = step === 3 && focusedClipId !== null;
+  const displayStep = introDone ? 1 + (previewDone ? 4 + infoOffset : step) : 0;
+
+  const finish = useCallback(() => {
+    endTutorial();
+    setTourSeen("sceneScout", true);
+  }, [endTutorial, setTourSeen]);
+
+  // enter sandbox tutorial mode on mount, restore real workspace on unmount
   useEffect(() => {
     setSidebarEnabled(true);
-  }, [setSidebarEnabled]);
+    setPreviewCollapsed(false);
+    setInfoOffset(0);
+    startTutorial();
+    return () => {
+      useSceneScoutStore.getState().endTutorial();
+    };
+  }, [setSidebarEnabled, setPreviewCollapsed, startTutorial]);
 
-  // follows the target while the layout settles or the window resizes
+  // auto-focus the real search input when reaching step 3
   useEffect(() => {
-    let frame = 0;
-    let prev = "";
-    const tick = () => {
-      const found = findTarget(step.targets);
-      const key = JSON.stringify(found);
-      if (key !== prev) {
-        prev = key;
-        setBox(found);
+    if (step !== 2) return;
+    const timer = window.setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>('[data-scout-tour="search-field"] input');
+      input?.focus();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [step]);
+
+  const fillRealSearch = useCallback(
+    (prompt: string) => {
+      setQuery(prompt);
+      const input = document.querySelector<HTMLInputElement>('[data-scout-tour="search-field"] input');
+      input?.focus();
+    },
+    [setQuery]
+  );
+
+  // wait until the sandbox render is live before measuring targets
+  const canMeasure = useCallback(() => useSceneScoutStore.getState().tutorialStep !== null, []);
+
+  const steps = useMemo<TourStep[]>(
+    () => [
+      {
+        id: "welcome",
+        targets: [],
+        title: "Welcome to Scene Scout",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              <b>Scene Scout</b> finds the exact scene you're thinking of. Add episodes into a collection, and search for whatever you want
+              inside of it. For example, if you search up "Wide shot", you'll get all the wide shots in the collection.
+            </p>
+            <p style={{ margin: "8px 0 0" }}>
+              <b>Match mode</b> works the other way: drop in a clip and find visually similar scenes across your
+              library. Everything runs 100% locally; your videos never leave your computer.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              This quick walkthrough uses bundled sample clips in a sandbox, so you can try everything without
+              touching your real collections.
+            </p>
+          </>
+        ),
+      },
+      {
+        id: "create-collection",
+        targets: ["create-modal", "hero-create-btn", "db-empty", "db-actions"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "1. Create a Collection",
+        // Next performs the action so the user still sees the result
+        onNext: () => tutorialCreateCollection("Demo Anime"),
+        body: (
+          <>
+            Click <b>Create Collection</b> and name it for an anime series or clip pack. Everything runs{" "}
+            <b>100% locally</b> on your computer, so your videos are never uploaded.
+          </>
+        ),
+      },
+      {
+        id: "add-videos",
+        targets: ["add-episodes-modal", "hero-add-btn", "add-episode"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "2. Add Videos & Queue",
+        onNext: () => tutorialAddSampleVideos(),
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Click <b>Add to Collection Queue</b> to open the queue. Use <b>+ Add Content</b> (or the center
+              buttons when it's empty) to add videos, folders, or the sample clips under <b>Library</b>, then click{" "}
+              <b>Start Queue</b>.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              You can also <b>drag and drop</b> videos or folders onto Scene Scout, a collection in the sidebar, or the
+              queue window. For local files, choose <b>AI Scene Detection</b> (accurate cuts),{" "}
+              <b>Keyframe Detection</b> (fast), or <b>Skip detection</b> (one scene per file).
+            </p>
+          </>
+        ),
+      },
+      {
+        id: "search-description",
+        targets: ["search-field"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "3. Search by Description",
+        onNext: () => {
+          fillRealSearch("sword fight");
+          void runSearch();
+        },
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Describe what happens in the scene in the highlighted search bar and press <b>Enter</b> (or click a
+              suggestion to fill it):
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+              {TUTORIAL_CLIPS.filter((clip) => clip.id !== "crying-rain").map((clip) => (
+                <button
+                  key={clip.id}
+                  type="button"
+                  className="spotlight-tour-btn"
+                  style={{ fontSize: 11, padding: "4px 8px" }}
+                  onClick={() => fillRealSearch(clip.prompt)}
+                >
+                  "{clip.prompt}"
+                </button>
+              ))}
+            </div>
+          </>
+        ),
+      },
+      {
+        id: "hover-click-preview",
+        targets: ["results-grid"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "4. Hover & Click to Preview",
+        onNext: () => {
+          const first = useSceneScoutStore.getState().results[0];
+          if (first) setFocusedClipId(hitToClipItem(first, 0).id);
+        },
+        body: (
+          <>
+            Hover over any tile to watch it in the grid, or <b>click a scene</b> to open it in the Preview panel on
+            the right.
+          </>
+        ),
+      },
+      {
+        id: "preview-export",
+        targets: ["preview-panel"],
+        hideBack: true,
+        title: "5. Preview & Export",
+        body: (
+          <>
+            Your clicked scene plays here in the <b>Preview</b> panel. Select one or more clips in the grid, choose an
+            export profile and destination below, and click <b>Export Now</b> (or toggle <b>Merge clips</b>).
+          </>
+        ),
+      },
+      {
+        id: "collection-settings",
+        targets: ["settings-btn"],
+        title: "6. Collection Settings",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Click the <b>gear icon</b> next to the search bar to see what you can adjust. Result count, hiding
+              duplicate scenes, and <b>Cut episodes into Library</b>, which adds every episode you import to the Library
+              as well, so they play as pre-cut clips.
+            </p>
+          </>
+        ),
+      },
+      {
+        id: "manage-collections",
+        targets: ["searching", "all-databases"],
+        title: "7. Manage Collections & Episodes",
+        body: (
+          <>
+            In the left panel, click a collection's <b>checkbox</b> (or double-click it) to include or exclude it from
+            search. Expand a collection to see its videos, click the <b>eye icon</b> to hide episodes, or{" "}
+            <b>right-click</b> any collection or video to rename, show in file explorer, remove from list, or{" "}
+            <b>delete from disk</b>.
+          </>
+        ),
+      },
+      {
+        id: "search-reference-image",
+        targets: ["search-image-btn"],
+        interactive: true,
+        hideNext: true,
+        hideBack: true,
+        title: "8. Search by Reference Image",
+        // no bundled image to search with, so Next just moves on
+        onNext: () => setInfoOffset((o) => o + 1),
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              Click the <b>image icon</b> and search with any <b>PNG</b> or <b>JPG</b> (a screenshot or a frame from another
+              episode works great). Scene Scout matches your collections by what the image looks like, so try it with
+              anything you have on hand.
+            </p>
+            <p style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.85 }}>
+              Leave the text box empty to match the image on its own, or add a description and use the{" "}
+              <b>Image + Text</b> slider to balance both.
+            </p>
+          </>
+        ),
+      },
+      {
+        id: "match-toolbar",
+        targets: ["mode-tabs"],
+        title: "9. Match Mode & Toolbar",
+        body: (
+          <>
+            Switch to <b>Match</b> anytime to drop a clip and find visually similar scenes across your collections. You
+            can also click <b>←</b> to return to the Scene Scout home screen, or use the gear icon to adjust result
+            count and search settings.
+          </>
+        ),
+      },
+      {
+        id: "wrap-up",
+        targets: [],
+        title: "Scene Scout Walkthrough Finished!",
+        body: (
+          <>
+            <p style={{ margin: 0 }}>
+              You're back on the home screen. Click <b>Show walkthrough</b> in the How to Use panel anytime to run this
+              tour again.
+            </p>
+          </>
+        ),
+      },
+    ],
+    [fillRealSearch]
+  );
+
+  const handleIndexChange = useCallback(
+    (nextIndex: number) => {
+      if (nextIndex === 0) {
+        setIntroDone(false);
+        return;
       }
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [step]);
+      setIntroDone(true);
+      // spotlight steps sit one behind the welcome card
+      if (nextIndex >= 5) {
+        setInfoOffset(nextIndex - 5);
+      }
+      // the last step is the centered wrap-up card: send them home so they see Show walkthrough
+      if (nextIndex === steps.length - 1) {
+        setQuery("");
+        showHero();
+      }
+    },
+    [setQuery, showHero, steps.length]
+  );
 
-  useLayoutEffect(() => {
-    const el = cardRef.current;
-    if (el) setCardSize({ w: el.offsetWidth, h: el.offsetHeight });
-  }, [step]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") finish();
-      else if (e.key === "ArrowRight" || e.key === "Enter") next();
-      else if (e.key === "ArrowLeft") back();
-      else return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  });
-
-  const pos = placeCard(box, cardSize.w, cardSize.h);
-
-  return createPortal(
-    <div className="scout-tour" role="dialog" aria-modal="true" aria-label="Scene Scout walkthrough">
-      {box ? (
-        <div className="scout-tour-highlight" style={box} />
-      ) : (
-        <div className="scout-tour-dim" />
-      )}
-
-      <div ref={cardRef} className="scout-tour-card" style={pos}>
-        <h3 className="scout-tour-title">{step.title}</h3>
-        <p className="scout-tour-body">{step.body}</p>
-
-        <div className="scout-tour-footer">
-          <span className="scout-tour-count">
-            {Math.min(index, steps.length - 1) + 1} / {steps.length}
-          </span>
-          <div className="scout-tour-actions">
-            {!last && (
-              <button type="button" className="scout-tour-btn is-ghost" onClick={finish}>
-                Skip
-              </button>
-            )}
-            {index > 0 && (
-              <button type="button" className="scout-tour-btn" onClick={back}>
-                Back
-              </button>
-            )}
-            <button type="button" className="scout-tour-btn is-primary" onClick={next}>
-              {last ? "Got it" : "Next"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body
+  return (
+    <SpotlightTour
+      steps={steps}
+      dataAttr="data-scout-tour"
+      ariaLabel="Scene Scout walkthrough"
+      index={displayStep}
+      onIndexChange={handleIndexChange}
+      canMeasure={canMeasure}
+      disableArrowKeys
+      cardWidth={370}
+      onFinish={finish}
+      labels={{
+        finish: "Start using Scene Scout",
+      }}
+    />
   );
 }
 

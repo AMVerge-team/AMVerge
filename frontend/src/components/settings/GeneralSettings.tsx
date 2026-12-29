@@ -13,17 +13,20 @@ import SettingsSection from "../common/SettingsSection";
 import InfoButton from "../common/InfoButton";
 import Tooltip from "../common/Tooltip";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
-import { isPackInstalled } from "../../features/aiDeps/packs";
+import { isPackInstalled, TORCH_BACKEND_LABELS } from "../../features/aiDeps/packs";
 import { runningProcess } from "../../features/processes/singleProcess";
 import {
   previewMethodOptions,
   previewTranscodeModeOptions,
   previewTranscodeQualityOptions,
   sceneDetectionOptions,
+  scoutIndexingQualityOptions,
 } from "./general/options";
+import { selectAiComputeDevice, useAiComputeDevices } from "../../hooks/useAiComputeDevices";
 import { ConfirmModal } from "./general/ConfirmModal";
 import { useDavinciInstalled } from "../../features/davinci/useDavinciAvailable";
 import LanguagePicker from "./general/LanguagePicker";
+import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 
 type GeneralSettingsProps = {
   onGeneralSettingsReset: () => void;
@@ -39,6 +42,10 @@ export default function GeneralSettings({
   const setImportMethod = useGeneralSettingsStore((s) => s.setImportMethod);
   const setPreviewTranscodeMode = useGeneralSettingsStore((s) => s.setPreviewTranscodeMode);
   const setPreviewTranscodeQuality = useGeneralSettingsStore((s) => s.setPreviewTranscodeQuality);
+  const setScoutIndexingQuality = useGeneralSettingsStore((s) => s.setScoutIndexingQuality);
+  const { options: computeDeviceOptions, showDeviceSelector } = useAiComputeDevices(
+    generalSettings.scoutComputeDevice,
+  );
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
   const hevcForced = !userHasHEVC;
   const effectivePreviewTranscodeMode: PreviewTranscodeMode =
@@ -53,8 +60,9 @@ export default function GeneralSettings({
   const storageLocationName = isMac ? "Application Support" : isLinux ? "~/.local/share" : "AppData";
   const factoryResetConfirmation = t("general.maintenance.factoryResetConfirm", { location: storageLocationName });
 
-  // TransNetV2 needs the `ml` pack, so the install is offered when it is chosen
+  // transnetv2 needs the `ml` pack, so the install is offered when it is chosen
   const aiStatus = useAiDepsStore((s) => s.status);
+  const scoutStatus = useSceneScoutStore((s) => s.status);
   const mlInstalled = isPackInstalled(aiStatus, "ml");
   const aiDepsBusy = useAiDepsStore((s) => s.stage === "installing");
   // a running import has nelux loaded, so swapping it underneath fails or breaks the episode
@@ -62,7 +70,17 @@ export default function GeneralSettings({
 
   useEffect(() => {
     if (!useAiDepsStore.getState().status) void useAiDepsStore.getState().refresh();
+    if (!useSceneScoutStore.getState().status) void useSceneScoutStore.getState().refreshStatus();
   }, []);
+
+  const detectedBackendKey = aiStatus?.torchVariant ?? aiStatus?.recommendedBackend ?? "cpu";
+  const detectedBackendLabel = TORCH_BACKEND_LABELS[detectedBackendKey];
+  const backendDisplay = aiStatus?.gpuName && detectedBackendKey !== "cpu"
+    ? `${detectedBackendLabel} · ${aiStatus.gpuName}`
+    : detectedBackendLabel;
+  const decodeLabel = scoutStatus?.decodeBackends?.length
+    ? scoutStatus.decodeBackends.join(", ")
+    : "cpu";
 
   const handleSceneDetectionChange = async (method: SceneDetectionMethod) => {
     if (method === "transnetv2_gpu") {
@@ -82,18 +100,6 @@ export default function GeneralSettings({
       <h3>{t("general.title")}</h3>
       <div className="about-content">
         <SettingRow
-          label={t("general.version")}
-          description=""
-          control={
-          <div className="settings-control">
-            <span className="settings-value" style={{ width: "auto" }}>
-              v2.0.5
-            </span>
-          </div>
-          }
-        />
-
-        <SettingRow
           label={t("common:language.label")}
           description={t("common:language.description")}
           control={<LanguagePicker />}
@@ -106,6 +112,11 @@ export default function GeneralSettings({
             description={t("general.import.sceneDetection.description")}
             info={
               <InfoButton title={t("general.import.sceneDetection.label")}>
+                <h4>{t("general.import.sceneDetection.info.none.title")}</h4>
+                <p>{t("general.import.sceneDetection.info.none.p1")}</p>
+                <p>{t("general.import.sceneDetection.info.none.p2")}</p>
+                <p>{t("general.import.sceneDetection.info.none.p3")}</p>
+
                 <h4>{t("general.import.sceneDetection.info.ai.title")}</h4>
                 <p>{t("general.import.sceneDetection.info.ai.p1")}</p>
                 <p>{t("general.import.sceneDetection.info.ai.p2")}</p>
@@ -120,12 +131,33 @@ export default function GeneralSettings({
             control={
               <Dropdown
                 className="settings-wide-dropdown"
-                options={sceneDetectionOptions(generalSettings.aiSceneDetectionEnabled && mlInstalled)}
+                options={sceneDetectionOptions(generalSettings.aiSceneDetectionEnabled && mlInstalled, true)}
                 value={generalSettings.sceneDetectionMethod}
                 onChange={(method) => void handleSceneDetectionChange(method)}
               />
             }
           />
+
+          {/* only a no-detection import has source videos to move */}
+          {generalSettings.sceneDetectionMethod === "none" && (
+            <SettingRow
+              label={t("general.import.alwaysMoveSource.label")}
+              description={t("general.import.alwaysMoveSource.description")}
+              control={
+                <div className="settings-control">
+                  <label className="custom-checkbox">
+                    <input
+                      type="checkbox"
+                      className="checkbox"
+                      checked={generalSettings.alwaysMoveSourceFiles}
+                      onChange={(e) => setGeneralSettings({ alwaysMoveSourceFiles: e.target.checked })}
+                    />
+                    <span className="checkmark"></span>
+                  </label>
+                </div>
+              }
+            />
+          )}
 
           {/* only once AI Scene Detection is installed and on, since only it decodes this way */}
           {generalSettings.aiSceneDetectionEnabled && mlInstalled && (
@@ -278,7 +310,7 @@ export default function GeneralSettings({
         {/* scenepacks and the other major features moved to Settings > Features */}
         {/* only Resolve lives here, so the section shows only where Resolve is installed */}
         {davinciInstalled && (
-        <SettingsSection id="general.integrations" title={t("general.integrations.title")}>
+        <SettingsSection id="general.integrations" title={t("general.integrations.title")} defaultOpen={false}>
         <SettingRow
           label={t("general.integrations.davinci.label")}
           description={t("general.integrations.davinci.description")}
@@ -304,7 +336,115 @@ export default function GeneralSettings({
         </SettingsSection>
         )}
 
-        <SettingsSection id="general.maintenance" title={t("general.maintenance.title")}>
+        <SettingsSection id="general.sceneScout" title={t("general.sceneScout.title")} defaultOpen={false}>
+        {showDeviceSelector ? (
+          <SettingRow
+            label={t("general.sceneScout.computeDevice.label")}
+            description={t("general.sceneScout.computeDevice.description", {
+              backend: backendDisplay,
+              decode: decodeLabel,
+            })}
+            control={
+              <Dropdown
+                className="settings-wide-dropdown"
+                options={computeDeviceOptions}
+                value={generalSettings.scoutComputeDevice}
+                onChange={selectAiComputeDevice}
+              />
+            }
+          />
+        ) : null}
+
+        <SettingRow
+          label={t("general.sceneScout.indexingQuality.label")}
+          description={t("general.sceneScout.indexingQuality.description")}
+          control={
+            <Dropdown
+              className="settings-wide-dropdown"
+              options={scoutIndexingQualityOptions()}
+              value={generalSettings.scoutIndexingQuality}
+              onChange={(quality) => setScoutIndexingQuality(quality)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t("general.sceneScout.autoUpgrade.label")}
+          description={t("general.sceneScout.autoUpgrade.description")}
+          control={
+            <div className="settings-control">
+              <label className="custom-checkbox">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={generalSettings.scoutAutoUpgradeDatabases}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setGeneralSettings((prev) => ({
+                      ...prev,
+                      scoutAutoUpgradeDatabases: checked,
+                    }));
+                    if (checked) {
+                      useSceneScoutStore.getState().clearAutoUpgradeFailures();
+                      void useSceneScoutStore.getState().loadDatabases();
+                    }
+                  }}
+                />
+                <span className="checkmark"></span>
+              </label>
+            </div>
+          }
+        />
+
+        <SettingRow
+          label={t("general.sceneScout.backupBeforeUpgrade.label")}
+          description={
+            generalSettings.scoutAutoUpgradeDatabases && !generalSettings.scoutBackupBeforeUpgrade
+              ? t("general.sceneScout.backupBeforeUpgrade.noBackupWarning")
+              : t("general.sceneScout.backupBeforeUpgrade.description")
+          }
+          control={
+            <div className="settings-control">
+              <label className="custom-checkbox">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={generalSettings.scoutBackupBeforeUpgrade}
+                  onChange={(e) =>
+                    setGeneralSettings((prev) => ({
+                      ...prev,
+                      scoutBackupBeforeUpgrade: e.target.checked,
+                    }))
+                  }
+                />
+                <span className="checkmark"></span>
+              </label>
+            </div>
+          }
+        />
+        </SettingsSection>
+
+        <SettingsSection id="general.maintenance" title={t("general.maintenance.title")} defaultOpen={false}>
+        <SettingRow
+          label={t("general.maintenance.autoCrashReporting.label")}
+          description={t("general.maintenance.autoCrashReporting.description")}
+          control={
+            <div className="settings-control">
+              <label className="custom-checkbox">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={generalSettings.autoCrashReporting}
+                  onChange={(e) =>
+                    setGeneralSettings({ autoCrashReporting: e.target.checked })
+                  }
+                />
+                <span className="checkmark"></span>
+              </label>
+            </div>
+          }
+        />
+
         <SettingRow
           label={t("general.maintenance.factoryReset.label")}
           description={t("general.maintenance.factoryReset.description")}

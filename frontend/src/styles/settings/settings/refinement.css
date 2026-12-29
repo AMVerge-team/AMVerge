@@ -13,7 +13,7 @@
     align-items: center;
     justify-content: center;
     min-height: 34px;
-    /* Optical alignment for Segoe UI's baseline; keep the button height unchanged. */
+    /* optical alignment for segoe ui's baseline; keep the button height unchanged */
     padding: 5px 16px 7px;
     font-family: var(--ui-font);
     font-size: 13px;
@@ -199,7 +199,7 @@
     border-radius: 999px;
 }
 
-/* Match the toolbar and checkboxes without changing the panel or tab frames. */
+/* match the toolbar and checkboxes without changing the panel or tab frames */
 .settings-page .settings-panel :is(.buttons, .export-profile-action, .dropdown-trigger, .settings-text-input, .settings-number-input, .settings-select, .font-picker-trigger) {
     border-width: 2px;
 }

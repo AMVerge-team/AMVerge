@@ -49,7 +49,7 @@ export function isToolPackReady(kind: ToolKind, status = useAiDepsStore.getState
   return !status.managed || isPackInstalled(status, kind);
 }
 
-/** asks to install the kind's AI pack when it is missing; false when the user declines */
+/** asks to install the kind's ai pack when it is missing; false when the user declines */
 export async function ensureToolPack(kind: ToolKind): Promise<boolean> {
   const installed = await useAiDepsStore.getState().ensurePack(kind);
   if (installed) {
@@ -72,8 +72,8 @@ function resultBase(source: FlowSource, kind: ToolKind): string {
 }
 
 /**
- * Generate: renders the clip into the app cache, showing each frame beside the original as it goes; nothing is
- * saved until Export
+ * generate: renders the clip into the app cache, showing each frame beside the original as it goes; nothing is
+ * saved until export
  */
 export async function runTool(): Promise<void> {
   const { source, kind } = useToolsStore.getState();
@@ -207,7 +207,7 @@ export async function runTool(): Promise<void> {
 }
 
 /**
- * Export: a save dialog opened in the last export folder with a free name filled in; the copy goes where the user
+ * export: a save dialog opened in the last export folder with a free name filled in; the copy goes where the user
  * picks, and that folder becomes the app's export folder (the main export starts there too)
  */
 export async function exportTool(): Promise<void> {

@@ -87,6 +87,11 @@
       "noGpu": "No GPU encoder found, so Auto uses the CPU.",
       "nvidiaMatrix": "NVIDIA matrix"
     },
+    "gpuDevice": {
+      "label": "GPU Device",
+      "description": "Choose which GPU to use for hardware video encoding.",
+      "auto": "Auto ({{backend}})"
+    },
     "parallel": {
       "label": "Parallel Encodes",
       "locked": "Only available on GPUs that can run more than one encode at a time.",
@@ -201,12 +206,22 @@
       "upscalePass": {
         "label": "Upscaling",
         "description": "Creates a higher resolution copy of each exported file with AI."
+      },
+      "vocalIsolation": {
+        "label": "AI Voiceline Isolation",
+        "description": "Isolate speech and voicelines from clips using local AI."
+      },
+      "characterRecognition": {
+        "label": "Character Recognition",
+        "description": "Detect and cluster anime characters across episodes to build Scenepacks."
       }
     },
     "hideDisabled": {
       "label": "Hide disabled features",
       "description": "Remove switched-off features from the app instead of greying them out."
     },
+    "workspaceSection": "Workspace",
+    "aiFeaturesSection": "AI Features",
     "state": {
       "offDownloaded": "Off · downloaded",
       "onDownload": "On · ~{{size}} download on first use",
@@ -216,9 +231,13 @@
     "freeUpSpace": "Free up space",
     "lockedByImport": "Setting disabled while imports are running",
     "gpu": {
-      "section": "GPU",
+      "section": "Compute Hardware",
+      "activeBackendLabel": "AI Compute Backend",
+      "deviceLabel": "Compute Device",
+      "deviceDescription": "Select which GPU or CPU runs Scene Scout, AI scene detection, and AI tools. Switching stops any idle Scene Scout model to free memory.",
+      "cpuWithGpu": "The CPU version is installed, but this PC supports {{backend}}. AI features are running much slower than they could.",
       "cpuWithNvidia": "The CPU version is installed, but this PC has an NVIDIA GPU. AI features are running much slower than they could.",
-      "cpuInstalled": "The CPU version is installed. If this PC has an NVIDIA GPU, reinstalling with GPU support makes AI features much faster.",
+      "cpuInstalled": "The CPU version is installed. If this PC has a supported GPU, reinstalling with GPU support makes AI features much faster.",
       "reinstall": "Reinstall with GPU support"
     },
     "modelWeights": "Model weights",
@@ -265,12 +284,16 @@
   "models": {
     "categories": {
       "depth": "Depth Models",
-      "upscale": "Upscale Models"
+      "upscale": "Upscale Models",
+      "vocals": "Vocal Isolation Models",
+      "characters": "Character Recognition"
     },
     "description": "Model weights used by this feature. Download them ahead of time for fast offline exporting.",
     "turnOn": {
       "depth": "Turn on the depth pass above to manage its models.",
-      "upscale": "Turn on the upscale pass above to manage its models."
+      "upscale": "Turn on the upscale pass above to manage its models.",
+      "vocals": "Turn on AI Voiceline Isolation above to manage its models.",
+      "characters": "Turn on Character Recognition above to manage its models."
     },
     "loading": "Loading models…",
     "count_one": "{{count}} model",

@@ -19,6 +19,8 @@ mod after_effects;
 mod capcut;
 pub mod davinci_resolve;
 mod premier_pro;
+mod scene_to_ae;
+pub use scene_to_ae::*;
 
 #[cfg(target_os = "windows")]
 mod errors;

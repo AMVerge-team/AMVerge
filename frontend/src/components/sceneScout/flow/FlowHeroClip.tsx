@@ -3,7 +3,7 @@ import { useSceneScoutStore } from "../../../stores/sceneScoutStore";
 import { pickFlowClip } from "../../../features/sceneScout/pickFlowClip";
 import { FindMatchesIcon } from "../../icons/ToolbarIcons";
 
-/** the Flow tab's first-visit clip picker; `blockedHint` disables it and says why nothing can be searched yet */
+/** the flow tab's first-visit clip picker */
 export function FlowHeroClip({ blockedHint }: { blockedHint: string | null }) {
   const { t } = useTranslation("scout");
   const startFlowSearch = useSceneScoutStore((s) => s.startFlowSearch);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { logScopedError } from "../utils/errorHandling";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
 import { useUIStateStore } from "../stores/UIStore";
 import { useAppStateStore } from "../stores/appStore";
@@ -24,10 +25,10 @@ export type {
 
 const STATUS_EVENT = "discord_rpc_status";
 
-/** how long an announced outcome ("Export finished") outranks the live status */
+/** how long an announced outcome ("export finished") outranks the live status */
 const OUTCOME_HOLD_MS = 12_000;
 
-/** drives Rich Presence; rust owns the connection, reconnects and rate cap, this only says what to show */
+/** drives rich presence; rust owns the connection, reconnects and rate cap, this only says what to show */
 export default function useDiscordRPC() {
     const enabled = useGeneralSettingsStore((s) => s.discordRPCEnabled);
     const showMiniIcons = useGeneralSettingsStore((s) => s.rpcShowMiniIcons);
@@ -49,7 +50,7 @@ export default function useDiscordRPC() {
     const selectedCount = useAppStateStore((s) => s.selectedClips.size);
 
     const openedEpisodeId = useEpisodePanelRuntimeStore((s) => s.openedEpisodeId);
-    // the name fields only: the whole list changes every frame of an import, and this hook runs in App
+    // the name fields only: the whole list changes every frame of an import, and this hook runs in app
     const openedDisplayName = useEpisodePanelRuntimeStore(
         (s) => s.episodes.find((e) => e.id === s.openedEpisodeId)?.displayName ?? null
     );
@@ -58,8 +59,7 @@ export default function useDiscordRPC() {
     );
     const episodeNamesById = useEpisodePanelMetadataStore((s) => s.episodeNamesById);
 
-    //
-    // the app's episode-name precedence, extension stripped (displayName keeps the container)
+    // the app's episode-name precedence, extension stripped (displayname keeps the container)
     const episodeName = useMemo(() => {
         if (!openedEpisodeId || (openedDisplayName === null && openedVideoPath === null)) return null;
         const named =
@@ -70,7 +70,7 @@ export default function useDiscordRPC() {
         return mediaName(named);
     }, [openedEpisodeId, openedDisplayName, openedVideoPath, episodeNamesById]);
 
-    // Settings read inside callbacks that must not be re-created on every flip
+    // settings read inside callbacks that must not be re-created on every flip
     const flagsRef = useRef({ showMiniIcons, showElapsed, showLinks });
     flagsRef.current = { showMiniIcons, showElapsed, showLinks };
     // an announced outcome holds the card briefly, or the derived status would overwrite it at once
@@ -113,7 +113,7 @@ export default function useDiscordRPC() {
         [publish]
     );
 
-    // the Rust worker survives a stop, so switching back on reconnects at once
+    // the rust worker survives a stop, so switching back on reconnects at once
     useEffect(() => {
         const command = enabled ? "start_discord_rpc" : "stop_discord_rpc";
         invoke(command).catch((err) => console.error(`Failed to run ${command}:`, err));
@@ -178,7 +178,9 @@ export function useDiscordRPCStatus() {
             .then((s) => {
                 if (alive) setStatus(s);
             })
-            .catch(() => {});
+            .catch((err) => {
+                logScopedError("useDiscordRPC.ts:discord_rpc_status", err, { level: "warn" });
+            });
         const unlisten = listen<DiscordRPCStatus>(STATUS_EVENT, (event) => {
             if (alive) setStatus(event.payload);
         });
@@ -191,7 +193,7 @@ export function useDiscordRPCStatus() {
     return status;
 }
 
-/** the app's real name and art from Discord's public endpoints; offline falls back to the bundled logo */
+/** the app's real name and art from discord's public endpoints; offline falls back to the bundled logo */
 export function useDiscordAppInfo() {
     const [info, setInfo] = useState<DiscordAppInfo | null>(null);
 
@@ -201,7 +203,9 @@ export function useDiscordAppInfo() {
             .then((i) => {
                 if (alive) setInfo(i);
             })
-            .catch(() => {});
+            .catch((err) => {
+                logScopedError("useDiscordRPC.ts:discord_rpc_app_info", err, { level: "warn" });
+            });
         return () => {
             alive = false;
         };

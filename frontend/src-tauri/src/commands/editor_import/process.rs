@@ -109,8 +109,7 @@ pub(crate) fn run_editor_ui_import_ps(script_path: &Path, editor_name: &str) -> 
 pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
     let mut launch_errors: Vec<String> = Vec::new();
 
-    //
-    // runs on the user's python; fusionscript is built for one ABI (3.13 for Resolve 21), so the newest versions are tried first
+    // runs on the user's python
     #[cfg(target_os = "windows")]
     let candidates: Vec<(String, Vec<String>)> = vec![
         ("py".to_string(), vec!["-3.13".to_string()]),
@@ -121,7 +120,7 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
         ("py".to_string(), vec!["-3".to_string()]),
     ];
 
-    // same ABI constraint on macOS and Linux, with no `py` launcher to ask
+    // same abi constraint on macos and linux, with no `py` launcher to ask
     #[cfg(not(target_os = "windows"))]
     let candidates: Vec<(String, Vec<String>)> = vec![
         ("python3.13".to_string(), vec![]),
@@ -159,7 +158,7 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
                     let modules_dir = script_api_dir.join("Modules");
                     let resolve_script_lib = resolve_dir.join("fusionscript.dll");
 
-                    // official Resolve scripting env
+                    // official resolve scripting env
                     cmd.env(
                         "RESOLVE_SCRIPT_API",
                         script_api_dir.to_string_lossy().to_string(),
@@ -169,7 +168,7 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
                         resolve_script_lib.to_string_lossy().to_string(),
                     );
 
-                    // ensure Python can import Resolve modules
+                    // ensure python can import resolve modules
                     let mut pythonpath_parts: Vec<String> = Vec::new();
                     if let Ok(existing) = std::env::var("PYTHONPATH") {
                         if !existing.trim().is_empty() {
@@ -211,7 +210,7 @@ pub(crate) fn run_python_script(script_path: &Path) -> Result<String, String> {
                     return Ok(msg);
                 }
 
-                // Resolve itself answered or refused, so other interpreters would hit the same wall
+                // resolve itself answered or refused, so other interpreters would hit the same wall
                 if is_resolve_side_failure(&stderr) {
                     return Err(stderr);
                 }
@@ -250,10 +249,10 @@ pub(crate) fn is_resolve_side_failure(stderr: &str) -> bool {
     MARKERS.iter().any(|marker| stderr.contains(marker))
 }
 
-/// a Resolve API call can hang forever, so the script gets a deadline and a kill
+/// a resolve api call can hang forever, so the script gets a deadline and a kill
 pub(crate) const PYTHON_SCRIPT_TIMEOUT: Duration = Duration::from_secs(180);
 
-/// `Ok(None)` = the deadline passed and the child was killed
+/// `ok(none)` = the deadline passed and the child was killed
 pub(crate) fn run_with_timeout(
     cmd: &mut Command,
     timeout: Duration,

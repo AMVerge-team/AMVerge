@@ -37,7 +37,8 @@
   },
   "toolbar": {
     "gateHint": "Please select a Database or Create one on the left panel first.",
-    "refreshDatabases": "Refresh databases"
+    "refreshDatabases": "Refresh databases",
+    "searchAgain": "Search again"
   },
   "panels": {
     "hideDatabasePanel": "Hide database panel",
@@ -101,7 +102,7 @@
     "inputtedClip": "Inputted clip",
     "previewFailed": "Could not prepare a preview of this clip.",
     "preparingPreview": "Preparing preview",
-    "inputEpisode": "Input episode",
+    "inputEpisode": "Input clip",
     "resizeLabel": "Resize clip and results"
   },
   "tools": {
@@ -222,5 +223,8 @@
     "placeholder": "Database name",
     "failed": "Could not create the database.",
     "done": "Done"
+  },
+  "error": {
+    "more": "More"
   }
 }

@@ -1,7 +1,8 @@
 import { ClipItem } from "../../types/domain";
 import { fileNameFromPath } from "../../utils/episodeUtils";
+import { logScopedError } from "../../utils/errorHandling";
 
-// grid clips from a manifest: its initialClips, else raw scene ranges over the source
+// grid clips from a manifest: its initialclips, else raw scene ranges over the source
 export function parseManifestInitialClips(manifest: any, episodeId: string): ClipItem[] {
   const raw = Array.isArray(manifest?.initialClips) ? manifest.initialClips : [];
 
@@ -12,7 +13,7 @@ export function parseManifestInitialClips(manifest: any, episodeId: string): Cli
     thumbnailReady: s.thumbnail_ready !== false,
     originalName: s.original_file,
     originalPath: s.original_path,
-    sceneIndex: typeof s.scene_index === "number" ? s.scene_index : undefined,
+    sceneIndex: typeof s.scene_index === "number" ? s.scene_index : index,
     startSec: typeof s.start_sec === "number" ? s.start_sec : undefined,
     endSec: typeof s.end_sec === "number" ? s.end_sec : undefined,
     clipPath: typeof s.clip_path === "string" ? s.clip_path : undefined,
@@ -52,10 +53,10 @@ export function buildEpisodeCacheId(file: string): string {
 }
 
 export function logImportError(phase: string, error: unknown, context?: Record<string, unknown>) {
-  console.error("[import] failure", {
-    phase,
+  const videoPath = typeof context?.file === "string" ? context.file : undefined;
+  logScopedError(`import:${phase}`, error, {
+    reportCategory: "import_error",
+    videoPath,
     context: context ?? {},
-    message: error instanceof Error ? error.message : String(error),
-    error,
   });
 }

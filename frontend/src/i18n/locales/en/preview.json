@@ -26,15 +26,20 @@
     "davinciOff": "Send exported clips to the DaVinci Resolve timeline (Studio only)",
     "davinciAria": "Send exported clips to DaVinci Resolve",
     "previewLanguageAria": "Preview language selector",
-    "previewLanguage": "Preview language",
+    "previewLanguage": "Language",
     "postPasses": "Post-export",
     "postPassesToggle": "Enable post-export passes",
+    "postPassesHint": "Choose depth map and upscaling options before exporting",
+    "postPassesDisabledHint": "Enable Depth map or Upscaling in Settings > Features first",
     "configurePostPasses": "Configure post-export passes in export settings. Turning this off keeps your configuration.",
     "previewLanguageLine1": "PREVIEW",
     "previewLanguageLine2": "LANGUAGE",
     "selectAtLeastOne": "Select at least one clip to export",
     "exportSelected": "Export selected clips",
+    "sendToAE": "Send to AE",
+    "afterEffectsHint": "Add the previewed scene to the active After Effects composition at the playhead (Ctrl+Alt+J)",
     "exportNow": "Export Now",
+    "exportAll": "Export All ({{clips}} clips · {{episodes}} eps)",
     "unknownError": "Unknown error"
   },
   "mergeModal": {
@@ -44,7 +49,7 @@
   },
   "howToUse": {
     "titles": {
-      "library": "How to use",
+      "library": "How to use Library",
       "scenepacks": "How to use Scenepacks",
       "sceneScoutSearch": "How to use Scene Scout",
       "sceneScoutFlow": "How to use Match"
@@ -58,13 +63,14 @@
       "scenepacks": {
         "create": "Create a Scenepack in the left panel",
         "add": "In the <b>Library</b>, select clips and click <b>Add to Scenepack</b>",
+        "characters": "Or click <b>Build from Characters</b> to scan episodes and group scenes by character automatically",
         "open": "Open a Scenepack to see its clips"
       },
       "sceneScoutSearch": {
-        "database": "Create or open a <b>Database</b> in the left panel",
-        "searching": "Move it into <b>Searching</b>: <b>Double Click</b> it, drag it up, or right click it. Only databases in Searching are searched",
-        "addEpisode": "Click <b>Add Episode</b> to index episodes into it",
-        "describe": "Describe a scene in the search bar and press <b>Enter</b>",
+        "database": "Click <b>Create Collection</b> for an anime series or clip pack",
+        "searching": "New collections are searched automatically. Click a collection's <b>checkbox</b> (or right-click it) to toggle it",
+        "addEpisode": "Click <b>Add Videos</b> to scan episodes, or skip detection for pre-cut clips",
+        "describe": "Describe what happens in the scene and press <b>Enter</b>",
         "preview": "Single click a result to <b>Preview</b> it"
       },
       "sceneScoutFlow": {

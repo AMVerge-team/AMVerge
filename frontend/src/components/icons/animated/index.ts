@@ -1,6 +1,6 @@
-// Animated icons for AMVerge, generated from the NetsuIcon pack "amverge".
-// Each is exported under the react-icons name it replaces, so a call site
-// only changes its import path. Regenerate with scratchpad/gen_components.py.
+// animated icons for amverge, generated from the netsuicon pack "amverge"
+// each is exported under the react-icons name it replaces, so a call site
+// only changes its import path. regenerate with scratchpad/gen_components.py.
 
 export { FaAngleRightIcon } from './FaAngleRightIcon';
 export { FaAppleIcon } from './FaAppleIcon';
@@ -65,11 +65,17 @@ export { FaPauseIcon } from './FaPauseIcon';
 export { FaPencilAltIcon } from './FaPencilAltIcon';
 export { FaPlayIcon } from './FaPlayIcon';
 export { FaPlusIcon } from './FaPlusIcon';
+export { QueueAddIcon } from './QueueAddIcon';
 export { FaQuestionCircleIcon } from './FaQuestionCircleIcon';
 export { FaRedoIcon } from './FaRedoIcon';
 export { FaRegCalendarAltIcon } from './FaRegCalendarAltIcon';
 export { FaSearchIcon } from './FaSearchIcon';
 export { FaSearchPlusIcon } from './FaSearchPlusIcon';
+export { ImageSearchIcon } from './ImageSearchIcon';
+export { MergeClipsIcon } from './MergeClipsIcon';
+export { SceneScoutIcon } from './SceneScoutIcon';
+export { SkipIntroIcon } from './SkipIntroIcon';
+export { SplitClipIcon } from './SplitClipIcon';
 export { SiDavinciresolveIcon } from './SiDavinciresolveIcon';
 export { FaSignOutAltIcon } from './FaSignOutAltIcon';
 export { FaSlidersHIcon } from './FaSlidersHIcon';

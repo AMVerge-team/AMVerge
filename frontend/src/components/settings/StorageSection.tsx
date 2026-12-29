@@ -128,7 +128,7 @@ export default function StorageSection() {
     useStorageMoveStore.getState().begin(t("storage:movingEpisodes"));
 
     try {
-      // Windows won't delete files the grid's tiles hold open, so release them first.
+      // windows won't delete files the grid's tiles hold open, so release them first
       useAppStateStore.getState().setClips([]);
       useAppStateStore.getState().setSelectedClips(new Set());
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -423,7 +423,7 @@ export default function StorageSection() {
           />
         </SettingsSection>
 
-        <SettingsSection id="storage.ai" title={t("storage:ai")}>
+        <SettingsSection id="storage.ai" title={t("storage:ai")} defaultOpen={false}>
           <SettingRow
             label={t("storage:packages")}
             description={t("storage:packagesDescription")}
@@ -460,7 +460,7 @@ export default function StorageSection() {
           />
         </SettingsSection>
 
-        <SettingsSection id="storage.maintenance" title={t("storage:maintenance")}>
+        <SettingsSection id="storage.maintenance" title={t("storage:maintenance")} defaultOpen={false}>
           <SettingRow
             label={t("storage:clearPanel")}
             description={t("storage:clearPanelDescription")}

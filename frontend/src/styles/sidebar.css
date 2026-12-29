@@ -53,7 +53,8 @@ body.is-resizing-sidebar {
 
 .sidebar-button > .sidebar-nav-button {
     font-size: 14px;
-    padding: 0;
+    padding: 5px 6px;
+    box-sizing: border-box;
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -84,9 +85,13 @@ body.is-resizing-sidebar {
 }
 
 .sidebar-button > .sidebar-nav-button svg {
-    width: 14px;
-    height: 14px;
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 1 / 1;
     display: block;
+    flex-shrink: 0;
 }
 .sidebar-button > .sidebar-nav-button.is-active,
 .sidebar-button > .sidebar-nav-button:disabled:not(.is-feature-off) {
@@ -205,8 +210,8 @@ body.is-resizing-sidebar {
     padding: 12px 8px;
     border-radius: 14px;
     border: 1px solid rgba(255, 255, 255, 0.09);
-    /* Appearance > Episode Panel; black by default, the v2.0.2 look */
-    background: rgb(var(--episode-panel-rgb, 0 0 0) / 0.22);
+    /* appearance > side panel; black by default, the v2.0.2 look */
+    background: rgb(var(--side-panel-rgb, var(--episode-panel-rgb, 0 0 0)) / 0.22);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
@@ -236,6 +241,7 @@ body.is-resizing-sidebar {
     margin-bottom: 1px;
     border: 1px solid transparent;
     box-sizing: border-box;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .episode-panel-row:hover {
@@ -305,7 +311,7 @@ body.is-resizing-sidebar {
     opacity: 0.75;
 }
 
-.episode-panel-import-icon:hover {
+.episode-panel-import-icon:hover:not(:disabled) {
     background: var(--accent);
     border-color: var(--accent);
     color: #000000;
@@ -314,15 +320,55 @@ body.is-resizing-sidebar {
     transform: translateY(-1px);
 }
 
-.episode-panel-import-icon:active {
+.episode-panel-import-icon:active:not(:disabled) {
     transform: translateY(0);
 }
 
-.episode-panel-row:hover .episode-panel-import-icon,
-.episode-panel-row.is-open .episode-panel-import-icon,
-.episode-panel-row.is-focused .episode-panel-import-icon,
-.episode-panel-row.is-multi-selected .episode-panel-import-icon {
+.episode-panel-import-icon:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.episode-panel-row:hover .episode-panel-import-icon:not(.episode-row-hover-action),
+.episode-panel-row.is-open .episode-panel-import-icon:not(.episode-row-hover-action),
+.episode-panel-row.is-focused .episode-panel-import-icon:not(.episode-row-hover-action),
+.episode-panel-row.is-multi-selected .episode-panel-import-icon:not(.episode-row-hover-action) {
     opacity: 1;
+}
+
+/* row action buttons slide open on hover/focus next to the clip count */
+.episode-panel-row .episode-row-hover-action {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    margin-left: -8px;
+    transition: width 0.16s ease, margin-left 0.16s ease, opacity 0.16s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.episode-panel-row .tooltip-anchor.episode-row-hover-action {
+    height: 28px;
+    margin-top: -2px;
+    margin-bottom: -2px;
+    border: none;
+}
+
+.episode-panel-row:hover .episode-row-hover-action,
+.episode-panel-row:focus-within .episode-row-hover-action,
+.episode-panel-row .episode-row-hover-action.has-hidden {
+    width: 24px;
+    margin-left: 0;
+    border-width: 1px;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.episode-panel-row:hover .tooltip-anchor.episode-row-hover-action,
+.episode-panel-row:focus-within .tooltip-anchor.episode-row-hover-action {
+    border-width: 0;
 }
 
 /* a paused import stays visible without hovering, so it is never forgotten */
@@ -341,9 +387,40 @@ body.is-resizing-sidebar {
 }
 
 .episode-panel-count {
-    opacity: 0.75;
-    font-size: 15px;
-    font-weight: 100;
+    opacity: 0.6;
+    font-size: 12.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.episode-panel-selected-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 5px;
+    font-variant-numeric: tabular-nums;
+    /* Segoe digits carry a wider left sidebearing, so the ink sits right of the
+       advance box flex centers; pull it back to optically center */
+    text-indent: -0.5px;
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.episode-panel-exported-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(120, 220, 150, 0.85);
+    font-size: 11px;
+    flex-shrink: 0;
 }
 
 .episode-panel-caret {
@@ -364,6 +441,11 @@ body.is-resizing-sidebar {
     transform: rotate(90deg);
 }
 
+.episode-panel-caret-icon {
+    font-size: 10px;
+    display: block;
+}
+
 .episode-panel-folder-children {
     padding-left: 0;
 }
@@ -371,32 +453,98 @@ body.is-resizing-sidebar {
 .episode-context-menu {
     position: fixed;
     z-index: 9999;
-    background: rgba(0,0,0,0.92);
-    border: 1px solid rgba(255,255,255,0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: rgba(16, 18, 24, 0.96);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 10px;
-    padding: 6px;
-    min-width: 140px;
+    padding: 5px;
+    min-width: 175px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 .episode-context-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
     width: 100%;
-    padding: 8px 10px;
+    padding: 7px 10px;
     background: transparent;
     border: none;
-    color: white;
+    color: rgba(255, 255, 255, 0.92);
     text-align: left;
-    border-radius: 8px;
+    font-size: 13px;
+    border-radius: 7px;
     cursor: pointer;
     font-family: var(--app-font);
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.episode-context-menu-item svg {
+    font-size: 12px;
+    opacity: 0.72;
+    flex-shrink: 0;
+    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 120ms ease, color 120ms ease;
 }
 
 .episode-context-menu-item:hover {
-    background: rgb(var(--accent-rgb) / 0.18);
+    background: rgb(var(--accent-rgb) / 0.2);
+    color: #fff;
 }
 
-.episode-context-menu-separator {
+.episode-context-menu-item:hover svg {
+    opacity: 1;
+    color: var(--accent);
+    transform: scale(1.1);
+}
+
+.scenepack-picker-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 120ms ease;
+}
+
+.scenepack-picker-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.episode-context-menu-item:hover .scenepack-picker-thumb {
+    transform: scale(1.08);
+    border-color: rgb(var(--accent-rgb) / 0.6);
+}
+
+.episode-context-menu-item.danger {
+    color: #f87171;
+}
+
+.episode-context-menu-item.danger svg {
+    color: #f87171;
+    opacity: 0.9;
+}
+
+.episode-context-menu-item.danger:hover {
+    background: rgba(239, 68, 68, 0.18);
+    color: #fca5a5;
+}
+
+.episode-context-menu-separator,
+.episode-context-menu-divider {
     height: 1px;
-    background: rgba(255,255,255,0.12);
+    background: rgba(255, 255, 255, 0.1);
     margin: 4px 6px;
 }
 
@@ -473,41 +621,36 @@ body.is-resizing-sidebar {
     white-space: pre-line;
 }
 
-/* episodes a delete would also remove from scene scout databases */
+/* the episodes being deleted, one name per row. quiet: hairline separators and a
+   thin accent left-rule stand in for a card, so the list reads as a list */
 .episode-modal-link-list {
     list-style: none;
-    margin: -4px 0 14px;
-    padding: 6px 10px;
-    max-height: 140px;
+    margin: -2px 0 12px;
+    padding: 0 2px;
+    max-height: 160px;
     overflow-y: auto;
-    border: 1px solid rgb(var(--accent-rgb) / 0.3);
-    border-radius: 8px;
-    background: rgb(var(--accent-rgb) / 0.06);
+    scrollbar-gutter: stable;
+    border-left: 2px solid rgb(var(--accent-rgb) / 0.35);
     font-family: var(--ui-font);
     font-size-adjust: none;
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .episode-modal-link-list li {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 4px 0;
+    padding: 5px 0 5px 10px;
+    min-width: 0;
 }
 
 .episode-modal-link-list li + li {
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .episode-modal-link-name {
+    color: rgba(255, 255, 255, 0.9);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.episode-modal-link-dbs {
-    color: var(--accent);
-    opacity: 0.85;
+    display: block;
 }
 
 .episode-modal-link-list::-webkit-scrollbar {
@@ -517,6 +660,28 @@ body.is-resizing-sidebar {
 .episode-modal-link-list::-webkit-scrollbar-thumb {
     background: rgb(var(--accent-rgb) / 0.35);
     border-radius: 999px;
+}
+
+/* the scene scout consequence sits under the list as a footnote. red, matching the
+   danger button's text tone: losing indexed episodes is the real cost here */
+.episode-modal-scout-note {
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    font-size: 12px;
+    line-height: 1.35;
+    color: rgb(255, 120, 130);
+    margin: -6px 0 12px;
+    padding-left: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* the subject line: what is being deleted, with the count baked into the verb */
+.episode-modal-subject-line {
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    opacity: 1;
+    margin-bottom: 10px;
 }
 
 .episode-modal-btn:disabled {
@@ -543,6 +708,7 @@ body.is-resizing-sidebar {
 
 .episode-modal-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
     margin-top: 12px;
@@ -580,39 +746,22 @@ body.is-resizing-sidebar {
     border-color: rgba(220, 53, 69, 0.85);
 }
 
-.episode-panel-list:has(> .episode-panel-empty-cta) {
-    display: flex;
-    flex-direction: column;
-}
-
 .episode-panel-empty-cta {
     display: flex;
-    flex: 1;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 32px 12px 64px;
+    gap: 4px;
+    padding: 32px 16px;
     color: white;
     text-align: center;
-}
-
-.episode-panel-empty-title {
-    font-size: 15px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
 }
 
 .episode-empty-import-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 36px;
     margin-top: 8px;
-    padding: 8px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 20px;
+    font-size: 14px;
     text-align: center;
 }
 
@@ -621,9 +770,17 @@ body.is-resizing-sidebar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    margin-right: 8px;
+    width: 14px;
+    height: 14px;
     color: var(--accent);
-    font-size: 0.8rem;
+    font-size: 14px;
     opacity: 0.75;
+    transition: opacity 0.15s ease;
+}
+
+.episode-panel-row:hover .episode-panel-media-icon,
+.episode-panel-row.is-open .episode-panel-media-icon,
+.episode-panel-row.is-focused .episode-panel-media-icon,
+.episode-panel-row.is-multi-selected .episode-panel-media-icon {
+    opacity: 1;
 }

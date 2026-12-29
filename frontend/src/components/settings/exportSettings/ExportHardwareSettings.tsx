@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import Dropdown from "../../common/Dropdown";
 import SettingRow from "../../common/SettingRow";
 import {
+  formatGpuBackendLabel,
   getExportHardwareOptions,
   NVIDIA_ENCODER_SUPPORT_MATRIX_URL,
   type ExportProfile,
@@ -13,6 +14,7 @@ type ExportHardwareSettingsProps = {
   activeProfile: ExportProfile;
   nvidiaDetection: NvidiaDetectionResult;
   gpuCapabilities: GpuEncoderCapabilities;
+  effectiveGpuBackend: string;
   gpuProbeComplete: boolean;
   selectedGpuEncoder: string | null;
   gpuReadyForCodec: boolean;
@@ -31,6 +33,7 @@ export default function ExportHardwareSettings({
   activeProfile,
   nvidiaDetection,
   gpuCapabilities,
+  effectiveGpuBackend,
   gpuProbeComplete,
   selectedGpuEncoder,
   gpuReadyForCodec,
@@ -42,6 +45,25 @@ export default function ExportHardwareSettings({
   updateActiveProfile,
 }: ExportHardwareSettingsProps) {
   const { t } = useTranslation("settingsExport");
+  const showGpuDeviceSelector =
+    !encoderLockedToCpu &&
+    activeProfile.hardwareMode !== "cpu" &&
+    (gpuCapabilities.availableBackends.length > 1 ||
+      (Boolean(activeProfile.gpuBackend) && activeProfile.gpuBackend !== "auto"));
+
+  const gpuDeviceOptions = [
+    {
+      value: "auto",
+      label: t("hardware.gpuDevice.auto", {
+        backend: formatGpuBackendLabel(gpuCapabilities.preferredBackend),
+      }),
+    },
+    ...gpuCapabilities.availableBackends.map((backend) => ({
+      value: backend,
+      label: formatGpuBackendLabel(backend),
+    })),
+  ];
+
   return (
     <>
       <SettingRow
@@ -56,10 +78,10 @@ export default function ExportHardwareSettings({
                 : gpuReadyForCodec
                   ? selectedGpuEncoder
                     ? t("hardware.encoder.usingGpuWithEncoder", {
-                        backend: gpuCapabilities.preferredBackend,
+                        backend: effectiveGpuBackend,
                         encoder: selectedGpuEncoder,
                       })
-                    : t("hardware.encoder.usingGpu", { backend: gpuCapabilities.preferredBackend })
+                    : t("hardware.encoder.usingGpu", { backend: effectiveGpuBackend })
                   : gpuCapabilities.hasGpuEncoder
                     ? t("hardware.encoder.gpuUnsupported")
                     : t("hardware.encoder.noGpu")}{" "}
@@ -85,6 +107,21 @@ export default function ExportHardwareSettings({
           />
         }
       />
+
+      {showGpuDeviceSelector ? (
+        <SettingRow
+          label={t("hardware.gpuDevice.label")}
+          description={t("hardware.gpuDevice.description")}
+          control={
+            <Dropdown
+              className="settings-wide-dropdown"
+              options={gpuDeviceOptions}
+              value={activeProfile.gpuBackend || "auto"}
+              onChange={(gpuBackend) => updateActiveProfile({ gpuBackend })}
+            />
+          }
+        />
+      ) : null}
 
       <SettingRow
         label={t("hardware.parallel.label")}

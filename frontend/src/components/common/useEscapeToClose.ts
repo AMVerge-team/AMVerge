@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-/** Escape closes only the topmost open dialog; taken at the window in capture phase so nothing underneath also reacts */
+/** escape closes only the topmost open dialog */
 const stack: Array<{ close: () => void }> = [];
 let listening = false;
 
@@ -16,7 +16,7 @@ export function openOverlayCount(): number {
   return stack.length;
 }
 
-/** registers `onClose` as an Escape target while `active` (a busy dialog passes false) */
+/** registers `onclose` as an escape target while `active` (a busy dialog passes false) */
 export function useEscapeToClose(onClose: () => void, active = true): void {
   const latest = useRef(onClose);
   latest.current = onClose;

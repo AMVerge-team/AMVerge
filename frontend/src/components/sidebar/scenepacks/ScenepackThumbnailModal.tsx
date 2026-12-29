@@ -9,7 +9,7 @@ import { useEscapeToClose } from "../../common/useEscapeToClose";
 
 const ACCEPTED = ["png", "jpg", "jpeg", "webp", "gif"];
 
-/** sets a Scenepack's cover from a drop or picker; GIFs stay animated, and the file is copied into the pack */
+/** sets a scenepack's cover from a drop or picker; gifs stay animated, and the file is copied into the pack */
 export default function ScenepackThumbnailModal({
   scenepackId,
   currentThumbnail,

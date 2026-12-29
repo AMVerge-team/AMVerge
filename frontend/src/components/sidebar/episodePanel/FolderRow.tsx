@@ -1,6 +1,8 @@
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import { FaChevronRight, FaTrashAlt } from "../../icons/animated";
 import Tooltip from "../../common/Tooltip";
+import HoverMarqueeText from "../../common/HoverMarqueeText";
 import type { EpisodePanelProps, PointerDragSource } from "../types";
 
 type Folder = EpisodePanelProps["episodeFolders"][number];
@@ -8,6 +10,7 @@ type Folder = EpisodePanelProps["episodeFolders"][number];
 type FolderRowProps = {
   folder: Folder;
   depth: number;
+  clipCount: number;
   isSelected: boolean;
   isDropTarget: boolean;
 
@@ -24,11 +27,13 @@ type FolderRowProps = {
   openFolderContextMenu: (folderId: string, e: React.MouseEvent) => void;
   onSelectFolder: (folderId: string | null) => void;
   onToggleFolderExpanded: (folderId: string) => void;
+  onDeleteFolder?: (folderId: string) => void;
 };
 
 export default function FolderRow({
   folder,
   depth,
+  clipCount,
   isSelected,
   isDropTarget,
   beginPointerDrag,
@@ -36,6 +41,7 @@ export default function FolderRow({
   openFolderContextMenu,
   onSelectFolder,
   onToggleFolderExpanded,
+  onDeleteFolder,
 }: FolderRowProps) {
   const { t } = useTranslation("library");
   const folderRowClass =
@@ -84,13 +90,31 @@ export default function FolderRow({
           }}
           aria-label={folder.isExpanded ? t("episodePanel.row.collapseFolder") : t("episodePanel.row.expandFolder")}
         >
-          ▸
+          <FaChevronRight className="episode-panel-caret-icon" aria-hidden="true" />
         </button>
       </Tooltip>
 
-      {/* on the name rather than the whole row, so the caret keeps its own hover */}
-      <Tooltip content={folder.name} side="right" maxWidth={280}>
-        <span className="episode-panel-folder-name">{folder.name}</span>
+      <HoverMarqueeText
+        text={folder.name}
+        className="episode-panel-folder-name"
+        hoverTargetSelector=".episode-panel-row"
+      />
+      <span className="episode-panel-count">{clipCount}</span>
+      <Tooltip content={t("common:delete")} side="right">
+        <button
+          type="button"
+          className="episode-panel-import-icon episode-folder-btn episode-delete-btn episode-row-hover-action"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDeleteFolder?.(folder.id);
+          }}
+          aria-label={t("common:delete")}
+        >
+          <FaTrashAlt aria-hidden="true" />
+        </button>
       </Tooltip>
     </div>
   );

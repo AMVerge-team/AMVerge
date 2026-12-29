@@ -15,7 +15,7 @@ export function useClipStagger({ clipId, index, enabled, reportStaggerDemand }: 
     setReady(false);
     if (!enabled) return;
     reportStaggerDemand(clipId, { order: index, onReady: () => setReady(true) });
-    // A queued tile may scroll away before its turn to start.
+    // a queued tile may scroll away before its turn to start
     return () => reportStaggerDemand(clipId, null);
   }, [enabled, clipId, index, reportStaggerDemand]);
 

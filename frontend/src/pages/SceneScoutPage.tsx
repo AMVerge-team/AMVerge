@@ -6,7 +6,9 @@ import { SceneScoutSearchView } from "../components/sceneScout/SceneScoutSearchV
 import { SceneScoutFlowToolbar } from "../components/sceneScout/flow/SceneScoutFlowToolbar";
 import { SceneScoutFlowView } from "../components/sceneScout/flow/SceneScoutFlowView";
 import { MissingEpisodePrompt } from "../components/sceneScout/MissingEpisodePrompt";
+import { UpgradeDatabaseModal } from "../components/sceneScout/UpgradeDatabaseModal";
 import { SceneScoutTour } from "../components/sceneScout/SceneScoutTour";
+import { useAiDepsStore } from "../stores/aiDepsStore";
 import { useAppStateStore } from "../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../stores/episodeStore";
 import { linkLibraryClips } from "../features/sceneScout/library";
@@ -26,6 +28,7 @@ export default function SceneScoutPage() {
   const refreshStatus = useSceneScoutStore((s) => s.refreshStatus);
   const heroDismissed = useSceneScoutStore((s) => s.heroDismissed);
   const tourSeen = useUIStateStore((s) => s.sceneScoutTourSeen);
+  const aiInstallOpen = useAiDepsStore((s) => s.open || Boolean(s.conflict));
 
   useScoutThumbnailQueue();
 
@@ -43,7 +46,7 @@ export default function SceneScoutPage() {
     }
 
     return () => {
-      // jumping to a library episode via "Show in episode" owns the home grid; restoring the old one would clobber it
+      // jumping to a library episode via "show in episode" owns the home grid
       if (useUIStateStore.getState().pendingEpisodeJump) return;
       const state = useAppStateStore.getState();
       state.setClips(prevClipsRef.current ?? []);
@@ -51,8 +54,18 @@ export default function SceneScoutPage() {
       state.setImportToken(Date.now().toString());
       state.setFocusedClip(null);
       state.setFocusedClipId(null);
-      // clip ids differ per page, so a leftover selection would inflate home's count
-      state.setSelectedClips(new Set());
+      // restore the opened episode's saved selection when returning to home
+      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
+      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
+      const saved = openedEpisodeId ? state.selectedClipsByEpisode[openedEpisodeId] : undefined;
+      if (openedEp && saved && saved.length > 0) {
+        const validIds = new Set(openedEp.clips.map((c) => c.id));
+        useAppStateStore.setState({
+          selectedClips: new Set(saved.filter((id) => validIds.has(id))),
+        });
+      } else {
+        useAppStateStore.setState({ selectedClips: new Set() });
+      }
     };
   }, []);
 
@@ -112,7 +125,8 @@ export default function SceneScoutPage() {
       </div>
 
       <MissingEpisodePrompt />
-      {!tourSeen && !overlayOpen && <SceneScoutTour />}
+      <UpgradeDatabaseModal />
+      {!tourSeen && !overlayOpen && !aiInstallOpen && <SceneScoutTour />}
     </>
   );
 }

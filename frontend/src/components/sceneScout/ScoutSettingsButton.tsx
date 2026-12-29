@@ -23,7 +23,7 @@ type Props = {
   className?: string;
 };
 
-/** results count, library cutting and unload model; Search and Flow share the same settings */
+/** results count, library cutting and unload model; search and flow share the same settings */
 export function ScoutSettingsButton({ rerun, className = "" }: Props) {
   const settings = useSceneScoutStore((s) => s.settings);
   const updateSettings = useSceneScoutStore((s) => s.updateSettings);
@@ -34,7 +34,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
   const optionsPopRef = useRef<HTMLDivElement>(null);
   const [popPos, setPopPos] = useState<{ top: number; left: number } | null>(null);
 
-  // pinned under the Options button but rendered on body, so it overlaps the grid instead of pushing it down
+  // pinned under the options button but rendered on body, so it overlaps the grid instead of pushing it down
   useLayoutEffect(() => {
     if (!settingsOpen) {
       setPopPos(null);
@@ -64,7 +64,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
 
   useEscapeToClose(() => setSettingsOpen(false), settingsOpen);
 
-  // while set, the result count trigger is a text field; sticky so an empty Custom box stays open
+  // while set, the result count trigger is a text field; sticky so an empty custom box stays open
   const [editingTopK, setEditingTopK] = useState(false);
   const [topKDraft, setTopKDraft] = useState("");
 
@@ -114,6 +114,7 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
           <button
             type="button"
             className={`import-button icon-action-button scene-scout-settings-toggle${settingsOpen ? " is-open" : ""}`}
+            data-scout-tour="settings-btn"
             onClick={() => setSettingsOpen((prev) => !prev)}
             aria-expanded={settingsOpen}
             aria-label="Search settings"
@@ -169,21 +170,21 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
               )}
             </div>
 
-            <Tooltip content="Leaves out scenes in each episode's first and last 2 minutes 30 seconds, where openings and endings usually sit">
+            <Tooltip content="Hides repeated duplicate scenes (such as openings or endings across episodes) and fills the results with the next unique scenes">
               <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">
                 <input
                   type="checkbox"
-                  checked={Boolean(settings.skipEpisodeEdges)}
+                  checked={settings.hideSimilarScenes !== false}
                   onChange={(e) => {
-                    updateSettings({ skipEpisodeEdges: e.target.checked });
+                    updateSettings({ hideSimilarScenes: e.target.checked });
                     rerun();
                   }}
                 />
-                Skip openings and endings
+                Hide duplicate scenes
               </label>
             </Tooltip>
 
-            <Tooltip content="Adding a full episode also cuts it into your Library, in a folder named after the database. Results then play those clips. Off: episodes are only indexed">
+            <Tooltip content="Also adds full episodes to your Library in a folder named after the collection so search results play as pre-cut clips.">
               <label className="scene-scout-setting scene-scout-setting-inline scene-scout-skip-edges">
                 <input
                   type="checkbox"
@@ -196,14 +197,14 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
           </div>
 
           <div className="scene-scout-options-footer">
-            <Tooltip content="Free the RAM / VRAM the search model is using right now">
+            <Tooltip content="Frees the RAM / VRAM used by AI search right now">
               <button
                 type="button"
                 className="buttons scene-scout-unload-btn"
                 onClick={() => void handleUnloadModel()}
                 disabled={unloading}
               >
-                {unloading ? "Unloading..." : freed ? "Unloaded" : "Unload model"}
+                {unloading ? "Freeing..." : freed ? "Memory freed" : "Free AI memory"}
               </button>
             </Tooltip>
           </div>

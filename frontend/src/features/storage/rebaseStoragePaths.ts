@@ -11,6 +11,7 @@ import { useGeneralSettingsStore } from "../../stores/settingsStore";
 const EPISODES_DIR = "episodes_storage";
 const SCENEPACKS_DIR = "scene_packs";
 const SCENE_SCOUT_DIR = "amverge-scene-scout";
+const SOURCE_VIDEOS_DIR = "amverge-source-videos";
 
 const toSlashes = (p: string) => p.replace(/\\/g, "/");
 
@@ -34,7 +35,7 @@ function rebasePath(path: string, root: string, episodeFolder?: string): string 
   const sep = root.includes("\\") ? "\\" : "/";
   const join = (rest: string) => `${root}${sep}${rest.split("/").join(sep)}`;
 
-  for (const dir of [EPISODES_DIR, SCENEPACKS_DIR, SCENE_SCOUT_DIR]) {
+  for (const dir of [EPISODES_DIR, SCENEPACKS_DIR, SCENE_SCOUT_DIR, SOURCE_VIDEOS_DIR]) {
     const at = lower.lastIndexOf(`/${dir}/`);
     if (at >= 0) {
       const next = join(slashed.slice(at + 1));
@@ -51,16 +52,18 @@ function rebasePath(path: string, root: string, episodeFolder?: string): string 
   return path;
 }
 
-// source videos (originalPath, videoPath) live outside storage, so only the folder match may move them
+// source videos (originalpath, videopath) live outside storage, so only the folder match may move them
 function rebaseClip<T extends ClipItem>(clip: T, root: string, episodeFolder: string): T {
   const own = (p: string) => rebasePath(p, root, episodeFolder);
   const source = (p: string) => rebasePath(p, root);
+  const rebasedChildren = clip.mergedClips?.map((child) => rebaseClip(child, root, episodeFolder));
   const next: T = {
     ...clip,
     src: own(clip.src),
     thumbnail: own(clip.thumbnail),
     srcList: clip.srcList?.map(own),
     mergedSrcs: clip.mergedSrcs?.map(own),
+    mergedClips: rebasedChildren,
     clipPath: clip.clipPath ? own(clip.clipPath) : clip.clipPath,
     originalPath: clip.originalPath ? source(clip.originalPath) : clip.originalPath,
   };
@@ -70,7 +73,8 @@ function rebaseClip<T extends ClipItem>(clip: T, root: string, episodeFolder: st
     next.clipPath !== clip.clipPath ||
     next.originalPath !== clip.originalPath ||
     next.srcList?.some((p, i) => p !== clip.srcList?.[i]) ||
-    next.mergedSrcs?.some((p, i) => p !== clip.mergedSrcs?.[i]);
+    next.mergedSrcs?.some((p, i) => p !== clip.mergedSrcs?.[i]) ||
+    rebasedChildren?.some((c, i) => c !== clip.mergedClips?.[i]);
   return changed ? next : clip;
 }
 

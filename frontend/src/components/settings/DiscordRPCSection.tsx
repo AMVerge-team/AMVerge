@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { FaDiscord } from "../icons/animated";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { useDiscordRPCStatus } from "../../hooks/useDiscordRPC";
 import DiscordPresencePreview from "./DiscordPresencePreview";
 import SettingRow from "../common/SettingRow";
 
-/** Discord being closed is normal, so "waiting" reads as a state, not an error */
+/** discord being closed is normal, so "waiting" reads as a state, not an error */
 function PresencePanel({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation("settings");
   const status = useDiscordRPCStatus();
@@ -26,7 +27,7 @@ function PresencePanel({ enabled }: { enabled: boolean }) {
   return (
     <div className={`discord-presence discord-presence--${tone}`}>
       <div className="discord-presence-status">
-        <span className="discord-presence-dot" aria-hidden="true" />
+        <FaDiscord className="discord-presence-icon" aria-hidden="true" />
         <p className="setting-description">{text}</p>
       </div>
       <DiscordPresencePreview activity={status?.activity ?? null} dim={!enabled} />

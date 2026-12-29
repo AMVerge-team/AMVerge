@@ -203,7 +203,7 @@
 
 /* fully opaque, so a thumbnail underneath never shows through the shimmer */
 .clip-skeleton {
-    aspect-ratio: var(--clip-tile-aspect, 1 / 1);
+    aspect-ratio: var(--clip-tile-aspect, 16 / 9);
     border-radius: 12px;
     background-color: #1a1a1a;
     background-image: linear-gradient(90deg,
@@ -212,6 +212,13 @@
             #1a1a1a 63%);
     background-size: 400% 100%;
     animation: shimmer 1.2s infinite;
+}
+
+.clips-grid.is-loading-dim {
+    opacity: 0.42;
+    filter: grayscale(0.85);
+    pointer-events: none;
+    transition: opacity 0.15s ease, filter 0.15s ease;
 }
 
 .clip-thumb-loading-overlay {
@@ -382,6 +389,65 @@
     }
 }
 
+/* scenepack import: a real progress bar over the clip instead of the pulsing pill */
+.clip-import-overlay {
+    align-items: flex-end;
+    justify-content: stretch;
+}
+
+.clip-import-progress {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+}
+
+.clip-import-progress-label {
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    font-variant-numeric: tabular-nums;
+}
+
+.clip-import-progress-track {
+    position: relative;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+}
+
+.clip-import-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: rgb(var(--accent-rgb));
+    box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.55);
+    transition: width 0.25s ease-out;
+}
+
+/* no percent yet: a soft sweep so the tile still reads as working */
+.clip-import-progress-track.indeterminate .clip-import-progress-fill {
+    width: 38%;
+    transition: none;
+    animation: clip-import-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes clip-import-sweep {
+    0% {
+        transform: translateX(-110%);
+    }
+
+    100% {
+        transform: translateX(290%);
+    }
+}
+
 .clip-timing-overlay {
     position: absolute;
     right: var(--clip-overlay-inset);
@@ -417,7 +483,7 @@
     margin-left: auto;
 }
 
-/* Keep the end time together and hide the second line when the range doesn't fit. */
+/* keep the end time together and hide the second line when the range doesn't fit */
 .clip-timestamp-line {
     display: flex;
     flex-wrap: wrap;
@@ -441,14 +507,14 @@
     max-width: 42%;
 }
 
-/* Make room for the start time if both labels are enabled on a narrow tile. */
+/* make room for the start time if both labels are enabled on a narrow tile */
 @container (width < 96px) {
     .clip-duration-badge:not(:only-child) {
         display: none;
     }
 }
 
-/* Leave tiny tiles clear when there's too little room for a readable time label. */
+/* leave tiny tiles clear when there's too little room for a readable time label */
 @container (width < 72px) {
     .clip-timing-overlay {
         display: none;
@@ -459,27 +525,38 @@
 .selection-action-bar {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   gap: 8px;
-  padding: 6px 12px;
-  margin: 0 15px calc(-1 * (var(--selection-bar-height)));
-  border-radius: 10px;
-  border: 1px solid rgb(var(--accent-rgb) / 0.35);
-  background: rgba(0, 0, 0, 0.72);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  padding: 8px 14px;
+  margin: 14px auto 0;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  border-radius: 14px;
+  border: 1px solid rgb(var(--accent-rgb) / 0.4);
+  background: rgba(14, 14, 18, 0.9);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   position: sticky;
-  top: 0px;
-  z-index: 25;
-  height: var(--selection-bar-height);
+  bottom: 14px;
+  z-index: 30;
+  min-height: var(--selection-bar-height);
+  animation: mergeDockSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1);
   box-sizing: border-box;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+}
+
+.selection-action-bar.is-compact {
+  gap: 6px;
+  padding: 6px 10px;
 }
 
 .selection-action-bar-count {
   font-size: 14px;
   font-weight: 500;
   color: var(--accent);
-  flex: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .selection-action-bar-btn {
@@ -492,9 +569,17 @@
   background: rgba(0, 0, 0, 0.25);
   color: white;
   font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   font-family: var(--app-font);
   transition: background 0.2s ease, border 0.2s ease;
+}
+
+.selection-action-bar.is-compact .selection-action-bar-btn {
+  padding: 5px 8px;
+  font-size: 12.5px;
 }
 
 .selection-action-bar-btn:hover:not(:disabled) {
@@ -502,7 +587,7 @@
   color: var(--accent);
 }
 
-/* its feature is switched off in Settings > Features */
+/* its feature is switched off in settings > features */
 .selection-action-bar-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -511,4 +596,147 @@
 .selection-action-bar-btn svg {
   width: 12px;
   height: 12px;
+  flex-shrink: 0;
+}
+
+
+/* ─── In-grid clip merge mode & unified tiles ───────────────────────────── */
+
+.merge-order-strip {
+  position: sticky;
+  bottom: 14px;
+  top: auto;
+  margin: 14px auto 0;
+  width: fit-content;
+  flex-wrap: wrap;
+  max-width: min(92vw, 760px);
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(14, 14, 18, 0.9);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 30;
+  animation: mergeDockSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mergeDockSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.merge-order-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 420px;
+}
+
+.merge-order-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb, 255, 255, 255), 0.14);
+  border: 1px solid rgba(var(--accent-rgb, 255, 255, 255), 0.35);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+.merge-order-pill-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast, #0b0b0d);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.merge-order-pill-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 10px;
+}
+
+.merge-order-pill-remove:hover {
+  color: var(--text-primary);
+}
+
+.merge-order-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.selection-action-bar-btn.merge-confirm-btn {
+  background: rgba(var(--accent-rgb, 255, 255, 255), 0.2);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.selection-action-bar-btn.merge-confirm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.clip-selected.merge-order-badge {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.clip-merged-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 6;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(10, 10, 14, 0.82);
+  border: 1px solid rgba(var(--accent-rgb, 255, 255, 255), 0.55);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+@keyframes clipJustMergedPop {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.65;
+  }
+  65% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.clip-wrapper.clip-just-merged {
+  animation: clipJustMergedPop 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }

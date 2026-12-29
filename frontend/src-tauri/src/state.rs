@@ -17,7 +17,7 @@ pub struct ActiveSidecar {
 }
 
 impl ActiveSidecar {
-    /// removes and returns the pids of `episode`'s process, or of every process when `None`
+    /// removes and returns the pids of `episode`'s process, or of every process when `none`
     pub fn take_pids(&self, episode: Option<&str>) -> Vec<u32> {
         let Ok(mut procs) = self.procs.lock() else { return Vec::new() };
         let pids: Vec<u32> = procs
@@ -32,7 +32,7 @@ impl ActiveSidecar {
     }
 }
 
-/// the in-flight AI dependency install (a uv process tree), shared with the blocking task
+/// the in-flight ai dependency install (a uv process tree), shared with the blocking task
 #[derive(Default, Clone)]
 pub struct ActiveInstall {
     pub pid: Arc<Mutex<Option<u32>>>,
@@ -84,7 +84,7 @@ pub struct PreviewTranscodeSlots {
 
 impl Default for PreviewTranscodeSlots {
     fn default() -> Self {
-        // One grid encode and, on larger machines, room for the focused preview.
+        // one grid encode and, on larger machines, room for the focused preview
         let parallelism = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
@@ -96,7 +96,7 @@ impl Default for PreviewTranscodeSlots {
     }
 }
 
-/// Rich Presence lives with its worker thread now, an IPC connection rather than a child process
+/// rich presence lives with its worker thread now, an ipc connection rather than a child process
 pub use crate::commands::discord::DiscordRPCState;
 
 #[derive(Default)]
@@ -117,6 +117,13 @@ pub struct ActiveResume {
     pub pids: Arc<Mutex<Vec<u32>>>,
 }
 
+/// the in-flight anime character scan (`scan_episode_characters`)
+#[derive(Default)]
+pub struct ActiveCharacterScan {
+    pub cancel_requested: AtomicBool,
+    pub pid: Arc<Mutex<Option<u32>>>,
+}
+
 #[derive(Default)]
 pub struct ActiveFfmpegPids {
     pub pids: Arc<Mutex<Vec<u32>>>,
@@ -125,4 +132,13 @@ pub struct ActiveFfmpegPids {
 #[derive(Default)]
 pub struct WebpFingerprintCache {
     pub inner: Arc<Mutex<HashMap<String, String>>>,
+}
+
+/// active AI compute device override ("auto", "cpu", "cuda:0", "cuda:1", etc.)
+pub struct AiComputeDeviceState(pub Mutex<String>);
+
+impl Default for AiComputeDeviceState {
+    fn default() -> Self {
+        Self(Mutex::new("auto".to_string()))
+    }
 }

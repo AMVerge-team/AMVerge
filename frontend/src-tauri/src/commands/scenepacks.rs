@@ -9,7 +9,7 @@ use crate::utils::logging::{console_log, sanitize_for_console};
 use crate::utils::paths::{resolve_scenepacks_storage_dir, sanitize_episode_cache_id};
 use crate::utils::sidecar::{amverge_command, parse_progress_line, run_cli_process};
 
-/// one clip to materialize: a cut file to copy, or a source range to cut; mirrors export's `ClipSpec`
+/// one clip to materialize: a cut file to copy, or a source range to cut; mirrors export's `clipspec`
 #[derive(Deserialize, Serialize)]
 pub(crate) struct MaterializeClipSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,7 +47,7 @@ impl MaterializedClip {
     }
 }
 
-/// called from the CLI reader thread as each item finishes (`MATERIALIZED|<json>`)
+/// called from the cli reader thread as each item finishes (`materialized|<json>`)
 pub(crate) type OnMaterialized = Box<dyn Fn(MaterializedClip) + Send + 'static>;
 
 /// cuts or copies clips into the pack's own folder, so it never depends on episode storage
@@ -104,7 +104,7 @@ pub(crate) async fn run_materialize_clips(
         .arg(&inputs_path_str)
         .arg("--output-dir")
         .arg(&out_dir_str);
-    // only passed when needed, so Scenepacks keep the exact call older CLIs accept
+    // only passed when needed, so scenepacks keep the exact call older clis accept
     if cut_mode != "reencode" {
         cmd.arg("--cut-mode").arg(cut_mode);
     }
@@ -183,7 +183,7 @@ pub async fn delete_scenepack_clip_files(
     Ok(())
 }
 
-/// copies a chosen cover into the pack's folder (byte for byte, so GIFs animate) and returns its path
+/// copies a chosen cover into the pack's folder (byte for byte, so gifs animate) and returns its path
 #[tauri::command]
 pub async fn save_scenepack_thumbnail(
     app: AppHandle,
@@ -255,7 +255,7 @@ pub async fn delete_scenepack_storage(
     Ok(())
 }
 
-/// wipes `scene_packs/` outright; AMVerge alone fills it, unlike the user-chosen episodes folder
+/// wipes `scene_packs/` outright; amverge alone fills it, unlike the user-chosen episodes folder
 #[tauri::command]
 pub async fn clear_scenepacks_storage(
     app: AppHandle,

@@ -2,13 +2,16 @@ import { listen } from "@tauri-apps/api/event";
 import { ClipItem, EpisodeEntry } from "../../types/domain";
 import { fileNameFromPath } from "../../utils/episodeUtils";
 import { useAppStateStore } from "../../stores/appStore";
-import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
+import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { parseManifestInitialClips } from "./manifest";
 import { createClipPatchBuffer } from "./clipPatchBuffer";
 
 type Deps = {
   selectedFolderId: string | null;
   importMethod: EpisodeEntry["importMethod"];
+  sceneDetectionMethod?: EpisodeEntry["sceneDetectionMethod"];
+  displayName?: string;
+  replaceEpisodeId?: string;
   setEpisodes: (updater: (prev: EpisodeEntry[]) => EpisodeEntry[]) => void;
   setSelectedEpisodeId: (id: string) => void;
   setOpenedEpisodeId: (id: string) => void;
@@ -20,7 +23,7 @@ export type StreamingSession = {
   getClips: () => ClipItem[];
 };
 
-/** streaming import events for one episode; payloads carry their episode, and `focusGrid` decides if it takes the view */
+/** streaming import events for one episode */
 export async function startVideoStreamingListeners(
   file: string,
   episodeId: string,
@@ -63,13 +66,13 @@ export async function startVideoStreamingListeners(
     );
   };
 
-  // clip_ready bursts flush per frame; one setState each froze the UI
+  // clip_ready bursts flush per frame; one setstate each froze the ui
   const patches = createClipPatchBuffer((applyPatch) => {
     sessionClips = sessionClips.map(applyPatch);
     if (isOnScreen()) {
       useAppStateStore.setState((s) => ({
         clips: s.clips.map(applyPatch),
-        // only the import owning the view sets bgProgress
+        // only the import owning the view sets bgprogress
         bgProgress:
           focusGrid && clipTotal > 0 && clipDone < clipTotal
             ? { done: clipDone, total: clipTotal }
@@ -98,24 +101,55 @@ export async function startVideoStreamingListeners(
 
     const entry: EpisodeEntry = {
       id: episodeId,
-      displayName: clips[0]?.originalName || fileNameFromPath(file),
+      displayName: deps.displayName || clips[0]?.originalName || fileNameFromPath(file),
       videoPath: file,
       folderId: deps.selectedFolderId,
       importedAt: Date.now(),
       clips,
       importMethod: deps.importMethod,
+      sceneDetectionMethod: deps.sceneDetectionMethod,
     };
     sessionClips = clips;
     clipDone = 0;
     clipTotal = clips.length;
     // the episode joins the sidebar as soon as its scenes are known
-    deps.setEpisodes((prev) => [entry, ...prev.filter((ep) => ep.id !== episodeId)]);
+    deps.setEpisodes((prev) => {
+      if (deps.replaceEpisodeId) {
+        const withoutNew = prev.filter((ep) => ep.id !== episodeId);
+        const replaceIdx = withoutNew.findIndex((ep) => ep.id === deps.replaceEpisodeId);
+        if (replaceIdx !== -1) {
+          const existing = withoutNew[replaceIdx];
+          withoutNew[replaceIdx] = {
+            ...entry,
+            displayName: deps.displayName || existing.displayName,
+            folderId: existing.folderId,
+            skipRanges: existing.skipRanges,
+          };
+          return withoutNew;
+        }
+      }
+      return [entry, ...prev.filter((ep) => ep.id !== episodeId)];
+    });
+
+    if (deps.replaceEpisodeId) {
+      const runtime = useEpisodePanelRuntimeStore.getState();
+      const metadata = useEpisodePanelMetadataStore.getState();
+      if (runtime.selectedEpisodeId === deps.replaceEpisodeId) {
+        deps.setSelectedEpisodeId(episodeId);
+      }
+      if (runtime.openedEpisodeId === deps.replaceEpisodeId) {
+        deps.setOpenedEpisodeId(episodeId);
+      }
+      if (metadata.lastOpenedEpisodeId === deps.replaceEpisodeId) {
+        metadata.setLastOpenedEpisodeId(episodeId);
+      }
+    }
 
     if (!focusGrid) return;
 
     deps.setSelectedEpisodeId(episodeId);
     deps.setOpenedEpisodeId(episodeId);
-    // reveal the grid after detection; tiles fill in on clip_ready, and bgProgress blocks a second import mid-cut
+    // reveal the grid after detection; tiles fill in on clip_ready, and bgprogress blocks a second import mid-cut
     useAppStateStore.setState({
       clips,
       loading: false,
@@ -147,7 +181,7 @@ export async function startVideoStreamingListeners(
     patches.patch(`${episodeId}_${event.payload.position}`, { thumbnailReady: true });
   });
 
-  // preview phase done: only clears the busy flag; AI previews keep streaming
+  // preview phase done: only clears the busy flag; ai previews keep streaming
   const unlistenPhase1 = await listen<{ episode_cache_id?: string | null }>(
     "phase1_complete",
     (event) => {
@@ -171,7 +205,7 @@ export async function startVideoStreamingListeners(
     unlistenClip();
     unlistenThumb();
     unlistenPhase1();
-    // clears bgProgress if the process died mid-cut; only the view-owning session may
+    // clears bgprogress if the process died mid-cut; only the view-owning session may
     if (focusGrid) {
       useAppStateStore.setState({ bgProgress: null });
     }

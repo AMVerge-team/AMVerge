@@ -8,6 +8,8 @@ export type ScenepacksState = {
   selectedScenepackId: string | null;
   selectedScenepackFolderId: string | null;
   openedScenepackId: string | null;
+  /** optional pinned pack for 1-click quick-add from Library and Scene Scout */
+  activeTargetScenepackId: string | null;
 };
 
 export type ScenepacksStore = ScenepacksState & {
@@ -17,12 +19,14 @@ export type ScenepacksStore = ScenepacksState & {
   /** pass null to fall back to the first clip's thumbnail */
   setScenepackThumbnail: (id: string, thumbnail: string | null) => void;
   addClipToScenepack: (scenepackId: string, clip: ScenepackClip) => void;
+  addClipsToScenepack: (scenepackId: string, clips: ScenepackClip[]) => void;
   removeClipFromScenepack: (scenepackId: string, episodeId: string, sceneIndex: number) => void;
   removeClipFromScenepackByIndex: (scenepackId: string, index: number) => void;
   /** batch form; removes all indexes in one pass since splicing one at a time shifts the rest */
   removeClipsFromScenepackByIndexes: (scenepackId: string, indexes: number[]) => void;
   reorderScenepackClips: (scenepackId: string, fromIndex: number, toIndex: number) => void;
   moveScenepackToFolder: (scenepackId: string, folderId: string | null) => void;
+  moveScenepack: (scenepackId: string, folderId: string | null, beforeScenepackId?: string) => void;
 
   setScenepackFolders: (folders: ScenepackFolder[] | ((prev: ScenepackFolder[]) => ScenepackFolder[])) => void;
   addScenepackFolder: (name: string, parentId: string | null) => string;
@@ -34,6 +38,7 @@ export type ScenepacksStore = ScenepacksState & {
   setSelectedScenepackId: (id: string | null) => void;
   setSelectedScenepackFolderId: (id: string | null) => void;
   setOpenedScenepackId: (id: string | null) => void;
+  setActiveTargetScenepackId: (id: string | null) => void;
   sortScenepacks: (direction: "asc" | "desc") => void;
 
   resetScenepacks: () => void;
@@ -45,6 +50,7 @@ const DEFAULT_STATE: ScenepacksState = {
   selectedScenepackId: null,
   selectedScenepackFolderId: null,
   openedScenepackId: null,
+  activeTargetScenepackId: null,
 };
 
 export const useScenepacksStore = create<ScenepacksStore>()(
@@ -68,6 +74,7 @@ export const useScenepacksStore = create<ScenepacksStore>()(
           scenepacks: s.scenepacks.filter((sp) => sp.id !== id),
           selectedScenepackId: s.selectedScenepackId === id ? null : s.selectedScenepackId,
           openedScenepackId: s.openedScenepackId === id ? null : s.openedScenepackId,
+          activeTargetScenepackId: s.activeTargetScenepackId === id ? null : s.activeTargetScenepackId,
         })),
 
       renameScenepack: (id, name) =>
@@ -95,6 +102,25 @@ export const useScenepacksStore = create<ScenepacksStore>()(
             return { ...sp, clips: [...sp.clips, clip] };
           }),
         })),
+
+      addClipsToScenepack: (scenepackId, clips) => {
+        if (clips.length === 0) return;
+        set((s) => ({
+          scenepacks: s.scenepacks.map((sp) => {
+            if (sp.id !== scenepackId) return sp;
+            const seen = new Set(sp.clips.map((c) => `${c.episodeId}\0${c.sceneIndex}`));
+            const toAdd: ScenepackClip[] = [];
+            for (const clip of clips) {
+              const key = `${clip.episodeId}\0${clip.sceneIndex}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              toAdd.push(clip);
+            }
+            if (toAdd.length === 0) return sp;
+            return { ...sp, clips: [...sp.clips, ...toAdd] };
+          }),
+        }));
+      },
 
       removeClipFromScenepack: (scenepackId, episodeId, sceneIndex) =>
         set((s) => ({
@@ -149,6 +175,32 @@ export const useScenepacksStore = create<ScenepacksStore>()(
             sp.id === scenepackId ? { ...sp, folderId } : sp
           ),
         })),
+
+      moveScenepack: (scenepackId, folderId, beforeScenepackId) =>
+        set((s) => {
+          const fromIndex = s.scenepacks.findIndex((sp) => sp.id === scenepackId);
+          if (fromIndex === -1) return s;
+
+          const moving = { ...s.scenepacks[fromIndex], folderId };
+          const remaining = s.scenepacks.filter((sp) => sp.id !== scenepackId);
+
+          if (!beforeScenepackId) {
+            return { scenepacks: [moving, ...remaining] };
+          }
+
+          const toIndex = remaining.findIndex((sp) => sp.id === beforeScenepackId);
+          if (toIndex === -1) {
+            return { scenepacks: [moving, ...remaining] };
+          }
+
+          return {
+            scenepacks: [
+              ...remaining.slice(0, toIndex),
+              moving,
+              ...remaining.slice(toIndex),
+            ],
+          };
+        }),
 
       setScenepackFolders: (folders) =>
         set((s) => ({
@@ -223,6 +275,7 @@ export const useScenepacksStore = create<ScenepacksStore>()(
       setSelectedScenepackId: (id) => set({ selectedScenepackId: id }),
       setSelectedScenepackFolderId: (id) => set({ selectedScenepackFolderId: id }),
       setOpenedScenepackId: (id) => set({ openedScenepackId: id }),
+      setActiveTargetScenepackId: (id) => set({ activeTargetScenepackId: id }),
 
       sortScenepacks: (direction) =>
         set((s) => {

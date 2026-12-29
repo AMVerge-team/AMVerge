@@ -2,7 +2,7 @@ import { RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ClipItem } from "../../types/domain";
 
-// how long a supposedly playable HEVC source gets to show a frame before it is proxied anyway
+// how long a supposedly playable hevc source gets to show a frame before it is proxied anyway
 const HEVC_STALL_TIMEOUT_MS = 1200;
 const CLIP_RETRY_DELAY_MS = 300;
 
@@ -94,7 +94,7 @@ export function useClipVideoElement({
     } catch {}
   }, []);
 
-  // Keep the poster up until each newly mounted source has a frame.
+  // keep the poster up until each newly mounted source has a frame
   useEffect(() => {
     cancelFrameCallback(videoRef.current);
     hasReportedErrorRef.current = false;
@@ -102,7 +102,7 @@ export function useClipVideoElement({
     setIsVideoReady(false);
   }, [effectiveSrc, resetKey, videoSrcUrl, cancelFrameCallback]);
 
-  // cleanup clears src + load() so chromium frees the decoder now (zombies break new videos); setup restores src for StrictMode, before playback runs
+  // cleanup clears src + load() so chromium frees the decoder now (zombies break new videos)
   useEffect(() => {
     if (!shouldMountVideo) return;
     const v = videoRef.current;
@@ -111,8 +111,8 @@ export function useClipVideoElement({
     let active = true;
     let createdBlobUrl: string | null = null;
 
-    // WebKitGTK on Linux fails Range requests over custom asset protocols (code 4).
-    // Fetching as a blob and using URL.createObjectURL bypasses the WebKitGTK limitation.
+    // webkitgtk on linux fails range requests over custom asset protocols (code 4)
+    // fetching as a blob and using URL.createObjectURL bypasses the webkitgtk limitation
     if (navigator.userAgent.includes("Linux")) {
       fetch(videoSrcUrl)
         .then((res) => res.blob())
@@ -176,7 +176,7 @@ export function useClipVideoElement({
     v.volume = playbackVolume;
     v.autoplay = true;
     v.loop = startTime === undefined;
-    v.playbackRate = Math.max(0.25, Math.min(3, gridPreviewSpeed));
+    v.playbackRate = Math.max(0.5, Math.min(2, gridPreviewSpeed));
 
     if (startTime !== undefined && isFinite(startTime) && startTime > 0) {
       if (Math.abs(v.currentTime - startTime) > 0.5) {
@@ -207,7 +207,7 @@ export function useClipVideoElement({
     startTime,
   ]);
 
-  // some HEVC variants claim support but render black, so no early frame forces the proxy (cut clips are H.264)
+  // some hevc variants claim support but render black, so no early frame forces the proxy (cut clips are H.264)
   useEffect(() => {
     if (isVideoMode) return;
     if (!showVideo || !shouldMountVideo) return;
@@ -279,6 +279,76 @@ export function useClipVideoElement({
     },
     [startTime, endTime]
   );
+
+  // frame-accurate loop check for direct-seek fallback (onTimeUpdate fires only every ~150-250ms)
+  useEffect(() => {
+    const hasRange =
+      startTime !== undefined &&
+      endTime !== undefined &&
+      isFinite(startTime) &&
+      isFinite(endTime) &&
+      endTime > startTime;
+    const shouldPlay = isVideoMode
+      ? isHovered || (gridPreview && staggerReady)
+      : showVideo && shouldMountVideo;
+    if (!hasRange || !shouldMountVideo || !shouldPlay) return;
+
+    const v = videoRef.current;
+    if (!v) return;
+
+    let cancelled = false;
+    let rvfcId: number | null = null;
+    let rafId: number | null = null;
+    type RvfcVideo = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (id: number) => void;
+    };
+    const rv = v as RvfcVideo;
+
+    const schedule = () => {
+      if (cancelled) return;
+      if (typeof rv.requestVideoFrameCallback === "function") {
+        rvfcId = rv.requestVideoFrameCallback(tick);
+      } else {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const tick = () => {
+      if (cancelled) return;
+      if (!v.seeking && !v.paused && (v.currentTime >= endTime! || v.currentTime < startTime! - 0.2)) {
+        try {
+          v.currentTime = startTime!;
+        } catch {}
+      }
+      schedule();
+    };
+
+    schedule();
+
+    return () => {
+      cancelled = true;
+      if (rvfcId !== null && typeof rv.cancelVideoFrameCallback === "function") {
+        try {
+          rv.cancelVideoFrameCallback(rvfcId);
+        } catch {}
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [
+    isVideoMode,
+    isHovered,
+    gridPreview,
+    staggerReady,
+    showVideo,
+    shouldMountVideo,
+    videoSrcUrl,
+    startTime,
+    endTime,
+    videoRef,
+  ]);
 
   const handleEnded = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement>) => {

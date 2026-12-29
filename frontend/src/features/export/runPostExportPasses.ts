@@ -4,9 +4,9 @@ import { listen } from "@tauri-apps/api/event";
 import { t } from "../../i18n";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { usePassRunStore } from "../../stores/passRunStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { AI_PACKS } from "../aiDeps/packs";
 import { passErrorMessage } from "./passErrors";
-import { isFeatureEnabled } from "../featureToggles";
 import {
   anyPassEnabled,
   depthArgs,
@@ -18,8 +18,6 @@ import {
 } from "./postPasses";
 
 type CliPass = PostExportPassKind;
-
-const PASS_FEATURE = { depth: "depthPass", upscale: "upscalePass" } as const;
 
 // the subcommand run_export_pass spawns, for the log's command line
 const CLI_COMMAND: Record<CliPass, string> = { depth: "depth-map", upscale: "upscale" };
@@ -89,27 +87,31 @@ function buildJobs(
   return { jobs };
 }
 
-/** runs each target's enabled passes in sequence, driving the pass modal; stop is honored between and within jobs */
+/** runs each target's enabled passes in sequence, driving the pass modal */
 export async function runPostExportPasses(
   targets: PassTarget[],
   passes: PostExportPasses,
 ): Promise<void> {
   if (targets.length === 0 || !anyPassEnabled(passes)) return;
 
-  // passes need the AI env, which a removed pack or foreign settings file may lack
+  // passes need the ai env, which a removed pack or foreign settings file may lack
   const effective: PostExportPasses = {
     depth: { ...passes.depth },
     upscale: { ...passes.upscale },
   };
   const skipped: string[] = [];
   for (const kind of POST_EXPORT_PASS_KINDS) {
-    // a pass switched off in Settings > Features never runs, whatever its own toggle says
-    if (!isFeatureEnabled(PASS_FEATURE[kind])) effective[kind].enabled = false;
     // no file picked for a pass: don't install or ask for its pack
     if (!targets.some((target) => target[kind])) effective[kind].enabled = false;
-    if (effective[kind].enabled && !(await useAiDepsStore.getState().ensurePack(kind))) {
-      effective[kind].enabled = false;
-      skipped.push(t("jobs:passes.skipped", { pass: t(`jobs:passLabel.${kind}`), name: AI_PACKS[kind].dependencyName }));
+    if (effective[kind].enabled) {
+      if (await useAiDepsStore.getState().ensurePack(kind)) {
+        useGeneralSettingsStore.setState(
+          kind === "upscale" ? { upscalePassEnabled: true } : { depthPassEnabled: true },
+        );
+      } else {
+        effective[kind].enabled = false;
+        skipped.push(t("jobs:passes.skipped", { pass: t(`jobs:passLabel.${kind}`), name: AI_PACKS[kind].dependencyName }));
+      }
     }
   }
   if (!anyPassEnabled(effective)) return;
@@ -122,14 +124,14 @@ export async function runPostExportPasses(
   // after begin(), which clears the log
   skipped.forEach((line) => store.pushLog(line, "warn"));
 
-  // the bar shows every progress tick; the log gets one line each time the stage changes ("Downloading…", "Upscaling…")
+  // the bar shows every progress tick
   let lastStage = "";
   const unlisteners = await Promise.all([
     listen<{ pass: string; percent: number; message: string }>("pass_progress", (e) => {
       const { percent, message } = e.payload;
       usePassRunStore.getState().setProgress(percent, message);
       const stage = message.replace(/[\d.]+/g, "#");
-      // the cli's closing "Saved: <path>" and "Error: ..." repeat the ✓ and error lines this loop writes
+      // the cli's closing "saved: <path>" and "error: ..." repeat the ✓ and error lines this loop writes
       if (!message.trim() || stage === lastStage || /^(saved|error):/i.test(message)) return;
       lastStage = stage;
       // the count belongs to the bar: "Upscaling... 1/42" logs as "Upscaling..."

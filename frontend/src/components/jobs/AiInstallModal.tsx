@@ -11,6 +11,7 @@ import { useEscapeToClose } from "../common/useEscapeToClose";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import {
   AI_PACKS,
+  TORCH_BACKEND_LABELS,
   VISIBLE_PACK_IDS,
   estimateDownloadMb,
   formatSizeMb,
@@ -25,7 +26,7 @@ function formatDuration(sec: number): string {
   return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
-/** confirm-then-install dialog for an AI pack, opened by `ensurePack`; resolves once installed or declined */
+/** confirm-then-install dialog for an ai pack, opened by `ensurepack`; resolves once installed or declined */
 export default function AiInstallModal() {
   const { t } = useTranslation("jobs");
   const open = useAiDepsStore((s) => s.open);
@@ -42,7 +43,7 @@ export default function AiInstallModal() {
   const conflict = useAiDepsStore((s) => s.conflict);
   const conflictCanceling = useAiDepsStore((s) => s.conflictCanceling);
 
-  // Escape declines the offer, or minimizes a running install rather than abandoning it
+  // escape declines the offer, or minimizes a running install rather than abandoning it
   useEscapeToClose(() => {
     const store = useAiDepsStore.getState();
     if (store.stage === "installing") store.minimize();
@@ -129,7 +130,7 @@ export default function AiInstallModal() {
       : AI_PACKS[pack];
   const sizeMb = estimateDownloadMb(status, pack, gpuPreference);
   const variant = plannedTorchVariant(status, gpuPreference);
-  // "no GPU" is only sayable when the probe actually ran and found none
+  // "no gpu" is only sayable when the probe actually ran and found none
   const gpuUndetermined = status?.gpuProbe === "unknown" || Boolean(status?.statusError);
   const close = () => useAiDepsStore.getState().close();
   const install = () => void useAiDepsStore.getState().startInstall();
@@ -155,7 +156,7 @@ export default function AiInstallModal() {
     }
   };
 
-  // extract speed (e.g. "24.5MB/s" or "12.3 MiB/s") and size (e.g. "450MB / 2.7GB") if present
+  // extract speed (e.g. "24.5MB/s" or "12.3 MiB/s") and size (e.g. "450mb / 2.7gb") if present
   let speedText: string | null = null;
   let transferredText: string | null = null;
 
@@ -274,10 +275,8 @@ export default function AiInstallModal() {
                 <dd>
                   {status?.torchVersion
                     ? t("aiInstall.torchAlreadyInstalled", { variant: status.torchVariant?.toUpperCase() })
-                    : variant === "cuda"
-                      ? gpuPreference === "cuda"
-                        ? "GPU / CUDA"
-                        : t("aiInstall.torchCudaDetected")
+                    : variant !== "cpu"
+                      ? `${TORCH_BACKEND_LABELS[variant]}${status?.gpuName ? ` (${status.gpuName})` : ""}`
                       : gpuUndetermined
                         ? t("aiInstall.torchCpuUnknown")
                         : t("aiInstall.torchCpuNoGpu")}
@@ -353,6 +352,11 @@ export default function AiInstallModal() {
               <span className="pxm-pct">{indeterminate ? "…" : `${percent}%`}</span>
             </div>
             <p className="pxm-message">{message}</p>
+            {stage === "installing" && (/\btorch\b/i.test(message) || elapsed >= 45) ? (
+              <p className="aid-note" style={{ marginTop: -4, marginBottom: 8 }}>
+                {t("aiInstall.largeDownloadHint")}
+              </p>
+            ) : null}
 
             <div className="pxm-logs" ref={logRef}>
               {logs.map((line, i) => (

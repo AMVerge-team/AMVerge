@@ -4,7 +4,14 @@ import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
 import { materializeClipsForScenepack } from "./scenepackMaterialize";
 import type { ClipItem } from "../types/domain";
 
-/** adds clips to a pack in the background: placeholders show at once, and a clip persists only once its file exists */
+/** FIFO queue so multiple packs with uncut clips materialize one CLI job at a time */
+let materializeQueue: Promise<void> = Promise.resolve();
+
+function enqueueMaterialize(task: () => Promise<void>): void {
+  materializeQueue = materializeQueue.then(task, task);
+}
+
+/** adds clips to a pack in the background: placeholders show at once, and clips materialize into the pack's own storage folder */
 export function addClipsToScenepack(
   clips: ClipItem[],
   scenepackId: string,
@@ -18,16 +25,22 @@ export function addClipsToScenepack(
     scenepackId,
     source: clip,
     error: null,
+    progress: null,
   }));
   const keys = entries.map((e) => e.key);
   pendingStore.addPending(entries);
 
-  void (async () => {
+  enqueueMaterialize(async () => {
     try {
       const { clips: materialized, failedCount } = await materializeClipsForScenepack(
         clips,
         scenepackId,
-        episodeId
+        episodeId,
+        (percent) => {
+          useScenepackPendingStore
+            .getState()
+            .setPendingProgress(keys, Math.max(0, Math.min(100, percent)));
+        }
       );
 
       if (materialized.length === 0) {
@@ -37,8 +50,7 @@ export function addClipsToScenepack(
         return;
       }
 
-      const addClip = useScenepacksStore.getState().addClipToScenepack;
-      for (const clip of materialized) addClip(scenepackId, clip);
+      useScenepacksStore.getState().addClipsToScenepack(scenepackId, materialized);
 
       // only returned clips resolve; the rest keep their placeholder and reason
       const resolvedKeys = keys.slice(0, materialized.length);
@@ -53,5 +65,5 @@ export function addClipsToScenepack(
       console.error("Failed to add clips to Scenepack:", err);
       useScenepackPendingStore.getState().failPending(keys, message);
     }
-  })();
+  });
 }

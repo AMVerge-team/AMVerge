@@ -8,7 +8,7 @@
     "clearSearch": "Clear search",
     "empty": {
       "title": "No episodes yet",
-      "description": "Import a video to cut it into clips",
+      "description": "Split episodes into clip libraries",
       "importFirst": "Import your first episode"
     },
     "header": {
@@ -28,7 +28,11 @@
       "addSubfolder": "Add Subfolder",
       "showInExplorer": "Show in File Explorer",
       "deleteEpisodes_one": "Delete {{count}} episode",
-      "deleteEpisodes_other": "Delete {{count}} episodes"
+      "deleteEpisodes_other": "Delete {{count}} episodes",
+      "redetectWithAi": "Re-detect with AI",
+      "redetectWithKeyframe": "Re-detect with Keyframe",
+      "redetectMissingSourceTitle": "Source video not found",
+      "redetectMissingSourceMsg": "The original video file for \"{{name}}\" could not be found on disk."
     },
     "row": {
       "importedWebp": "Imported as WebP previews",
@@ -56,12 +60,19 @@
     "deleteConfirm": {
       "titleFolder": "Delete Folder",
       "titleEpisode": "Delete Episode",
-      "linkedIntro": "The following episodes are attached to databases:",
+      "subjectEpisodes_one": "The following episode will be deleted:",
+      "subjectEpisodes_other": "The following {{count}} episodes will be deleted:",
+      "subjectEpisode": "The following episode will be deleted:",
+      "scoutFootnote_one": "{{count}} episode will also be removed from Scene Scout.",
+      "scoutFootnote_other": "{{count}} episodes will also be removed from Scene Scout.",
       "messageFolder": "Are you sure you want to delete this folder?",
-      "messageEpisodes": "Are you sure you'd like to delete these episodes?",
-      "messageEpisode": "Are you sure you'd like to delete this episode?",
+      "messageFolderWithEpisodes_one": "This folder contains {{count}} episode. Choose whether to delete only the folder or delete the folder and its episode.",
+      "messageFolderWithEpisodes_other": "This folder contains {{count}} episodes. Choose whether to delete only the folder or delete the folder and its episodes.",
       "checkingDatabases": "Checking Scene Scout databases…",
-      "noteLinked": "This also deletes the cached clip files and removes the episodes from those databases.",
+      "noteFolderWithEpisodes": "Deleting the folder only moves its contents out and keeps all cached clips. Deleting folder & episodes removes the cached clip files on disk.",
+      "noteFolderLinked": "Deleting the folder only moves its contents out and keeps all cached clips and Scene Scout entries. Deleting folder & episodes removes the cached clip files and removes those episodes from Scene Scout databases.",
+      "deleteFolderOnly": "Delete folder only",
+      "deleteFolderAndEpisodes": "Delete folder & episodes",
       "note": "This will also delete all cached clip files on disk."
     }
   },
@@ -136,7 +147,7 @@
     "count_other": "{{count}} selected",
     "addSelectedTooltip": "Add selected clips to Scenepack",
     "deselectAll": "Deselect all",
-    "clear": "Clear",
+    "clear": "Clear selection",
     "clearSelection": "Clear selection",
     "addingProgress_one": "Adding {{count}} clip...",
     "addingProgress_other": "Adding {{count}} clips...",

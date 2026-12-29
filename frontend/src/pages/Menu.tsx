@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import About from "../components/menu/About";
 import Console from "../components/menu/Console";
@@ -7,27 +6,24 @@ import Credits from "../components/menu/Credits";
 import BugReport from "../components/menu/BugReport";
 import Resources from "../components/menu/Resources";
 import { useTabKeys } from "../components/common/useTabKeys";
-import { FaInfoCircle, FaTerminal, FaHistory, FaUsers, FaBug, FaToolbox } from '../components/icons/animated';
-
-const PAGES = [
-  { key: "about", icon: FaInfoCircle },
-  { key: "console", icon: FaTerminal },
-  { key: "logs", icon: FaHistory },
-  { key: "credits", icon: FaUsers },
-  { key: "resources", icon: FaToolbox },
-  { key: "bugreport", icon: FaBug },
-];
+import { MENU_TABS, type MenuTabId } from "../features/navigation/registry";
+import { useUIStateStore } from "../stores/UIStore";
 
 export default function Menu() {
   const { t } = useTranslation("shell");
-  const [activePage, setActivePage] = useState("about");
-  useTabKeys(PAGES.map((page) => page.key), activePage, setActivePage);
+  const activePage = useUIStateStore((s) => s.menuTab);
+  const setActivePage = useUIStateStore((s) => s.setMenuTab);
+  useTabKeys(
+    MENU_TABS.map((page) => page.key),
+    activePage,
+    (key) => setActivePage(key as MenuTabId)
+  );
 
   return (
     <div className="menu-page">
       <div className="menu-header">
         <div className="menu-nav">
-          {PAGES.map((page) => {
+          {MENU_TABS.map((page) => {
             const Icon = page.icon;
             const isActive = activePage === page.key;
             return (

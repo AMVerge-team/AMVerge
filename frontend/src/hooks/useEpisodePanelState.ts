@@ -7,7 +7,7 @@ import { useGeneralSettingsStore } from "../stores/settingsStore";
 import { useUIStateStore } from "../stores/UIStore";
 import { stopRunningProcess } from "../features/processes/singleProcess";
 import { dropFromReencodeQueue } from "../features/import/reencodeQueue";
-/** opens an episode by id through getState, so small components can open one without subscribing; `showHome` false keeps the page */
+/** opens an episode by id through getstate, so small components can open one without subscribing */
 export function openEpisodeById(
 	episodeId: string,
 	{ showHome = true, focusClipId }: { showHome?: boolean; focusClipId?: string } = {}
@@ -24,27 +24,31 @@ export function openEpisodeById(
 		? selectedEpisode.clips.find((c) => c.id === focusClipId) ?? null
 		: null;
 
+	const validClipIds = new Set(selectedEpisode.clips.map((c) => c.id));
+	const savedIds = (appState.selectedClipsByEpisode[episodeId] ?? []).filter((id) => validClipIds.has(id));
+	const restoredSelection = new Set(savedIds);
+	if (targetClip) restoredSelection.add(targetClip.id);
+
 	uiState.setPendingEpisodeJump(targetClip ? { episodeId, clipId: targetClip.id } : null);
-	appState.setSelectedClips(targetClip ? new Set([targetClip.id]) : new Set());
-	appState.setFocusedClip(targetClip ? (targetClip.clipPath || targetClip.src) : null);
-	appState.setFocusedClipId(targetClip ? targetClip.id : null);
 	episodeRuntimeState.setSelectedEpisodeId(episodeId);
 	episodeRuntimeState.setOpenedEpisodeId(episodeId);
 	episodeRuntimeState.setSelectedFolderId(null);
 	episodeMetadataState.setLastOpenedEpisodeId(episodeId);
-	appState.setImportedVideoPath(selectedEpisode.videoPath);
-	// fixed per episode import, not per open: the token versions every thumbnail url, so a new one each open threw the image cache away
-	appState.setImportToken(`${episodeId}:${selectedEpisode.importedAt ?? 0}`);
-
-	// opening from Events would load it behind a page with no clips, so switch to home (like handleOpenScenepack)
+	// opening from events would load it behind a page with no clips, so switch to home (like handleopenscenepack)
 	if (showHome) uiState.setActivePage("home");
+	appState.setSelectedClips(restoredSelection);
+	appState.setFocusedClip(targetClip ? (targetClip.clipPath || targetClip.src) : null);
+	appState.setFocusedClipId(targetClip ? targetClip.id : null);
+	appState.setImportedVideoPath(selectedEpisode.videoPath);
+	// fixed per episode import, not per open
+	appState.setImportToken(`${episodeId}:${selectedEpisode.importedAt ?? 0}`);
 
 	startTransition(() => {
 		appState.setClips(selectedEpisode.clips);
 	});
 }
 
-/** reopens the episode the last session had open, on whatever page the app starts on; run once before the first render */
+/** reopens the episode the last session had open, on whatever page the app starts on */
 export function restoreLastOpenedEpisode() {
 	const lastOpened = useEpisodePanelMetadataStore.getState().lastOpenedEpisodeId;
 	const { episodes, openedEpisodeId } = useEpisodePanelRuntimeStore.getState();
@@ -53,7 +57,7 @@ export function restoreLastOpenedEpisode() {
 }
 
 export default function useEpisodePanelState() {
-	// getState, not a subscription, which re-rendered the panel on every import tick
+	// getstate, not a subscription, which re-rendered the panel on every import tick
 	const appState = useAppStateStore.getState();
 	const episodeRuntimeState = useEpisodePanelRuntimeStore();
 	const episodeMetadataState = useEpisodePanelMetadataStore();
@@ -191,7 +195,7 @@ export default function useEpisodePanelState() {
 		episodeRuntimeState.setEpisodes(() => {
 			const result: EpisodeEntry[] = [];
 
-			// root episodes (shown after folders in the UI)
+			// root episodes (shown after folders in the ui)
 			result.push(...(episodesByFolder.get(null) ?? []));
 
 			// episodes for every folder in depth-first order
@@ -199,7 +203,7 @@ export default function useEpisodePanelState() {
 				result.push(...(episodesByFolder.get(folder.id) ?? []));
 			}
 
-			// any stray episodes with unknown folderId (shouldn't happen) keep at end
+			// any stray episodes with unknown folderid (shouldn't happen) keep at end
 			for (const [key, list] of episodesByFolder) {
 				if (key === null) continue;
 				if (sortedFolders.some((f) => f.id === key)) continue;
@@ -223,13 +227,26 @@ export default function useEpisodePanelState() {
 	};
 
 	const handleDeleteFolder = (folderId: string) => {
+		const targetFolder = episodeMetadataState.episodeFolders.find((f) => f.id === folderId);
+		const promotedParentId = targetFolder?.parentId ?? null;
 		episodeMetadataState.setEpisodeFolders((prev) =>
 			prev
 				.filter((f) => f.id !== folderId)
-				.map((f) => (f.parentId === folderId ? { ...f, parentId: null } : f))
+				.map((f) => (f.parentId === folderId ? { ...f, parentId: promotedParentId } : f))
 		);
-		episodeRuntimeState.setEpisodes((prev) => prev.map((e) => (e.folderId === folderId ? { ...e, folderId: null } : e)));
+		episodeRuntimeState.setEpisodes((prev) =>
+			prev.map((e) => (e.folderId === folderId ? { ...e, folderId: promotedParentId } : e))
+		);
 		if (episodeRuntimeState.selectedFolderId === folderId) episodeRuntimeState.setSelectedFolderId(null);
+	};
+
+	const handleDeleteFolderAndContents = async (folderIds: string[], episodeIds: string[]) => {
+		const folderSet = new Set(folderIds);
+		episodeMetadataState.setEpisodeFolders((prev) => prev.filter((f) => !folderSet.has(f.id)));
+		if (episodeRuntimeState.selectedFolderId && folderSet.has(episodeRuntimeState.selectedFolderId)) {
+			episodeRuntimeState.setSelectedFolderId(null);
+		}
+		await Promise.all(episodeIds.map((epId) => handleDeleteEpisode(epId)));
 	};
 
 	const handleDeleteEpisode = async (episodeId: string) => {
@@ -248,8 +265,9 @@ export default function useEpisodePanelState() {
 		if (episodeMetadataState.lastOpenedEpisodeId === episodeId) {
 			episodeMetadataState.setLastOpenedEpisodeId(null);
 		}
-		// drop its persisted name and folder assignment too
+		// drop its persisted name, folder assignment, and any cross-episode clip selection
 		episodeMetadataState.removeEpisodeMetadata(episodeId);
+		appState.clearEpisodeSelection(episodeId);
 
 		if (wasOpenedEpisode) {
 			appState.setClips([]);
@@ -309,6 +327,7 @@ export default function useEpisodePanelState() {
 		handleRenameEpisode,
 		handleRenameFolder,
 		handleDeleteFolder,
+		handleDeleteFolderAndContents,
 		handleDeleteEpisode,
 		handleCreateFolder,
 		handleToggleFolderExpanded,

@@ -1,4 +1,4 @@
-// main Episode Panel coordinator. wires together structure, menus, drag/drop, keyboard shortcuts, and UI sections
+// main episode panel coordinator
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,10 @@ import useEpisodePanelState from "../../../hooks/useEpisodePanelState";
 import useImportExport from "../../../hooks/useImportExport";
 
 import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../../../stores/episodeStore";
+import { useCharacterStore } from "../../../stores/characterStore";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
+import { matchesShortcut } from "../../../features/shortcuts/matcher";
+import { loadEpisodeManifest } from "../../../utils/episodeUtils";
 import { invoke } from "@tauri-apps/api/core";
 import {
   findDatabaseLinks,
@@ -43,6 +46,8 @@ export default function EpisodePanel() {
   const [confirmDelete, setConfirmDelete] = useState<{
     kind: "episode" | "episodes" | "folder";
     ids: string[];
+    subfolderIds?: string[];
+    episodeIds?: string[];
     label: string;
     /** scene scout databases indexing these episodes; null while they are being checked */
     links: DatabaseLink[] | null;
@@ -70,7 +75,7 @@ export default function EpisodePanel() {
   const isSearching = q.length > 0;
   const isLibraryEmpty = episodes.length === 0 && episodeFolders.length === 0;
 
-  const { onImportClick } = useImportExport();
+  const { onImportClick, handleRedetectEpisode } = useImportExport();
 
   const {
     folderById,
@@ -160,6 +165,7 @@ export default function EpisodePanel() {
     handleRenameFolder,
     handleDeleteEpisode,
     handleDeleteFolder,
+    handleDeleteFolderAndContents,
     handleSortEpisodePanel,
     handleMoveEpisodeToFolder,
     handleMoveEpisode,
@@ -184,22 +190,78 @@ export default function EpisodePanel() {
     askDeleteEpisodes("episodes", ids, t("episodePanel.episodeCount", { count: ids.length }));
   };
 
+  const collectFolderSubtree = (rootId: string) => {
+    const folderIds: string[] = [];
+    const seenFolders = new Set<string>();
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const currentId = queue.shift()!;
+      if (seenFolders.has(currentId)) continue;
+      seenFolders.add(currentId);
+      folderIds.push(currentId);
+      for (const child of episodeFolders) {
+        if (child.parentId === currentId && !seenFolders.has(child.id)) {
+          queue.push(child.id);
+        }
+      }
+    }
+    const episodeIds = episodes.filter((e) => e.folderId && seenFolders.has(e.folderId)).map((e) => e.id);
+    return { folderIds, episodeIds };
+  };
+
   const confirmDeleteFolder = (id: string) => {
-    const f = episodeFolders.find((f) => f.id === id);
+    const f = episodeFolders.find((folder) => folder.id === id);
+    const { folderIds, episodeIds } = collectFolderSubtree(id);
+    const subfolderIds = folderIds.filter((fid) => fid !== id);
+    const label = f?.name ?? t("episodePanel.fallbackFolder");
+
+    if (episodeIds.length === 0) {
+      setConfirmDelete({
+        kind: "folder",
+        ids: [id],
+        subfolderIds,
+        episodeIds: [],
+        label,
+        links: [],
+      });
+      return;
+    }
+
     setConfirmDelete({
       kind: "folder",
       ids: [id],
-      label: f?.name ?? t("episodePanel.fallbackFolder"),
-      links: [],
+      subfolderIds,
+      episodeIds,
+      label,
+      links: null,
     });
+    void findDatabaseLinks(episodeIds).then((links) =>
+      setConfirmDelete((current) =>
+        current?.kind === "folder" && current.ids[0] === id ? { ...current, links } : current
+      )
+    );
   };
 
   useEscapeToClose(() => setConfirmDelete(null), confirmDelete !== null);
 
+  const handleConfirmDeleteFolderOnly = () => {
+    if (!confirmDelete || confirmDelete.kind !== "folder") return;
+    for (const id of confirmDelete.ids) handleDeleteFolder(id);
+    setConfirmDelete(null);
+    setMultiSelectedIds(new Set());
+  };
+
   const handleConfirmDelete = () => {
     if (!confirmDelete || confirmDelete.links === null) return;
     if (confirmDelete.kind === "folder") {
-      for (const id of confirmDelete.ids) handleDeleteFolder(id);
+      const folderEpisodeIds = confirmDelete.episodeIds ?? [];
+      if (folderEpisodeIds.length === 0) {
+        for (const id of confirmDelete.ids) handleDeleteFolder(id);
+      } else {
+        const allFolderIds = [confirmDelete.ids[0], ...(confirmDelete.subfolderIds ?? [])];
+        void handleDeleteFolderAndContents(allFolderIds, folderEpisodeIds);
+        void removeDatabaseLinks(confirmDelete.links);
+      }
     } else {
       for (const id of confirmDelete.ids) void handleDeleteEpisode(id);
       // their scenes leave the databases too, so searches stop finding them
@@ -239,7 +301,7 @@ export default function EpisodePanel() {
         await invoke("reveal_in_file_manager", { filePath: directEpisodeFolder });
         return;
       } catch {
-        // fallback to clip paths or videoPath
+        // fallback to clip paths or videopath
       }
     }
 
@@ -305,6 +367,105 @@ export default function EpisodePanel() {
     onRenameFolder: handleRenameFolder,
   });
 
+  const [contextMenuDetection, setContextMenuDetection] = useState<
+    "transnetv2_gpu" | "keyframe_detection" | "none" | null
+  >(null);
+  const probedDetectionIdsRef = useRef<Set<string>>(new Set());
+
+  const contextMenuEpisode = contextMenu
+    ? episodes.find((e) => e.id === contextMenu.episodeId) ?? null
+    : null;
+  const resolvedContextMenuDetection =
+    contextMenuEpisode?.sceneDetectionMethod ?? contextMenuDetection;
+
+  useEffect(() => {
+    const missing = episodes.filter(
+      (ep) => !ep.sceneDetectionMethod && !probedDetectionIdsRef.current.has(ep.id)
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    const episodesPath = useGeneralSettingsStore.getState().episodesPath;
+    for (const ep of missing) {
+      probedDetectionIdsRef.current.add(ep.id);
+    }
+    void Promise.all(
+      missing.map(async (ep) => {
+        try {
+          const manifest = await loadEpisodeManifest(ep.id, episodesPath);
+          const method = manifest?.source?.sceneDetectionMethod;
+          if (
+            method === "transnetv2_gpu" ||
+            method === "keyframe_detection" ||
+            method === "none"
+          ) {
+            return { id: ep.id, method } as const;
+          }
+        } catch {
+          // episode manifest may not exist on disk yet
+        }
+        return null;
+      })
+    ).then((resolved) => {
+      if (cancelled) return;
+      const byId = new Map<string, "transnetv2_gpu" | "keyframe_detection" | "none">();
+      for (const item of resolved) {
+        if (item) byId.set(item.id, item.method);
+      }
+      if (byId.size === 0) return;
+      episodeRuntimeState.setEpisodes((prev) => {
+        let changed = false;
+        const next = prev.map((ep) => {
+          const method = byId.get(ep.id);
+          if (!method || ep.sceneDetectionMethod === method) return ep;
+          changed = true;
+          return { ...ep, sceneDetectionMethod: method };
+        });
+        return changed ? next : prev;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [episodes, episodeRuntimeState.setEpisodes]);
+
+  useEffect(() => {
+    if (!contextMenu) {
+      setContextMenuDetection(null);
+      return;
+    }
+    const ep = episodes.find((e) => e.id === contextMenu.episodeId);
+    if (!ep || ep.sceneDetectionMethod) {
+      setContextMenuDetection(null);
+      return;
+    }
+    let cancelled = false;
+    setContextMenuDetection(null);
+    const episodesPath = useGeneralSettingsStore.getState().episodesPath;
+    void loadEpisodeManifest(ep.id, episodesPath)
+      .then((manifest) => {
+        if (cancelled) return;
+        const method = manifest?.source?.sceneDetectionMethod;
+        if (method === "transnetv2_gpu" || method === "keyframe_detection" || method === "none") {
+          setContextMenuDetection(method);
+          episodeRuntimeState.setEpisodes((prev) =>
+            prev.map((item) =>
+              item.id === ep.id && item.sceneDetectionMethod !== method
+                ? { ...item, sceneDetectionMethod: method }
+                : item
+            )
+          );
+        } else {
+          setContextMenuDetection(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setContextMenuDetection(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contextMenu, episodes, episodeRuntimeState.setEpisodes]);
+
   const menusOpen =
     Boolean(contextMenu) ||
     Boolean(folderContextMenu) ||
@@ -327,7 +488,7 @@ export default function EpisodePanel() {
   });
 
   const onPanelKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "F2") {
+    if (matchesShortcut(e, "library.rename")) {
       if (selectedEpisodeId) {
         e.preventDefault();
         openRenameEpisodeModal(selectedEpisodeId);
@@ -342,7 +503,7 @@ export default function EpisodePanel() {
       return;
     }
 
-    if (e.key === "Delete") {
+    if (matchesShortcut(e, "library.delete")) {
       if (multiSelectedIds.size > 0) {
         e.preventDefault();
         confirmDeleteEpisodes([...multiSelectedIds]);
@@ -448,18 +609,30 @@ export default function EpisodePanel() {
             openFolderContextMenu={openFolderContextMenu}
             onOpenEpisode={handleOpenEpisode}
             onRevealEpisode={handleRevealEpisode}
+            onDeleteEpisode={(id) => {
+              if (multiSelectedIds.size > 1 && multiSelectedIds.has(id)) {
+                confirmDeleteEpisodes([...multiSelectedIds]);
+              } else {
+                confirmDeleteEpisode(id);
+              }
+            }}
             onSelectFolder={handleSelectFolder}
             onToggleFolderExpanded={handleToggleFolderExpanded}
+            onDeleteFolder={(id) => confirmDeleteFolder(id)}
             forceExpanded={isSearching}
           />
 
           {isLibraryEmpty && (
             <div className="episode-panel-empty-cta">
               <FaVideo style={{ fontSize: 28, opacity: 0.3 }} />
-              <span className="episode-panel-empty-title">{t("episodePanel.empty.title")}</span>
+              <span style={{ fontSize: 15, opacity: 0.6 }}>{t("episodePanel.empty.title")}</span>
+              <span style={{ fontSize: 12, opacity: 0.4 }}>
+                {t("episodePanel.empty.description")}
+              </span>
               <button
                 className="episode-modal-btn primary episode-empty-import-button"
                 onClick={() => void onImportClick()}
+                style={{ marginTop: 8, fontSize: 14 }}
               >
                 {t("episodePanel.empty.importFirst")}
               </button>
@@ -483,57 +656,88 @@ export default function EpisodePanel() {
           handleCreateNewFolder={handleCreateNewFolder}
         />
 
-        {confirmDelete && (
-          <div className="episode-modal-overlay" onClick={() => setConfirmDelete(null)}>
-            <div className="episode-modal" onClick={(e) => e.stopPropagation()}>
-              <div className="episode-modal-title">
-                {confirmDelete.kind === "folder"
-                  ? t("episodePanel.deleteConfirm.titleFolder")
-                  : t("episodePanel.deleteConfirm.titleEpisode")}
-              </div>
-              {linkedEpisodes.length > 0 && (
-                <div className="episode-modal-links">
-                  <div className="episode-modal-message">{t("episodePanel.deleteConfirm.linkedIntro")}</div>
-                  <ul className="episode-modal-link-list">
-                    {linkedEpisodes.map((entry) => (
-                      <li key={entry.episodeName} title={entry.episodeName}>
-                        <span className="episode-modal-link-name">{entry.episodeName}</span>
-                        <span className="episode-modal-link-dbs">{entry.databases.join(", ")}</span>
-                      </li>
-                    ))}
-                  </ul>
+        {confirmDelete && (() => {
+          const isFolder = confirmDelete.kind === "folder";
+          const folderEpisodeCount = confirmDelete.episodeIds?.length ?? 0;
+          const hasFolderEpisodes = isFolder && folderEpisodeCount > 0;
+          const deleteNote =
+            isFolder && !hasFolderEpisodes
+              ? null
+              : confirmDelete.links === null
+                ? t("episodePanel.deleteConfirm.checkingDatabases")
+                : hasFolderEpisodes
+                  ? linkedEpisodes.length > 0
+                    ? t("episodePanel.deleteConfirm.noteFolderLinked")
+                    : t("episodePanel.deleteConfirm.noteFolderWithEpisodes")
+                  : t("episodePanel.deleteConfirm.note");
+          // one line that introduces the list, with the count when it is many
+          const subjectLine = isFolder
+            ? confirmDelete.label
+            : confirmDelete.kind === "episodes"
+              ? t("episodePanel.deleteConfirm.subjectEpisodes", { count: confirmDelete.ids.length })
+              : t("episodePanel.deleteConfirm.subjectEpisode");
+
+          return (
+            <div className="episode-modal-overlay" onClick={() => setConfirmDelete(null)}>
+              <div className="episode-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="episode-modal-title">
+                  {isFolder
+                    ? t("episodePanel.deleteConfirm.titleFolder")
+                    : t("episodePanel.deleteConfirm.titleEpisode")}
                 </div>
-              )}
-              <div className="episode-modal-message">
-                {confirmDelete.kind === "folder"
-                  ? t("episodePanel.deleteConfirm.messageFolder")
-                  : confirmDelete.kind === "episodes"
-                    ? t("episodePanel.deleteConfirm.messageEpisodes")
-                    : t("episodePanel.deleteConfirm.messageEpisode")}
-              </div>
-              <div className="episode-modal-subject" title={confirmDelete.label}>
-                {confirmDelete.label}
-              </div>
-              <div className="episode-modal-note">
-                {confirmDelete.links === null
-                  ? t("episodePanel.deleteConfirm.checkingDatabases")
-                  : linkedEpisodes.length > 0
-                    ? t("episodePanel.deleteConfirm.noteLinked")
-                    : t("episodePanel.deleteConfirm.note")}
-              </div>
-              <div className="episode-modal-actions">
-                <button className="episode-modal-btn" onClick={() => setConfirmDelete(null)}>{t("common:cancel")}</button>
-                <button
-                  className="episode-modal-btn danger"
-                  onClick={handleConfirmDelete}
-                  disabled={confirmDelete.links === null}
-                >
-                  {t("common:delete")}
-                </button>
+                <div className="episode-modal-message episode-modal-subject-line">
+                  {subjectLine}
+                </div>
+                {/* every episode being deleted, one per row; the scene scout consequence is a footnote below */}
+                {!isFolder && (
+                  <ul className="episode-modal-link-list">
+                    {confirmDelete.ids.map((id) => {
+                      const name = episodes.find((e) => e.id === id)?.displayName ?? id;
+                      return (
+                        <li key={id} title={name}>
+                          <span className="episode-modal-link-name">{name}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {linkedEpisodes.length > 0 && (
+                  <div className="episode-modal-scout-note">
+                    {t("episodePanel.deleteConfirm.scoutFootnote", { count: linkedEpisodes.length })}
+                  </div>
+                )}
+                {isFolder && (
+                  <div className="episode-modal-message">
+                    {hasFolderEpisodes
+                      ? t("episodePanel.deleteConfirm.messageFolderWithEpisodes", { count: folderEpisodeCount })
+                      : t("episodePanel.deleteConfirm.messageFolder")}
+                  </div>
+                )}
+                {deleteNote && <div className="episode-modal-note">{deleteNote}</div>}
+                <div className="episode-modal-actions">
+                  <button className="episode-modal-btn" onClick={() => setConfirmDelete(null)}>{t("common:cancel")}</button>
+                  {hasFolderEpisodes && (
+                    <button
+                      className="episode-modal-btn"
+                      onClick={handleConfirmDeleteFolderOnly}
+                    >
+                      {t("episodePanel.deleteConfirm.deleteFolderOnly")}
+                    </button>
+                  )}
+                  <button
+                    className="episode-modal-btn danger"
+                    onClick={handleConfirmDelete}
+                    disabled={confirmDelete.links === null}
+                  >
+                    {hasFolderEpisodes
+                      ? t("episodePanel.deleteConfirm.deleteFolderAndEpisodes")
+                      : t("common:delete")}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         <EpisodePanelContextMenus
           contextMenu={contextMenu}
@@ -549,6 +753,9 @@ export default function EpisodePanel() {
           openRenameEpisodeModal={openRenameEpisodeModal}
           openRenameFolderModal={openRenameFolderModal}
           onRevealEpisode={handleRevealEpisode}
+          onFindCharacters={(episodeIds) => useCharacterStore.getState().openModal(episodeIds)}
+          contextMenuDetectionMethod={resolvedContextMenuDetection}
+          onRedetectEpisode={handleRedetectEpisode}
           onDeleteEpisode={(id) => {
             if (multiSelectedIds.size > 1 && multiSelectedIds.has(id)) {
               confirmDeleteEpisodes([...multiSelectedIds]);

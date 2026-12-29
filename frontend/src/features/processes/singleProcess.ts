@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 import { useAppStateStore } from "../../stores/appStore";
 import { useStorageMoveStore } from "../../stores/storageMoveStore";
 
-// one long job at a time: starting one while another runs asks to stop it or drop the new one; every job calls `claimProcess`
+// one long job at a time: starting one while another runs asks to stop it or drop the new one
 
 export type ProcessKind = "import" | "export" | "resume" | "scout_add" | "scout_thumbnails" | "tools" | "storage";
 
@@ -13,7 +13,7 @@ export function processLabel(kind: ProcessKind): string {
   return kind === "storage" ? t("storage:movingStorage") : t(`jobs:process.labels.${kind}`);
 }
 
-/** a Tools run, which keeps no app-wide progress state of its own */
+/** a tools run, which keeps no app-wide progress state of its own */
 export const useToolsRunState = create<{ running: boolean }>(() => ({ running: false }));
 let abortTools: (() => Promise<void>) | null = null;
 export function registerToolsAbort(abort: () => Promise<void>): void {
@@ -37,7 +37,7 @@ export function runningProcess(): ProcessKind | null {
   return null;
 }
 
-/** stops whatever is running; App registers its abort, the one the progress window's ✕ uses */
+/** stops whatever is running; app registers its abort, the one the progress window's ✕ uses */
 let abortRunning: (() => Promise<void>) | null = null;
 export function registerProcessAbort(abort: () => Promise<void>): void {
   abortRunning = abort;
@@ -49,7 +49,7 @@ type Conflict = {
   resolve: (go: boolean) => void;
 };
 
-/** drives ProcessConflictModal */
+/** drives processconflictmodal */
 export const useProcessConflictStore = create<{ conflict: Conflict | null; stopping: boolean }>(() => ({
   conflict: null,
   stopping: false,

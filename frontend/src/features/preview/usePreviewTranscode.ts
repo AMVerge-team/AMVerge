@@ -1,4 +1,4 @@
-/** whether previews need an h.264 proxy: stream-copied hevc clips render black without the hevc extension, and xvid / mpeg-2 never play */
+/** whether previews need an h.264 proxy */
 import { useAppStateStore } from "../../stores/appStore";
 import {
   PREVIEW_TRANSCODE_PRESETS,

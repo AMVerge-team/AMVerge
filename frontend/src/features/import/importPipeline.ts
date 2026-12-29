@@ -14,21 +14,29 @@ export type ImportOptions = {
   folderId: string | null;
   importMethod: NonNullable<EpisodeEntry["importMethod"]>;
   detection: SceneDetectionMethod;
+  /** keep pre-computed .npy scene detection cache files in the episode folder */
+  preserveSceneCache?: boolean;
+  /** suppress global scene_progress events when overlapped behind another foreground job */
+  quiet?: boolean;
+  /** optional override for the episode display name (used when re-detecting in place) */
+  displayName?: string;
+  /** when set, replaces this existing episode in place instead of prepending a new one */
+  replaceEpisodeId?: string;
   /** the preview phase ended with clips still uncut (ai re-encodes); the cli is already stopped */
   onUncut: () => void;
 };
 
 export type ImportResult = { episodeEntry: EpisodeEntry; sceneCount: number };
 
-/** set by the progress window's ✕ (App's abort); every import reads this one flag, whichever button started it */
+/** set by the progress window's ✕ (app's abort) */
 export const importAbortRef: { current: boolean } = { current: false };
 
 /** what `detect_scenes` rejects with when its import was stopped (rust scenes.rs) */
 export const DETECT_CANCELED = "Scene detection was canceled.";
 
-/** detects and cuts one episode; video mode resolves after the preview phase and hands uncut clips to `onUncut` */
+/** detects and cuts one episode */
 export async function runImportPipeline(file: string, episodeId: string, options: ImportOptions): Promise<ImportResult> {
-  const { focusGrid, folderId, importMethod, detection, onUncut } = options;
+  const { focusGrid, folderId, importMethod, detection, preserveSceneCache, quiet, displayName, replaceEpisodeId, onUncut } = options;
   const episodesPath = useGeneralSettingsStore.getState().episodesPath;
 
   // the ml pack may be gone since it was chosen, so prompt now instead of failing mid-import
@@ -43,16 +51,19 @@ export async function runImportPipeline(file: string, episodeId: string, options
       customPath: episodesPath,
       sceneDetectionMethod: detection,
       importMethod,
+      preserveSceneCache: Boolean(preserveSceneCache),
+      quiet: Boolean(quiet),
     });
 
   const entry = (clips: EpisodeEntry["clips"], method: ImportOptions["importMethod"]): EpisodeEntry => ({
     id: episodeId,
-    displayName: clips[0]?.originalName || fileNameFromPath(file),
+    displayName: displayName || clips[0]?.originalName || fileNameFromPath(file),
     videoPath: file,
     folderId,
     importedAt: Date.now(),
     clips,
     importMethod: method,
+    sceneDetectionMethod: detection,
   });
 
   if (importMethod === "video_files") {
@@ -61,6 +72,9 @@ export async function runImportPipeline(file: string, episodeId: string, options
     const { stop, phase1Done, getClips } = await startVideoStreamingListeners(file, episodeId, focusGrid, {
       selectedFolderId: folderId,
       importMethod,
+      sceneDetectionMethod: detection,
+      displayName,
+      replaceEpisodeId,
       setEpisodes: episodes.setEpisodes,
       setSelectedEpisodeId: episodes.setSelectedEpisodeId,
       setOpenedEpisodeId: episodes.setOpenedEpisodeId,

@@ -1,4 +1,29 @@
-# v2.0.5
+## v2.5.0
+
+### Batch Export, Clip Merging, Character Recognition, Events & a Whole New Settings
+
+- **Batch Export**: Select any number of episodes and export all their clips in one go, each episode into its own subfolder. Selection badges show counts at a glance and an exported marker keeps track of what's already been done
+- **Merge Clips**: Pick clips in order and merge them into a single file, losslessly. Preview the merged result before exporting, unmerge anytime, and toggle the mode right from the toolbar
+- **Trim & Split Clips**: Trim in/out points and split clips at the playhead from the filmstrip bar under the preview. Non-destructive, one click to restore
+- **Automatic OP/ED Skip**: AMVerge reads the chapters in your MKV/MP4 files and skips the opening, ending, and preview when detecting scenes. Toggle it from the Library toolbar
+- **Character Recognition**: Scan an episode to detect and group anime characters automatically, then build character Scenepacks in one click. Rename, merge, or remove characters in the review grid; optional auto-naming from AniList
+- **AI Voiceline Isolation**: Isolate speech and voicelines from any clip and export as `MP3` or `WAV`, plus new H.264 MOV and Audio-Only export presets
+- **Redesigned Settings**: Clean two-column layout with a sidebar, inline search that filters as you type, collapsible sections, and unified toggles. Storage, Appearance, Features, Export, AI Models, and Shortcuts each get their own tab
+- **Customizable Keyboard Shortcuts**: Remap every shortcut with multi-key bindings and browse them in the new Keyboard Shortcuts window. `Space`, `K`, `J`, `L`, `M`, and `F` now work in the preview player
+- **Command Palette**: Open anything with a keystroke. Pages, tools, settings, live Events, and expandable dropdown rows in a compact single-column search
+- **Events Page**: Dedicated Events sidebar with a Next Up card, quick filters, saved events, Grid/List view, split detail pane, `.ics` calendar export, and keyboard navigation
+- **Scene Scout Upgrades**: Collections replace databases (same data, plain-English name). Right-click anything for a full context menu, re-detect a single episode with AI or keyframes, update collections when an episode is re-detected, and search stays live while indexing runs. The daemon prewarms on startup so the first search is faster
+- **Scene Scout Walkthrough**: Interactive step-by-step tour with sample clips covering detection modes, collections, search, and export. Replayable from the Info button
+- **Scenepacks Gallery**: Visual card grid with cover thumbnails, hover-reactive icons, right-click menus, a two-tab Add Clips modal, direct drag-and-drop, and a thumbnail picker for character-built packs
+- **Preview Player**: Previous/Next clip buttons, playback speed up to `4x` that persists across clips, and frame-stepping via the filmstrip. On macOS and Linux high speeds are driven by a stepped-seek loop so they stay smooth
+- **After Effects Extension**: Frame-step, work-area, and split-layer shortcuts right from the filmstrip bar. The extension syncs your storage path and episodes reliably after a move
+- **Linux Support**: AppImage, `.deb`, and `.rpm` packages with bundled FFmpeg, GStreamer codecs, and a one-shot setup script for Fedora. Also available on Homebrew and Chocolatey
+- **Crash Reporting**: Optional anonymous crash reports with a toggle in Settings. Off by default, nothing is sent without opting in
+- **Opt-in AI Features**: Character Recognition and Voiceline Isolation are toggles in Settings > Features, so they stay out of the way until you want them
+- **New Languages**: French and Simplified Chinese, with 30+ locales on Crowdin
+- **Fixes & Polish**: Outside-clickable modals, cleaner context menus with icons, storage moves that keep Scene Scout and AI models intact, AI installs that retry on Windows file locks, preview posters that start on the right frame, a queue that pauses instantly, and lots more
+
+## v2.0.5
 
 ### New storage tab! Now supports Linux!
 

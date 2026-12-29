@@ -49,7 +49,7 @@ pub struct ThumbnailReadyPayload {
 #[derive(Serialize, Clone)]
 pub struct ClipReadyPayload {
     pub scene_index: u32,
-    /// absolute path to the cut clip, or None if cutting failed
+    /// absolute path to the cut clip, or none if cutting failed
     pub clip_path: Option<String>,
     pub clip_mode: String,
     pub episode_cache_id: Option<String>,

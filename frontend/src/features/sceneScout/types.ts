@@ -1,6 +1,15 @@
-// wire types mirroring `src-tauri/src/commands/scene_scout/types.rs` and the cli's json; all three move together
+// wire types mirroring `src-tauri/src/commands/scene_scout/types.rs` and the cli's json
 
-/** A search database on disk, and what it holds. */
+export type ScoreKind = "text" | "image" | "hybrid";
+
+/** a reference image attached to the search bar */
+export type QueryImage = {
+  path: string;
+  name: string;
+  isTemp?: boolean;
+};
+
+/** a search database on disk, and what it holds */
 export type ScoutDatabase = {
   name: string;
   path: string;
@@ -9,9 +18,20 @@ export type ScoutDatabase = {
   sizeBytes: number;
   modelVersion: string;
   createdAt: string | null;
+  databaseId?: string | null;
+  schemaVersion?: number;
+  schemaStatus?: "ready" | "needs_upgrade" | "unsupported_newer";
+  createdByApp?: string | null;
+  createdByVersion?: string | null;
+  updatedByApp?: string | null;
+  updatedByVersion?: string | null;
+  updatedAt?: string | null;
+  mediaRoots?: string[];
+  queuePendingCount?: number;
+  queueFailedCount?: number;
 };
 
-/** A video indexed into a database. */
+/** a video indexed into a database */
 export type ScoutVideo = {
   id: number;
   filepath: string;
@@ -20,6 +40,17 @@ export type ScoutVideo = {
   /** "indexing" until the run finishes, so a partial row is visibly partial */
   status: string;
   modifiedAt: number;
+  modelId?: string | null;
+  detector?: string | null;
+  samplingStrategy?: string | null;
+  samplingConfig?: Record<string, unknown> | null;
+  fileSize?: number | null;
+  contentFingerprint?: string | null;
+  durationMs?: number | null;
+  fps?: number | null;
+  width?: number | null;
+  height?: number | null;
+  sceneRanges?: [number, number][];
 };
 
 /** subject direction on screen (+y down), or still / unclear */
@@ -27,7 +58,7 @@ export type MotionSubject =
   | "right" | "down-right" | "down" | "down-left" | "left" | "up-left" | "up" | "up-right"
   | "still" | "unclear";
 
-/** how one end of a scene moves; derived by the CLI from measured optical flow */
+/** how one end of a scene moves; derived by the cli from measured optical flow */
 export type MotionTags = {
   subject: MotionSubject;
   /** pan-<direction>, zoom-in, zoom-out, static or unclear */
@@ -38,7 +69,7 @@ export type MotionTags = {
 
 export type SceneMotion = { start: MotionTags; end: MotionTags };
 
-/** The clip a flow search continues: a whole file, or a range inside one. */
+/** the clip a flow search continues: a whole file, or a range inside one */
 export type FlowSource = {
   path: string;
   startMs?: number;
@@ -47,7 +78,7 @@ export type FlowSource = {
   label: string;
 };
 
-/** One search result: a time range inside an indexed video. */
+/** one search result: a time range inside an indexed video */
 export type ScoutHit = {
   videoPath: string;
   sceneIndex: number;
@@ -55,10 +86,13 @@ export type ScoutHit = {
   endMs: number;
   startSec: number;
   endSec: number;
-  /** cosine similarity, 0..1 */
+  /** cosine similarity (0..1), or fused sigmoid score (0..1) for hybrid searches */
   score: number;
+  scoreKind?: ScoreKind | null;
+  textScore?: number | null;
+  imageScore?: number | null;
   database: string;
-  /** base64 JPEG, absent when thumbnails were turned off in search settings */
+  /** base64 jpeg, absent when thumbnails were turned off in search settings */
   thumbnailB64: string | null;
   /** null for scenes indexed without motion */
   motion?: SceneMotion | null;
@@ -68,11 +102,14 @@ export type ScoutStatus = {
   modelAvailable: boolean;
   modelVersion: string;
   device: string | null;
+  backend?: string | null;
+  deviceName?: string | null;
+  decodeBackends?: string[];
   root: string;
   databaseCount: number;
 };
 
-/** Progress from an indexing run, streamed on the `scout_progress` event. */
+/** progress from an indexing run, streamed on the `scout_progress` event */
 export type ScoutIndexProgress = {
   stage: string;
   done: number;
@@ -91,12 +128,83 @@ export type ScoutSearchSettings = {
   selectedDatabases: string[];
   /** empty means all videos in selected databases */
   selectedVideos: string[];
+  /** specific video filepaths excluded from search (e.g. hidden episodes) */
+  excludeVideos?: string[];
   /** scene detection last picked when indexing, preselected next time */
-  lastIndexDetection?: "transnetv2_gpu" | "keyframe_detection";
+  lastIndexDetection?: "transnetv2_gpu" | "keyframe_detection" | "single_scene";
   /** leave scenes near each episode's start and end out of results, where openings and endings usually sit */
   skipEpisodeEdges?: boolean;
-  /** full episodes are cut into the library (a folder per database) and indexed on those scenes; unset means on */
+  /** hide near-identical repeated shots (e.g. openings/endings) and backfill with unique scenes */
+  hideSimilarScenes?: boolean;
+  /** full episodes are cut into the library (a folder per database) and indexed on those scenes */
   cutToLibrary?: boolean;
+  /** scan subfolders recursively when queueing folders */
+  queueRecursive?: boolean;
+};
+
+export type QueueDetector = "transnetv2" | "keyframe" | "single_scene" | "reuse_scenes";
+export type UiIndexDetector = "transnetv2_gpu" | "keyframe_detection" | "single_scene" | "reuse_scenes";
+
+export function toCanonicalDetector(det?: string | null): QueueDetector | null {
+  if (!det) return null;
+  const low = det.trim().toLowerCase();
+  if (low === "transnetv2" || low === "transnetv2_gpu" || low === "accurate" || low === "ai") return "transnetv2";
+  if (low === "keyframe" || low === "keyframe_detection" || low === "fast") return "keyframe";
+  if (low === "single_scene" || low === "skip" || low === "skip_detection") return "single_scene";
+  if (low === "reuse_scenes" || low === "reuse_cuts" || low === "reuse" || low === "existing_cuts") {
+    return "reuse_scenes";
+  }
+  return null;
+}
+
+export function toUiDetector(det?: string | null, fallback: UiIndexDetector = "transnetv2_gpu"): UiIndexDetector {
+  const canon = toCanonicalDetector(det);
+  if (canon === "transnetv2") return "transnetv2_gpu";
+  if (canon === "keyframe") return "keyframe_detection";
+  if (canon === "single_scene") return "single_scene";
+  if (canon === "reuse_scenes") return "reuse_scenes";
+  return fallback;
+}
+
+export type ScoutQueueItem = {
+  id: number;
+  path: string;
+  name: string;
+  status: "pending" | "processing" | "failed" | string;
+  detector: QueueDetector | null;
+  position: number;
+  sourceFolder: string | null;
+  error: string | null;
+  forceReprocess: boolean;
+  addedAt: string | null;
+};
+
+export type ScoutEnqueueResult = {
+  added: number;
+  skippedAlreadyIndexed: number;
+  skippedDuplicates: number;
+  skippedUnsupported: number;
+  reindexed?: number;
+  skippedAlreadyIndexedPaths?: string[];
+  items: ScoutQueueItem[];
+};
+
+export type QueueRunState = "idle" | "running" | "pausing" | "paused";
+export type QueueRunScope = "single" | "all";
+
+export type QueueSessionCompletedItem = {
+  path: string;
+  name: string;
+  database: string;
+  durationMs: number;
+};
+
+export type QueueSessionStats = {
+  startedAt: number | null;
+  completedCount: number;
+  failedCount: number;
+  recentDurationsMs: number[];
+  recentCompleted: QueueSessionCompletedItem[];
 };
 
 export const EPISODE_EDGE_MS = 150_000;
@@ -108,14 +216,14 @@ export const DEFAULT_SEARCH_SETTINGS: ScoutSearchSettings = {
   selectedVideos: [],
 };
 
-/** Sentinel for the Custom entry. Zero is never a real result count, so it can
+/** sentinel for the custom entry. zero is never a real result count, so it can
  *  stand for "the number is in the box beside this" without a second field. */
 export const CUSTOM_TOP_K = 0;
 
 export const MIN_TOP_K = 1;
 export const MAX_TOP_K = 500;
 
-/** Options offered in the settings dropdown, shaped for the shared `Dropdown`. */
+/** options offered in the settings dropdown, shaped for the shared `dropdown` */
 export const TOP_K_OPTIONS: { value: number; label: string; description: string }[] = [
   { value: 12, label: "Top 12", description: "Quick look" },
   { value: 24, label: "Top 24", description: "Default" },
@@ -125,7 +233,7 @@ export const TOP_K_OPTIONS: { value: number; label: string; description: string 
   { value: CUSTOM_TOP_K, label: "Custom", description: "Type your own" },
 ];
 
-/** True when `topK` is not one of the presets, so the Custom box owns it. */
+/** true when `topk` is not one of the presets, so the custom box owns it */
 export function isCustomTopK(topK: number): boolean {
   return !TOP_K_OPTIONS.some((o) => o.value !== CUSTOM_TOP_K && o.value === topK);
 }

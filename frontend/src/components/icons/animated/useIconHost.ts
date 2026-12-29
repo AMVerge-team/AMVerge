@@ -1,18 +1,18 @@
 import { useEffect, useState, type RefObject } from "react";
 
 /**
- * React to the control the icon sits in, not to the icon itself.
+ * react to the control the icon sits in, not to the icon itself.
  *
- * A 14 px glyph covers about a sixth of a 34 px button, so an icon that
+ * a 14 px glyph covers about a sixth of a 34 px button, so an icon that
  * listens to its own pointer events stays still for most of the area people
- * actually aim at. react-icons had no behaviour of its own and the app's CSS
+ * actually aim at. react-icons had no behaviour of its own and the app's css
  * drove everything from `:hover` on the button, which is the behaviour to
- * keep. So each icon walks up to the nearest thing that is pressed and
+ * keep. so each icon walks up to the nearest thing that is pressed and
  * follows that.
  *
- * Half the app's controls are not buttons: episode rows, dropdown items,
- * video controls and the clip tiles are divs with an onClick, which the DOM
- * cannot be asked about. A computed `cursor: pointer` is the mark the app
+ * half the app's controls are not buttons: episode rows, dropdown items,
+ * video controls and the clip tiles are divs with an onclick, which the dom
+ * cannot be asked about. a computed `cursor: pointer` is the mark the app
  * puts on every one of them, so that counts as a host too - without it those
  * icons fell back to the svg and read as frozen.
  */
@@ -34,10 +34,10 @@ function findControl(svg: SVGSVGElement): Element | null {
 }
 
 function hostFor(control: Element): Element {
-  // A disabled button fires no pointer events at all, so an icon inside one
+  // a disabled button fires no pointer events at all, so an icon inside one
   // would never react - the sidebar disables the tab you are already on, and
-  // the app itself puts its handlers on the row around it for that reason.
-  // Follow the same route: listen to the wrapper instead.
+  // the app itself puts its handlers on the row around it for that reason
+  // follow the same route: listen to the wrapper instead
   let host: Element = control;
   while (host.parentElement && cannotFire(host)) {
     // only a wrapper hugging the button: a whole toolbar row would animate this icon for every button in it
@@ -68,12 +68,18 @@ export function useIconHost(ref: RefObject<SVGSVGElement | null>) {
 
   useEffect(() => {
     const svg = ref.current;
-    if (!svg) return;
+    if (!svg || svg.dataset.staticIcon === "true") return;
     const control = findControl(svg);
+    let lastTap = 0;
 
     const enter = () => setHovered(true);
     const leave = () => setHovered(false);
-    const tap = () => setTapped((n) => n + 1);
+    const tap = (e: Event) => {
+      // the svg listener already counted this press (same timeStamp): no double fire
+      if (e.timeStamp === lastTap) return;
+      lastTap = e.timeStamp;
+      setTapped((n) => n + 1);
+    };
 
     let host: Element | null = null;
     const unbind = () => {
@@ -94,6 +100,16 @@ export function useIconHost(ref: RefObject<SVGSVGElement | null>) {
     };
 
     bind();
+    // the icon itself is the guaranteed tap source: a disabled button fires no pointer
+    // events at all, and a disabled -> enabled flicker (refresh while loading) used to
+    // rebind the host listener mid-press and swallow the tap. the svg never disables.
+    // host and svg both see the same press, so dedupe on the event's timeStamp.
+    const tapOnce = (e: Event) => {
+      if (e.timeStamp === lastTap) return;
+      lastTap = e.timeStamp;
+      setTapped((n) => n + 1);
+    };
+    svg.addEventListener("pointerdown", tapOnce);
     // a button disabled only for a moment (refresh while loading) must get its own events back
     const observer = new MutationObserver(() => {
       setHovered(false);
@@ -102,6 +118,7 @@ export function useIconHost(ref: RefObject<SVGSVGElement | null>) {
     if (control) observer.observe(control, { attributes: true, attributeFilter: ["disabled"] });
     return () => {
       observer.disconnect();
+      svg.removeEventListener("pointerdown", tapOnce);
       unbind();
     };
   }, [ref]);

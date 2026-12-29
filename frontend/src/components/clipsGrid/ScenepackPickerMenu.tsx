@@ -1,8 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import {
+  FaImage,
+  FaLayerGroup,
+  FaListOl,
+  FaMicrophone,
+  FaMusic,
+  FaObjectGroup,
+  FaObjectUngroup,
+  FaPlus,
+  FaSearch,
+  FaUndo,
+} from "react-icons/fa";
 import { useScenepacksStore } from "../../stores/scenepackStore";
+import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { addClipsToScenepack } from "../../utils/scenepackAdd";
+import { imageThumbnail, mediaSrc } from "../../utils/mediaSrc";
 import type { ClipItem, ScenepackEntry } from "../../types/domain";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 
@@ -15,13 +29,27 @@ type ScenepackPickerMenuProps = {
   /** where the menu opens, the click that spawned it */
   anchor: { x: number; y: number };
   onClose: () => void;
-  /** opens the full modal, which is where a new Scenepack gets named */
+  /** opens the full modal, which is where a new scenepack gets named */
   onCreateNew: () => void;
-  /** set when Scene Scout can continue this clip */
+  /** set when scene scout can continue this clip */
   onFindFlow?: () => void;
+  /** merge selected clips immediately in grid */
+  onMergeClips?: () => void;
+  /** enter ordered merge mode starting from this clip / selection */
+  onEnterMergeMode?: () => void;
+  /** restore constituent clips from a unified clip */
+  onUnmergeClip?: () => void;
+  /** restore original pre-trim bounds on a trimmed clip */
+  onResetTrim?: () => void;
+  /** collapse split siblings back into the original clip */
+  onRestoreSplit?: () => void;
+  /** export clip audio as MP3 / WAV */
+  onExportAudio?: () => void;
+  /** isolate clip voicelines with AI */
+  onExportVocals?: () => void;
 };
 
-/** picks the Scenepack clips go into, right on the tile, without leaving the grid */
+/** picks the scenepack clips go into, right on the tile, without leaving the grid */
 export function ScenepackPickerMenu({
   clip,
   clips,
@@ -30,6 +58,13 @@ export function ScenepackPickerMenu({
   onClose,
   onCreateNew,
   onFindFlow,
+  onMergeClips,
+  onEnterMergeMode,
+  onUnmergeClip,
+  onResetTrim,
+  onRestoreSplit,
+  onExportAudio,
+  onExportVocals,
 }: ScenepackPickerMenuProps) {
   const { t } = useTranslation("library");
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
@@ -37,14 +72,15 @@ export function ScenepackPickerMenu({
   // only set while viewing a pack, the only place "use as cover" applies
   const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
   const setScenepackThumbnail = useScenepacksStore((s) => s.setScenepackThumbnail);
+  const vocalIsolationEnabled = useGeneralSettingsStore((s) => s.vocalIsolationEnabled);
 
   const leaveTimerRef = useRef<number | null>(null);
 
-  // read through a ref: depending on the tile's ever-changing onClose rebuilt the listeners and left the menu stuck open
+  // read through a ref: depending on the tile's ever-changing onclose rebuilt the listeners and left the menu stuck open
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // a press outside, Escape, or losing window focus closes it
+  // a press outside, escape, or losing window focus closes it
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -55,7 +91,7 @@ export function ScenepackPickerMenu({
       onCloseRef.current();
     };
     const onBlur = () => onCloseRef.current();
-    // a scroll under the menu closes it (the wheel already does, in useContextMenuCloseOnScroll); scrolling the pack list inside it doesn't
+    // a scroll under the menu closes it (the wheel already does, in usecontextmenucloseonscroll)
     const onScroll = (e: Event) => {
       const target = e.target as Element | null;
       if (target?.closest?.(".scenepack-picker-menu")) return;
@@ -173,8 +209,112 @@ export function ScenepackPickerMenu({
               onFindFlow();
             }}
           >
+            <FaSearch aria-hidden="true" />
             {t("picker.findMatching")}
           </button>
+          <div className="episode-context-menu-separator" />
+        </>
+      )}
+
+      {(onMergeClips || onEnterMergeMode || onUnmergeClip || onResetTrim || onRestoreSplit) && (
+        <>
+          {onMergeClips && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onMergeClips();
+              }}
+            >
+              <FaObjectGroup aria-hidden="true" />
+              Merge {clips.length} clips
+            </button>
+          )}
+          {onEnterMergeMode && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onEnterMergeMode();
+              }}
+            >
+              <FaListOl aria-hidden="true" />
+              Merge clips in order…
+            </button>
+          )}
+          {onUnmergeClip && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onUnmergeClip();
+              }}
+            >
+              <FaObjectUngroup aria-hidden="true" />
+              Unmerge clip
+            </button>
+          )}
+          {onResetTrim && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onResetTrim();
+              }}
+            >
+              <FaUndo aria-hidden="true" />
+              Reset Trim
+            </button>
+          )}
+          {onRestoreSplit && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onRestoreSplit();
+              }}
+            >
+              <FaUndo aria-hidden="true" />
+              Restore Original Clip
+            </button>
+          )}
+          <div className="episode-context-menu-separator" />
+        </>
+      )}
+
+      {(onExportAudio || (vocalIsolationEnabled && onExportVocals)) && (
+        <>
+          {onExportAudio && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportAudio();
+              }}
+            >
+              <FaMusic style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Audio (MP3)
+            </button>
+          )}
+          {vocalIsolationEnabled && onExportVocals && (
+            <button
+              type="button"
+              className="episode-context-menu-item"
+              onClick={() => {
+                onClose();
+                onExportVocals();
+              }}
+            >
+              <FaMicrophone style={{ marginRight: 8, opacity: 0.8 }} />
+              Export Voicelines (AI)
+            </button>
+          )}
           <div className="episode-context-menu-separator" />
         </>
       )}
@@ -193,6 +333,7 @@ export function ScenepackPickerMenu({
               onClose();
             }}
           >
+            <FaImage aria-hidden="true" />
             {t("picker.setThumbnail")}
           </button>
           <div className="episode-context-menu-separator" />
@@ -208,6 +349,9 @@ export function ScenepackPickerMenu({
 
           {group.packs.map((pack) => {
             const isIn = alreadyIn.has(pack.id);
+            const rawThumb =
+              imageThumbnail(pack.thumbnail) ??
+              pack.clips.map((c) => imageThumbnail(c.thumbnail)).find(Boolean);
             return (
               <button
                 key={pack.id}
@@ -216,6 +360,13 @@ export function ScenepackPickerMenu({
                 onClick={() => handlePick(pack)}
                 disabled={isIn}
               >
+                <span className="scenepack-picker-thumb" aria-hidden="true">
+                  {rawThumb ? (
+                    <img src={mediaSrc(rawThumb)} alt="" loading="lazy" />
+                  ) : (
+                    <FaLayerGroup />
+                  )}
+                </span>
                 <span className="scenepack-picker-name">{pack.name}</span>
                 <span className="scenepack-picker-count">
                   {isIn ? t("picker.added") : pack.clips.length}
@@ -238,6 +389,7 @@ export function ScenepackPickerMenu({
           onCreateNew();
         }}
       >
+        <FaPlus aria-hidden="true" />
         {t("picker.newScenepack")}
       </button>
 

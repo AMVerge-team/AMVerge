@@ -14,7 +14,7 @@ type PreviewJob = {
   demands: Set<PreviewDemand>;
 };
 
-// One grid job across all pages. The focused player can use the other backend slot.
+// one grid job across all pages. the focused player can use the other backend slot.
 const jobs = new Map<string, PreviewJob>();
 let activeJob: PreviewJob | undefined;
 let scheduled = false;
@@ -23,7 +23,7 @@ let cancelScrollWait: (() => void) | undefined;
 function schedule() {
   if (activeJob || scheduled || jobs.size === 0) return;
   scheduled = true;
-  // Coalesce React effect cleanup and registration before picking the next job.
+  // coalesce react effect cleanup and registration before picking the next job
   queueMicrotask(() => {
     scheduled = false;
     void runNext();
@@ -69,7 +69,7 @@ async function runNext() {
   }
 }
 
-// Cache hits can play while another clip is encoding. Only misses enter the encode queue.
+// cache hits can play while another clip is encoding. only misses enter the encode queue.
 async function checkCache(job: PreviewJob) {
   let path: string;
   try {
@@ -107,8 +107,8 @@ export function queueGridVideoPreview(
 
   return () => {
     queuedJob.demands.delete(demand);
-    // A dispatched encode may finish and populate the disk cache. Keep its entry
-    // until then so coming back to the same clip can reuse that request.
+    // a dispatched encode may finish and populate the disk cache. keep its entry
+    // until then so coming back to the same clip can reuse that request
     if (queuedJob !== activeJob && queuedJob.demands.size === 0 && jobs.get(key) === queuedJob) {
       jobs.delete(key);
     }

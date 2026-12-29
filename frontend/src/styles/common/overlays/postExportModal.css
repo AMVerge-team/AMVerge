@@ -170,7 +170,7 @@
     word-break: break-word;
 }
 
-/* fixed Calibri, never the user's chosen app font: error text has to be read exactly */
+/* fixed calibri, never the user's chosen app font: error text has to be read exactly */
 .pxm-errors {
     margin: 0;
     color: #ff6b6b;

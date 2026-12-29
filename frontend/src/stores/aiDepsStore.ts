@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { logScopedError } from "../utils/errorHandling";
 
 import { t } from "../i18n";
 import {
@@ -7,6 +8,7 @@ import {
   VISIBLE_PACK_IDS,
   isPackInstalled,
   loadGpuPreference,
+  plannedTorchVariant,
   saveGpuPreference,
   wantsCudaWheel,
   type AiEnvStatus,
@@ -95,7 +97,7 @@ export type AiDepsStore = {
   minimize: () => void;
   openModal: () => void;
 
-  // driven by the Tauri event listeners in AiInstallModal
+  // driven by the tauri event listeners in aiinstallmodal
   applyProgress: (percent: number, indeterminate: boolean, message: string) => void;
   pushLog: (line: string) => void;
 };
@@ -140,7 +142,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
   ensurePack: async (id) => {
     const status = get().status ?? (await get().refresh());
     if (isTargetSatisfied(status, id)) return true;
-    // dev builds run against the CLI checkout's venv; nothing to provision
+    // dev builds run against the cli checkout's venv; nothing to provision
     if (status && !status.managed) return true;
 
     // if this same target is already open/installing, surface it and join its completion without resetting anything
@@ -155,7 +157,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
       });
     }
 
-    // another dependency install is actively running: keep its modal/minimized card alive and ask instead of wiping it
+    // another dependency install is actively running
     if (get().stage === "installing") {
       settleConflict(false);
       set({
@@ -201,9 +203,13 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
 
     set({ conflictCanceling: true, message: t("jobs:aiDeps.canceling"), indeterminate: true });
     const inFlight = activeInstallPromise;
-    await invoke("abort_ai_install").catch(() => {});
+    await invoke("abort_ai_install").catch((err) =>
+      logScopedError("aiDepsStore.ts:abort_ai_install", err, { level: "warn" })
+    );
     if (inFlight) {
-      await inFlight.catch(() => {});
+      await inFlight.catch((err) =>
+        logScopedError("aiDepsStore.ts:activeInstallPromise", err, { level: "warn" })
+      );
     }
     await get().refresh();
 
@@ -233,8 +239,9 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     if (!pack || get().stage === "installing") return;
     canceledMinimized = false;
 
-    // driven by hardware, not the installed variant, which made a CPU torch sticky
+    // driven by hardware, not the installed variant, which made a cpu torch sticky
     const gpu = wantsCudaWheel(status, gpuPreference);
+    const backend = gpu ? plannedTorchVariant(status, gpuPreference) : "cpu";
     set({
       stage: "installing",
       percent: 0,
@@ -247,8 +254,13 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     let run!: Promise<void>;
     run = (async () => {
       try {
-        // gpuDecode left out: GPU decoding is its own setting, and the env keeps whatever it has
-        const next = await invoke<AiEnvStatus>("install_ai_pack", { pack, gpu, gpuDecode: undefined });
+        // gpudecode left out: gpu decoding is its own setting, and the env keeps whatever it has
+        const next = await invoke<AiEnvStatus>("install_ai_pack", {
+          pack,
+          gpu,
+          gpuDecode: undefined,
+          backend,
+        });
         const installed = isTargetSatisfied(next, pack);
         if (canceledMinimized) {
           canceledMinimized = false;
@@ -299,10 +311,10 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     const installed = (Object.keys(status?.packs ?? {}) as AiPackId[]).filter(
       (id) => status?.packs?.[id],
     );
-    // not gated on the GPU probe: an undetected GPU is exactly why this exists
+    // not gated on the gpu probe: an undetected gpu is exactly why this exists
     if (installed.length === 0) return;
 
-    // one call: the backend re-resolves every installed pack onto the CUDA wheels
+    // one call: the backend re-resolves every installed pack onto the cuda wheels
     settle(false);
     set({
       open: true,
@@ -319,20 +331,26 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     let run!: Promise<void>;
     run = (async () => {
       try {
+        const targetBackend =
+          status?.recommendedBackend && status.recommendedBackend !== "cpu"
+            ? status.recommendedBackend
+            : "cuda";
         const next = await invoke<AiEnvStatus>("install_ai_pack", {
           pack: installed[0],
           gpu: true,
-          // a torch repair leaves the GPU decode profile as it is
+          // a torch repair leaves the gpu decode profile as it is
           gpuDecode: undefined,
+          backend: targetBackend,
         });
+        const gpuActive = Boolean(next.torchVariant && next.torchVariant !== "cpu");
         set({
           status: next,
-          stage: next.torchVariant === "cuda" ? "done" : "error",
+          stage: gpuActive ? "done" : "error",
           percent: 100,
           indeterminate: false,
-          message: next.torchVariant === "cuda" ? t("jobs:aiDeps.gpuSupportInstalledMsg") : t("jobs:aiDeps.stillCpu"),
+          message: gpuActive ? t("jobs:aiDeps.gpuSupportInstalledMsg") : t("jobs:aiDeps.stillCpu"),
           error:
-            next.torchVariant === "cuda"
+            gpuActive
               ? null
               : t("jobs:aiDeps.stillCpuError"),
         });
@@ -376,8 +394,13 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     let run!: Promise<void>;
     run = (async () => {
       try {
-        // Nelux needs the CUDA build, so turning it on always asks for it
-        const next = await invoke<AiEnvStatus>("install_ai_pack", { pack: "ml", gpu: true, gpuDecode: enabled });
+        // nelux needs the cuda build, so turning it on always asks for it
+        const next = await invoke<AiEnvStatus>("install_ai_pack", {
+          pack: "ml",
+          gpu: true,
+          gpuDecode: enabled,
+          backend: "cuda",
+        });
         const ok = next.gpuDecodeInstalled === enabled;
         set({
           status: next,
@@ -409,7 +432,7 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     if (wasMinimized) canceledMinimized = true;
     set({ message: t("jobs:aiDeps.canceling"), indeterminate: true });
     invoke("abort_ai_install")
-      .catch(() => {})
+      .catch((err) => logScopedError("aiDepsStore.ts:cancelInstall:abort_ai_install", err, { level: "warn" }))
       .finally(() => {
         if (wasMinimized) {
           settle(false);

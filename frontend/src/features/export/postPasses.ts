@@ -71,7 +71,7 @@ export const DEPTH_COLORMAP_OPTIONS: { value: DepthColormap; label: string }[] =
   { value: "jet", label: "Jet" },
 ];
 
-// torch models only (artcnn runs on onnxruntime's cpu build), each at its native scale: anything else is just a resize
+// torch models only , each at its native scale: anything else is just a resize
 export const UPSCALE_MODEL_OPTIONS: { value: UpscaleModel; label: string; scale: number }[] = [
   lazyOption<UpscaleModel, { scale: number }>("fallin_soft", "settingsExport:passes.upscaleModels.fallin_soft", { scale: 2 }),
   lazyOption<UpscaleModel, { scale: number }>("fallin_strong", "settingsExport:passes.upscaleModels.fallin_strong", { scale: 2 }),

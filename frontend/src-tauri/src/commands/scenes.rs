@@ -148,7 +148,7 @@ fn build_manifest_from_backend_payload(
     Ok(manifest)
 }
 
-/// a manifest from INITIAL_CLIPS_READY, written before any cut; same shape as the final one, with null clip paths
+/// a manifest from INITIAL_CLIPS_READY, written before any cut
 fn build_preliminary_manifest(
     initial_clips_json: &str,
     video_path: &str,
@@ -203,6 +203,8 @@ pub async fn detect_scenes(
     custom_path: Option<String>,
     scene_detection_method: Option<String>,
     import_method: Option<String>,
+    preserve_scene_cache: Option<bool>,
+    quiet: Option<bool>,
 ) -> Result<String, String> {
     let video_name = file_name_only(&video_path);
 
@@ -216,7 +218,19 @@ pub async fn detect_scenes(
     };
 
     std::fs::create_dir_all(&output_dir).map_err(|e| e.to_string())?;
-    clear_files_in_dir(&output_dir);
+    let preserve_cache = preserve_scene_cache.unwrap_or(false);
+    if preserve_cache {
+        if let Ok(entries) = std::fs::read_dir(&output_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() && path.extension().and_then(|e| e.to_str()) != Some("npy") {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+        }
+    } else {
+        clear_files_in_dir(&output_dir);
+    }
     let output_dir_str = output_dir.to_string_lossy().to_string();
 
     console_log(
@@ -232,8 +246,23 @@ pub async fn detect_scenes(
     let method = scene_detection_method
         .clone()
         .unwrap_or_else(|| "transnetv2_gpu".to_string());
-    // TransNetV2 needs the AI env; every other method runs on the sidecar
-    let needs_ai = method == "transnetv2_gpu";
+    let has_cached_npy = preserve_cache
+        && std::fs::read_dir(&output_dir).ok().map_or(false, |entries| {
+            let mut has_secs = false;
+            let mut has_frames = false;
+            for entry in entries.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    if name.ends_with("_transnet_secs.npy") {
+                        has_secs = true;
+                    } else if name.ends_with("_transnet_frames.npy") {
+                        has_frames = true;
+                    }
+                }
+            }
+            has_secs && has_frames
+        });
+    // transnetv2 needs the ai env unless .npy scene cache already exists; every other method runs on the sidecar
+    let needs_ai = method == "transnetv2_gpu" && !has_cached_npy;
 
     let mut cmd = if needs_ai {
         amverge_ai_command(&app)?
@@ -259,7 +288,7 @@ pub async fn detect_scenes(
         cmd.current_dir(exe_dir);
     }
 
-    // the CLI picks copy vs re-encode per scene (keyframe-bounded scenes copy, the rest re-encode); nothing to pass here
+    // the cli picks copy vs re-encode per scene (keyframe-bounded scenes copy, the rest re-encode)
     let mut child = cmd
         .arg("backend")
         .arg(&video_path)
@@ -296,6 +325,7 @@ pub async fn detect_scenes(
     let episode_cache_id_for_thread = episode_cache_id.clone();
     let scene_method_for_thread = scene_detection_method.clone();
     let import_method_for_thread = import_method.clone();
+    let quiet = quiet.unwrap_or(false);
 
     let stderr_handle = tokio::task::spawn_blocking(move || {
         let reader = BufReader::new(stderr);
@@ -309,10 +339,12 @@ pub async fn detect_scenes(
             }
 
             if let Some((percent, message)) = parse_progress_line(&line) {
-                let _ = app_for_stderr.emit(
-                    "scene_progress",
-                    ProgressPayload { percent, message },
-                );
+                if !quiet {
+                    let _ = app_for_stderr.emit(
+                        "scene_progress",
+                        ProgressPayload { percent, message },
+                    );
+                }
             } else if let Some(clips_json) = line.strip_prefix("INITIAL_CLIPS_READY|") {
                 let _ = app_for_stderr.emit(
                     "initial_clips_ready",
@@ -512,7 +544,7 @@ pub async fn load_episode_manifest(
     let content = fs::read_to_string(&manifest_path)
         .map_err(|e| format!("Failed to read manifest '{}': {e}", manifest_path.to_string_lossy()))?;
 
-    // validate JSON shape at read time so frontend always receives parseable content
+    // validate json shape at read time so frontend always receives parseable content
     let _: Value = serde_json::from_str(&content)
         .map_err(|e| format!("Manifest is not valid JSON: {e}"))?;
 
@@ -535,7 +567,7 @@ pub async fn abort_detect_scenes(
     for pid in pids {
         console_log("ABORT", &format!("killing process group pid={pid}"));
 
-        // the whole tree, so the ffmpeg children the Python backend spawned die too
+        // the whole tree, so the ffmpeg children the python backend spawned die too
         let result = kill_process_tree_async(pid).await?;
 
         if result.status.success() {

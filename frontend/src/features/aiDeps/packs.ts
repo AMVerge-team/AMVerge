@@ -1,18 +1,25 @@
-// optional AI dependency packs.
-//
-// torch features install on demand into an app-managed env; this is the source of truth for each pack's name, unlocks and size
+// optional ai dependency packs
+// torch features install on demand into an app-managed env
 
 import { t } from "../../i18n";
 
-export type AiPackId = "ml" | "depth" | "upscale" | "scout";
+export type AiPackId = "ml" | "depth" | "upscale" | "scout" | "vocals" | "characters";
 export type AiInstallTarget = AiPackId | "all";
 
-export type TorchVariant = "cuda" | "cpu";
+export type TorchVariant = "cuda" | "rocm" | "xpu" | "mps" | "cpu";
 
-/** the NVIDIA probe result; "unknown" means it couldn't run, so never claim no GPU from it */
+export const TORCH_BACKEND_LABELS: Record<TorchVariant, string> = {
+  cuda: "NVIDIA CUDA",
+  rocm: "AMD ROCm",
+  xpu: "Intel XPU",
+  mps: "Apple MPS",
+  cpu: "CPU",
+};
+
+/** the nvidia probe result; "unknown" means it couldn't run, so never claim no gpu from it */
 export type GpuProbe = "detected" | "absent" | "unknown";
 
-/** mirrors `AiEnvStatus` in src-tauri/src/commands/deps.rs */
+/** mirrors `aienvstatus` in src-tauri/src/commands/deps.rs */
 export type AiEnvStatus = {
   envReady: boolean;
   uvAvailable: boolean;
@@ -21,30 +28,30 @@ export type AiEnvStatus = {
   torchVersion: string | null;
   envCliVersion: string | null;
   bundledCliVersion: string | null;
-  /** true only when a GPU was positively found. false covers both "none" and
-   *  "could not tell", so read `gpuProbe` for anything user-facing */
+  /** true only when a gpu was positively found. false covers both "none" and
+   *  "could not tell", so read `gpuprobe` for anything user-facing */
   gpuAvailable: boolean;
   gpuProbe: GpuProbe;
-  /** the GPU is Turing or newer, so it can run the CUDA 13 build NVDEC decode
-   *  needs. older cards are excluded by CUDA 13, not by us */
+  /** the gpu is turing or newer, so it can run the cuda 13 build nvdec decode
+   *  needs. older cards are excluded by cuda 13, not by us */
   gpuDecodeSupported: boolean;
-  /** nelux is installed, so the env is on the GPU-decode profile */
+  /** nelux is installed, so the env is on the gpu-decode profile */
   gpuDecodeInstalled: boolean;
   /** `major.minor` of the env's interpreter, null when there is no env */
   envPythonVersion: string | null;
   /** set when the environment could not be inspected; pack fields are then
-   *  unreliable, but the GPU fields are still good */
+   *  unreliable, but the gpu fields are still good */
   statusError: string | null;
-  /** Apple Silicon: torch's MPS backend works without a special wheel, so this
-   *  holds even when `gpuAvailable`/`torchVariant` (both NVIDIA-only) don't */
+  /** apple silicon: torch's mps backend works without a special wheel, so this
+   *  holds even when `gpuavailable`/`torchvariant` (both nvidia-only) don't */
   mpsAvailable: boolean;
-  /** the AI venv: torch and every pack's packages */
+  /** the ai venv: torch and every pack's packages */
   envSizeBytes: number;
-  /** the standalone Python interpreter uv downloaded for that venv */
+  /** the standalone python interpreter uv downloaded for that venv */
   pythonSizeBytes: number;
   /** depth / upscale weights in the cli's config folder */
   modelsSizeBytes: number;
-  /** Scene Scout's SigLIP 2 checkpoint in the shared Hugging Face cache */
+  /** scene scout's siglip 2 checkpoint in the shared hugging face cache */
   scoutModelSizeBytes: number;
   /// false in dev builds, where the CLI checkout's venv is used as-is
   managed: boolean;
@@ -54,6 +61,10 @@ export type AiEnvStatus = {
   aiDefaultPath: string;
   /// non-null when the user chose a custom AI location in Settings > Storage
   aiCustomPath: string | null;
+  /// auto-recommended PyTorch backend for this machine
+  recommendedBackend?: TorchVariant | null;
+  /// detected GPU adapter name, when available
+  gpuName?: string | null;
 };
 
 export type AiPack = {
@@ -99,7 +110,7 @@ export const AI_PACKS: Record<AiPackId, AiPack> = {
     get description() {
       return t("jobs:packs.scout.description");
     },
-    // transformers plus the SigLIP 2 weights, which are downloaded on first use
+    // transformers plus the siglip 2 weights, which are downloaded on first use
     extraSizeMb: 900,
   },
   upscale: {
@@ -113,13 +124,34 @@ export const AI_PACKS: Record<AiPackId, AiPack> = {
     },
     extraSizeMb: 120,
   },
+  vocals: {
+    id: "vocals",
+    get label() {
+      return t("jobs:packs.vocals.label");
+    },
+    dependencyName: "UVR MDX-Net / ONNX Runtime",
+    get description() {
+      return t("jobs:packs.vocals.description");
+    },
+    extraSizeMb: 80,
+  },
+  characters: {
+    id: "characters",
+    label: "Character Recognition",
+    dependencyName: "Anime Character Recognition",
+    description: "Detect and cluster anime characters across episodes to build Scenepacks.",
+    extraSizeMb: 85,
+  },
 };
 
 /// packs shown in the UI
-export const VISIBLE_PACK_IDS: AiPackId[] = ["ml", "depth", "upscale", "scout"];
+export const VISIBLE_PACK_IDS: AiPackId[] = ["ml", "depth", "upscale", "scout", "vocals", "characters"];
 
 const TORCH_SIZE_MB: Record<TorchVariant, number> = {
   cuda: 2700,
+  rocm: 3200,
+  xpu: 2200,
+  mps: 350,
   cpu: 250,
 };
 
@@ -158,7 +190,8 @@ export function wantsCudaWheel(
 ): boolean {
   if (preference === "cuda") return true;
   if (preference === "cpu") return false;
-  return status?.gpuProbe === "detected";
+  if (status?.recommendedBackend && status.recommendedBackend !== "cpu") return true;
+  return Boolean(status?.gpuAvailable || status?.gpuProbe === "detected" || status?.mpsAvailable);
 }
 
 /// an env that already has torch keeps it, so later packs never re-download
@@ -167,7 +200,16 @@ export function plannedTorchVariant(
   preference: GpuPreference = "auto",
 ): TorchVariant {
   if (status?.torchVariant) return status.torchVariant;
-  return wantsCudaWheel(status, preference) ? "cuda" : "cpu";
+  if (preference === "cpu") return "cpu";
+  if (preference === "cuda") {
+    return status?.recommendedBackend && status.recommendedBackend !== "cpu"
+      ? status.recommendedBackend
+      : "cuda";
+  }
+  if (status?.recommendedBackend) return status.recommendedBackend;
+  if (status?.gpuProbe === "detected" || status?.gpuAvailable) return "cuda";
+  if (status?.mpsAvailable) return "mps";
+  return "cpu";
 }
 
 /// estimated download for installing `id` (or all missing packs) right now, in MB

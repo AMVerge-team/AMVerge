@@ -1,23 +1,31 @@
-//! Scene Scout: thin wrappers over `amverge scout ...`; the CLI owns the model and databases, this side passes `--root` and parses `--json`
+//! scene scout: thin wrappers over `amverge scout ...`
 
 mod cli;
+mod db_read;
+mod queue;
 mod types;
 mod worker;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::utils::ffmpeg::resolve_bundled_tool;
 use crate::utils::logging::{console_log, emit_console_log, sanitize_for_console};
 use crate::utils::paths::file_name_only;
-use crate::utils::process::{bind_to_app_lifetime, kill_process_tree_async};
+use crate::utils::process::{apply_no_window, bind_to_app_lifetime, kill_process_tree_async};
 use cli::{
     fast_list_videos_batch, forward_stderr, read_json_lines, scout_json, scout_root, spawn_scout,
     TempFile,
 };
-use worker::{emit_loading_model, ensure_worker};
+use db_read::{
+    try_list_databases_v4, try_read_database_info_v4, try_read_videos_batch_v4, try_read_videos_v4,
+    validate_database_file,
+};
+use worker::{emit_loading_model, ensure_worker, normalize_compute_device};
 
+pub use queue::*;
 pub use types::*;
 pub use worker::SceneScoutWorkerState;
 
@@ -54,7 +62,20 @@ impl ActiveScoutIndex {
     }
 }
 
-/// stats for one database by path; databases saved outside the managed folder never appear in the root listing
+/// stats for one database by path
+#[tauri::command]
+pub fn scout_default_dir(app: AppHandle, custom_path: Option<String>) -> Result<String, String> {
+    let dir = crate::utils::paths::resolve_scene_scout_storage_dir(&app, custom_path.as_deref())?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub async fn scout_validate_database(path: String) -> Result<ScoutDatabase, String> {
+    tokio::task::spawn_blocking(move || validate_database_file(&path))
+        .await
+        .map_err(|e| format!("Database validation failed: {e}"))?
+}
+
 #[tauri::command]
 pub async fn scout_database_info(
     app: AppHandle,
@@ -62,6 +83,11 @@ pub async fn scout_database_info(
     custom_path: Option<String>,
 ) -> Result<ScoutDatabase, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
+    let path_cl = path.clone();
+    let root_cl = root.clone();
+    if let Ok(Some(db)) = tokio::task::spawn_blocking(move || try_read_database_info_v4(&path_cl, &root_cl)).await {
+        return Ok(db);
+    }
     let envelope: DatabaseEnvelope = scout_json(&app, &["info", &path, "--root", &root]).await?;
     Ok(envelope.database)
 }
@@ -78,8 +104,28 @@ pub async fn scout_open_database(
 }
 
 #[tauri::command]
+pub async fn scout_upgrade_database(
+    app: AppHandle,
+    path: String,
+    backup: bool,
+    custom_path: Option<String>,
+) -> Result<ScoutUpgradeResult, String> {
+    let root = scout_root(&app, custom_path.as_deref())?;
+    let backup_flag = if backup { "--backup" } else { "--no-backup" };
+    scout_json(
+        &app,
+        &["upgrade", &path, backup_flag, "--yes", "--root", &root],
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn scout_list_databases(app: AppHandle, custom_path: Option<String>) -> Result<Vec<ScoutDatabase>, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
+    let root_cl = root.clone();
+    if let Ok(Some(dbs)) = tokio::task::spawn_blocking(move || try_list_databases_v4(&root_cl)).await {
+        return Ok(dbs);
+    }
     let envelope: DatabasesEnvelope = scout_json(&app, &["databases", "--root", &root]).await?;
     Ok(envelope.databases)
 }
@@ -109,6 +155,11 @@ pub async fn scout_list_videos(
     custom_path: Option<String>,
 ) -> Result<Vec<ScoutVideo>, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
+    let db_cl = database.clone();
+    let root_cl = root.clone();
+    if let Ok(Some(videos)) = tokio::task::spawn_blocking(move || try_read_videos_v4(&db_cl, &root_cl)).await {
+        return Ok(videos);
+    }
     if let Some(mut map) = fast_list_videos_batch(&app, &root, std::slice::from_ref(&database)).await {
         if let Some(videos) = map.remove(&database) {
             return Ok(videos);
@@ -125,6 +176,11 @@ pub async fn scout_list_videos_batch(
     custom_path: Option<String>,
 ) -> Result<std::collections::HashMap<String, Vec<ScoutVideo>>, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
+    let dbs_cl = databases.clone();
+    let root_cl = root.clone();
+    if let Ok(Some(map)) = tokio::task::spawn_blocking(move || try_read_videos_batch_v4(&root_cl, &dbs_cl)).await {
+        return Ok(map);
+    }
     if let Some(map) = fast_list_videos_batch(&app, &root, &databases).await {
         return Ok(map);
     }
@@ -159,6 +215,30 @@ pub async fn scout_status(app: AppHandle, custom_path: Option<String>) -> Result
     scout_json(&app, &["status", "--root", &root]).await
 }
 
+/// relinks missing video files in a database using stored media roots and content fingerprints
+#[tauri::command]
+pub async fn scout_relink_database(
+    app: AppHandle,
+    database: String,
+    search_dirs: Vec<String>,
+    custom_path: Option<String>,
+    verify_hash: Option<bool>,
+) -> Result<ScoutRelinkResult, String> {
+    let root = scout_root(&app, custom_path.as_deref())?;
+    let mut argv: Vec<String> = vec!["relink".into(), database];
+    argv.extend(search_dirs);
+    argv.extend(["--root".into(), root]);
+    if verify_hash == Some(false) {
+        argv.push("--no-verify-hash".into());
+    }
+    let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let res: ScoutRelinkResult = scout_json(&app, &borrowed).await?;
+    if let Some(err) = res.error {
+        return Err(err);
+    }
+    Ok(res)
+}
+
 /// fills in missing thumbnails and redoes low-resolution ones
 #[tauri::command]
 pub async fn scout_generate_thumbnails(
@@ -167,11 +247,16 @@ pub async fn scout_generate_thumbnails(
     database: String,
     custom_path: Option<String>,
     report_progress: Option<bool>,
+    missing_only: Option<bool>,
 ) -> Result<ScoutGenerateThumbnailsResult, String> {
     let report_progress = report_progress.unwrap_or(false);
+    let missing_only = missing_only.unwrap_or(false);
     let root = scout_root(&app, custom_path.as_deref())?;
-    let (mut child, child_pid) =
-        spawn_scout(&app, "generate-thumbnails", &["generate-thumbnails", "--db", &database, "--root", &root])?;
+    let mut args = vec!["generate-thumbnails", "--db", &database, "--root", &root];
+    if missing_only {
+        args.push("--missing-only");
+    }
+    let (mut child, child_pid) = spawn_scout(&app, "generate-thumbnails", &args)?;
     if report_progress {
         active_index.start(child_pid);
     }
@@ -220,19 +305,39 @@ pub async fn scout_search(
 ) -> Result<Vec<ScoutHit>, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
 
+    let requested_device = normalize_compute_device(args.compute_device.as_deref());
+
     if args.keep_model_in_memory.unwrap_or(true) {
-        let mut worker_guard = worker_state.inner.lock().await;
         let gpu_standby = args.gpu_standby.unwrap_or(true);
-        if let Some(session) = ensure_worker(&app, &mut worker_guard, &root, gpu_standby, true).await {
+        let session = {
+            let mut worker_guard = worker_state.inner.lock().await;
+            ensure_worker(
+                &app,
+                &mut worker_guard,
+                &root,
+                gpu_standby,
+                requested_device.as_deref(),
+                true,
+                false,
+            )
+            .await
+        };
+        if let Some(session) = session {
             let req = serde_json::json!({
                 "action": "search",
                 "query": args.query,
+                "image": args.image,
+                "text_weight": args.text_weight,
                 "databases": args.databases,
                 "videos": args.videos,
+                "exclude_videos": args.exclude_videos,
                 "top_k": args.top_k.unwrap_or(24),
                 "threshold": args.threshold.unwrap_or(-1.0),
                 "include_thumbnails": args.include_thumbnails.unwrap_or(true),
                 "skip_edges_ms": args.skip_edges_ms.unwrap_or(0),
+                "hide_similar": args.hide_similar.unwrap_or(false),
+                "similar_threshold": args.similar_threshold.unwrap_or(0.90),
+                "device": requested_device,
                 "flow_from": args.flow_from.as_ref().map(|f| serde_json::json!({
                     "path": f.path,
                     "start_ms": f.start_ms,
@@ -259,8 +364,11 @@ pub async fn scout_search(
                 }
                 Err(e) => {
                     console_log("SCOUT|daemon", &format!("daemon request failed: {e}, falling back to CLI"));
-                    if let Some(mut old) = worker_guard.take() {
-                        let _ = old.child.kill().await;
+                    let mut worker_guard = worker_state.inner.lock().await;
+                    if worker_guard.as_ref().is_some_and(|s| s.handle.pid == session.pid && !s.handle.is_alive()) {
+                        if let Some(mut old) = worker_guard.take() {
+                            let _ = old.child.kill().await;
+                        }
                     }
                 }
             }
@@ -282,6 +390,14 @@ pub async fn scout_search(
         "--threshold".into(),
         args.threshold.unwrap_or(-1.0).to_string(),
     ]);
+    if let Some(img) = args.image.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        argv.extend(["--image".into(), img.to_string()]);
+        if !args.query.trim().is_empty() {
+            if let Some(w) = args.text_weight {
+                argv.extend(["--text-weight".into(), w.to_string()]);
+            }
+        }
+    }
     if let Some(flow) = &args.flow_from {
         argv.extend(["--flow-from".into(), flow.path.clone()]);
         if let Some(ms) = flow.start_ms {
@@ -297,11 +413,23 @@ pub async fn scout_search(
     for video in &args.videos {
         argv.extend(["--video".into(), video.clone()]);
     }
+    for ex_video in &args.exclude_videos {
+        argv.extend(["--exclude-video".into(), ex_video.clone()]);
+    }
     if args.include_thumbnails == Some(false) {
         argv.push("--no-thumbnails".into());
     }
     if let Some(ms) = args.skip_edges_ms.filter(|ms| *ms > 0) {
         argv.extend(["--skip-edges-ms".into(), ms.to_string()]);
+    }
+    if args.hide_similar == Some(true) {
+        argv.push("--hide-similar".into());
+        if let Some(t) = args.similar_threshold {
+            argv.extend(["--similar-threshold".into(), t.to_string()]);
+        }
+    }
+    if let Some(dev) = &requested_device {
+        argv.extend(["--device".into(), dev.clone()]);
     }
 
     let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
@@ -326,6 +454,59 @@ pub async fn scout_unload_model(
     Ok(true)
 }
 
+#[tauri::command]
+pub async fn scout_prewarm(
+    app: AppHandle,
+    custom_path: Option<String>,
+    compute_device: Option<String>,
+    gpu_standby: Option<bool>,
+    worker_state: State<'_, SceneScoutWorkerState>,
+) -> Result<bool, String> {
+    let root = scout_root(&app, custom_path.as_deref())?;
+    let requested_device = normalize_compute_device(compute_device.as_deref());
+    let standby = gpu_standby.unwrap_or(true);
+    let mut worker_guard = worker_state.inner.lock().await;
+    let handle = ensure_worker(
+        &app,
+        &mut worker_guard,
+        &root,
+        standby,
+        requested_device.as_deref(),
+        false,
+        standby,
+    )
+    .await;
+    Ok(handle.is_some())
+}
+
+/// probes a clip's duration in milliseconds via ffprobe for pre-cut single-scene indexing
+async fn probe_duration_ms(app: &AppHandle, video_path: &str) -> u64 {
+    let Ok(ffprobe) = resolve_bundled_tool(app, "ffprobe") else {
+        return 60_000;
+    };
+    let mut std_cmd = std::process::Command::new(ffprobe);
+    apply_no_window(&mut std_cmd);
+    std_cmd.args([
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        video_path,
+    ]);
+    let Ok(output) = tokio::process::Command::from(std_cmd).output().await else {
+        return 60_000;
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let secs = text.trim().parse::<f64>().unwrap_or(0.0);
+    if secs.is_finite() && secs > 0.0 {
+        (secs * 1000.0).round().max(100.0) as u64
+    } else {
+        60_000
+    }
+}
+
 /// indexes a video, streaming progress to the webview as `scout_progress`
 #[tauri::command]
 pub async fn scout_add_video(
@@ -338,14 +519,41 @@ pub async fn scout_add_video(
     gpu_standby: Option<bool>,
     // an episode already cut on home: its [start_ms, end_ms] ranges, so the cli skips detection
     scenes: Option<Vec<[u64; 2]>>,
+    episode_cache_id: Option<String>,
+    episodes_custom_path: Option<String>,
+    merge_short: Option<bool>,
+    indexing_quality: Option<String>,
+    compute_device: Option<String>,
+    queue_item_id: Option<i64>,
+    source_folder: Option<String>,
+    append: Option<bool>,
     active_index: State<'_, ActiveScoutIndex>,
     worker_state: State<'_, SceneScoutWorkerState>,
 ) -> Result<u64, String> {
+    let requested_device = normalize_compute_device(compute_device.as_deref());
     let root = scout_root(&app, custom_path.as_deref())?;
     let method = detector.unwrap_or_else(|| "keyframe_detection".to_string());
+    let quality = indexing_quality
+        .map(|q| q.trim().to_ascii_lowercase())
+        .filter(|q| matches!(q.as_str(), "instant" | "fast" | "balanced" | "thorough"))
+        .unwrap_or_else(|| "balanced".to_string());
     let video_name = file_name_only(&video_path);
     let db_name = file_name_only(&database);
-    let scenes = scenes.filter(|s| !s.is_empty());
+    let mut scenes = scenes.filter(|s| !s.is_empty());
+    if scenes.is_none() && method == "single_scene" {
+        let dur_ms = probe_duration_ms(&app, &video_path).await;
+        scenes = Some(vec![[0, dur_ms]]);
+    }
+    let scene_cache_dir = if let Some(raw_id) = episode_cache_id.as_deref() {
+        let base_dir = crate::utils::paths::resolve_episodes_storage_dir(&app, episodes_custom_path.as_deref())?;
+        let id = crate::utils::paths::sanitize_episode_cache_id(raw_id)?;
+        let dir = base_dir.join(id);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Some(dir.to_string_lossy().to_string())
+    } else {
+        None
+    };
+    let merge_short = merge_short.unwrap_or(false);
 
     console_log(
         "SCOUT|start",
@@ -363,10 +571,22 @@ pub async fn scout_add_video(
     };
 
     if keep_model_in_memory.unwrap_or(true) {
-        let mut worker_guard = worker_state.inner.lock().await;
         let gpu_standby = gpu_standby.unwrap_or(true);
-        if let Some(session) = ensure_worker(&app, &mut worker_guard, &root, gpu_standby, false).await {
-            let child_pid = session.child.id().unwrap_or_default();
+        let session = {
+            let mut worker_guard = worker_state.inner.lock().await;
+            ensure_worker(
+                &app,
+                &mut worker_guard,
+                &root,
+                gpu_standby,
+                requested_device.as_deref(),
+                false,
+                false,
+            )
+            .await
+        };
+        if let Some(session) = session {
+            let child_pid = session.pid;
             console_log("SCOUT|pid", &format!("pid={child_pid}"));
             active_index.start(child_pid);
 
@@ -376,6 +596,13 @@ pub async fn scout_add_video(
                 "database": database,
                 "detector": method,
                 "scenes": scenes,
+                "merge_short": merge_short,
+                "scene_cache_dir": scene_cache_dir,
+                "indexing_quality": quality,
+                "device": requested_device,
+                "queue_item_id": queue_item_id,
+                "source_folder": source_folder,
+                "append": append.unwrap_or(false),
             });
             let res = session.send_request_streaming(req, emit_progress).await;
             active_index.finish(child_pid);
@@ -391,8 +618,11 @@ pub async fn scout_add_video(
                     return Ok(scenes);
                 }
                 Err(e) => {
-                    if let Some(mut old) = worker_guard.take() {
-                        let _ = old.child.kill().await;
+                    let mut worker_guard = worker_state.inner.lock().await;
+                    if worker_guard.as_ref().is_some_and(|s| s.handle.pid == session.pid) {
+                        if let Some(mut old) = worker_guard.take() {
+                            let _ = old.child.kill().await;
+                        }
                     }
                     // an abort kills the daemon too; that is a stop, not a reason to index again on the cli
                     if active_index.was_canceled() {
@@ -416,9 +646,30 @@ pub async fn scout_add_video(
         root.as_str(),
         "--detector",
         method.as_str(),
+        "--quality",
+        quality.as_str(),
     ];
     if let Some(file) = &scenes_file {
         args.extend(["--scenes-json", file.path_str()]);
+    }
+    if merge_short {
+        args.push("--merge-short");
+    }
+    if let Some(cache_dir) = &scene_cache_dir {
+        args.extend(["--scene-cache-dir", cache_dir.as_str()]);
+    }
+    if let Some(dev) = &requested_device {
+        args.extend(["--device", dev.as_str()]);
+    }
+    let queue_id_str = queue_item_id.map(|id| id.to_string());
+    if let Some(qid) = &queue_id_str {
+        args.extend(["--queue-item-id", qid.as_str()]);
+    }
+    if let Some(sf) = &source_folder {
+        args.extend(["--source-folder", sf.as_str()]);
+    }
+    if append.unwrap_or(false) {
+        args.push("--append");
     }
     let (mut child, child_pid) = spawn_scout(&app, "add", &args)?;
     console_log("SCOUT|pid", &format!("pid={child_pid}"));
@@ -539,4 +790,64 @@ pub async fn extract_scout_thumbnail_memory(
     })
     .await
     .map_err(|e| format!("Thumbnail extraction task panicked: {e}"))?
+}
+
+/// Validates and writes a pasted clipboard image into the app cache so the CLI/daemon can embed it.
+#[tauri::command]
+pub async fn scout_save_temp_query_image(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    extension: String,
+) -> Result<String, String> {
+    const MAX_BYTES: usize = 50 * 1024 * 1024;
+    if bytes.is_empty() {
+        return Err("Clipboard image is empty.".to_string());
+    }
+    if bytes.len() > MAX_BYTES {
+        return Err("Reference image exceeds the 50 MB size limit.".to_string());
+    }
+
+    let ext = extension.trim().trim_start_matches('.').to_ascii_lowercase();
+    let safe_ext = match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" => ext,
+        _ => {
+            return Err(
+                "Unsupported image format. Supported formats: PNG, JPG, JPEG, WebP, BMP, GIF."
+                    .to_string(),
+            )
+        }
+    };
+
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("Could not resolve cache directory: {e}"))?;
+    let query_dir = cache_dir.join("scene_scout_query");
+    tokio::fs::create_dir_all(&query_dir)
+        .await
+        .map_err(|e| format!("Could not create query image cache directory: {e}"))?;
+
+    // Clean older pasted query images so temp files do not accumulate across searches.
+    if let Ok(mut entries) = tokio::fs::read_dir(&query_dir).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if entry
+                .file_name()
+                .to_str()
+                .map_or(false, |name| name.starts_with("pasted_"))
+            {
+                let _ = tokio::fs::remove_file(entry.path()).await;
+            }
+        }
+    }
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let dest = query_dir.join(format!("pasted_{stamp}.{safe_ext}"));
+    tokio::fs::write(&dest, &bytes)
+        .await
+        .map_err(|e| format!("Could not save reference image: {e}"))?;
+
+    Ok(dest.to_string_lossy().into_owned())
 }

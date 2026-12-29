@@ -1,4 +1,4 @@
-// tiles sliding under a still pointer while the grid scrolls would each mount a video; hover waits until scrolling settles
+// tiles sliding under a still pointer while the grid scrolls would each mount a video
 const SETTLE_MS = 150;
 
 let scrolling = false;

@@ -68,7 +68,7 @@ pub(super) fn forward_stderr(
     (handle, accum)
 }
 
-/// `amverge scout <args> --json` from the AI env, plus its args for the log
+/// `amverge scout <args> --json` from the ai env, plus its args for the log
 pub(super) fn scout_command(app: &AppHandle, args: &[&str]) -> Result<(std::process::Command, String), String> {
     let mut cmd = amverge_ai_command(app)?;
     cmd.arg("scout").args(args).arg("--json").stderr(Stdio::piped());
@@ -193,8 +193,8 @@ impl Drop for TempFile {
     }
 }
 
-/// Read `processed_videos` across one or more databases in a single stdlib-only
-/// `python -S` pass (~14 ms for 7 DBs vs spawning N full Typer/Rich CLI processes).
+/// read `processed_videos` across one or more databases in a single stdlib-only
+/// `python -s` pass (~14 ms for 7 dbs vs spawning n full Typer/Rich cli processes)
 pub(super) async fn fast_list_videos_batch(
     app: &AppHandle,
     root: &str,
@@ -235,11 +235,18 @@ for raw in sys.argv[2:]:
         continue
     try:
         conn = sqlite3.connect(str(p), timeout=5.0)
-        rows = conn.execute(
-            'SELECT v.id, v.filepath, v.status, v.modified_at, COUNT(s.id) '
-            'FROM processed_videos v LEFT JOIN scene_embeddings s ON s.video_id = v.id '
-            'GROUP BY v.id ORDER BY v.id DESC'
-        ).fetchall()
+        pv_cols = {r[1] for r in conn.execute('PRAGMA table_info(processed_videos)').fetchall()}
+        if 'scene_count' in pv_cols:
+            rows = conn.execute(
+                "SELECT id, filepath, COALESCE(NULLIF(TRIM(status), ''), 'completed'), modified_at, scene_count "
+                'FROM processed_videos ORDER BY id DESC'
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT v.id, v.filepath, COALESCE(NULLIF(TRIM(v.status), ''), 'completed'), v.modified_at, COUNT(s.id) "
+                'FROM processed_videos v LEFT JOIN scene_embeddings s ON s.video_id = v.id '
+                'GROUP BY v.id ORDER BY v.id DESC'
+            ).fetchall()
         conn.close()
         out[raw] = [{
             'id': r[0],
@@ -255,6 +262,7 @@ print(json.dumps(out, separators=(',', ':')))"#;
 
     let mut std_cmd = std::process::Command::new(py_exe);
     apply_no_window(&mut std_cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut std_cmd);
     apply_ai_env_vars(app, &mut std_cmd);
     std_cmd
         .env("PYTHONUTF8", "1")

@@ -17,7 +17,7 @@ use crate::utils::sidecar::{
 
 use super::packs::{GPU_DECODE_MIN_COMPUTE, PACKS};
 
-/// `Absent` claims there is no GPU; `Unknown` admits the probe could not run
+/// `absent` claims there is no gpu; `unknown` admits the probe could not run
 #[derive(Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum GpuProbe {
@@ -38,39 +38,52 @@ pub struct AiEnvStatus {
     /// "cuda" / "cpu" / null when torch is absent
     pub torch_variant: Option<String>,
     pub torch_version: Option<String>,
-    /// amverge version inside the AI env, and the one the sidecar was built with
+    /// amverge version inside the ai env, and the one the sidecar was built with
     pub env_cli_version: Option<String>,
     pub bundled_cli_version: Option<String>,
     /// positively detected. false also covers "could not tell" - see `gpu_probe`
     pub gpu_available: bool,
     /// "detected" / "absent" / "unknown"
     pub gpu_probe: GpuProbe,
-    /// the GPU can run the CUDA 13 build Nelux needs (Turing or newer)
+    /// the gpu can run the cuda 13 build nelux needs (turing or newer)
     pub gpu_decode_supported: bool,
-    /// Nelux is installed, so this env is on the GPU-decode profile
+    /// nelux is installed, so this env is on the gpu-decode profile
     pub gpu_decode_installed: bool,
     /// `major.minor` of the env's interpreter, null when there is no env
     pub env_python_version: Option<String>,
-    /// the env could not be inspected: pack fields unreliable, GPU fields still good
+    /// the env could not be inspected: pack fields unreliable, gpu fields still good
     pub status_error: Option<String>,
-    /// Apple Silicon MPS needs no special wheel, so this can hold when `gpu_available` doesn't
+    /// apple silicon mps needs no special wheel, so this can hold when `gpu_available` doesn't
     pub mps_available: bool,
-    /// the AI venv: torch and every pack's packages
+    /// the ai venv: torch and every pack's packages
     pub env_size_bytes: u64,
-    /// the standalone Python interpreter uv downloaded for that venv
+    /// the standalone python interpreter uv downloaded for that venv
     pub python_size_bytes: u64,
     /// depth / upscale weights the cli downloads into its own config folder
     pub models_size_bytes: u64,
-    /// Scene Scout's SigLIP 2 checkpoint in the shared Hugging Face cache
+    /// scene scout's siglip 2 checkpoint in the shared hugging face cache
     pub scout_model_size_bytes: u64,
-    /// dev builds run against the CLI checkout's venv and never provision this
+    /// dev builds run against the cli checkout's venv and never provision this
     pub managed: bool,
-    /// active folder where AI runtime/models/HF cache live (or will be placed on first install)
+    /// active folder where ai runtime/models/HF cache live (or will be placed on first install)
     pub ai_root_path: String,
-    /// where AI storage defaults for this install location (e.g. `<install_dir>/ai`)
+    /// where ai storage defaults for this install location (e.g. `<install_dir>/ai`)
     pub ai_default_path: String,
-    /// non-null when the user chose a custom AI location in Settings > Storage
+    /// non-null when the user chose a custom ai location in settings > storage
     pub ai_custom_path: Option<String>,
+    /// auto-recommended torch backend for this machine ("cuda" | "rocm" | "xpu" | "mps" | "cpu")
+    pub recommended_backend: String,
+    /// human-readable detected gpu name when available
+    pub gpu_name: Option<String>,
+}
+
+pub(crate) fn apply_uv_env(cmd: &mut Command, python_dir: &Path, cache_dir: &Path) {
+    cmd.env("UV_PYTHON_INSTALL_DIR", python_dir);
+    cmd.env("UV_CACHE_DIR", cache_dir);
+    cmd.env("UV_PYTHON_PREFERENCE", "only-managed");
+    cmd.env("UV_PYTHON_DOWNLOADS", "automatic");
+    cmd.env("UV_NO_CONFIG", "1");
+    cmd.env("UV_CONCURRENT_DOWNLOADS", "8");
 }
 
 /// interpreters and wheel cache live in app data, so uninstalling leaves nothing behind
@@ -85,19 +98,40 @@ pub(crate) fn uv_command(app: &AppHandle) -> Result<Command, String> {
     let mut cmd = Command::new(uv);
     // below normal priority: unpacking torch pegs every core, and the window must still get cpu first
     crate::utils::process::apply_low_priority(&mut cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut cmd);
     #[cfg(not(windows))]
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    cmd.env("UV_PYTHON_INSTALL_DIR", uv_python_dir(app)?);
-    cmd.env("UV_CACHE_DIR", uv_cache_dir(app)?);
-    cmd.env("UV_PYTHON_PREFERENCE", "only-managed");
-    cmd.env("UV_CONCURRENT_DOWNLOADS", "8");
+    apply_uv_env(&mut cmd, &uv_python_dir(app)?, &uv_cache_dir(app)?);
     Ok(cmd)
 }
 
-/// interpreter to inspect: the AI env, else (dev) the CLI checkout's venv
+/// Verify that `amverge.cli` and `rich.console` are actually importable (catches partial/corrupted
+/// site-packages where `.dist-info` still exists for `uv pip list`).
+pub(crate) fn verify_amverge_import(python: &Path) -> Result<(), String> {
+    let mut cmd = Command::new(python);
+    crate::utils::process::apply_no_window(&mut cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut cmd);
+    let out = cmd
+        .args(["-c", "import rich.console, amverge.cli"])
+        .output()
+        .map_err(|e| format!("Failed to run python import check: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let detail = stderr
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .map(|line| line.trim().to_string())
+        .unwrap_or_else(|| format!("exit code {:?}", out.status.code()));
+    Err(detail)
+}
+
+/// interpreter to inspect: the ai env, else (dev) the cli checkout's venv
 pub(crate) fn status_python(app: &AppHandle) -> Option<PathBuf> {
     if ai_env_ready(app) {
         return ai_env_python(app).ok();
@@ -128,7 +162,7 @@ pub(crate) fn installed_distributions(
         .map_err(|e| format!("Failed to run uv pip list: {e}"))?;
 
     if !output.status.success() {
-        // a venv that can't be listed counts as empty, so the UI offers a reinstall
+        // a venv that can't be listed counts as empty, so the ui offers a reinstall
         return Ok(HashMap::new());
     }
 
@@ -151,9 +185,9 @@ pub(crate) fn installed_distributions(
 /// how much `nvidia-smi` is willing to run for before we give up on it
 const NVIDIA_SMI_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// what one `nvidia-smi -L` attempt told us
+/// what one `nvidia-smi -l` attempt told us
 enum SmiOutcome {
-    /// ran and named at least one GPU
+    /// ran and named at least one gpu
     Listed,
     /// ran cleanly and named none
     Empty,
@@ -163,7 +197,7 @@ enum SmiOutcome {
     Failed(String),
 }
 
-/// PATH first, then the driver's install locations: a GUI process may not inherit PATH
+/// path first, then the driver's install locations: a gui process may not inherit path
 fn nvidia_smi_candidates() -> Vec<PathBuf> {
     #[allow(unused_mut)]
     let mut out = vec![PathBuf::from("nvidia-smi")];
@@ -202,7 +236,7 @@ fn run_nvidia_smi(exe: &Path) -> SmiOutcome {
         Err(e) => return SmiOutcome::Failed(e.to_string()),
     };
 
-    // std has no timeout and a wedged nvidia-smi would hang the call; `-L` output never fills a pipe buffer
+    // std has no timeout and a wedged nvidia-smi would hang the call; `-l` output never fills a pipe buffer
     let start = Instant::now();
     loop {
         match child.try_wait() {
@@ -236,13 +270,13 @@ fn run_nvidia_smi(exe: &Path) -> SmiOutcome {
     }
 }
 
-/// picks the CUDA vs CPU torch wheel, so a wrong answer costs all GPU acceleration
+/// picks the cuda vs cpu torch wheel, so a wrong answer costs all gpu acceleration
 pub(crate) fn nvidia_gpu_probe() -> GpuProbe {
     let mut driver_present = false;
     let mut last_failure = String::new();
 
     for exe in nvidia_smi_candidates() {
-        // a bare name is resolved through PATH; anything else we can check for
+        // a bare name is resolved through path; anything else we can check for
         let on_path = exe.parent().map(|p| p.as_os_str().is_empty()).unwrap_or(true);
         if !on_path && !exe.is_file() {
             continue;
@@ -300,14 +334,14 @@ mod nvidia_probe_tests {
     #[cfg(windows)]
     #[test]
     fn windows_has_absolute_fallbacks() {
-        // the whole point of the fix: PATH alone is not enough
+        // the whole point of the fix: path alone is not enough
         assert!(
             nvidia_smi_candidates().len() > 1,
             "windows must fall back to the driver's install locations"
         );
     }
 
-    /// the fallback that rescues a machine whose PATH lacks nvidia-smi
+    /// the fallback that rescues a machine whose path lacks nvidia-smi
     #[cfg(windows)]
     #[test]
     fn absolute_system32_path_can_be_questioned() {
@@ -325,7 +359,7 @@ mod nvidia_probe_tests {
 
     #[test]
     fn missing_executable_is_not_a_failure() {
-        // NotFound, never Failed: absent is evidence, unrunnable is not
+        // notfound, never failed: absent is evidence, unrunnable is not
         let outcome = run_nvidia_smi(Path::new("amverge-no-such-binary-xyz"));
         assert!(matches!(outcome, SmiOutcome::NotFound));
     }
@@ -364,6 +398,7 @@ fn nvidia_compute_capability() -> Option<f32> {
 pub(crate) fn env_python_version_of(python: &Path) -> Option<String> {
     let mut cmd = Command::new(python);
     apply_no_window(&mut cmd);
+    crate::utils::sidecar::sanitize_python_env(&mut cmd);
     let output = cmd
         .args([
             "-c",
@@ -378,22 +413,334 @@ pub(crate) fn env_python_version_of(python: &Path) -> Option<String> {
     (!version.is_empty()).then_some(version)
 }
 
-/// MPS ships in the ordinary wheel, so the target tells us all we need
+/// mps ships in the ordinary wheel, so the target tells us all we need
 pub(crate) fn mps_available() -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64"))
 }
 
-/// the cli's weights folder for the active AI location
+pub(crate) fn parse_torch_variant(version: &str, mps: bool) -> &'static str {
+    if version.contains("+cu") {
+        "cuda"
+    } else if version.contains("+rocm") {
+        "rocm"
+    } else if version.contains("+xpu") {
+        "xpu"
+    } else if mps && !version.contains("+cpu") {
+        "mps"
+    } else {
+        "cpu"
+    }
+}
+
+pub(crate) fn nvidia_gpu_name() -> Option<String> {
+    for exe in nvidia_smi_candidates() {
+        let on_path = exe.parent().map(|p| p.as_os_str().is_empty()).unwrap_or(true);
+        if !on_path && !exe.is_file() {
+            continue;
+        }
+        let mut cmd = Command::new(&exe);
+        apply_no_window(&mut cmd);
+        let Ok(output) = cmd.arg("-L").output() else { continue };
+        if !output.status.success() {
+            continue;
+        }
+        if let Some(line) = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .find(|l| l.trim_start().starts_with("GPU "))
+        {
+            // "GPU 0: NVIDIA GeForce RTX 4070 (UUID: ...)" -> "NVIDIA GeForce RTX 4070"
+            let after_colon = line.split_once(':').map(|x| x.1).unwrap_or(line);
+            let clean = after_colon
+                .split(" (UUID:")
+                .next()
+                .unwrap_or(after_colon)
+                .trim();
+            if !clean.is_empty() {
+                return Some(clean.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Map an AMD Radeon display adapter description and PCI device ID to a TheRock `device-gfx*` extra.
+/// Returns `None` for non-AMD or unsupported legacy adapters so CPU fallback stays intact.
+pub(crate) fn amd_rocm_gfx_extra_for_adapter(desc: &str, matching_device_id: Option<&str>) -> Option<&'static str> {
+    let lower = desc.trim().to_ascii_lowercase();
+    let is_amd_vendor = matching_device_id
+        .map(|id| id.to_ascii_uppercase().contains("VEN_1002"))
+        .unwrap_or(false);
+    if !is_amd_vendor && !lower.contains("amd") && !lower.contains("radeon") {
+        return None;
+    }
+
+    // Check PCI device IDs first where unambiguous, then marketing names.
+    let dev_upper = matching_device_id.unwrap_or("").to_ascii_uppercase();
+    // RDNA4 (Navi 48 -> gfx1201, Navi 44 -> gfx1200)
+    if lower.contains("9070")
+        || lower.contains("r9700")
+        || lower.contains("r9600")
+        || dev_upper.contains("DEV_7550")
+        || dev_upper.contains("DEV_7551")
+        || dev_upper.contains("DEV_7552")
+    {
+        return Some("device-gfx1201");
+    }
+    if lower.contains("9060") || lower.contains("9050") || dev_upper.contains("DEV_7590") {
+        return Some("device-gfx1200");
+    }
+
+    // RDNA3.5 (Strix Halo / Strix Point / Krackan)
+    if lower.contains("8060s") || lower.contains("8050s") || lower.contains("8040s") {
+        return Some("device-gfx1151");
+    }
+    if lower.contains("890m") || lower.contains("880m") {
+        return Some("device-gfx1150");
+    }
+    if lower.contains("860m") || lower.contains("840m") {
+        return Some("device-gfx1152");
+    }
+    if lower.contains("820m") {
+        return Some("device-gfx1153");
+    }
+
+    // RDNA3 (RX 7000 / PRO W7000 / 700M)
+    if lower.contains("7900") || lower.contains("w7900") || lower.contains("w7800") {
+        return Some("device-gfx1100");
+    }
+    if lower.contains("7800") || lower.contains("7700") || lower.contains("w7700") || lower.contains("v710") {
+        return Some("device-gfx1101");
+    }
+    if lower.contains("7650") || lower.contains("7600") || lower.contains("w7600") || lower.contains("w7500") {
+        return Some("device-gfx1102");
+    }
+    if lower.contains("780m") || lower.contains("760m") || lower.contains("740m") {
+        return Some("device-gfx1103");
+    }
+
+    // RDNA2 (RX 6000 / PRO W6000 / 600M)
+    if lower.contains("6950")
+        || lower.contains("6900")
+        || lower.contains("6800")
+        || lower.contains("w6800")
+        || lower.contains("v620")
+    {
+        return Some("device-gfx1030");
+    }
+    if lower.contains("6750") || lower.contains("6700") {
+        return Some("device-gfx1031");
+    }
+    if lower.contains("6650") || lower.contains("6600") || lower.contains("w6600") {
+        return Some("device-gfx1032");
+    }
+    if lower.contains("6550") || lower.contains("6500") || lower.contains("6400") || lower.contains("6300") {
+        return Some("device-gfx1034");
+    }
+    if lower.contains("680m") || lower.contains("660m") {
+        return Some("device-gfx1035");
+    }
+
+    // RDNA1 (RX 5000)
+    if lower.contains("5700") || lower.contains("5600") {
+        return Some("device-gfx1010");
+    }
+    if lower.contains("5500") || lower.contains("5300") || lower.contains("w5500") {
+        return Some("device-gfx1012");
+    }
+
+    // Fallback for newer/unlisted discrete Radeon RX / PRO workstation boards
+    if lower.contains("radeon rx") || lower.contains("radeon pro") || lower.contains("radeon ai pro") {
+        return Some("device-all");
+    }
+
+    None
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_amd_rocm_probe() -> Option<(String, &'static str)> {
+    let mut cmd = Command::new("reg");
+    apply_no_window(&mut cmd);
+    cmd.args([
+        "query",
+        r"HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}",
+        "/s",
+    ]);
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let mut current_desc: Option<String> = None;
+    let mut current_dev_id: Option<String> = None;
+    let mut best: Option<(bool, String, &'static str)> = None;
+
+    let flush_adapter = |desc: Option<String>,
+                         dev_id: Option<String>,
+                         best: &mut Option<(bool, String, &'static str)>| {
+        let Some(name) = desc else { return };
+        let Some(extra) = amd_rocm_gfx_extra_for_adapter(&name, dev_id.as_deref()) else {
+            return;
+        };
+        let is_discrete = !matches!(
+            extra,
+            "device-gfx1150" | "device-gfx1151" | "device-gfx1152" | "device-gfx1153" | "device-gfx1103" | "device-gfx1035"
+        );
+        match best {
+            None => *best = Some((is_discrete, name, extra)),
+            Some((prev_discrete, _, _)) if is_discrete && !*prev_discrete => {
+                *best = Some((is_discrete, name, extra));
+            }
+            _ => {}
+        }
+    };
+
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("HKEY_") {
+            flush_adapter(current_desc.take(), current_dev_id.take(), &mut best);
+            continue;
+        }
+        if let Some((_, val)) = trimmed.split_once("DriverDesc") {
+            if let Some((_, reg_val)) = val.split_once("REG_SZ") {
+                current_desc = Some(reg_val.trim().to_string());
+            }
+        } else if let Some((_, val)) = trimmed.split_once("MatchingDeviceId") {
+            if let Some((_, reg_val)) = val.split_once("REG_SZ") {
+                current_dev_id = Some(reg_val.trim().to_string());
+            }
+        }
+    }
+    flush_adapter(current_desc, current_dev_id, &mut best);
+
+    best.map(|(_, name, extra)| (name, extra))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn windows_amd_rocm_probe() -> Option<(String, &'static str)> {
+    None
+}
+
+/// AMD ROCm probe: Linux checks `/dev/kfd` + AMD DRM vendor; Windows checks supported Radeon display adapters.
+pub(crate) fn rocm_gpu_probe() -> Option<String> {
+    #[cfg(windows)]
+    {
+        if let Some((name, _)) = windows_amd_rocm_probe() {
+            return Some(name);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if !Path::new("/dev/kfd").exists() {
+            return None;
+        }
+        if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if !name.starts_with("card") || name.contains('-') {
+                    continue;
+                }
+                let vendor_path = entry.path().join("device").join("vendor");
+                if let Ok(vendor) = std::fs::read_to_string(vendor_path) {
+                    if vendor.trim().eq_ignore_ascii_case("0x1002") {
+                        return Some("AMD GPU (ROCm)".to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Intel Arc / Xe XPU probe (Windows display registry / Linux DRM + render node).
+pub(crate) fn intel_xpu_probe() -> Option<String> {
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new("reg");
+        apply_no_window(&mut cmd);
+        cmd.args([
+            "query",
+            r"HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}",
+            "/s",
+            "/v",
+            "DriverDesc",
+        ]);
+        if let Ok(output) = cmd.output() {
+            if output.status.success() {
+                for line in String::from_utf8_lossy(&output.stdout).lines() {
+                    let trimmed = line.trim();
+                    if let Some((_, val)) = trimmed.split_once("REG_SZ") {
+                        let desc = val.trim();
+                        let lower = desc.to_ascii_lowercase();
+                        if lower.contains("intel")
+                            && (lower.contains("arc")
+                                || lower.contains("xe")
+                                || lower.contains("iris")
+                                || lower.contains("graphics"))
+                        {
+                            return Some(desc.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let has_render = std::fs::read_dir("/dev/dri")
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with("renderD"));
+        if has_render {
+            if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if !name.starts_with("card") || name.contains('-') {
+                        continue;
+                    }
+                    let vendor_path = entry.path().join("device").join("vendor");
+                    if let Ok(vendor) = std::fs::read_to_string(vendor_path) {
+                        if vendor.trim().eq_ignore_ascii_case("0x8086") {
+                            return Some("Intel Arc / Xe (XPU)".to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Recommended PyTorch backend for this machine.
+pub(crate) fn detect_recommended_backend() -> (&'static str, GpuProbe, Option<String>) {
+    let nvidia_probe = nvidia_gpu_probe();
+    if nvidia_probe == GpuProbe::Detected {
+        return ("cuda", nvidia_probe, nvidia_gpu_name());
+    }
+    if let Some(name) = rocm_gpu_probe() {
+        return ("rocm", nvidia_probe, Some(name));
+    }
+    if let Some(name) = intel_xpu_probe() {
+        return ("xpu", nvidia_probe, Some(name));
+    }
+    if mps_available() {
+        return ("mps", nvidia_probe, Some("Apple Silicon (MPS)".to_string()));
+    }
+    ("cpu", nvidia_probe, None)
+}
+
+/// the cli's weights folder for the active ai location
 pub(crate) fn cli_models_dir(app: &AppHandle) -> Option<PathBuf> {
     cli_models_dir_for_app(app)
 }
 
-/// where transformers keeps SigLIP 2 for the active AI location
+/// where transformers keeps siglip 2 for the active ai location
 pub(crate) fn scout_model_dir(app: &AppHandle) -> Option<PathBuf> {
     scout_model_dir_for_app(app)
 }
 
-/// total size under `path`; symlinks aren't followed, so HF snapshots aren't counted twice
+/// total size under `path`; symlinks aren't followed, so hf snapshots aren't counted twice
 pub(crate) fn dir_size_bytes(path: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(path) else {
         return 0;
@@ -425,7 +772,7 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
 
     if let Some(python) = status_python(app) {
         env_python_version = env_python_version_of(&python);
-        // reported, not propagated: a `?` here made a broken uv look like a missing GPU
+        // reported, not propagated: a `?` here made a broken uv look like a missing gpu
         match installed_distributions(app, &python) {
             Ok(installed) => {
                 for pack in PACKS {
@@ -436,15 +783,24 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
                     packs.insert(pack.id.to_string(), ok);
                 }
                 torch_version = installed.get("torch").cloned();
-                torch_variant = torch_version.as_ref().map(|v| {
-                    if v.contains("+cu") {
-                        "cuda".to_string()
-                    } else {
-                        "cpu".to_string()
-                    }
-                });
+                let mps = mps_available();
+                torch_variant = torch_version
+                    .as_ref()
+                    .map(|v| parse_torch_variant(v, mps).to_string());
                 env_cli_version = installed.get("amverge").cloned();
                 gpu_decode_installed = installed.contains_key("nelux");
+                if env_cli_version.is_some() {
+                    if let Err(e) = verify_amverge_import(&python) {
+                        console_log("DEPS|status", &format!("corrupted ai env: {e}"));
+                        for installed_flag in packs.values_mut() {
+                            *installed_flag = false;
+                        }
+                        gpu_decode_installed = false;
+                        status_error = Some(format!(
+                            "AI environment is corrupted ({e}). Remove and reinstall the AI environment in Settings > Storage."
+                        ));
+                    }
+                }
             }
             Err(e) => {
                 console_log("DEPS|status", &format!("could not read packages: {e}"));
@@ -458,7 +814,7 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
     } else {
         0
     };
-    // everything else the AI features put on disk, which the old total left out
+    // everything else the ai features put on disk, which the old total left out
     let python_size_bytes = uv_python_dir(app).map(|dir| dir_size_bytes(&dir)).unwrap_or(0);
     let models_size_bytes = cli_models_dir(app).map(|dir| dir_size_bytes(&dir)).unwrap_or(0);
     let scout_model_size_bytes = scout_model_dir(app).map(|dir| dir_size_bytes(&dir)).unwrap_or(0);
@@ -474,7 +830,8 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
         .and_then(|l| l.custom_path)
         .map(|p| p.to_string_lossy().to_string());
 
-    let gpu_probe = nvidia_gpu_probe();
+    let (recommended_backend, gpu_probe, gpu_name) = detect_recommended_backend();
+    let gpu_available = recommended_backend != "cpu";
 
     Ok(AiEnvStatus {
         env_ready,
@@ -484,7 +841,7 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
         torch_version,
         env_cli_version,
         bundled_cli_version: bundled_cli_version(app),
-        gpu_available: gpu_probe == GpuProbe::Detected,
+        gpu_available,
         gpu_probe,
         gpu_decode_supported: nvidia_compute_capability()
             .map(|cap| cap >= GPU_DECODE_MIN_COMPUTE)
@@ -501,6 +858,8 @@ pub(crate) fn compute_status(app: &AppHandle) -> Result<AiEnvStatus, String> {
         ai_root_path,
         ai_default_path,
         ai_custom_path,
+        recommended_backend: recommended_backend.to_string(),
+        gpu_name,
     })
 }
 
@@ -509,7 +868,7 @@ mod disk_usage_tests {
     use super::*;
     use crate::utils::sidecar::{legacy_cli_models_dir, legacy_scout_model_dir};
 
-    /// prints what Settings > Storage would report here; ignored since it reads real user folders
+    /// prints what settings > storage would report here; ignored since it reads real user folders
     #[test]
     #[ignore]
     fn print_disk_usage_on_this_machine() {
@@ -523,5 +882,76 @@ mod disk_usage_tests {
         println!("models       {:.2} GB  {}", gb(dir_size_bytes(&models)), models.display());
         let scout = legacy_scout_model_dir().unwrap();
         println!("scout model  {:.2} GB  {}", gb(dir_size_bytes(&scout)), scout.display());
+    }
+
+    #[test]
+    fn parses_multi_vendor_torch_variants() {
+        assert_eq!(parse_torch_variant("2.11.0+cu128", false), "cuda");
+        assert_eq!(parse_torch_variant("2.14.0+cu130", false), "cuda");
+        assert_eq!(parse_torch_variant("2.6.0+rocm6.2", false), "rocm");
+        assert_eq!(parse_torch_variant("2.15.0+rocm10.2.0", false), "rocm");
+        assert_eq!(parse_torch_variant("2.11.0+xpu", false), "xpu");
+        assert_eq!(parse_torch_variant("2.11.0", true), "mps");
+        assert_eq!(parse_torch_variant("2.11.0+cpu", true), "cpu");
+        assert_eq!(parse_torch_variant("2.11.0", false), "cpu");
+    }
+
+    #[test]
+    fn maps_windows_amd_adapters_to_therock_gfx_extras() {
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 9060 XT", Some("PCI\\VEN_1002&DEV_7590")),
+            Some("device-gfx1200")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 9070 XT", Some("PCI\\VEN_1002&DEV_7550")),
+            Some("device-gfx1201")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 6650 XT", Some("PCI\\VEN_1002&DEV_73EF")),
+            Some("device-gfx1032")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon RX 7900 XTX", Some("PCI\\VEN_1002&DEV_744C")),
+            Some("device-gfx1100")
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("AMD Radeon(TM) Graphics", Some("PCI\\VEN_1002&DEV_164E")),
+            None
+        );
+        assert_eq!(
+            amd_rocm_gfx_extra_for_adapter("NVIDIA GeForce RTX 4070", Some("PCI\\VEN_10DE&DEV_2786")),
+            None
+        );
+    }
+
+    #[test]
+    fn uv_env_enables_automatic_python_downloads_and_isolates_config() {
+        let mut cmd = Command::new("uv");
+        apply_uv_env(
+            &mut cmd,
+            Path::new("/tmp/amverge-python"),
+            Path::new("/tmp/amverge-cache"),
+        );
+        let envs: HashMap<String, Option<String>> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().to_string(),
+                    v.map(|val| val.to_string_lossy().to_string()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            envs.get("UV_PYTHON_PREFERENCE").and_then(|v| v.as_deref()),
+            Some("only-managed")
+        );
+        assert_eq!(
+            envs.get("UV_PYTHON_DOWNLOADS").and_then(|v| v.as_deref()),
+            Some("automatic")
+        );
+        assert_eq!(
+            envs.get("UV_NO_CONFIG").and_then(|v| v.as_deref()),
+            Some("1")
+        );
     }
 }

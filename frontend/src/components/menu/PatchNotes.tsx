@@ -51,7 +51,7 @@ export default function PatchNotes() {
     return sections;
   }, []);
 
-  // Map of full doc markdown content keyed by version name (e.g. "v2.0.1", "v2.0.0", "v1.2.1", "v1.0.0")
+  // map of full doc markdown content keyed by version name (e.g. "v2.0.1", "v2.0.0", "v1.2.1", "v1.0.0")
   const fullDocsByVersion = useMemo<Record<string, { filename: string; content: string }>>(() => {
     const map: Record<string, { filename: string; content: string }> = {};
 
@@ -89,7 +89,7 @@ export default function PatchNotes() {
     if (fullDocsByVersion[normalized]) {
       return fullDocsByVersion[normalized];
     }
-    // fallback prefix match (e.g. "v2.0.0 (Beta)" -> "v2.0.0")
+    // fallback prefix match (e.g. "v2.0.0 (beta)" -> "v2.0.0")
     for (const [key, doc] of Object.entries(fullDocsByVersion)) {
       if (normalized.startsWith(key) || key.startsWith(normalized)) {
         return doc;

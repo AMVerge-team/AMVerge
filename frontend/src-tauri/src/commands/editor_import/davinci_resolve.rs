@@ -1,6 +1,6 @@
 use super::*;
 
-// the Resolve bridge lives in its own python file, readable and patchable on its own
+// the resolve bridge lives in its own python file, readable and patchable on its own
 const IMPORT_SCRIPT_TEMPLATE: &str = include_str!("resolve_import.py");
 
 #[derive(serde::Serialize)]
@@ -9,7 +9,7 @@ pub struct DavinciDetection {
     pub path: Option<String>,
 }
 
-/// whether Resolve is installed; Free and Studio look identical on disk, so Free fails at import with an explicit error
+/// whether resolve is installed
 #[tauri::command]
 pub fn detect_davinci_resolve() -> DavinciDetection {
     match davinci_install_path() {
@@ -24,7 +24,7 @@ pub fn detect_davinci_resolve() -> DavinciDetection {
     }
 }
 
-/// sends clips to Resolve's Media Pool and appends them to the timeline (new one at the clip's rate if none is open)
+/// sends clips to resolve's media pool and appends them to the timeline
 #[tauri::command]
 pub async fn import_clips_to_davinci(
     app: AppHandle,
@@ -52,7 +52,7 @@ fn davinci_install_path() -> Option<PathBuf> {
 
     #[cfg(target_os = "macos")]
     {
-        // the installer uses its own folder; older or manual installs sit in /Applications
+        // the installer uses its own folder; older or manual installs sit in /applications
         [
             "/Applications/DaVinci Resolve/DaVinci Resolve.app",
             "/Applications/DaVinci Resolve.app",
@@ -69,7 +69,7 @@ fn davinci_install_path() -> Option<PathBuf> {
     }
 }
 
-/// Resolve's official scripting env per platform (Windows sets it inline in `run_python_script`)
+/// resolve's official scripting env per platform (windows sets it inline in `run_python_script`)
 #[cfg(not(target_os = "windows"))]
 pub(super) fn apply_resolve_script_env(cmd: &mut std::process::Command) {
     let Some(install) = davinci_install_path() else {
@@ -110,7 +110,7 @@ pub(super) fn apply_resolve_script_env(cmd: &mut std::process::Command) {
     cmd.env("PYTHONPATH", python_path.join(":"));
 }
 
-/// Media Pool only, used by the export-profile editor import path
+/// media pool only, used by the export-profile editor import path
 pub(super) async fn import_into_davinci_resolve(
     app: &AppHandle,
     media_paths: &[String],
@@ -119,7 +119,7 @@ pub(super) async fn import_into_davinci_resolve(
     run_davinci_import(app, media_paths, abort_requested, false).await
 }
 
-/// Media Pool + append to the current or a new timeline, for the selection bar
+/// media pool + append to the current or a new timeline, for the selection bar
 pub(super) async fn import_clips_into_timeline(
     app: &AppHandle,
     media_paths: &[String],

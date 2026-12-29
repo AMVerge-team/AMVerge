@@ -1,4 +1,4 @@
-/* bundled, not google fonts: the built app's csp blocks the external stylesheet, and it works offline; block, never a fallback flash */
+/* bundled, not google fonts: the built app's csp blocks the external stylesheet, and it works offline */
 @font-face {
     font-family: 'Jersey 10';
     font-style: normal;
@@ -52,6 +52,6 @@
 
     /* text that is read rather than glanced at; never follows the user's font choice */
     --ui-font: 'Segoe UI Variable Text', 'Segoe UI', var(--cjk-fallback), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    /* the AMVerge wordmark (navbar, splash); never follows the user's font choice */
+    /* the amverge wordmark (navbar, splash); never follows the user's font choice */
     --logo-font: 'Jersey 10', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }

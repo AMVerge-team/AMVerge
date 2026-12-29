@@ -188,7 +188,7 @@
     "upscale": "Upscale"
   },
   "passTargets": {
-    "title": "Sélectionnez les clips de chaque passe",
+    "title": "Post-Export Passes",
     "mergedHint": "Les clips sélectionnés pour une passe sont fusionnés dans son propre fichier",
     "separateHint": "Chaque clip sélectionné a son propre fichier de sortie pour cette passe",
     "all": "Tous",
@@ -198,7 +198,9 @@
       "upscale": "Upscale activé"
     },
     "disabled": "Désactivée",
-    "export": "Exporter"
+    "export": "Exporter",
+    "modelSettings": "Model settings",
+    "subtitle": "Select the clips you'd like to upscale or apply depth maps to."
   },
   "passes": {
     "title": "Passes après export",

@@ -1,4 +1,4 @@
-// tiny markup for event descriptions (bold, three sizes), parsed to data and rendered as React, so bad tags are just text
+// tiny markup for event descriptions (bold, three sizes), parsed to data and rendered as react, so bad tags are just text
 
 export type TextSize = "sm" | "md" | "lg";
 
@@ -16,7 +16,7 @@ export type RichLine = RichSpan[];
 
 const TOKEN = /\*\*|\[size=(sm|md|lg)\]|\[\/size\]/g;
 
-/** parses the markup into lines of styled spans; unclosed markers run to the end so a half-typed description renders */
+/** parses the markup into lines of styled spans */
 export function parseRichText(source: string): RichLine[] {
   const spans: RichSpan[] = [];
 
@@ -120,7 +120,7 @@ function expandOverMarkers(
   return [from, to];
 }
 
-/** sets the selection's size, replacing any existing size; with nothing selected it retags the enclosing block */
+/** sets the selection's size, replacing any existing size */
 export function applySize(
   value: string,
   selectionStart: number,
@@ -173,7 +173,7 @@ export function applyBold(value: string, selectionStart: number, selectionEnd: n
   const selected = value.slice(start, end);
   const after = value.slice(end);
 
-  // same guard as applySize: never leave an empty `****` behind
+  // same guard as applysize: never leave an empty `****` behind
   if (!selected) {
     return { value, selectionStart, selectionEnd };
   }

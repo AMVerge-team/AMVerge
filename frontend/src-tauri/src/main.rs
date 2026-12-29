@@ -6,18 +6,54 @@ mod state;
 mod utils;
 
 use state::{
-    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, DiscordRPCState, EditorImportAbortState,
-    ExportAbortState, PreviewProxyLocks, PreviewTranscodeSlots, WebpFingerprintCache,
+    ActiveCharacterScan, ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar,
+    AiComputeDeviceState, DiscordRPCState, EditorImportAbortState, ExportAbortState,
+    PreviewProxyLocks, PreviewTranscodeSlots, WebpFingerprintCache,
 };
 use utils::process::kill_process_tree;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
 
+#[cfg(target_os = "linux")]
+fn sanitize_appimage_python_env() {
+    let Ok(appdir_os) = std::env::var("APPDIR") else {
+        return;
+    };
+    let appdir = appdir_os.trim();
+    if appdir.is_empty() {
+        return;
+    }
+
+    // AppImage's AppRun exports PYTHONHOME/PYTHONPATH pointing into the read-only mount,
+    // which crashes AMVerge's managed Python 3.12 runtime during Py_Initialize (missing `encodings`).
+    // Keep LD_LIBRARY_PATH untouched on the main process so WebKitGTK retains bundled libraries.
+    if let Ok(python_home) = std::env::var("PYTHONHOME") {
+        if utils::sidecar::strip_prefixed_env_entries(&python_home, appdir, ':').is_none() {
+            unsafe {
+                std::env::remove_var("PYTHONHOME");
+            }
+        }
+    }
+
+    if let Ok(python_path) = std::env::var("PYTHONPATH") {
+        match utils::sidecar::strip_prefixed_env_entries(&python_path, appdir, ':') {
+            Some(cleaned) => unsafe {
+                std::env::set_var("PYTHONPATH", cleaned);
+            },
+            None => unsafe {
+                std::env::remove_var("PYTHONPATH");
+            },
+        }
+    }
+}
+
 fn main() {
     #[cfg(target_os = "linux")]
     {
-        // On Linux (especially inside VMs or setups with Mesa Zink / NVIDIA), WebKitGTK's
-        // DMA-BUF renderer conflicts with video playback and causes crashes/error_code=4.
+        sanitize_appimage_python_env();
+
+        // on linux (especially inside vms or setups with mesa zink / nvidia), webkitgtk's
+        // dma-buf renderer conflicts with video playback and causes crashes/error_code=4
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
             unsafe {
                 std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
@@ -40,13 +76,18 @@ fn main() {
         .manage(ExportAbortState::default())
         .manage(ActiveFfmpegPids::default())
         .manage(ActiveResume::default())
+        .manage(ActiveCharacterScan::default())
         .manage(ActiveInstall::default())
+        .manage(AiComputeDeviceState::default())
         .manage(commands::auth::DiscordAuthState::default())
         .manage(crate::commands::scene_scout::SceneScoutWorkerState::default())
         .manage(crate::commands::scene_scout::ActiveScoutIndex::default())
         .invoke_handler(tauri::generate_handler![
             commands::bug_report::submit_bug_report,
+            commands::bug_report::submit_crash_report,
+            commands::bug_report::take_pending_rust_panic,
             commands::github::fetch_github_contributors,
+            commands::github::fetch_translation_credits,
             commands::auth::begin_discord_login,
             commands::auth::cancel_discord_login,
             commands::auth::discord_session,
@@ -63,6 +104,8 @@ fn main() {
             commands::events::acknowledge_event_approval,
             commands::system_specs::detect_pc_specs,
             commands::deps::ai_env_status,
+            commands::deps::list_ai_compute_devices,
+            commands::deps::set_ai_compute_device,
             commands::deps::install_ai_pack,
             commands::deps::abort_ai_install,
             commands::deps::uninstall_ai_pack,
@@ -76,7 +119,13 @@ fn main() {
             commands::scenes::detect_scenes,
             commands::scenes::load_episode_manifest,
             commands::scenes::abort_detect_scenes,
+            commands::plain_import::list_plain_import_videos,
+            commands::plain_import::plain_import_target_dir,
+            commands::plain_import::import_plain_videos,
+            commands::plain_import::abort_plain_import,
             commands::export::export_clips,
+            commands::export::export_audio_clip,
+            commands::export::export_vocals_clip,
             commands::export::run_export_pass,
             commands::export::abort_export,
             commands::export::delete_export_intermediates,
@@ -102,6 +151,7 @@ fn main() {
             commands::extension_sync::read_extension_sync_theme,
             commands::extension_sync::list_extension_sync_episodes,
             commands::extension_sync::clear_extension_sync,
+            commands::editor_import::send_scene_to_after_effects,
             commands::editor_import::import_media_to_editor,
             commands::editor_import::abort_editor_import,
             commands::editor_import::davinci_resolve::detect_davinci_resolve,
@@ -112,6 +162,11 @@ fn main() {
             commands::preview::hover_preview_error,
             commands::preview::ensure_preview_proxy,
             commands::preview::ensure_merged_preview,
+            commands::preview::detect_skip_ranges,
+            commands::preview::ensure_merged_range_preview,
+            commands::preview::generate_clip_filmstrip,
+            commands::preview::extract_clip_thumbnail,
+            commands::preview::export_video_frame,
             commands::preview::ensure_scene_range_preview,
             commands::preview::generate_scene_webp,
             commands::preview::generate_scene_webp_batch,
@@ -125,6 +180,14 @@ fn main() {
             commands::scenepacks::save_scenepack_thumbnail,
             commands::scenepacks::delete_scenepack_storage,
             commands::scenepacks::clear_scenepacks_storage,
+            commands::characters::scan_episode_characters,
+            commands::characters::abort_character_scan,
+            commands::characters::list_episode_characters,
+            commands::characters::merge_characters,
+            commands::characters::delete_characters,
+            commands::characters::rename_character,
+            commands::characters::suggest_character_names,
+            commands::characters::auto_name_characters,
             commands::settings::save_background_image,
             commands::settings::crop_and_save_image,
             commands::settings::crop_and_save_profile_icon,
@@ -138,7 +201,9 @@ fn main() {
             commands::migration::v1_migration_source,
             commands::migration::import_v1_files,
             commands::scene_scout::scout_list_databases,
+            commands::scene_scout::scout_default_dir,
             commands::scene_scout::scout_database_info,
+            commands::scene_scout::scout_validate_database,
             commands::scene_scout::scout_open_database,
             commands::scene_scout::scout_create_database,
             commands::scene_scout::scout_delete_database,
@@ -147,11 +212,25 @@ fn main() {
             commands::scene_scout::scout_delete_video,
             commands::scene_scout::scout_status,
             commands::scene_scout::scout_search,
+            commands::scene_scout::scout_save_temp_query_image,
             commands::scene_scout::scout_add_video,
             commands::scene_scout::abort_scout_index,
             commands::scene_scout::scout_unload_model,
+            commands::scene_scout::scout_prewarm,
             commands::scene_scout::extract_scout_thumbnail_memory,
             commands::scene_scout::scout_generate_thumbnails,
+            commands::scene_scout::scout_relink_database,
+            commands::scene_scout::scout_upgrade_database,
+            commands::scene_scout::scout_queue_list,
+            commands::scene_scout::scout_queue_enqueue,
+            commands::scene_scout::scout_queue_remove,
+            commands::scene_scout::scout_queue_clear,
+            commands::scene_scout::scout_queue_update_detector,
+            commands::scene_scout::scout_queue_reorder,
+            commands::scene_scout::scout_queue_retry_failed,
+            commands::scene_scout::scout_queue_claim_next,
+            commands::scene_scout::scout_queue_mark_item,
+            commands::scene_scout::scout_queue_reset_stale,
             commands::settings::get_default_episodes_dir,
             commands::discord::start_discord_rpc,
             commands::discord::update_discord_rpc,
@@ -160,6 +239,7 @@ fn main() {
             commands::discord::discord_rpc_app_info,
         ])
         .setup(|app| {
+            commands::bug_report::init_rust_panic_hook(app.handle());
             // the preview cache only grows while the app runs, so it is brought under its cap on launch
             commands::preview::cache::prune_in_background(app.handle());
             commands::migration::remove_v1_data_in_background(app.handle());
@@ -207,20 +287,25 @@ fn kill_all_child_processes(app: &tauri::AppHandle) {
     pids.extend(drain_pids(&app.state::<ActiveFfmpegPids>().pids));
     pids.extend(drain_pids(&resume.pids));
 
-    // Python sidecar (scene detection) process group
+    // python sidecar (scene detection) process group
     pids.extend(app.state::<ActiveSidecar>().take_pids(None));
 
     // an in-flight dependency install (uv + its download children)
     pids.extend(take_pid(&app.state::<ActiveInstall>().pid));
 
+    // an in-flight anime character scan
+    let char_scan = app.state::<ActiveCharacterScan>();
+    char_scan.cancel_requested.store(true, Ordering::SeqCst);
+    pids.extend(take_pid(&char_scan.pid));
+
     for pid in pids {
         let _ = kill_process_tree(pid);
     }
 
-    // clear the presence first so no ghost "playing AMVerge" stays on the profile
+    // clear the presence first so no ghost "playing amverge" stays on the profile
     commands::discord::shutdown(app);
 
-    // kill active Scene Scout daemon worker
+    // kill active scene scout daemon worker
     let scout_worker = app.state::<crate::commands::scene_scout::SceneScoutWorkerState>();
     if let Ok(mut guard) = scout_worker.inner.try_lock() {
         if let Some(mut session) = guard.take() {

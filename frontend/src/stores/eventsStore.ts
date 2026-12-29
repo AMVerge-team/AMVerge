@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { logScopedError } from "../utils/errorHandling";
 import { persist } from "zustand/middleware";
 import { open } from "@tauri-apps/plugin-shell";
 
@@ -26,8 +27,8 @@ import type {
 import { hasEnded } from "../components/events/format";
 import { listedHyettaEvents } from "../components/events/hyetta";
 
-// not persisted: events are server state and the Discord session lives in the OS credential store
-/** Which slice of the catalogue the grid is showing */
+// not persisted: events are server state and the discord session lives in the os credential store
+/** which slice of the catalogue the grid is showing */
 export type EventFilter = "all" | "mine" | "hc" | "ec";
 
 export type EventSort = "date-asc" | "date-desc" | "prize-desc" | "prize-asc";
@@ -44,11 +45,17 @@ export type EventsState = {
   search: string;
   filter: EventFilter;
   sort: EventSort;
+  /** grid cards vs compact horizontal list rows; persisted */
+  viewMode: "grid" | "list";
+  /** only show events that list a prize pool */
+  prizeOnly: boolean;
+  /** user-bookmarked event ids; persisted */
+  savedEventIds: string[];
 
   /** event shown in the detail view, by id */
   detailId: string | null;
   hostFormOpen: boolean;
-  /** Set while the host form is editing one of the user's own events */
+  /** set while the host form is editing one of the user's own events */
   editingId: string | null;
 
   profile: DiscordProfile | null;
@@ -59,7 +66,7 @@ export type EventsState = {
   seenEventIds: string[];
   /** false until the first successful load establishes the baseline */
   hasSeededSeenEvents: boolean;
-  /** ids flagged NEW! this visit; not persisted, so the flags clear next visit */
+  /** ids flagged new! this visit; not persisted, so the flags clear next visit */
   highlightedEventIds: string[];
   /** when the host may submit again, from server seconds plus the local clock, so skew can't break it */
   submitCooldownUntil: number | null;
@@ -75,6 +82,9 @@ export type EventsStore = EventsState & {
   setSearch: (search: string) => void;
   setFilter: (filter: EventFilter) => void;
   setSort: (sort: EventSort) => void;
+  setViewMode: (viewMode: "grid" | "list") => void;
+  setPrizeOnly: (prizeOnly: boolean) => void;
+  toggleSavedEvent: (id: string) => void;
   loadEvents: () => Promise<void>;
   refreshEvents: () => Promise<void>;
   loadHyetta: () => Promise<void>;
@@ -94,7 +104,7 @@ export type EventsStore = EventsState & {
   dismissBanNotice: () => void;
   dismissApprovalNotice: () => void;
   markEventsSeen: () => void;
-  /** drops this visit's NEW! flags when leaving Events */
+  /** drops this visit's new! flags when leaving events */
   clearEventHighlights: () => void;
   /** starts the countdown from a server-supplied number of seconds */
   startSubmitCooldown: (seconds: number) => void;
@@ -133,6 +143,9 @@ const INITIAL_STATE: EventsState = {
   search: "",
   filter: "all",
   sort: "date-asc",
+  viewMode: "grid",
+  prizeOnly: false,
+  savedEventIds: [],
   detailId: null,
   hostFormOpen: false,
   editingId: null,
@@ -156,6 +169,17 @@ export const useEventsStore = create<EventsStore>()(
   setSearch: (search) => set({ search }),
   setFilter: (filter) => set({ filter }),
   setSort: (sort) => set({ sort }),
+  setViewMode: (viewMode) => set({ viewMode }),
+  setPrizeOnly: (prizeOnly) => set({ prizeOnly }),
+  toggleSavedEvent: (id) =>
+    set((state) => {
+      const exists = state.savedEventIds.includes(id);
+      return {
+        savedEventIds: exists
+          ? state.savedEventIds.filter((item) => item !== id)
+          : [...state.savedEventIds, id],
+      };
+    }),
   setNotificationsMuted: (notificationsMuted) => set({ notificationsMuted }),
 
   /** background refresh: same fetch, but never touches `loading` or `error`,
@@ -294,7 +318,9 @@ export const useEventsStore = create<EventsStore>()(
     set({ submitCooldownUntil: seconds > 0 ? Date.now() + seconds * 1000 : null }),
   closeHostForm: () => {
     if (useEventsStore.getState().loginPending) {
-      void cancelDiscordLogin().catch(() => {});
+      void cancelDiscordLogin().catch((err) =>
+        logScopedError("eventsStore.ts:cancelDiscordLogin", err, { level: "warn" })
+      );
     }
     set({ hostFormOpen: false, editingId: null, loginPending: false });
   },
@@ -351,7 +377,11 @@ export const useEventsStore = create<EventsStore>()(
       banNoticeOpen: false,
       ban: ban ? { ...ban, noticeSeen: true } : null,
     });
-    if (ban && !ban.noticeSeen) void acknowledgeBanNotice().catch(() => {});
+    if (ban && !ban.noticeSeen) {
+      void acknowledgeBanNotice().catch((err) =>
+        logScopedError("eventsStore.ts:acknowledgeBanNotice", err, { level: "warn" })
+      );
+    }
   },
 
   /** marks unseen denials seen, locally first so the notice can't reappear mid-request */
@@ -368,7 +398,9 @@ export const useEventsStore = create<EventsStore>()(
     });
 
     for (const event of unseen) {
-      void acknowledgeEventDenial(event.id).catch(() => {});
+      void acknowledgeEventDenial(event.id).catch((err) =>
+        logScopedError("eventsStore.ts:acknowledgeEventDenial", err, { level: "warn", context: { eventId: event.id } })
+      );
     }
   },
 
@@ -386,11 +418,13 @@ export const useEventsStore = create<EventsStore>()(
     });
 
     for (const event of unseen) {
-      void acknowledgeEventApproval(event.id).catch(() => {});
+      void acknowledgeEventApproval(event.id).catch((err) =>
+        logScopedError("eventsStore.ts:acknowledgeEventApproval", err, { level: "warn", context: { eventId: event.id } })
+      );
     }
   },
 
-  /** on opening Events: new ones are highlighted this visit and recorded as seen, clearing the badge */
+  /** on opening events: new ones are highlighted this visit and recorded as seen, clearing the badge */
   markEventsSeen: () => {
     const visible = visibleEventIds(get());
     const seen = new Set(get().seenEventIds);
@@ -416,9 +450,11 @@ export const useEventsStore = create<EventsStore>()(
       partialize: (state) => ({
         seenEventIds: state.seenEventIds,
         hasSeededSeenEvents: state.hasSeededSeenEvents,
-        // an absolute deadline, so the button is grey on first paint; loadMine still overwrites it
+        // an absolute deadline, so the button is grey on first paint; loadmine still overwrites it
         submitCooldownUntil: state.submitCooldownUntil,
         notificationsMuted: state.notificationsMuted,
+        viewMode: state.viewMode,
+        savedEventIds: state.savedEventIds,
       }),
     }
   )

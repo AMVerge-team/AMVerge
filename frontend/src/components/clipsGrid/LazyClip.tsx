@@ -6,12 +6,18 @@ import { LazyClipProps } from "./types.ts";
 import type { ClipItem } from "../../types/domain.ts";
 import { DownloadButton } from "./DownloadButton.tsx";
 import Tooltip from "../common/Tooltip.tsx";
+import LoadingSpinner from "../common/LoadingSpinner.tsx";
 import { useWebpPreview } from "./useWebpPreview.ts";
 import { useClipStagger } from "./useClipStagger.ts";
 import { useClipVideoSource } from "./useClipVideoSource.ts";
 import { useClipVideoElement } from "./useClipVideoElement.ts";
 import { useDownloadTone } from "./useDownloadTone.ts";
-import { formatClipDuration, formatClipTime, formatClipTimeframe, formatScoreWithConfidence } from "./clipFormat.ts";
+import {
+  formatClipDuration,
+  formatClipTime,
+  formatClipTimeframe,
+  formatScoreWithConfidence,
+} from "./clipFormat.ts";
 import { imageThumbnail, mediaSrcVersioned } from "../../utils/mediaSrc.ts";
 import { useAppStateStore } from "../../stores/appStore.ts";
 import { selectOverlayOpen, useUIStateStore } from "../../stores/UIStore.ts";
@@ -20,11 +26,28 @@ import { useScenePreviewStore } from "../../stores/scenePreviewStore.ts";
 import { useContextMenuStore } from "../../stores/contextMenuStore.ts";
 import { AddToScenepackModal } from "./AddToScenepackModal.tsx";
 import { ScenepackPickerMenu } from "./ScenepackPickerMenu.tsx";
+import { clipExportSpecs, singleClipBaseName } from "../../features/export/clipSpecs";
+import { exportAudioDialog } from "../../utils/exportAudio";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { removeClipsFromScenepack } from "../../utils/scenepackStorage.ts";
 import { canFindFlowFrom, describeMotion, flowSourceForClip } from "../../features/sceneScout/motion.ts";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore.ts";
+import { useMergeModeStore } from "../../stores/mergeModeStore.ts";
+import {
+  isMergedClip,
+  mergeClipsInList,
+  mergedDurationSec,
+  mergedSceneLabel,
+  syncEpisodeClips,
+  unmergeClipInList,
+} from "../../features/clips/mergeClips.ts";
+import {
+  isSplitClip,
+  isTrimmedClip,
+  resetTrimInList,
+  restoreSplitGroupInList,
+} from "../../features/clips/splitTrimClips.ts";
 import { isGridScrolling, whenGridScrollSettles } from "./gridScroll.ts";
 import { scheduleIdle } from "../../utils/idle.ts";
 
@@ -71,7 +94,7 @@ export const LazyClip = memo(function LazyClip({
   const playbackVolume = useGeneralSettingsStore((s) => s.playbackVolume);
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
-  const gridPreviewSpeed = useThemeSettingsStore((s) => s.gridPreviewSpeed ?? 1);
+  const playbackSpeed = useGeneralSettingsStore((s) => s.playbackSpeed ?? 1);
   const showDownloadButton = useThemeSettingsStore((s) => s.showDownloadButton);
   const showClipTimestamps = useThemeSettingsStore((s) => s.showClipTimestamps);
   const showClipEndTime = useThemeSettingsStore((s) => s.showClipEndTime ?? true);
@@ -87,7 +110,7 @@ export const LazyClip = memo(function LazyClip({
     if (!active) setIsHovered(false);
   }, [active]);
   const isHovered = hovered && !settingsOpen && active;
-  // when this tile is actively playing inside VideoPlayer, mute hover audio so two players never echo
+  // when this tile is actively playing inside videoplayer, mute hover audio so two players never echo
   const hoverAudioActive =
     isHovered && audioPlaybackHover && !(isFocused && !previewCollapsed && active);
   const [showScenepackModal, setShowScenepackModal] = useState(false);
@@ -121,12 +144,14 @@ export const LazyClip = memo(function LazyClip({
     clip.startSec !== undefined &&
     clip.endSec !== undefined &&
     clip.endSec > clip.startSec;
-  const isVideoPlayable = (isVideoMode || isUncutScene) && clip.clipMode !== "failed";
-  const usesRangePreview = isUncutScene;
+  const clipIsMergedEarly = isMergedClip(clip);
+  const isVideoPlayable = (isVideoMode || isUncutScene || clipIsMergedEarly) && clip.clipMode !== "failed";
+  const usesRangePreview = isUncutScene || clipIsMergedEarly;
   const isProcessing =
     clip.originalName === "Merging..." ||
     clip.originalName === "Splitting..." ||
     clip.originalName === "Adding...";
+  const isAdding = clip.originalName === "Adding...";
   // the placeholder name is a marker value; only its display is translated
   const processingLabel =
     clip.originalName === "Merging..."
@@ -171,10 +196,13 @@ export const LazyClip = memo(function LazyClip({
     rangeEnd: usesRangePreview ? clip.endSec : undefined,
   });
 
-  // Play a short range preview for uncut scenes. Only hover may fall back to the full source.
-  const seekIntoSource = isUncutScene && !source.rangeProxySrc;
+  // play a short range preview for uncut scenes. only hover may fall back to the full source.
+  const hasMaterializedTrim =
+    Boolean(clip.clipPath) &&
+    (typeof clip.trimStartSec === "number" || typeof clip.trimEndSec === "number");
+  const seekIntoSource = (isUncutScene && !source.rangeProxySrc) || hasMaterializedTrim;
 
-  // mount on hover or preview-all only, so live decoders stay bounded; wait for a needed proxy or the clip renders black
+  // mount on hover or preview-all only, so live decoders stay bounded
   const shouldMountVideo =
     active &&
     isVideoPlayable &&
@@ -186,7 +214,7 @@ export const LazyClip = memo(function LazyClip({
   // one source of truth for the src, shared with the media-release effect
   const rawVideoPath = source.rangeProxySrc ?? source.videoProxySrc ?? clip.clipPath ?? clip.src;
   const videoSrcUrl = shouldMountVideo
-    ? `${convertFileSrc(rawVideoPath)}?v=${importToken}`
+    ? mediaSrcVersioned(rawVideoPath, importToken)
     : null;
 
   const video = useClipVideoElement({
@@ -203,20 +231,20 @@ export const LazyClip = memo(function LazyClip({
     videoIsHEVC,
     audioPlaybackHover: hoverAudioActive,
     playbackVolume,
-    gridPreviewSpeed,
+    gridPreviewSpeed: playbackSpeed,
     resetKey,
     videoRef,
     setEffectiveSrc: source.setEffectiveSrc,
     ensurePreviewProxyPath: source.ensurePreviewProxyPath,
     proxyInFlightRef: source.proxyInFlightRef,
     restartPlayback: source.restartPlayback,
-    startTime: seekIntoSource ? clip.startSec : undefined,
-    endTime: seekIntoSource ? clip.endSec : undefined,
+    startTime: hasMaterializedTrim ? clip.trimStartSec : seekIntoSource ? clip.startSec : undefined,
+    endTime: hasMaterializedTrim ? clip.trimEndSec : seekIntoSource ? clip.endSec : undefined,
   });
 
   const { tone: downloadTone, sample: sampleDownloadTone } = useDownloadTone();
 
-  // all thumbnail and animated-WebP state lives in this hook
+  // all thumbnail and animated-webp state lives in this hook
   const webp = useWebpPreview({
     clip,
     index,
@@ -245,7 +273,7 @@ export const LazyClip = memo(function LazyClip({
     ? clip.thumbnailReady === false || videoThumbFailed
     : clip.thumbnailReady === false || !webp.thumbnailLoaded || webp.thumbnailFailed;
 
-  // Preload thumbnails near the viewport without granting playback there.
+  // preload thumbnails near the viewport without granting playback there
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
@@ -281,7 +309,7 @@ export const LazyClip = memo(function LazyClip({
     if (img?.complete) sampleDownloadTone(img);
   }, [webp.displayThumbnailPath, importToken, showDownloadButton, sampleDownloadTone]);
 
-  // a cached image can finish before onLoad attaches, so the complete case is caught when the ref attaches
+  // a cached image can finish before onload attaches, so the complete case is caught when the ref attaches
   const setThumbnailEl = useCallback(
     (el: HTMLImageElement | null) => {
       thumbnailRef.current = el;
@@ -311,7 +339,7 @@ export const LazyClip = memo(function LazyClip({
   );
 
   const beginHover = () => {
-    // the IntersectionObserver can lag a tick; hovering must mount immediately
+    // the intersectionobserver can lag a tick; hovering must mount immediately
     setIsVisible(true);
     setIsHovered(true);
     setControlsMounted(true);
@@ -323,7 +351,7 @@ export const LazyClip = memo(function LazyClip({
   };
 
   const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    // adding to a pack is a right-click on home; the Scenepacks page has its own menu
+    // adding to a pack is a right-click on home; the scenepacks page has its own menu
     if (activePage === "home" && scenepacksEnabled) {
       e.preventDefault();
       e.stopPropagation();
@@ -345,10 +373,20 @@ export const LazyClip = memo(function LazyClip({
   };
 
   const isScout = activePage === "sceneScout";
+  const mergeActive = useMergeModeStore((s) => activePage === "home" && s.active);
+  const mergeOrderPos = useMergeModeStore((s) =>
+    activePage === "home" && s.active ? s.order.indexOf(clip.id) + 1 : 0
+  );
+  const isJustMerged = useMergeModeStore((s) => s.justMergedId === clip.id);
+  const clipIsMerged = isMergedClip(clip);
+  const mergedCount = clip.mergedClips?.length ?? clip.mergedSrcs?.length ?? 0;
+  const mergedDur = clipIsMerged ? mergedDurationSec(clip) : null;
   const durationLabel = showClipDuration && (activePage === "home" || isScout)
-    ? formatClipDuration(clip.startSec, clip.endSec)
+    ? mergedDur !== null
+      ? formatClipDuration(0, mergedDur)
+      : formatClipDuration(clip.startSec, clip.endSec)
     : null;
-  const startTimeLabel = showClipTimestamps ? formatClipTime(clip.startSec) : null;
+  const startTimeLabel = !clipIsMerged && showClipTimestamps ? formatClipTime(clip.startSec) : null;
   const endTimeLabel = startTimeLabel && showClipEndTime &&
     clip.startSec !== undefined && clip.endSec !== undefined && clip.endSec > clip.startSec
     ? formatClipTime(clip.endSec)
@@ -357,18 +395,25 @@ export const LazyClip = memo(function LazyClip({
     ? [
         clip.originalName,
         t("clip.tooltip.timeframe", { timeframe: formatClipTimeframe(clip.startSec, clip.endSec, true) }),
-        clip.score !== undefined ? formatScoreWithConfidence(clip.score) : null,
+        clip.score !== undefined
+          ? formatScoreWithConfidence(clip.score, clip.scoreKind, {
+              textScore: clip.textScore,
+              imageScore: clip.imageScore,
+            })
+          : null,
         clip.motion ? t("clip.tooltip.starts", { motion: describeMotion(clip.motion.start) }) : null,
         clip.motion ? t("clip.tooltip.ends", { motion: describeMotion(clip.motion.end) }) : null,
       ]
         .filter(Boolean)
         .join("\n")
-    : undefined;
+    : clipIsMerged
+      ? `Merged ×${mergedCount} (${mergedSceneLabel(clip)})`
+      : undefined;
 
   return (
     <div
       ref={wrapperRef}
-      className={`clip-wrapper ${isFocused ? "focused" : ""} ${isSelected ? "selected" : ""} ${dragOver ? "scenepack-drag-over" : ""} ${appearDelayMs !== null ? "clip-appear" : ""}`}
+      className={`clip-wrapper ${isFocused ? "focused" : ""} ${isSelected || mergeOrderPos > 0 ? "selected" : ""} ${mergeActive ? "merge-mode-tile" : ""} ${isJustMerged ? "clip-just-merged" : ""} ${dragOver ? "scenepack-drag-over" : ""} ${appearDelayMs !== null ? "clip-appear" : ""}`}
       style={appearDelayMs !== null ? { ["--appear-delay" as any]: `${appearDelayMs}ms` } : undefined}
       title={scoutTooltip}
       onClick={handleClick}
@@ -417,16 +462,38 @@ export const LazyClip = memo(function LazyClip({
         video.resetOnLeave();
       }}
     >
-      {(controlsMounted || isSelected) && (
-        <Tooltip content={isSelected ? t("clip.deselect") : t("clip.select")}>
+      {(controlsMounted || isSelected || mergeActive) && (
+        <Tooltip
+          content={
+            mergeActive
+              ? mergeOrderPos > 0
+                ? `Merge position #${mergeOrderPos} (click to remove)`
+                : "Add to merge order"
+              : isSelected
+                ? t("clip.deselect")
+                : t("clip.select")
+          }
+        >
           <button
-            className={`clip-selected ${isSelected ? "active" : ""}`}
+            className={`clip-selected ${isSelected || mergeOrderPos > 0 ? "active" : ""} ${mergeOrderPos > 0 ? "merge-order-badge" : ""}`}
             onClick={(e) => onToggleSelection(clip.id, e)}
             aria-label={isSelected ? t("clip.deselect") : t("clip.select")}
           >
-            {isSelected ? <FaCheck /> : <FaPlus />}
+            {mergeActive ? (mergeOrderPos > 0 ? <span>{mergeOrderPos}</span> : <FaPlus />) : isSelected ? <FaCheck /> : <FaPlus />}
           </button>
         </Tooltip>
+      )}
+
+      {clipIsMerged && (
+        <div className="clip-merged-badge" title={`Merged scenes ${mergedSceneLabel(clip)}`}>
+          Merged ×{mergedCount}
+        </div>
+      )}
+
+      {!clipIsMerged && (isTrimmedClip(clip) || isSplitClip(clip)) && (
+        <div className="clip-merged-badge">
+          {isTrimmedClip(clip) ? "Trimmed" : "Split"}
+        </div>
       )}
 
       {videoClipPending ? (
@@ -517,7 +584,11 @@ export const LazyClip = memo(function LazyClip({
 
           {isProcessing && (
             <div className="clip-status-overlay">
-              <span className="status-text">{processingLabel}</span>
+              {isAdding ? (
+                <LoadingSpinner label={t("clip.status.adding")} />
+              ) : (
+                <span className="status-text">{processingLabel}</span>
+              )}
             </div>
           )}
 
@@ -552,6 +623,100 @@ export const LazyClip = memo(function LazyClip({
                   ? () => {
                       const source = flowSourceForClip(clip);
                       if (source) void useSceneScoutStore.getState().startFlowSearch(source, { pick: true });
+                    }
+                  : undefined
+              }
+              onExportAudio={() => {
+                const spec = clipExportSpecs(clip)[0];
+                if (!spec) return;
+                void exportAudioDialog(
+                  spec.input,
+                  spec.start_sec,
+                  spec.end_sec,
+                  false,
+                  singleClipBaseName(clip)
+                );
+              }}
+              onExportVocals={() => {
+                const spec = clipExportSpecs(clip)[0];
+                if (!spec) return;
+                void exportAudioDialog(
+                  spec.input,
+                  spec.start_sec,
+                  spec.end_sec,
+                  true,
+                  singleClipBaseName(clip)
+                );
+              }}
+              onMergeClips={
+                activePage === "home" && scenepackTargets.length >= 2
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = mergeClipsInList(
+                        state.clips,
+                        scenepackTargets.map((c) => c.id),
+                      );
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setSelectedClips(new Set());
+                      state.setFocusedClip(res.unified.src);
+                      state.setFocusedClipId(res.unified.id);
+                      useMergeModeStore.getState().setJustMergedId(res.unified.id);
+                      window.setTimeout(() => {
+                        if (useMergeModeStore.getState().justMergedId === res.unified.id) {
+                          useMergeModeStore.getState().setJustMergedId(null);
+                        }
+                      }, 450);
+                    }
+                  : undefined
+              }
+              onEnterMergeMode={
+                activePage === "home"
+                  ? () => {
+                      const ids = scenepackTargets.map((c) => c.id);
+                      useAppStateStore.getState().setSelectedClips(new Set());
+                      useMergeModeStore.getState().enter(ids);
+                    }
+                  : undefined
+              }
+              onUnmergeClip={
+                activePage === "home" && scenepackTargets.length === 1 && clipIsMerged
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = unmergeClipInList(state.clips, clip.id);
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setSelectedClips(new Set());
+                      const first = res.restored[0];
+                      if (first) {
+                        state.setFocusedClip(first.src);
+                        state.setFocusedClipId(first.id);
+                      }
+                    }
+                  : undefined
+              }
+              onResetTrim={
+                activePage === "home" && scenepackTargets.length === 1 && isTrimmedClip(clip)
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = resetTrimInList(state.clips, clip.id);
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setFocusedClip(res.restored.src);
+                      state.setFocusedClipId(res.restored.id);
+                    }
+                  : undefined
+              }
+              onRestoreSplit={
+                activePage === "home" && scenepackTargets.length === 1 && isSplitClip(clip)
+                  ? () => {
+                      const state = useAppStateStore.getState();
+                      const res = restoreSplitGroupInList(state.clips, clip.id);
+                      if (!res) return;
+                      syncEpisodeClips(episodeId, res.nextClips);
+                      state.setSelectedClips(new Set([res.restored.id]));
+                      state.setFocusedClip(res.restored.src);
+                      state.setFocusedClipId(res.restored.id);
                     }
                   : undefined
               }

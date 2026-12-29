@@ -1,7 +1,12 @@
 import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
-// episode Panel context menu renderer. displays right-click menus for episodes, folders, and empty panel space
+// episode panel context menu renderer
 import type React from "react";
 import { useTranslation } from "react-i18next";
+import { useGeneralSettingsStore } from "../../../stores/settingsStore";
+import { useAppStateStore } from "../../../stores/appStore";
+import { useEpisodePanelMetadataStore } from "../../../stores/episodeStore";
+import { FaCheck, FaEdit, FaFolder, FaFolderOpen, FaFolderPlus, FaSyncAlt, FaTimes, FaTrash, FaUserPlus } from "react-icons/fa";
+import ContextMenu from "../../common/ContextMenu";
 import type {
   EpisodeContextMenuState,
   FolderContextMenuState,
@@ -26,6 +31,12 @@ type EpisodePanelContextMenusProps = {
   openRenameFolderModal: (folderId: string) => void;
 
   onRevealEpisode: (episodeId: string) => void | Promise<void>;
+  onFindCharacters: (episodeIds: string[]) => void;
+  contextMenuDetectionMethod: "transnetv2_gpu" | "keyframe_detection" | "none" | null;
+  onRedetectEpisode: (
+    episodeId: string,
+    targetMethod: "keyframe_detection" | "transnetv2_gpu"
+  ) => void | Promise<void>;
   onDeleteEpisode: (episodeId: string) => void | Promise<void>;
   onDeleteFolder: (folderId: string) => void;
   onMoveEpisodeToFolder: (episodeId: string, folderId: string | null) => void;
@@ -45,18 +56,29 @@ export default function EpisodePanelContextMenus({
   openRenameEpisodeModal,
   openRenameFolderModal,
   onRevealEpisode,
+  onFindCharacters,
+  contextMenuDetectionMethod,
+  onRedetectEpisode,
   onDeleteEpisode,
   onDeleteFolder,
   onMoveEpisodeToFolder,
 }: EpisodePanelContextMenusProps) {
   const { t } = useTranslation("library");
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
+  const contextSelectedCount = useAppStateStore((s) =>
+    contextMenu ? (s.selectedClipsByEpisode[contextMenu.episodeId]?.length ?? 0) : 0
+  );
+  const contextIsExported = useEpisodePanelMetadataStore((s) =>
+    contextMenu ? Boolean(s.exportedEpisodeIds[contextMenu.episodeId]) : false
+  );
   return (
     <>
       {panelContextMenu && (
-        <div
-          className="episode-context-menu"
-          style={{ left: panelContextMenu.x, top: panelContextMenu.y }}
-          onClick={(e) => e.stopPropagation()}
+        <ContextMenu
+          id="episode-panel-empty"
+          x={panelContextMenu.x}
+          y={panelContextMenu.y}
+          onClose={() => setPanelContextMenu(null)}
         >
           <button
             type="button"
@@ -66,31 +88,45 @@ export default function EpisodePanelContextMenus({
               setPanelContextMenu(null);
             }}
           >
+            <FaFolderPlus aria-hidden="true" />
             {t("episodePanel.menu.addFolder")}
           </button>
-        </div>
+        </ContextMenu>
       )}
 
       {contextMenu && (
-        <div
-          className="episode-context-menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onClick={(e) => e.stopPropagation()}
+        <ContextMenu
+          id="episode-panel-item"
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
         >
           {multiSelectedIds.size > 1 && multiSelectedIds.has(contextMenu.episodeId) ? (
             <>
+              {characterRecognitionEnabled && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    onFindCharacters([...multiSelectedIds]);
+                    setContextMenu(null);
+                  }}
+                >
+                  <FaUserPlus aria-hidden="true" />
+                  Find Characters ({multiSelectedIds.size})
+                </button>
+              )}
+
               <button
                 type="button"
-                className="episode-context-menu-item"
+                className="episode-context-menu-item danger"
                 onClick={() => {
-                  for (const id of multiSelectedIds) {
-                    void onDeleteEpisode(id);
-                  }
-
+                  void onDeleteEpisode(contextMenu.episodeId);
                   setMultiSelectedIds(new Set());
                   setContextMenu(null);
                 }}
               >
+                <FaTrash aria-hidden="true" />
                 {t("episodePanel.menu.deleteEpisodes", { count: multiSelectedIds.size })}
               </button>
 
@@ -115,12 +151,27 @@ export default function EpisodePanelContextMenus({
                     setContextMenu(null);
                   }}
                 >
+                  <FaFolder aria-hidden="true" />
                   {folder.name}
                 </button>
               ))}
             </>
           ) : (
             <>
+              {characterRecognitionEnabled && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    onFindCharacters([contextMenu.episodeId]);
+                    setContextMenu(null);
+                  }}
+                >
+                  <FaUserPlus aria-hidden="true" />
+                  Find Characters
+                </button>
+              )}
+
               <button
                 type="button"
                 className="episode-context-menu-item"
@@ -129,6 +180,7 @@ export default function EpisodePanelContextMenus({
                   setContextMenu(null);
                 }}
               >
+                <FaFolderOpen aria-hidden="true" />
                 {getRevealInFileManagerLabel()}
               </button>
 
@@ -140,29 +192,81 @@ export default function EpisodePanelContextMenus({
                   setContextMenu(null);
                 }}
               >
+                <FaEdit aria-hidden="true" />
                 {t("common:rename")}
               </button>
 
+              {(contextMenuDetectionMethod === "keyframe_detection" ||
+                contextMenuDetectionMethod === "transnetv2_gpu") && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    const targetMethod =
+                      contextMenuDetectionMethod === "keyframe_detection"
+                        ? "transnetv2_gpu"
+                        : "keyframe_detection";
+                    setContextMenu(null);
+                    void onRedetectEpisode(contextMenu.episodeId, targetMethod);
+                  }}
+                >
+                  <FaSyncAlt aria-hidden="true" />
+                  {contextMenuDetectionMethod === "keyframe_detection"
+                    ? t("episodePanel.menu.redetectWithAi")
+                    : t("episodePanel.menu.redetectWithKeyframe")}
+                </button>
+              )}
+
+              {contextSelectedCount > 0 && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    useAppStateStore.getState().clearEpisodeSelection(contextMenu.episodeId);
+                    setContextMenu(null);
+                  }}
+                >
+                  <FaTimes aria-hidden="true" />
+                  {t("episodePanel.menu.clearSelectedClips")}
+                </button>
+              )}
+
+              {contextIsExported && (
+                <button
+                  type="button"
+                  className="episode-context-menu-item"
+                  onClick={() => {
+                    useEpisodePanelMetadataStore.getState().clearEpisodeExported(contextMenu.episodeId);
+                    setContextMenu(null);
+                  }}
+                >
+                  <FaCheck aria-hidden="true" />
+                  {t("episodePanel.menu.clearExportedMark")}
+                </button>
+              )}
+
               <button
                 type="button"
-                className="episode-context-menu-item"
+                className="episode-context-menu-item danger"
                 onClick={() => {
                   void onDeleteEpisode(contextMenu.episodeId);
                   setContextMenu(null);
                 }}
               >
+                <FaTrash aria-hidden="true" />
                 {t("common:delete")}
               </button>
             </>
           )}
-        </div>
+        </ContextMenu>
       )}
 
       {folderContextMenu && (
-        <div
-          className="episode-context-menu"
-          style={{ left: folderContextMenu.x, top: folderContextMenu.y }}
-          onClick={(e) => e.stopPropagation()}
+        <ContextMenu
+          id="episode-panel-item"
+          x={folderContextMenu.x}
+          y={folderContextMenu.y}
+          onClose={() => setFolderContextMenu(null)}
         >
           <button
             type="button"
@@ -172,6 +276,7 @@ export default function EpisodePanelContextMenus({
               setFolderContextMenu(null);
             }}
           >
+            <FaFolderPlus aria-hidden="true" />
             {t("episodePanel.menu.addSubfolder")}
           </button>
 
@@ -183,20 +288,22 @@ export default function EpisodePanelContextMenus({
               setFolderContextMenu(null);
             }}
           >
+            <FaEdit aria-hidden="true" />
             {t("common:rename")}
           </button>
 
           <button
             type="button"
-            className="episode-context-menu-item"
+            className="episode-context-menu-item danger"
             onClick={() => {
               onDeleteFolder(folderContextMenu.folderId);
               setFolderContextMenu(null);
             }}
           >
+            <FaTrash aria-hidden="true" />
             {t("common:delete")}
           </button>
-        </div>
+        </ContextMenu>
       )}
     </>
   );

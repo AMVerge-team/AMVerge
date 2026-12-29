@@ -18,6 +18,7 @@ export async function clearEpisodePanelCache(): Promise<void> {
   episodeRuntime.setSelectedFolderId(null);
   episodeRuntime.setSelectedEpisodeId(null);
   episodeRuntime.setOpenedEpisodeId(null);
+  appState.clearAllEpisodeSelections();
   appState.setSelectedClips(new Set());
   appState.setFocusedClip(null);
   appState.setFocusedClipId(null);
@@ -25,7 +26,7 @@ export async function clearEpisodePanelCache(): Promise<void> {
   appState.setImportedVideoPath(null);
   appState.setVideoIsHEVC(null);
 
-  // let WebView2 unmount any playing <video> elements so Windows releases clip file locks before deletion
+  // let webview2 unmount any playing <video> elements so windows releases clip file locks before deletion
   await new Promise((resolve) => setTimeout(resolve, 250));
 
   try {
@@ -85,14 +86,17 @@ export function remapPathRoot(path: string, oldRoot: string, newRoot: string): s
 }
 
 /** re-roots every stored path on a clip after the episodes folder moves; a missed one is a black tile */
-export function remapClipPaths<T extends {
+type ClipPathFields = {
   src: string;
   thumbnail: string;
   srcList?: string[];
   originalPath?: string;
   mergedSrcs?: string[];
+  mergedClips?: ClipPathFields[];
   clipPath?: string;
-}>(clip: T, oldRoot: string, newRoot: string): T {
+};
+
+export function remapClipPaths<T extends ClipPathFields>(clip: T, oldRoot: string, newRoot: string): T {
   const remap = (p: string) => remapPathRoot(p, oldRoot, newRoot);
 
   return {
@@ -102,6 +106,7 @@ export function remapClipPaths<T extends {
     srcList: clip.srcList?.map(remap),
     originalPath: clip.originalPath ? remap(clip.originalPath) : clip.originalPath,
     mergedSrcs: clip.mergedSrcs?.map(remap),
+    mergedClips: clip.mergedClips?.map((child) => remapClipPaths(child, oldRoot, newRoot)),
     clipPath: clip.clipPath ? remap(clip.clipPath) : clip.clipPath,
   };
 }

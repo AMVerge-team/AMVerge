@@ -2,9 +2,10 @@ import { getRevealInFileManagerLabel } from "../../../utils/platformUtils";
 import type React from "react";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { FaLayerGroup, FaFolderPlus, FaSortAlphaDown, FaSortAlphaUp, FaTrashAlt, FaSearch, FaTimes, FaSpinner, FaFolderOpen } from '../../icons/animated';
+import { FaChevronRight, FaLayerGroup, FaFolderPlus, FaSortAlphaDown, FaSortAlphaUp, FaTrashAlt, FaSearch, FaTimes, FaSpinner, FaFolderOpen } from '../../icons/animated';
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import Tooltip from "../../common/Tooltip";
+import HoverMarqueeText from "../../common/HoverMarqueeText";
 import { useScenepacksStore } from "../../../stores/scenepackStore";
 import { countPendingForPack, useScenepackPendingStore } from "../../../stores/scenepackPendingStore";
 import { revealScenepackStorage } from "../../../utils/scenepackStorage";
@@ -14,7 +15,7 @@ import type { ScenepackEntry, ScenepackFolder } from "../../../types/domain";
 import ScenepackThumbnailModal from "./ScenepackThumbnailModal";
 import { useContextMenuStore } from "../../../stores/contextMenuStore";
 import { scenepackCover, useScenepackStructure } from "./useScenepackStructure";
-import { usePackDrag } from "./usePackDrag";
+import useEpisodePanelDragDrop from "../hooks/useEpisodePanelDragDrop";
 import {
   ConfirmDelete,
   DeleteItemModal,
@@ -37,8 +38,11 @@ const ROW_INDENT_PX = 12;
 export function ScenepacksPanel() {
   const { t } = useTranslation("library");
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const suppressClickRef = useRef(false);
   const clickGestureRef = useRef<{ key: string | null; ts: number }>({ key: null, ts: 0 });
+  const lastClickedScenepackRef = useRef<string | null>(null);
   const [nextSortDirection, setNextSortDirection] = useState<"asc" | "desc">("asc");
+  const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(new Set());
 
   const setActivePage = useUIStateStore((s) => s.setActivePage);
 
@@ -57,13 +61,15 @@ export function ScenepacksPanel() {
     setScenepackThumbnail,
     addScenepackFolder,
     moveScenepackToFolder,
+    moveScenepack,
     removeScenepackFolder,
     renameScenepackFolder,
     toggleScenepackFolderExpanded,
+    moveScenepackFolder,
     sortScenepacks,
   } = useScenepacksStore();
 
-  const { foldersByParentId, scenepacksByFolderId, rootScenepacks } =
+  const { folderById, foldersByParentId, scenepacksByFolderId, rootScenepacks } =
     useScenepackStructure(scenepacks, scenepackFolders);
 
   // clips still being cut into a pack, so a row can say so while it happens
@@ -83,7 +89,92 @@ export function ScenepacksPanel() {
   const claimMenu = useContextMenuStore((s) => s.openContextMenu);
   const activeContextMenu = useContextMenuStore((s) => s.activeMenu);
 
-  const { dropTarget, beginPackDrag, suppressClickRef } = usePackDrag(moveScenepackToFolder);
+  const q = searchQuery.trim().toLowerCase();
+  const filteredScenepacks = useMemo(
+    () => (q ? scenepacks.filter((sp) => sp.name.toLowerCase().includes(q)) : scenepacks),
+    [scenepacks, q]
+  );
+  const filteredFolders = useMemo(
+    () => (q ? scenepackFolders.filter((f) => f.name.toLowerCase().includes(q)) : scenepackFolders),
+    [scenepackFolders, q]
+  );
+  const filteredStructure = useScenepackStructure(filteredScenepacks, filteredFolders, Boolean(q));
+
+  const displayFolderById = q ? filteredStructure.folderById : folderById;
+  const displayFolders = q ? filteredStructure.foldersByParentId : foldersByParentId;
+  const displayScenepacksByFolder = q ? filteredStructure.scenepacksByFolderId : scenepacksByFolderId;
+  const displayRootScenepacks = q ? filteredStructure.rootScenepacks : rootScenepacks;
+  const displayRootFolders = displayFolders.get(null) ?? [];
+  const flatScenepackOrder = filteredStructure.flatScenepackOrder;
+
+  const folderClipCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const compute = (folderId: string, visited: Set<string>): number => {
+      const cached = counts.get(folderId);
+      if (cached !== undefined) return cached;
+      if (visited.has(folderId)) return 0;
+      visited.add(folderId);
+
+      let total = 0;
+      for (const sp of displayScenepacksByFolder.get(folderId) ?? []) {
+        total += sp.clips.length;
+      }
+      for (const child of displayFolders.get(folderId) ?? []) {
+        total += compute(child.id, visited);
+      }
+      counts.set(folderId, total);
+      return total;
+    };
+
+    for (const folderId of displayScenepacksByFolder.keys()) {
+      compute(folderId, new Set());
+    }
+    for (const children of displayFolders.values()) {
+      for (const folder of children) {
+        compute(folder.id, new Set());
+      }
+    }
+    return counts;
+  }, [displayFolders, displayScenepacksByFolder]);
+
+  const clearClickGesture = useCallback(() => {
+    clickGestureRef.current = { key: null, ts: 0 };
+  }, []);
+
+  const suppressNextClick = useCallback(() => {
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
+  }, []);
+
+  const menusOpen =
+    Boolean(contextMenu) ||
+    Boolean(panelContextMenu) ||
+    Boolean(newItemModal) ||
+    Boolean(renameModal) ||
+    Boolean(confirmDelete) ||
+    Boolean(thumbnailModal);
+
+  const { dropTarget, beginPointerDrag } = useEpisodePanelDragDrop({
+    folderById: displayFolderById,
+    foldersByParentId: displayFolders,
+    episodesByFolderId: displayScenepacksByFolder,
+    rootEpisodes: displayRootScenepacks,
+    multiSelectedIds,
+    setMultiSelectedIds,
+    clearClickGesture,
+    suppressNextClick,
+    menusOpen,
+    onMoveEpisode: moveScenepack,
+    onMoveFolder: moveScenepackFolder,
+    selectors: {
+      itemAttr: "data-scenepack-id",
+      itemFolderAttr: "data-scenepack-folder-of",
+      folderAttr: "data-scenepack-folder-id",
+      rootAttr: "data-scenepacks-root",
+    },
+  });
 
   // another menu took the slot, so whatever this panel had open is stale
   useEffect(() => {
@@ -113,6 +204,34 @@ export function ScenepacksPanel() {
     setSelectedScenepackId(id);
     setSelectedScenepackFolderId(null);
   }, [setSelectedScenepackId, setSelectedScenepackFolderId]);
+
+  useEffect(() => {
+    const onCreate = () => {
+      setNewItemModal({ kind: "scenepack", parentId: null });
+      setNewItemName("");
+      setModalFolderId(null);
+    };
+    const onAction = (e: Event) => {
+      const detail = (e as CustomEvent<{ action: "rename" | "thumbnail" | "delete"; id: string }>).detail;
+      if (!detail?.id) return;
+      const pack = useScenepacksStore.getState().scenepacks.find((sp) => sp.id === detail.id);
+      if (!pack) return;
+      if (detail.action === "rename") {
+        setRenameModal({ id: pack.id, kind: "scenepack", currentName: pack.name });
+        setNewItemName(pack.name);
+      } else if (detail.action === "thumbnail") {
+        setThumbnailModal(pack.id);
+      } else if (detail.action === "delete") {
+        setConfirmDelete({ kind: "scenepack", id: pack.id, name: pack.name });
+      }
+    };
+    window.addEventListener("amverge:create-scenepack", onCreate);
+    window.addEventListener("amverge:scenepack-action", onAction);
+    return () => {
+      window.removeEventListener("amverge:create-scenepack", onCreate);
+      window.removeEventListener("amverge:scenepack-action", onAction);
+    };
+  }, []);
 
   const handleOpenScenepack = useCallback((id: string) => {
     setOpenedScenepackId(id);
@@ -163,6 +282,16 @@ export function ScenepacksPanel() {
         scenepackId: confirmDelete.id,
         customPath: useGeneralSettingsStore.getState().episodesPath,
       }).catch((err) => console.error("Failed to delete Scenepack storage:", err));
+    } else if (confirmDelete.kind === "scenepacks") {
+      const customPath = useGeneralSettingsStore.getState().episodesPath;
+      for (const id of confirmDelete.ids) {
+        removeScenepack(id);
+        invoke("delete_scenepack_storage", {
+          scenepackId: id,
+          customPath,
+        }).catch((err) => console.error("Failed to delete Scenepack storage:", err));
+      }
+      setMultiSelectedIds(new Set());
     } else {
       removeScenepackFolder(confirmDelete.id);
     }
@@ -170,6 +299,26 @@ export function ScenepacksPanel() {
   };
 
   const handleDeleteSelected = () => {
+    if (multiSelectedIds.size > 1) {
+      const ids = [...multiSelectedIds];
+      setConfirmDelete({
+        kind: "scenepacks",
+        ids,
+        name: t("scenepacks.scenepackCount", {
+          count: ids.length,
+          defaultValue: "{{count}} scenepacks",
+        }),
+      });
+      return;
+    }
+    if (multiSelectedIds.size === 1) {
+      const [onlyId] = [...multiSelectedIds];
+      const sp = scenepacks.find((s) => s.id === onlyId);
+      if (sp) {
+        setConfirmDelete({ kind: "scenepack", id: sp.id, name: sp.name });
+        return;
+      }
+    }
     if (selectedScenepackId) {
       const sp = scenepacks.find((s) => s.id === selectedScenepackId);
       if (sp) {
@@ -183,12 +332,42 @@ export function ScenepacksPanel() {
     }
   };
 
+  const handleScenepackClick = (scenepackId: string) => (e: React.MouseEvent) => {
+    if (suppressClickRef.current) return;
+
+    if (e.ctrlKey || e.metaKey) {
+      e.stopPropagation();
+      setMultiSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(scenepackId)) next.delete(scenepackId);
+        else next.add(scenepackId);
+        return next;
+      });
+      lastClickedScenepackRef.current = scenepackId;
+      return;
+    }
+
+    if (e.shiftKey && lastClickedScenepackRef.current) {
+      e.stopPropagation();
+      const startIdx = flatScenepackOrder.indexOf(lastClickedScenepackRef.current);
+      const endIdx = flatScenepackOrder.indexOf(scenepackId);
+
+      if (startIdx >= 0 && endIdx >= 0) {
+        const lo = Math.min(startIdx, endIdx);
+        const hi = Math.max(startIdx, endIdx);
+        setMultiSelectedIds(new Set(flatScenepackOrder.slice(lo, hi + 1)));
+      }
+      return;
+    }
+
+    handleSelectScenepack(scenepackId);
+    setMultiSelectedIds(new Set());
+    lastClickedScenepackRef.current = scenepackId;
+  };
+
   const doubleClick = (key: string, onSingle: () => void, onDouble: () => void) => {
     return (_e: React.MouseEvent) => {
-      if (suppressClickRef.current) {
-        suppressClickRef.current = false;
-        return;
-      }
+      if (suppressClickRef.current) return;
       const now = Date.now();
       const state = clickGestureRef.current;
       if (state.key === key && now - state.ts < DOUBLE_CLICK_MS) {
@@ -210,6 +389,7 @@ export function ScenepacksPanel() {
     setNewItemName,
     setModalFolderId,
     setThumbnailModal,
+    setMultiSelectedIds,
     close: () => setContextMenu(null),
   };
 
@@ -217,26 +397,19 @@ export function ScenepacksPanel() {
   const SortIcon = nextSortDirection === "asc" ? FaSortAlphaDown : FaSortAlphaUp;
   const rootFolders = foldersByParentId.get(null) ?? [];
 
-  const q = searchQuery.trim().toLowerCase();
-  const filteredScenepacks = useMemo(
-    () => (q ? scenepacks.filter((sp) => sp.name.toLowerCase().includes(q)) : scenepacks),
-    [scenepacks, q]
-  );
-  const filteredFolders = useMemo(
-    () => (q ? scenepackFolders.filter((f) => f.name.toLowerCase().includes(q)) : scenepackFolders),
-    [scenepackFolders, q]
-  );
-  const filteredStructure = useScenepackStructure(filteredScenepacks, filteredFolders);
-
-  const displayFolders = q ? filteredStructure.foldersByParentId : foldersByParentId;
-  const displayScenepacksByFolder = q ? filteredStructure.scenepacksByFolderId : scenepacksByFolderId;
-  const displayRootScenepacks = q ? filteredStructure.rootScenepacks : rootScenepacks;
-  const displayRootFolders = displayFolders.get(null) ?? [];
-
   const openItemMenu = (e: React.MouseEvent, id: string, kind: "scenepack" | "folder") => {
     e.preventDefault();
     e.stopPropagation();
+    clearClickGesture();
     setPanelContextMenu(null);
+    if (kind === "scenepack") {
+      if (multiSelectedIds.size > 0 && !multiSelectedIds.has(id)) {
+        setMultiSelectedIds(new Set());
+      }
+      handleSelectScenepack(id);
+    } else {
+      handleSelectFolder(id);
+    }
     claimMenu("scenepack-panel-item");
     setContextMenu({ id, kind, x: e.clientX, y: e.clientY });
   };
@@ -244,22 +417,24 @@ export function ScenepacksPanel() {
   const renderScenepackRow = (sp: ScenepackEntry, depth: number, inFolder: boolean) => {
     const isSel = selectedScenepackId === sp.id;
     const isOpen = openedScenepackId === sp.id;
+    const isMulti = multiSelectedIds.has(sp.id);
+    const isDrop = dropTarget?.kind === "episode" && dropTarget.episodeId === sp.id;
     const pendingCount = countPendingForPack(pending, sp.id);
     const cover = scenepackCover(sp);
 
     return (
       <div
         key={sp.id}
-        className={`episode-panel-row episode-row${isSel ? " is-selected" : ""}${isOpen ? " is-open" : ""}`}
+        className={`episode-panel-row episode-row${isSel ? " is-selected" : ""}${isOpen ? " is-open" : ""}${isMulti ? " is-multi-selected" : ""}${isDrop ? " is-drop-target" : ""}`}
         style={{ paddingLeft: (inFolder ? 28 : 8) + depth * ROW_INDENT_PX }}
         data-scenepack-id={sp.id}
-        data-scenepack-folder-of={sp.folderId ?? "root"}
-        onPointerDown={beginPackDrag(sp.id)}
-        onClick={doubleClick(
-          `sp_${sp.id}`,
-          () => handleSelectScenepack(sp.id),
-          () => handleOpenScenepack(sp.id)
-        )}
+        data-scenepack-folder-of={sp.folderId ?? ""}
+        onPointerDown={beginPointerDrag({ type: "episode", id: sp.id })}
+        onClick={handleScenepackClick(sp.id)}
+        onDoubleClick={() => {
+          if (suppressClickRef.current) return;
+          handleOpenScenepack(sp.id);
+        }}
         onContextMenu={(e) => openItemMenu(e, sp.id, "scenepack")}
       >
         {cover ? (
@@ -272,9 +447,13 @@ export function ScenepacksPanel() {
             }}
           />
         ) : (
-          <FaLayerGroup className="episode-panel-import-icon" aria-hidden="true" />
+          <FaLayerGroup className="episode-panel-import-icon scenepack-row-icon" aria-hidden="true" />
         )}
-        <span className="episode-panel-episode-name">{sp.name}</span>
+        <HoverMarqueeText
+          text={sp.name}
+          className="episode-panel-episode-name"
+          hoverTargetSelector=".episode-panel-row"
+        />
         {pendingCount > 0 && (
           <Tooltip content={t("scenepacks.row.addingClips", { count: pendingCount })} side="right">
             <FaSpinner className="scenepack-spinner scenepack-row-spinner" aria-hidden="true" />
@@ -285,21 +464,74 @@ export function ScenepacksPanel() {
           content={sp.clips.length === 0 ? t("scenepacks.row.nothingStored") : getRevealInFileManagerLabel()}
           side="right"
         >
-          <span className="tooltip-anchor">
+          {sp.clips.length === 0 ? (
+            <span className="tooltip-anchor episode-row-hover-action">
+              <button
+                type="button"
+                className="episode-panel-import-icon episode-folder-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                disabled
+                aria-label={getRevealInFileManagerLabel()}
+              >
+                <FaFolderOpen aria-hidden="true" />
+              </button>
+            </span>
+          ) : (
             <button
               type="button"
-              className="episode-panel-import-icon episode-folder-btn"
+              className="episode-panel-import-icon episode-folder-btn episode-row-hover-action"
               onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 void revealScenepackStorage(sp);
               }}
-              disabled={sp.clips.length === 0}
               aria-label={getRevealInFileManagerLabel()}
             >
-              <FaFolderOpen />
+              <FaFolderOpen aria-hidden="true" />
             </button>
-          </span>
+          )}
+        </Tooltip>
+        <Tooltip
+          content={
+            isMulti && multiSelectedIds.size > 1
+              ? t("scenepacks.menu.deleteScenepacks", {
+                  count: multiSelectedIds.size,
+                  defaultValue: "Delete {{count}} scenepacks",
+                })
+              : t("common:delete")
+          }
+          side="right"
+        >
+          <button
+            type="button"
+            className="episode-panel-import-icon episode-folder-btn episode-delete-btn episode-row-hover-action"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isMulti && multiSelectedIds.size > 1) {
+                const ids = [...multiSelectedIds];
+                setConfirmDelete({
+                  kind: "scenepacks",
+                  ids,
+                  name: t("scenepacks.scenepackCount", {
+                    count: ids.length,
+                    defaultValue: "{{count}} scenepacks",
+                  }),
+                });
+              } else {
+                setConfirmDelete({ kind: "scenepack", id: sp.id, name: sp.name });
+              }
+            }}
+            aria-label={t("common:delete")}
+          >
+            <FaTrashAlt aria-hidden="true" />
+          </button>
         </Tooltip>
       </div>
     );
@@ -309,15 +541,19 @@ export function ScenepacksPanel() {
     const children = displayFolders.get(folder.id) ?? [];
     const items = displayScenepacksByFolder.get(folder.id) ?? [];
     const isSel = selectedScenepackFolderId === folder.id;
+    const isDropFolder =
+      (dropTarget?.kind === "folder" && dropTarget.folderId === folder.id) ||
+      (dropTarget?.kind === "folder-reorder" && dropTarget.folderId === folder.id);
     // a search shows every match, so folders cannot stay collapsed over one
     const isExpanded = q ? true : folder.isExpanded;
 
     return (
       <div key={folder.id} className="episode-panel-folder">
         <div
-          className={`episode-panel-row folder-row${isSel ? " is-selected" : ""}${dropTarget === folder.id ? " is-drop-target" : ""}`}
+          className={`episode-panel-row folder-row${isSel ? " is-selected" : ""}${isDropFolder ? " is-drop-target" : ""}`}
           style={{ paddingLeft: 8 + depth * ROW_INDENT_PX }}
           data-scenepack-folder-id={folder.id}
+          onPointerDown={beginPointerDrag({ type: "folder", id: folder.id })}
           onClick={
             q
               ? () => handleSelectFolder(folder.id)
@@ -327,10 +563,7 @@ export function ScenepacksPanel() {
                   () => toggleScenepackFolderExpanded(folder.id)
                 )
           }
-          onContextMenu={(e) => {
-            handleSelectFolder(folder.id);
-            openItemMenu(e, folder.id, "folder");
-          }}
+          onContextMenu={(e) => openItemMenu(e, folder.id, "folder")}
         >
           <Tooltip content={isExpanded ? t("episodePanel.row.collapseFolder") : t("episodePanel.row.expandFolder")} side="right">
             <button
@@ -344,10 +577,31 @@ export function ScenepacksPanel() {
               aria-label={isExpanded ? t("episodePanel.row.collapseFolder") : t("episodePanel.row.expandFolder")}
               tabIndex={-1}
             >
-              ▸
+              <FaChevronRight className="episode-panel-caret-icon" aria-hidden="true" />
             </button>
           </Tooltip>
-          <span className="episode-panel-folder-name">{folder.name}</span>
+          <HoverMarqueeText
+            text={folder.name}
+            className="episode-panel-folder-name"
+            hoverTargetSelector=".episode-panel-row"
+          />
+          <span className="episode-panel-count">{folderClipCounts.get(folder.id) ?? 0}</span>
+          <Tooltip content={t("common:delete")} side="right">
+            <button
+              type="button"
+              className="episode-panel-import-icon episode-folder-btn episode-delete-btn episode-row-hover-action"
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmDelete({ kind: "folder", id: folder.id, name: folder.name });
+              }}
+              aria-label={t("common:delete")}
+            >
+              <FaTrashAlt aria-hidden="true" />
+            </button>
+          </Tooltip>
         </div>
         {isExpanded && (children.length > 0 || items.length > 0) && (
           <div className="episode-panel-folder-children">
@@ -364,7 +618,7 @@ export function ScenepacksPanel() {
       <div className="episode-panel">
         <div className="episode-panel-header">
           <div className="episode-panel-title">{t("scenepacks.header.title")}</div>
-          <div className="episode-panel-actions">
+          <div className="episode-panel-actions" data-scenepacks-tour="create-btn">
             <Tooltip content={sortLabel}>
               <button
                 type="button"
@@ -380,6 +634,7 @@ export function ScenepacksPanel() {
               <button
                 type="button"
                 className="episode-panel-action icon-only"
+                data-scenepacks-tour="new-folder-btn"
                 onClick={() => {
                   setNewItemModal({ kind: "folder", parentId: null });
                   setNewItemName("");
@@ -413,7 +668,7 @@ export function ScenepacksPanel() {
                   type="button"
                   className="episode-panel-action icon-only"
                   onClick={handleDeleteSelected}
-                  disabled={!selectedScenepackId && !selectedScenepackFolderId}
+                  disabled={multiSelectedIds.size === 0 && !selectedScenepackId && !selectedScenepackFolderId}
                   aria-label={t("scenepacks.header.deleteSelected")}
                 >
                   <FaTrashAlt aria-hidden="true" />
@@ -446,7 +701,8 @@ export function ScenepacksPanel() {
         </div>
 
         <div
-          className={`episode-panel-list${dropTarget === "root" ? " is-drop-target-root" : ""}`}
+          className={`episode-panel-list${dropTarget?.kind === "root" ? " is-drop-target-root" : ""}`}
+          data-scenepacks-tour="pack-list"
           tabIndex={0}
           ref={panelRef}
           data-scenepacks-root="true"
@@ -458,6 +714,7 @@ export function ScenepacksPanel() {
             if (e.target === e.currentTarget) {
               setSelectedScenepackId(null);
               setSelectedScenepackFolderId(null);
+              setMultiSelectedIds(new Set());
             }
           }}
           onContextMenu={(e) => {
@@ -480,6 +737,7 @@ export function ScenepacksPanel() {
               </span>
               <button
                 className="episode-modal-btn primary"
+                data-scenepacks-tour="empty-create-btn"
                 onClick={() => {
                   setNewItemModal({ kind: "scenepack", parentId: null });
                   setNewItemName("");
@@ -553,6 +811,7 @@ export function ScenepacksPanel() {
             menu={contextMenu}
             scenepacks={scenepacks}
             folders={scenepackFolders}
+            multiSelectedIds={multiSelectedIds}
             actions={menuActions}
           />
         )}

@@ -10,13 +10,76 @@ use crate::utils::sidecar::{
     ai_env_dir, ai_env_python, ai_env_ready, bundled_cli_version, runtime_dir, uv_cache_dir,
 };
 
+#[cfg(not(target_os = "macos"))]
+use super::packs::TORCH_CPU_INDEX;
+#[cfg(not(windows))]
+use super::packs::TORCH_ROCM_INDEX;
+#[cfg(windows)]
+use super::packs::TORCH_ROCM_WIN_INDEX;
 use super::packs::{
     Pack, AI_ENV_PYTHON_VERSION, AI_ENV_PYTHON_VERSION_GPU_DECODE, NELUX_PIN_GPU_DECODE, PACKS,
-    TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY, TORCH_PIN_GPU_DECODE,
+    TORCHVISION_PIN_ROCM_WIN, TORCH_CUDA_INDEX, TORCH_CUDA_INDEX_GPU_DECODE, TORCH_FAMILY,
+    TORCH_PIN_GPU_DECODE, TORCH_PIN_ROCM_WIN, TORCH_XPU_INDEX,
 };
-use super::status::env_python_version_of;
 use super::progress::{emit_log, emit_progress, report_uv_progress, DiskWatcher, LiveStatus};
-use super::status::{installed_distributions, uv_command};
+use super::status::{
+    detect_recommended_backend, env_python_version_of, installed_distributions, mps_available,
+    parse_torch_variant, uv_command, windows_amd_rocm_probe,
+};
+
+pub(crate) fn torch_index_for_backend(
+    target_backend: &str,
+    want_nelux: bool,
+    on_cuda13: bool,
+) -> Option<&'static str> {
+    match target_backend {
+        "cuda" => Some(if want_nelux || on_cuda13 {
+            TORCH_CUDA_INDEX_GPU_DECODE
+        } else {
+            TORCH_CUDA_INDEX
+        }),
+        #[cfg(windows)]
+        "rocm" => Some(TORCH_ROCM_WIN_INDEX),
+        #[cfg(not(windows))]
+        "rocm" => Some(TORCH_ROCM_INDEX),
+        "xpu" => Some(TORCH_XPU_INDEX),
+        #[cfg(not(target_os = "macos"))]
+        "cpu" => Some(TORCH_CPU_INDEX),
+        _ => None,
+    }
+}
+
+pub(crate) fn rocm_win_torch_spec(package: &str, version_pin: &str, gfx_extra: &str) -> String {
+    format!("{package}[{gfx_extra}]=={version_pin}")
+}
+
+pub(crate) fn resolve_install_backend(
+    gpu: bool,
+    want_nelux: bool,
+    explicit_backend: Option<&str>,
+    recommended_backend: &str,
+) -> String {
+    if want_nelux {
+        return "cuda".to_string();
+    }
+    if let Some(b) = explicit_backend.map(|s| s.trim().to_ascii_lowercase()) {
+        if matches!(b.as_str(), "cuda" | "rocm" | "xpu" | "mps" | "cpu") {
+            return b;
+        }
+    }
+    if !gpu {
+        return "cpu".to_string();
+    }
+    if matches!(recommended_backend, "cuda" | "rocm" | "xpu" | "mps") {
+        recommended_backend.to_string()
+    } else {
+        "cuda".to_string()
+    }
+}
+
+pub(crate) fn torch_variant_matches(torch_version: &str, target_backend: &str, mps: bool) -> bool {
+    parse_torch_variant(torch_version, mps) == target_backend
+}
 
 pub(crate) fn run_uv_step(
     app: &AppHandle,
@@ -179,6 +242,7 @@ pub(crate) fn install_ai_pack_inner(
     pack: &Pack,
     gpu: bool,
     gpu_decode: Option<bool>,
+    backend: Option<&str>,
 ) -> Result<(), String> {
     let env_dir = ai_env_dir(app)?;
     let python = ai_env_python(app)?;
@@ -188,11 +252,14 @@ pub(crate) fn install_ai_pack_inner(
         .map(|d| d.contains_key("nelux"))
         .unwrap_or(false);
     let want_nelux = gpu_decode.unwrap_or(has_nelux);
+    let (recommended_backend, _, _) = detect_recommended_backend();
+    let target_backend = resolve_install_backend(gpu, want_nelux, backend, recommended_backend);
+    let mps = mps_available();
 
     console_log(
         "DEPS|install",
         &format!(
-            "pack={} gpu={gpu} gpu_decode={want_nelux} (was {has_nelux})",
+            "pack={} gpu={gpu} backend={target_backend} gpu_decode={want_nelux} (was {has_nelux})",
             pack.id
         ),
     );
@@ -203,14 +270,14 @@ pub(crate) fn install_ai_pack_inner(
         AI_ENV_PYTHON_VERSION
     };
 
-    // 1. provision the venv (uv downloads a standalone CPython the first time).
+    // 1. provision the venv (uv downloads a standalone cpython the first time).
     let existing_python = if ai_env_ready(app) {
         env_python_version_of(&python)
     } else {
         None
     };
 
-    // turning GPU decode off only removes Nelux; a full rebuild re-fetched gigabytes for nothing
+    // turning gpu decode off only removes nelux; a full rebuild re-fetched gigabytes for nothing
     if gpu_decode == Some(false) && existing_python.is_some() {
         if has_nelux {
             emit_progress(app, pack.id, "packages", 50, true, "Removing GPU decode...");
@@ -230,7 +297,7 @@ pub(crate) fn install_ai_pack_inner(
         Some(found) => want_nelux && found != AI_ENV_PYTHON_VERSION_GPU_DECODE,
     };
 
-    // read BEFORE the rebuild empties the env, or every other pack gets dropped
+    // read before the rebuild empties the env, or every other pack gets dropped
     let packs_to_keep: Vec<&'static str> = if needs_rebuild && existing_python.is_some() {
         let before = installed_distributions(app, &python).unwrap_or_default();
         PACKS
@@ -275,11 +342,11 @@ pub(crate) fn install_ai_pack_inner(
         return Err("Install canceled.".to_string());
     }
 
-    // 2. pack and torch in ONE resolution: splitting them let PyPI win and install CPU torch
+    // 2. pack and torch in one resolution: splitting them let pypi win and install cpu torch
     let installed = installed_distributions(app, &python)?;
     let variant_matches = installed
         .get("torch")
-        .map(|v| v.contains("+cu") == gpu)
+        .map(|v| torch_variant_matches(v, &target_backend, mps))
         .unwrap_or(false);
 
     // install the target pack together with everything already installed as one spec
@@ -322,9 +389,25 @@ pub(crate) fn install_ai_pack_inner(
         &format!(
             "Downloading {} and PyTorch ({})...",
             pack.id,
-            if gpu { "GPU build, ~3 GB" } else { "CPU build, ~300 MB" }
+            match target_backend.as_str() {
+                "cuda" => "CUDA GPU build, ~2.7 GB",
+                "rocm" => "ROCm GPU build, ~3.2 GB",
+                "xpu" => "Intel XPU GPU build, ~2.2 GB",
+                "mps" => "Apple Silicon MPS build, ~350 MB",
+                _ => "CPU build, ~300 MB",
+            }
         ),
     );
+
+    let rocm_win_extra = if cfg!(windows) && target_backend == "rocm" {
+        Some(
+            windows_amd_rocm_probe()
+                .map(|(_, extra)| extra)
+                .unwrap_or("device-all"),
+        )
+    } else {
+        None
+    };
 
     let build_install = || -> Result<Command, String> {
         let mut cmd = uv_command(app)?;
@@ -334,33 +417,52 @@ pub(crate) fn install_ai_pack_inner(
             .arg(&python)
             .arg(&spec);
 
-        // always pin torch to the selected index; include torchvision only when depth is in the active extras
-        cmd.arg("torch");
-        if extras.contains(&"depth") {
-            cmd.arg("torchvision");
+        // always pin torch to the selected index; on windows rocm use TheRock's [device-gfx*] extra
+        if let Some(gfx_extra) = rocm_win_extra {
+            cmd.arg(rocm_win_torch_spec("torch", TORCH_PIN_ROCM_WIN, gfx_extra));
+            if extras.contains(&"depth") {
+                cmd.arg(rocm_win_torch_spec("torchvision", TORCHVISION_PIN_ROCM_WIN, gfx_extra));
+            }
+        } else {
+            cmd.arg("torch");
+            if extras.contains(&"depth") {
+                cmd.arg("torchvision");
+            }
         }
 
         if want_nelux {
             cmd.arg(TORCH_PIN_GPU_DECODE).arg(NELUX_PIN_GPU_DECODE);
         }
 
-        if gpu {
-            let on_cuda13 = installed
-                .get("torch")
-                .map(|v| v.contains("+cu13"))
-                .unwrap_or(false);
-            cmd.arg("--extra-index-url").arg(if want_nelux || on_cuda13 {
-                TORCH_CUDA_INDEX_GPU_DECODE
-            } else {
-                TORCH_CUDA_INDEX
-            });
+        let on_cuda13 = installed
+            .get("torch")
+            .map(|v| v.contains("+cu13"))
+            .unwrap_or(false);
+        if let Some(index_url) = torch_index_for_backend(&target_backend, want_nelux, on_cuda13) {
+            cmd.arg("--extra-index-url").arg(index_url);
         }
 
-        // a CPU torch satisfies every constraint, so uv reports "no changes" without this
+        // a cpu torch satisfies every constraint, so uv reports "no changes" without this
         if !variant_matches {
             for dist in TORCH_FAMILY {
                 if installed.contains_key(*dist) {
                     cmd.arg("--reinstall-package").arg(dist);
+                }
+            }
+        }
+
+        // reinstalling a pack over an older install: uv sees the pack's compiled deps as already
+        // satisfied and leaves them at whatever build was there before. a wheel compiled against the
+        // numpy 1.x abi keeps importing (numpy only warns) until a later pack bumps numpy to 2.x, and
+        // then the user sees "a module that was compiled using NumPy 1.x cannot be run in NumPy 2.x".
+        // --upgrade scoped to the pack's own deps refreshes those stale wheels; torch stays out of
+        // this set so the pinned index build is the one that resolves.
+        let reinstalling = pack.requires.iter().all(|d| installed.contains_key(&d.to_lowercase()));
+        if reinstalling {
+            // only the pack's own compiled deps; --upgrade alone would also move torch off its index
+            for dist in pack.requires {
+                if !TORCH_FAMILY.contains(dist) {
+                    cmd.arg("--upgrade-package").arg(dist);
                 }
             }
         }
@@ -387,18 +489,28 @@ pub(crate) fn install_ai_pack_inner(
         ));
     }
 
-    // a CPU torch where GPU was asked for runs fine but far slower, so say so now
-    if gpu {
+    // verify non-PyPI GPU wheels actually resolved to the requested GPU build rather than CPU
+    if matches!(target_backend.as_str(), "cuda" | "rocm" | "xpu") {
         let torch_version = after.get("torch").cloned().unwrap_or_default();
-        if !torch_version.contains("+cu") {
+        if !torch_variant_matches(&torch_version, &target_backend, mps) {
             return Err(format!(
-                "PyTorch resolved to the CPU build ({torch_version}), so {} would run without GPU \
-                 acceleration. This usually means no CUDA wheel exists for the version this \
+                "PyTorch resolved to the {} build ({torch_version}), so {} would run without {} GPU \
+                 acceleration. This usually means no matching wheel exists for the version this \
                  pack requires.",
-                pack.id
+                parse_torch_variant(&torch_version, mps).to_uppercase(),
+                pack.id,
+                target_backend.to_uppercase(),
             ));
         }
     }
+
+    // verify amverge.cli and rich.console actually import (catches partial/corrupted site-packages)
+    super::status::verify_amverge_import(&python).map_err(|e| {
+        format!(
+            "Install finished but the AI environment failed verification ({e}). \
+             Remove and reinstall the AI environment in Settings > Storage."
+        )
+    })?;
 
     // 4. drop the wheel cache, a second copy of every download (torch alone is gigabytes)
     emit_progress(app, pack.id, "cleanup", 95, false, "Cleaning up...");
@@ -436,5 +548,37 @@ error: Failed to download `colorama==0.4.6`
         assert!(!is_transient_file_lock("error: No solution found when resolving dependencies"));
         assert!(!is_transient_file_lock(r"error: failed to create directory C:\Program Files\x: Access is denied. (os error 5)"));
         assert!(!is_transient_file_lock("Install canceled."));
+    }
+
+    #[test]
+    fn selects_wheel_index_by_backend() {
+        use super::{resolve_install_backend, rocm_win_torch_spec, torch_index_for_backend, torch_variant_matches};
+
+        assert_eq!(resolve_install_backend(true, false, None, "rocm"), "rocm");
+        assert_eq!(resolve_install_backend(true, false, None, "xpu"), "xpu");
+        assert_eq!(resolve_install_backend(true, false, Some("cuda"), "xpu"), "cuda");
+        assert_eq!(resolve_install_backend(false, false, None, "cuda"), "cpu");
+        assert_eq!(resolve_install_backend(true, true, None, "cuda"), "cuda");
+
+        assert!(torch_index_for_backend("cuda", false, false).unwrap().contains("cu128"));
+        assert!(torch_index_for_backend("cuda", true, false).unwrap().contains("cu130"));
+        assert!(torch_index_for_backend("rocm", false, false).unwrap().contains("rocm"));
+        #[cfg(windows)]
+        assert!(torch_index_for_backend("rocm", false, false).unwrap().contains("whl-next"));
+        assert!(torch_index_for_backend("xpu", false, false).unwrap().contains("xpu"));
+        assert!(torch_index_for_backend("mps", false, false).is_none());
+        #[cfg(not(target_os = "macos"))]
+        assert!(torch_index_for_backend("cpu", false, false).unwrap().contains("cpu"));
+        #[cfg(target_os = "macos")]
+        assert!(torch_index_for_backend("cpu", false, false).is_none());
+
+        assert_eq!(
+            rocm_win_torch_spec("torch", "2.15.0+rocm10.2.0", "device-gfx1200"),
+            "torch[device-gfx1200]==2.15.0+rocm10.2.0"
+        );
+        assert!(torch_variant_matches("2.11.0+xpu", "xpu", false));
+        assert!(torch_variant_matches("2.6.0+rocm6.2", "rocm", false));
+        assert!(torch_variant_matches("2.15.0+rocm10.2.0", "rocm", false));
+        assert!(!torch_variant_matches("2.11.0+cpu", "xpu", false));
     }
 }

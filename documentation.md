@@ -76,7 +76,7 @@ Rust Core (frontend/src-tauri/src/)
 
 ### 2. Previewing Clips Smoothly
 
-Mounting dozens of full-resolution `<video>` elements at once—especially 10-bit HEVC MKV files—stalls browsers and GPUs. AMVerge avoids this in three ways:
+Mounting dozens of full-resolution `<video>` elements at once-especially 10-bit HEVC MKV files-stalls browsers and GPUs. AMVerge avoids this in three ways:
 
 - **Viewport virtualization & staggered mounting:** Only visible tiles mount active players, and Preview All mounts them incrementally.
 - **Animated WebP & companion thumbnails:** Hovering or scrolling shows lightweight thumbnails or cached 240p animated WebPs (`preview/scene_webp.rs`).

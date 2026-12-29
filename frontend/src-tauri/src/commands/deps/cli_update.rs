@@ -1,4 +1,4 @@
-//! keeps the AI env's amverge on the newest patch of the bundled major.minor; a new minor may change the contract and waits for an app update
+//! keeps the ai env's amverge on the newest patch of the bundled major.minor
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -9,6 +9,8 @@ use crate::utils::logging::console_log;
 use crate::utils::sidecar::{ai_env_python, ai_env_ready, bundled_cli_version, uv_cache_dir};
 
 use super::install::run_uv_step_with_lock_retry;
+#[cfg(windows)]
+use super::packs::TORCH_ROCM_WIN_INDEX;
 use super::packs::{NELUX_PIN_GPU_DECODE, PACKS, TORCH_PIN_GPU_DECODE};
 use super::status::{installed_distributions, uv_command};
 
@@ -17,7 +19,7 @@ const PYPI_JSON: &str = "https://pypi.org/pypi/amverge/json";
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct CliUpdateResult {
-    /// "updated", "upToDate", "skipped" or "failed"
+    /// "updated", "uptodate", "skipped" or "failed"
     pub status: String,
     pub installed: Option<String>,
     pub latest: Option<String>,
@@ -90,7 +92,7 @@ async fn fetch_releases() -> Result<serde_json::Map<String, serde_json::Value>, 
         .ok_or_else(|| "pypi response has no releases".to_string())
 }
 
-/// checks pypi and, when a newer compatible patch exists, upgrades the AI env's cli in place
+/// checks pypi and, when a newer compatible patch exists, upgrades the ai env's cli in place
 #[tauri::command]
 pub async fn update_ai_cli(
     app: AppHandle,
@@ -155,6 +157,10 @@ pub async fn update_ai_cli(
     if has_nelux {
         extras.push("nelux");
     }
+    let has_win_rocm = cfg!(windows)
+        && installed_dists
+            .get("torch")
+            .is_some_and(|v| v.contains("+rocm"));
     let spec = if extras.is_empty() {
         format!("amverge=={latest}")
     } else {
@@ -168,10 +174,16 @@ pub async fn update_ai_cli(
         let build = || -> Result<std::process::Command, String> {
             let mut cmd = uv_command(&app_for_task)?;
             cmd.arg("pip").arg("install").arg("--python").arg(&python_for_task).arg(&spec);
-            // also repairs an env that took a Nelux built for a newer torch
+            // also repairs an env that took a nelux built for a newer torch
             if has_nelux {
                 cmd.arg(TORCH_PIN_GPU_DECODE).arg(NELUX_PIN_GPU_DECODE);
             }
+            #[cfg(windows)]
+            if has_win_rocm {
+                cmd.arg("--extra-index-url").arg(TORCH_ROCM_WIN_INDEX);
+            }
+            #[cfg(not(windows))]
+            let _ = has_win_rocm;
             Ok(cmd)
         };
         let result = run_uv_step_with_lock_retry(&app_for_task, &state_for_task, "cli", build, "CLI update");

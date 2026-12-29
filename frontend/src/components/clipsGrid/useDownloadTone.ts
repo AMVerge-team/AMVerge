@@ -26,7 +26,7 @@ export function useDownloadTone() {
       return;
     }
 
-    // getImageData forces a sync decode, so it is deferred to idle time and coalesced
+    // getimagedata forces a sync decode, so it is deferred to idle time and coalesced
     if (idleRef.current !== null) cancelIdle(idleRef.current);
     idleRef.current = scheduleIdle(() => {
       idleRef.current = null;

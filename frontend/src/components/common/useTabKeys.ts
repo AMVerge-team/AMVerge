@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { openOverlayCount } from "./useEscapeToClose";
+import { matchesShortcut } from "../../features/shortcuts/matcher";
 
 /** fields that use the arrow and number keys themselves */
 function isTyping(target: EventTarget | null): boolean {
@@ -17,16 +18,16 @@ export function useTabKeys(keys: string[], active: string, setActive: (key: stri
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented) return;
       if (isTyping(e.target) || openOverlayCount() > 1) return;
       const { keys, active, setActive } = latest.current;
       const index = keys.indexOf(active);
 
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      if (matchesShortcut(e, "global.nextTab") || matchesShortcut(e, "global.prevTab")) {
         e.preventDefault();
-        const step = e.key === "ArrowRight" ? 1 : -1;
+        const step = matchesShortcut(e, "global.nextTab") ? 1 : -1;
         setActive(keys[(index + step + keys.length) % keys.length]);
-      } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= keys.length) {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-9]$/.test(e.key) && Number(e.key) <= keys.length) {
         e.preventDefault();
         setActive(keys[Number(e.key) - 1]);
       }

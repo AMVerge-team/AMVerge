@@ -2,6 +2,7 @@ import { useEffect } from "react";
 
 import MainLayout from "../MainLayout";
 import EventsBrowser, { MAX_EVENT_COLUMNS } from "../components/events/EventsBrowser";
+import EventDetailPane from "../components/events/EventDetailPane";
 import EventsToolbar from "../components/events/EventsToolbar";
 import { useEventsStore } from "../stores/eventsStore";
 import { useUIStateStore } from "../stores/UIStore";
@@ -31,7 +32,7 @@ export default function EventsPage() {
             between Events and the clip pages. `previewIdle` still blanks the
             player, since there is no clip in context here and a leftover one
             would keep playing its audio while you browse events */}
-        <MainLayout left={<EventsBrowser />} previewIdle />
+        <MainLayout left={<EventsBrowser />} right={<EventDetailPane />} />
 
         <div className="info-bar" />
       </div>

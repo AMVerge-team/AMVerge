@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { logScopedError } from "../../utils/errorHandling";
 
 import { useAppStateStore } from "../../stores/appStore";
 
-// Tools judges quality by eye, so its copies are far sharper than the grid's 480p previews
+// tools judges quality by eye, so its copies are far sharper than the grid's 480p previews
 const VIEW_HEIGHT = 1080;
 const VIEW_CRF = 16;
 // containers the webview plays straight from disk
@@ -11,7 +12,7 @@ const DIRECT_PLAY = ["mp4", "m4v", "mov", "webm"];
 
 export type PlayableRange = { startSec: number; endSec: number } | null;
 
-/** a url Tools can play for a file or a range inside one: the file itself when the webview plays it, else a sharp copy */
+/** a url tools can play for a file or a range inside one */
 export function useToolsPlayable(path: string | null, range: PlayableRange = null): { src: string | null; failed: boolean } {
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
   const key = path ? `${path}|${range?.startSec ?? ""}|${range?.endSec ?? ""}` : "";
@@ -34,7 +35,10 @@ export function useToolsPlayable(path: string | null, range: PlayableRange = nul
       const ext = path.split(".").pop()?.toLowerCase() ?? "";
       if (DIRECT_PLAY.includes(ext)) {
         const codec = await invoke<{ hevc: boolean; browserPlayable: boolean }>("check_video_codec", { videoPath: path })
-          .catch(() => ({ hevc: false, browserPlayable: true }));
+          .catch((err) => {
+            logScopedError("useToolsPlayable.ts:check_video_codec", err, { level: "warn", context: { path } });
+            return { hevc: false, browserPlayable: true };
+          });
         if (codec.browserPlayable && (!codec.hevc || userHasHEVC)) return path;
       }
       // the app's capped cache, never a file dropped beside the user's own video

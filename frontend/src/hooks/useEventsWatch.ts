@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { useEventsStore } from "../stores/eventsStore";
 
-/** polls the events list so a new approval badges the sidebar; the CSP and api have no push channel */
+/** polls the events list so a new approval badges the sidebar; the csp and api have no push channel */
 const POLL_INTERVAL_MS = 60_000;
 const FOCUS_REFRESH_COOLDOWN_MS = 5_000;
 

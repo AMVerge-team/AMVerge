@@ -13,7 +13,7 @@ function formatDuration(sec: number): string {
   return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
-/** Live CLI-style progress & log modal for moving Episodes or AI storage, with minimize-to-card support */
+/** live cli-style progress & log modal for moving episodes or ai storage, with minimize-to-card support */
 export default function StorageMoveModal() {
   const { t } = useTranslation("storage");
   const open = useStorageMoveStore((s) => s.open);

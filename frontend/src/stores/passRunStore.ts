@@ -6,7 +6,7 @@ import type { JobLine, JobLineKind } from "../components/jobs/BackgroundJobCard"
 const MAX_LOGS = 200;
 let nextLineId = 0;
 
-// UI state for the post-export passes modal, driven by runPostExportPasses; stop via `stopRequested`
+// ui state for the post-export passes modal, driven by runpostexportpasses; stop via `stoprequested`
 export type PassRunStore = {
   active: boolean;
   minimized: boolean;

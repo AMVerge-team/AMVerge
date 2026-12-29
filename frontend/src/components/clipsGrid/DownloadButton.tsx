@@ -14,7 +14,7 @@ type DownloadButtonProps = {
 export const DownloadButton: React.FC<DownloadButtonProps> = ({ onClick, loading, tone = "light" }) => {
   const { t } = useTranslation("library");
   return (
-    // a disabled button fires no pointer events, so the tooltip measures this wrapper (which carries the corner placement)
+    // a disabled button fires no pointer events, so the tooltip measures this wrapper
     <Tooltip content={loading ? t("clip.downloading") : t("clip.download")}>
       <span className="tooltip-anchor clip-download-anchor">
         <button

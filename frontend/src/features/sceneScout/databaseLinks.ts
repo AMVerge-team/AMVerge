@@ -4,6 +4,7 @@ import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { scoutListVideos, scoutListVideosBatch } from "./api";
 import type { ScoutVideo } from "./types";
+import { logScopedError } from "../../utils/errorHandling";
 
 /** one library episode's video indexed in one scene scout database */
 export type DatabaseLink = {
@@ -51,7 +52,13 @@ export async function findDatabaseLinks(episodeIds: string[]): Promise<DatabaseL
     } catch {
       await Promise.all(
         missingPaths.map(async (path) => {
-          resolvedVideos[path] = await scoutListVideos(path, customPath).catch(() => []);
+          resolvedVideos[path] = await scoutListVideos(path, customPath).catch((err) => {
+            logScopedError("databaseLinks.ts:scoutListVideos", err, {
+              level: "warn",
+              context: { path },
+            });
+            return [];
+          });
         })
       );
       useSceneScoutStore.setState((state) => ({

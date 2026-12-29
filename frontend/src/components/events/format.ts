@@ -66,7 +66,7 @@ export function eventTypeLabel(event: CommunityEvent): string {
   return `${hours} Hour Contest`;
 }
 
-/** short tile badge; hour contests carry their length, e.g. "4HC" */
+/** short tile badge; hour contests carry their length, e.g. "4hc" */
 export function eventTypeBadge(event: CommunityEvent): string {
   if (event.eventType !== "hour") return "EC";
   return `${event.durationHours || 1}HC`;

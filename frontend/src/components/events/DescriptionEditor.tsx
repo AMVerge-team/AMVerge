@@ -11,7 +11,7 @@ const SIZE_BUTTONS: { size: TextSize; label: string; title: string }[] = [
   { size: "lg", label: "A", title: "Large text" },
 ];
 
-/** wysiwyg editor for descriptions; only the restricted markup from `descriptionMarkup.ts` leaves it, never html */
+/** wysiwyg editor for descriptions */
 export default function DescriptionEditor({
   value,
   onChange,
@@ -43,7 +43,7 @@ export default function DescriptionEditor({
     const editor = editorRef.current;
     if (!editor || document.activeElement !== editor) return;
 
-    // read from our own DOM; queryCommandValue answers on a different scale in WebKit
+    // read from our own dom; querycommandvalue answers on a different scale in webkit
     const { bold, size } = readActiveFormat(editor);
 
     // a pending format only lasts while the caret stays where it was applied
@@ -97,7 +97,7 @@ export default function DescriptionEditor({
     onChange(markup);
   };
 
-  /** typing turns a pending style into real markup, so the DOM takes over */
+  /** typing turns a pending style into real markup, so the dom takes over */
   const handleInput = () => {
     pendingRef.current = null;
     pushChange();

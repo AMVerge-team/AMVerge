@@ -1,10 +1,10 @@
-import { PanelLeftIcon, PanelRightIcon } from "../icons/chrome/ChromeIcons";
 import { Trans, useTranslation } from "react-i18next";
 import { FaBan, FaBell, FaCalendarPlus, FaDiscord, FaSearch, FaSignOutAlt, FaSyncAlt, FaTimes } from '../icons/animated';
 
 import Dropdown, { type DropdownOption } from "../common/Dropdown";
 import Tooltip from "../common/Tooltip";
 import InfoButton from "../common/InfoButton";
+import { FaList, FaThLarge } from "react-icons/fa";
 import { useEventsStore, type EventFilter, type EventSort } from "../../stores/eventsStore";
 import { useUIStateStore } from "../../stores/UIStore";
 import { formatCooldown, useCooldown } from "./useCooldown";
@@ -25,20 +25,19 @@ const getSortOptions = (t: Translate): DropdownOption<EventSort>[] => [
   { value: "prize-asc", label: t("events.sort.prizeAsc"), description: t("events.sort.prizeAscDescription") },
 ];
 
-/** the Events page's toolbar in place of the import row: hosting, Discord identity, search, filter */
+/** the events page's toolbar in place of the import row: hosting, discord identity, search, filter */
 export default function EventsToolbar() {
   const { t } = useTranslation("scout");
   const previewCollapsed = useUIStateStore((s) => s.previewCollapsed);
-  const setPreviewCollapsed = useUIStateStore((s) => s.setPreviewCollapsed);
   const previewSplitPct = useUIStateStore((s) => s.previewSplitPct);
-  const sidebarEnabled = useUIStateStore((s) => s.sidebarEnabled);
-  const setSidebarEnabled = useUIStateStore((s) => s.setSidebarEnabled);
 
   const profile = useEventsStore((s) => s.profile);
   const loginPending = useEventsStore((s) => s.loginPending);
   const search = useEventsStore((s) => s.search);
   const filter = useEventsStore((s) => s.filter);
   const sort = useEventsStore((s) => s.sort);
+  const viewMode = useEventsStore((s) => s.viewMode);
+  const setViewMode = useEventsStore((s) => s.setViewMode);
   const loading = useEventsStore((s) => s.loading);
 
   const setSearch = useEventsStore((s) => s.setSearch);
@@ -69,18 +68,6 @@ export default function EventsToolbar() {
     >
       <div className="events-toolbar-rows">
         <div className="import-buttons-container events-toolbar-row">
-          <Tooltip content={sidebarEnabled ? t("events.hideEpisodePanel") : t("events.showEpisodePanel")}>
-          <button
-            type="button"
-            className={`import-button panel-toggle-button episode-panel-toggle${sidebarEnabled ? " active" : ""}`}
-            onClick={() => setSidebarEnabled(!sidebarEnabled)}
-            aria-label={sidebarEnabled ? t("events.hideEpisodePanel") : t("events.showEpisodePanel")}
-            aria-pressed={sidebarEnabled}
-          >
-            <PanelLeftIcon filled={sidebarEnabled} />
-          </button>
-        </Tooltip>
-
         <Tooltip
           content={
             isBanned
@@ -107,25 +94,6 @@ export default function EventsToolbar() {
           </button>
         </Tooltip>
 
-        <InfoButton title={t("events.info.title")} variant="toolbar">
-          <p>{t("events.info.intro")}</p>
-
-          <h4>{t("events.info.hcTitle")}</h4>
-          <p>{t("events.info.hc")}</p>
-
-          <h4>{t("events.info.ecTitle")}</h4>
-          <p>{t("events.info.ec")}</p>
-
-          <h4>{t("events.info.hostTitle")}</h4>
-          <ol>
-            <li>{t("events.info.step1")}</li>
-            <li>{t("events.info.step2")}</li>
-            <li>{t("events.info.step3")}</li>
-            <li>{t("events.info.step4")}</li>
-            <li>{t("events.info.step5")}</li>
-          </ol>
-        </InfoButton>
-
         <Tooltip content={notificationsMuted ? t("events.unmuteNotifications") : t("events.muteNotifications")}>
           <button
             type="button"
@@ -149,6 +117,25 @@ export default function EventsToolbar() {
             <FaSyncAlt aria-hidden="true" />
           </button>
         </Tooltip>
+
+        <InfoButton title={t("events.info.title")} variant="toolbar" icon="question">
+          <p>{t("events.info.intro")}</p>
+
+          <h4>{t("events.info.hcTitle")}</h4>
+          <p>{t("events.info.hc")}</p>
+
+          <h4>{t("events.info.ecTitle")}</h4>
+          <p>{t("events.info.ec")}</p>
+
+          <h4>{t("events.info.hostTitle")}</h4>
+          <ol>
+            <li>{t("events.info.step1")}</li>
+            <li>{t("events.info.step2")}</li>
+            <li>{t("events.info.step3")}</li>
+            <li>{t("events.info.step4")}</li>
+            <li>{t("events.info.step5")}</li>
+          </ol>
+        </InfoButton>
 
         {/* Right end of the row, over the pane it controls - the mirror of the
             episode panel toggle at the far left, same as the import row. */}
@@ -181,22 +168,6 @@ export default function EventsToolbar() {
               {loginPending ? t("events.waiting") : t("events.login")}
             </button>
           )}
-
-          {/* Last in the row, so it sits over the pane it controls. */}
-          <Tooltip
-            content={previewCollapsed ? t("panels.showPreviewPanel") : t("panels.hidePreviewPanel")}
-            placement="bottom-end"
-          >
-            <button
-              type="button"
-              className={`import-button panel-toggle-button${previewCollapsed ? "" : " active"}`}
-              onClick={() => setPreviewCollapsed(!previewCollapsed)}
-              aria-label={previewCollapsed ? t("panels.showPreviewPanel") : t("panels.hidePreviewPanel")}
-              aria-pressed={!previewCollapsed}
-            >
-              <PanelRightIcon filled={!previewCollapsed} />
-            </button>
-          </Tooltip>
         </div>
       </div>
 
@@ -237,6 +208,31 @@ export default function EventsToolbar() {
             className="events-filter-dropdown"
             showTriggerDescription={false}
           />
+
+          <div className="events-view-toggle" role="group" aria-label="View mode">
+            <Tooltip content="Grid view">
+              <button
+                type="button"
+                className={`events-view-btn${viewMode === "grid" ? " is-active" : ""}`}
+                onClick={() => setViewMode("grid")}
+                aria-label="Grid view"
+                aria-pressed={viewMode === "grid"}
+              >
+                <FaThLarge aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <Tooltip content="List view">
+              <button
+                type="button"
+                className={`events-view-btn${viewMode === "list" ? " is-active" : ""}`}
+                onClick={() => setViewMode("list")}
+                aria-label="List view"
+                aria-pressed={viewMode === "list"}
+              >
+                <FaList aria-hidden="true" />
+              </button>
+            </Tooltip>
+          </div>
         </div>
       </div>
     </main>

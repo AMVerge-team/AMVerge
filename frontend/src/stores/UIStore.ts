@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ClipPage, Page } from "../components/sidebar/types";
+import type { MenuTabId } from "../features/navigation/registry";
 
 export type UIState = {
     cols: number;
@@ -10,13 +11,14 @@ export type UIState = {
     dividerOffsetPx: number;
     isDragging: boolean;
     activePage: Page;
-    /** last clip page visited. the Events page has no panel of its own, so the
+    /** last clip page visited. the events page has no panel of its own, so the
      *  sidebar keeps showing whichever panel was up before the user left */
     panelPage: ClipPage;
     settingsTab: string;
     settingsOpen: boolean;
+    menuTab: MenuTabId;
     menuOpen: boolean;
-    /** the Tools modal: one clip in, one upscale or depth map out */
+    /** the tools modal: one clip in, one upscale or depth map out */
     toolsOpen: boolean;
     quickMenuOpen: boolean;
     commandPaletteOpen: boolean;
@@ -25,7 +27,7 @@ export type UIState = {
      *  keep the preview toggle above the grid's right edge */
     previewSplitPct: number;
     pinned: boolean;
-    /** the preview pane's How to use guide, open or folded */
+    /** the preview pane's how to use guide, open or folded */
     howToUseExpanded: boolean;
     /** where each episode's clip grid was left, by episode id; only non-zero offsets are kept */
     episodeScrollTops: Record<string, number>;
@@ -33,9 +35,11 @@ export type UIState = {
     flowPlayerHeightPx: number;
     /** the scene scout walkthrough was finished or skipped, so it no longer opens on its own */
     sceneScoutTourSeen: boolean;
-    /** the app-wide Getting Started tour was finished or skipped */
+    /** the app-wide getting started tour was finished or skipped */
     gettingStartedSeen: boolean;
-    /** transient target when jumping from Scene Scout ("Show in episode") to a Home clip */
+    /** generic map of completed/skipped interactive tours by tour id */
+    toursSeen: Record<string, boolean>;
+    /** transient target when jumping from scene scout ("show in episode") to a home clip */
     pendingEpisodeJump: { episodeId: string; clipId: string } | null;
 };
 
@@ -58,7 +62,8 @@ export type UIStateStore = UIState & {
     setSettingsTab: (tab: string) => void;
     openSettings: (tab?: string) => void;
     closeSettings: () => void;
-    openMenu: () => void;
+    setMenuTab: (tab: MenuTabId) => void;
+    openMenu: (tab?: MenuTabId) => void;
     closeMenu: () => void;
     openTools: () => void;
     closeTools: () => void;
@@ -72,6 +77,7 @@ export type UIStateStore = UIState & {
     setFlowPlayerHeightPx: (px: number) => void;
     setSceneScoutTourSeen: (seen: boolean) => void;
     setGettingStartedSeen: (seen: boolean) => void;
+    setTourSeen: (tourId: string, seen: boolean) => void;
     setPendingEpisodeJump: (jump: { episodeId: string; clipId: string } | null) => void;
 };
 
@@ -90,6 +96,7 @@ export const DEFAULT_UI_STATE: UIState = {
     panelPage: "home",
     settingsTab: "general",
     settingsOpen: false,
+    menuTab: "about",
     menuOpen: false,
     toolsOpen: false,
     quickMenuOpen: false,
@@ -102,6 +109,7 @@ export const DEFAULT_UI_STATE: UIState = {
     flowPlayerHeightPx: 300,
     sceneScoutTourSeen: false,
     gettingStartedSeen: false,
+    toursSeen: {},
     pendingEpisodeJump: null,
 };
 
@@ -148,7 +156,7 @@ export const useUIStateStore = create<UIStateStore>()(
                 set((state) => {
                     const next =
                         typeof activePage === "function" ? activePage(state.activePage) : activePage;
-                    // Events borrows the open panel, so it doesn't overwrite the remembered one
+                    // events borrows the open panel, so it doesn't overwrite the remembered one
                     return next === "events"
                         ? { activePage: next }
                         : { activePage: next, panelPage: next };
@@ -159,7 +167,11 @@ export const useUIStateStore = create<UIStateStore>()(
                     ? { settingsOpen: true, settingsTab: tab, quickMenuOpen: false, commandPaletteOpen: false }
                     : { settingsOpen: true, quickMenuOpen: false, commandPaletteOpen: false }),
             closeSettings: () => set({ settingsOpen: false }),
-            openMenu: () => set({ menuOpen: true, quickMenuOpen: false, commandPaletteOpen: false }),
+            setMenuTab: (menuTab) => set({ menuTab }),
+            openMenu: (tab) =>
+                set(tab
+                    ? { menuOpen: true, menuTab: tab, quickMenuOpen: false, commandPaletteOpen: false }
+                    : { menuOpen: true, quickMenuOpen: false, commandPaletteOpen: false }),
             closeMenu: () => set({ menuOpen: false }),
             openTools: () =>
                 set({ toolsOpen: true, menuOpen: false, settingsOpen: false, quickMenuOpen: false, commandPaletteOpen: false }),
@@ -172,26 +184,60 @@ export const useUIStateStore = create<UIStateStore>()(
             setHowToUseExpanded: (howToUseExpanded) => set({ howToUseExpanded }),
             setEpisodeScrollTops: (episodeScrollTops) => set({ episodeScrollTops }),
             setFlowPlayerHeightPx: (flowPlayerHeightPx) => set({ flowPlayerHeightPx }),
-            setSceneScoutTourSeen: (sceneScoutTourSeen) => set({ sceneScoutTourSeen }),
-            setGettingStartedSeen: (gettingStartedSeen) => set({ gettingStartedSeen }),
+            setSceneScoutTourSeen: (sceneScoutTourSeen) =>
+                set((state) => ({
+                    sceneScoutTourSeen,
+                    toursSeen: { ...state.toursSeen, sceneScout: sceneScoutTourSeen },
+                })),
+            setGettingStartedSeen: (gettingStartedSeen) =>
+                set((state) => ({
+                    gettingStartedSeen,
+                    toursSeen: { ...state.toursSeen, gettingStarted: gettingStartedSeen },
+                })),
+            setTourSeen: (tourId, seen) =>
+                set((state) => ({
+                    toursSeen: { ...state.toursSeen, [tourId]: seen },
+                    ...(tourId === "sceneScout" ? { sceneScoutTourSeen: seen } : {}),
+                    ...(tourId === "gettingStarted" ? { gettingStartedSeen: seen } : {}),
+                })),
             setPendingEpisodeJump: (pendingEpisodeJump) => set({ pendingEpisodeJump }),
         }),
         {
             name: "amverge.ui.v1",
+            merge: (persisted, current) => {
+                const raw = (persisted as Partial<UIState> | undefined) ?? {};
+                const toursSeen: Record<string, boolean> = {
+                    ...(raw.toursSeen ?? {}),
+                };
+                if (raw.sceneScoutTourSeen && toursSeen.sceneScout === undefined) {
+                    toursSeen.sceneScout = true;
+                }
+                if (raw.gettingStartedSeen && toursSeen.gettingStarted === undefined) {
+                    toursSeen.gettingStarted = true;
+                }
+                return {
+                    ...current,
+                    ...raw,
+                    toursSeen,
+                    sceneScoutTourSeen: Boolean(toursSeen.sceneScout ?? raw.sceneScoutTourSeen),
+                    gettingStartedSeen: Boolean(toursSeen.gettingStarted ?? raw.gettingStartedSeen),
+                };
+            },
             partialize: (state) => ({
-                // persisted fields (gridPreview isn't: Preview All starts off each launch)
+                // persisted fields (gridpreview isn't: preview all starts off each launch)
                 sidebarWidthPx: state.sidebarWidthPx,
                 cols: state.cols,
                 sidebarEnabled: state.sidebarEnabled,
                 previewCollapsed: state.previewCollapsed,
                 previewSplitPct: state.previewSplitPct,
-                // persisted; the window state isn't, so Navbar re-applies it
+                // persisted; the window state isn't, so navbar re-applies it
                 pinned: state.pinned,
                 howToUseExpanded: state.howToUseExpanded,
                 episodeScrollTops: state.episodeScrollTops,
                 flowPlayerHeightPx: state.flowPlayerHeightPx,
                 sceneScoutTourSeen: state.sceneScoutTourSeen,
                 gettingStartedSeen: state.gettingStartedSeen,
+                toursSeen: state.toursSeen,
             }),
         }
     )

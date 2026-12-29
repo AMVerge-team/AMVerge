@@ -1,0 +1,63 @@
+/* scene scout inline error. two-line clamp with a "More" link to the console page.
+   the full text is always in Menu > Console because every scout error is logged there */
+
+.scout-error {
+    margin: 0;
+    min-width: 0;
+    max-width: 100%;
+    color: #ff9e9e;
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    font-size: 0.84rem;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.scout-error-text {
+    /* keep the ellipsis on the text node so the link can sit after it on the same line */
+    display: inline;
+}
+
+.scout-error-more {
+    display: inline;
+    padding: 0;
+    margin-left: 4px;
+    border: none;
+    background: none;
+    font: inherit;
+    color: rgba(255, 158, 158, 0.75);
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 120ms ease;
+}
+
+.scout-error-more:hover,
+.scout-error-more:focus-visible {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    outline: none;
+}
+
+/* the toolbar row is single-line height: keep the error compact so the preview pane never shifts */
+.events-error.scout-error.scene-scout-toolbar-error {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* when the toolbar error is clamped to one line, make sure the More link still fits */
+.scene-scout-toolbar-error .scout-error-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+    max-width: calc(100% - 3.5em);
+    vertical-align: bottom;
+}

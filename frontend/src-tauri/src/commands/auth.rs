@@ -1,4 +1,4 @@
-//! Discord sign-in for event hosts: auth code + PKCE on a loopback redirect, exchanged by the AMVerge backend; the session token never reaches the webview
+//! discord sign-in for event hosts
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -53,7 +53,7 @@ pub struct DiscordUser {
 }
 
 impl DiscordUser {
-    /// the webview can load Discord's CDN: only `connect-src` is locked down
+    /// the webview can load discord's cdn: only `connect-src` is locked down
     pub fn avatar_url(&self) -> Option<String> {
         self.avatar_hash.as_ref().map(|hash| {
             format!(
@@ -119,7 +119,7 @@ impl DiscordAuthState {
     }
 }
 
-/// the credential is scoped to its API host, so dev and release builds never present each other's token
+/// the credential is scoped to its api host, so dev and release builds never present each other's token
 fn keyring_account() -> String {
     match api_base_url() {
         Ok(base) => format!("{KEYRING_ACCOUNT}@{base}"),
@@ -164,7 +164,7 @@ pub fn session_token() -> Option<String> {
 }
 
 fn random_token() -> String {
-    // two v4 UUIDs give 32 random bytes; hex stays inside the PKCE verifier charset
+    // two v4 uuids give 32 random bytes; hex stays inside the pkce verifier charset
     format!(
         "{}{}",
         hex::encode(uuid::Uuid::new_v4().as_bytes()),
@@ -190,7 +190,7 @@ fn percent_encode(value: &str) -> String {
     encoded
 }
 
-/// `code` and `state` from a GET of the callback path; anything else is ignored so a stray probe can't log in
+/// `code` and `state` from a get of the callback path; anything else is ignored so a stray probe can't log in
 fn parse_callback(request: &str) -> Option<(String, String)> {
     let request_line = request.lines().next()?;
     let mut parts = request_line.split_whitespace();
@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn derives_the_documented_pkce_challenge() {
-        // RFC 7636 appendix B
+        // rfc 7636 appendix b
         assert_eq!(
             code_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"

@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import type { ScoreKind } from "../../features/sceneScout/types";
 
 export function formatClipTime(seconds?: number | null): string | null {
   if (typeof seconds !== "number" || isNaN(seconds)) return null;
@@ -46,8 +47,25 @@ export interface ScoreConfidence {
   tier: ScoreConfidenceTier;
 }
 
-export function getScoreConfidence(score?: number | null): ScoreConfidence | null {
+export function getScoreConfidence(
+  score?: number | null,
+  scoreKind?: ScoreKind | null
+): ScoreConfidence | null {
   if (typeof score !== "number" || isNaN(score)) return null;
+  if (scoreKind === "image") {
+    if (score >= 0.88) return { label: t("library:confidence.veryHigh"), tier: "very_high" };
+    if (score >= 0.80) return { label: t("library:confidence.high"), tier: "high" };
+    if (score >= 0.72) return { label: t("library:confidence.good"), tier: "good" };
+    if (score >= 0.62) return { label: t("library:confidence.fair"), tier: "fair" };
+    return { label: t("library:confidence.low"), tier: "low" };
+  }
+  if (scoreKind === "hybrid") {
+    if (score >= 0.88) return { label: t("library:confidence.veryHigh"), tier: "very_high" };
+    if (score >= 0.80) return { label: t("library:confidence.high"), tier: "high" };
+    if (score >= 0.70) return { label: t("library:confidence.good"), tier: "good" };
+    if (score >= 0.57) return { label: t("library:confidence.fair"), tier: "fair" };
+    return { label: t("library:confidence.low"), tier: "low" };
+  }
   if (score >= 0.30) return { label: t("library:confidence.veryHigh"), tier: "very_high" };
   if (score >= 0.24) return { label: t("library:confidence.high"), tier: "high" };
   if (score >= 0.18) return { label: t("library:confidence.good"), tier: "good" };
@@ -55,11 +73,27 @@ export function getScoreConfidence(score?: number | null): ScoreConfidence | nul
   return { label: t("library:confidence.low"), tier: "low" };
 }
 
-export function formatScoreWithConfidence(score?: number | null): string | null {
+export function formatScoreWithConfidence(
+  score?: number | null,
+  scoreKind?: ScoreKind | null,
+  breakdown?: { textScore?: number | null; imageScore?: number | null }
+): string | null {
   if (typeof score !== "number" || isNaN(score)) return null;
   const pct = Math.round(score * 100);
-  const conf = getScoreConfidence(score);
-  return conf
+  const conf = getScoreConfidence(score, scoreKind);
+  const base = conf
     ? t("library:confidence.matchWithLabel", { pct, label: conf.label })
     : t("library:confidence.match", { pct });
+  if (
+    scoreKind === "hybrid" &&
+    typeof breakdown?.textScore === "number" &&
+    !isNaN(breakdown.textScore) &&
+    typeof breakdown?.imageScore === "number" &&
+    !isNaN(breakdown.imageScore)
+  ) {
+    const textPct = Math.round(breakdown.textScore * 100);
+    const imagePct = Math.round(breakdown.imageScore * 100);
+    return `${base}\n${t("library:confidence.hybridBreakdown", { textPct, imagePct })}`;
+  }
+  return base;
 }

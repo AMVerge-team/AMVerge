@@ -23,7 +23,7 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         return Err("resolve_bundled_tool: unsupported platform".to_string());
     };
 
-    // 1) Common bundled location: resources/bin/<tool>.exe
+    // 1) common bundled location: resources/bin/<tool>.exe
     if let Ok(p) = app.path().resolve(
         format!("bin/{exe_name}"),
         tauri::path::BaseDirectory::Resource,
@@ -33,7 +33,7 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         }
     }
 
-    // 2) Alternative location if only backend internal <tool> is bundled
+    // 2) alternative location if only backend internal <tool> is bundled
     if let Ok(p) = app.path().resolve(
         format!("{internal_sidecar}/{exe_name}"),
         tauri::path::BaseDirectory::Resource,
@@ -43,7 +43,7 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         }
     }
 
-    // 3) Dev fallback: walk upward looking for ./bin/<tool>.exe
+    // 3) dev fallback: walk upward looking for ./bin/<tool>.exe
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     if let Some(mut dir) = exe.parent().map(|p| p.to_path_buf()) {
         for _ in 0..5 {
@@ -62,7 +62,7 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         }
     }
 
-    // 4) System PATH fallback (common on Linux/macOS or machines with system ffmpeg)
+    // 4) system path fallback (common on Linux/macOS or machines with system ffmpeg)
     if let Ok(path_var) = std::env::var("PATH") {
         for segment in std::env::split_paths(&path_var) {
             let candidate = segment.join(&exe_name);

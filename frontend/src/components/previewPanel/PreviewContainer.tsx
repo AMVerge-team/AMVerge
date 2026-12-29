@@ -1,8 +1,10 @@
-import HowToUse from "./HowToUse.tsx"
 import VideoPlayer from "./VideoPlayer.tsx"
 import React from "react";
+import { SendToAfterEffects } from "./SendToAfterEffects";
+import { logScopedError } from "../../utils/errorHandling";
 import { useTranslation } from "react-i18next";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { FaFolderOpen, FaFileExport, FaPencilAlt } from '../icons/animated';
 import { SiDavinciresolve } from '../icons/animated';
 import Dropdown from "../common/Dropdown";
@@ -14,8 +16,18 @@ import { useAppPersistedStore } from "../../stores/appStore.ts";
 import { useUIStateStore } from "../../stores/UIStore.ts";
 import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 import { usePreviewTranscode } from "../../features/preview/usePreviewTranscode.ts";
+import { buildMergeSegments, isMergedClip, syncEpisodeClips } from "../../features/clips/mergeClips.ts";
+import {
+  clipPlayWindow,
+  refreshClipThumbnailAsync,
+  resetTrimInList,
+  restoreSplitGroupInList,
+  splitClipInList,
+  trimClipInList,
+} from "../../features/clips/splitTrimClips.ts";
+import { ClipFilmstripBar } from "./ClipFilmstripBar.tsx";
 import LoadingSpinner from "../common/LoadingSpinner";
-import { imageThumbnail, mediaSrcVersioned } from "../../utils/mediaSrc";
+import { imageThumbnail, mediaSrc, mediaSrcVersioned } from "../../utils/mediaSrc";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
 import { useScenePreviewStore } from "../../stores/scenePreviewStore.ts";
 import { clampWebpEnd, webpFpsForRange } from "../clipsGrid/webpQueueUtils.ts";
@@ -25,11 +37,12 @@ import {
   getActiveExportProfile,
   getExportProfileSummary,
 } from "../../features/export/profiles.ts";
+import { useFeature } from "../../features/featureToggles.ts";
 
 type PreviewAudioStream = {
   audioStreamIndex: number;
   label: string;
-  /** just the language name, e.g. "English" */
+  /** just the language name, e.g. "english" */
   languageLabel: string;
   /** the track's own title, which is what tells two same-language tracks apart */
   title: string;
@@ -53,6 +66,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const clips = useAppStateStore(s => s.clips);
   const selectedClips = useAppStateStore(s => s.selectedClips);
+  const selectedClipsByEpisode = useAppStateStore(s => s.selectedClipsByEpisode);
   const importedVideoPath = useAppStateStore(s => s.importedVideoPath);
   const focusedClipId = useAppStateStore(s => s.focusedClipId);
 
@@ -64,6 +78,11 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const setActiveExportProfileId = useGeneralSettingsStore(s => s.setActiveExportProfileId);
   const mergeClipsEnabled = useGeneralSettingsStore(s => s.mergeClipsEnabled);
   const setMergeClipsEnabled = useGeneralSettingsStore(s => s.setMergeClipsEnabled);
+  const postExportPassesEnabled = useGeneralSettingsStore(s => s.postExportPassesEnabled);
+  const setPostExportPassesEnabled = useGeneralSettingsStore(s => s.setPostExportPassesEnabled);
+  const depthFeature = useFeature("depthPass");
+  const upscaleFeature = useFeature("upscalePass");
+  const postPassesHidden = depthFeature.hidden && upscaleFeature.hidden;
   const davinciExportSelected = useGeneralSettingsStore(s => s.davinciExportSelected);
   const setDavinciExportSelected = useGeneralSettingsStore(s => s.setDavinciExportSelected);
   const previewAudioStreamIndex = useGeneralSettingsStore(s => s.previewAudioStreamIndex);
@@ -71,7 +90,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const setPreviewAudioStreamIndex = useGeneralSettingsStore(s => s.setPreviewAudioStreamIndex);
   const importMethod = useGeneralSettingsStore(s => s.importMethod);
   const davinciAvailable = useDavinciAvailable();
-  const { handleExport, handlePickExportDir } = useImportExport();
+  const { handleExport, handleBatchExport, handlePickExportDir } = useImportExport();
   const [audioStreams, setAudioStreams] = React.useState<PreviewAudioStream[]>([]);
   const openedEpisodeId = useEpisodePanelRuntimeStore(s => s.openedEpisodeId);
   const episodes = useEpisodePanelRuntimeStore(s => s.episodes);
@@ -87,7 +106,6 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       ? false
       : previewMethod === "webp_files";
 
-  const defaultMergedName = (clips[0]?.originalName || "episode").replace(/\.[^./\\]+$/, "") + "_merged";
   const activeExportProfile = React.useMemo(
     () => getActiveExportProfile(generalSettings.exportProfiles, generalSettings.activeExportProfileId),
     [generalSettings.exportProfiles, generalSettings.activeExportProfileId]
@@ -114,9 +132,44 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     [audioStreams]
   );
 
-  const hasSelectedClips = selectedClips.size > 0;
+  const { totalSelectedAcrossEpisodes, selectedEpisodeCount, firstSelectedEpisodeName } = React.useMemo(() => {
+    if (activePageForPreview !== "home") {
+      return { totalSelectedAcrossEpisodes: 0, selectedEpisodeCount: 0, firstSelectedEpisodeName: null as string | null };
+    }
+    let total = 0;
+    let epCount = 0;
+    let firstName: string | null = null;
+    for (const ep of episodes) {
+      const ids = selectedClipsByEpisode[ep.id];
+      if (!ids || ids.length === 0) continue;
+      const validIds = new Set(ep.clips.map((c) => c.id));
+      let count = 0;
+      for (const id of ids) {
+        if (validIds.has(id)) count++;
+      }
+      if (count > 0) {
+        if (!firstName) firstName = ep.displayName;
+        total += count;
+        epCount++;
+      }
+    }
+    return { totalSelectedAcrossEpisodes: total, selectedEpisodeCount: epCount, firstSelectedEpisodeName: firstName };
+  }, [activePageForPreview, episodes, selectedClipsByEpisode]);
 
-  // only the focused clip's preview, so grid WebP results don't re-render the panel
+  const isMultiEpisodeExport = activePageForPreview === "home" && selectedEpisodeCount > 1;
+  const isOtherEpisodeOnlyExport =
+    activePageForPreview === "home" && selectedClips.size === 0 && totalSelectedAcrossEpisodes > 0;
+  const defaultMergedName = isMultiEpisodeExport
+    ? "{episode}_merged"
+    : isOtherEpisodeOnlyExport && firstSelectedEpisodeName
+      ? `${firstSelectedEpisodeName.replace(/\.[^./\\]+$/, "")}_merged`
+      : (clips[0]?.originalName || "episode").replace(/\.[^./\\]+$/, "") + "_merged";
+  const hasSelectedClips =
+    activePageForPreview === "home"
+      ? selectedClips.size > 0 || totalSelectedAcrossEpisodes > 0
+      : selectedClips.size > 0;
+
+  // only the focused clip's preview, so grid webp results don't re-render the panel
   const previewImageSrc = useScenePreviewStore(s =>
     focusedClipId ? (s.animatedByClipId[focusedClipId] ?? null) : null
   );
@@ -125,18 +178,70 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     () => (focusedClipId ? clips.find(c => c.id === focusedClipId) ?? null : null),
     [clips, focusedClipId]
   );
+  const focusedClipIndex = React.useMemo(
+    () => (focusedClipId ? clips.findIndex(c => c.id === focusedClipId) : -1),
+    [clips, focusedClipId]
+  );
+  const stepFocusedClip = React.useCallback(
+    (delta: -1 | 1) => {
+      const nextIdx = focusedClipIndex + delta;
+      if (focusedClipIndex < 0 || nextIdx < 0 || nextIdx >= clips.length) return;
+      const target = clips[nextIdx];
+      const state = useAppStateStore.getState();
+      state.setSelectedClips(new Set([target.id]));
+      state.setFocusedClip(target.src);
+      state.setFocusedClipId(target.id);
+    },
+    [clips, focusedClipIndex]
+  );
+  const hasPrevClip = focusedClipIndex > 0;
+  const hasNextClip = focusedClipIndex >= 0 && focusedClipIndex < clips.length - 1;
   const hasSource = !!props.sourceClip && !!sourceClipObj;
 
   // the clip's jpg poster covers the panel while its video loads, so a click never shows black
   const posterPath = imageThumbnail(sourceClipObj?.thumbnail);
   const previewPoster = posterPath ? mediaSrcVersioned(posterPath, importToken) : undefined;
 
+  const activePage = useUIStateStore((s) => s.activePage);
   const { needed: configuredTranscode, preset: transcodePreset } = usePreviewTranscode();
 
-  // an uncut scene plays straight from its source episode, seeked to its range, which is instant.
+  // unified in-grid merged clip: build/reuse a cached merged MP4 so the player plays every segment in order
+  const mergedSegments = isMergedClip(sourceClipObj) && sourceClipObj ? buildMergeSegments(sourceClipObj) : null;
+  const mergedPreviewKey = mergedSegments
+    ? `merged|${mergedSegments.map((s) => `${s.path}@${s.startSec ?? ""}..${s.endSec ?? ""}`).join("|")}|${previewAudioStreamIndex ?? "default"}|${transcodePreset.height}|${transcodePreset.crf}`
+    : null;
+  const [mergedPreviewCut, setMergedPreviewCut] = React.useState<{ key: string; path: string } | null>(null);
+  const mergedPreviewSrc = mergedPreviewCut && mergedPreviewCut.key === mergedPreviewKey ? mergedPreviewCut.path : null;
+  const [mergedPreviewErrorKey, setMergedPreviewErrorKey] = React.useState<string | null>(null);
+  const mergedPreviewFailed = mergedPreviewKey !== null && mergedPreviewErrorKey === mergedPreviewKey;
+  const [encodeProgress, setEncodeProgress] = React.useState<{ key: string; percent: number; message: string } | null>(null);
+
+  React.useEffect(() => {
+    if (!mergedSegments || !mergedPreviewKey) return;
+    let cancelled = false;
+    invoke<string>("ensure_merged_range_preview", {
+      segments: mergedSegments,
+      audioStreamIndex: previewAudioStreamIndex ?? undefined,
+      previewHeight: transcodePreset.height,
+      previewCrf: transcodePreset.crf,
+      progressKey: mergedPreviewKey,
+    })
+      .then((path) => {
+        if (!cancelled && path) setMergedPreviewCut({ key: mergedPreviewKey, path });
+      })
+      .catch((err) => {
+        console.warn("merged range preview failed", err);
+        if (!cancelled) setMergedPreviewErrorKey(mergedPreviewKey);
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mergedPreviewKey, previewAudioStreamIndex, transcodePreset]);
+
+  // an uncut scene plays straight from its source episode, seeked to its range, which is instant
   // only a scout result or a source the webview can't decode (10-bit hevc, xvid) waits on the short
   // x264 range cut; doing that for every uncut clip ran an ffmpeg encode per click during imports
   const sceneRange =
+    !mergedSegments &&
     !sourceClipObj?.clipPath &&
     !webpPreviewMode &&
     (Boolean(sourceClipObj?.database) || configuredTranscode) &&
@@ -154,20 +259,135 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const inSceneRangeSeekFallback =
     sceneRange !== null && sceneRangeKey !== null && sceneRangeSeekFallbackKey === sceneRangeKey && !sceneRangeFailed;
 
-  const previewVideoSrc = sceneRange ? sceneRangeSrc : (sourceClipObj?.clipPath || props.sourceClip);
-  // range previews start at zero like materialized clips; seek fallback plays the full source within [startSec, endSec]
-  const isCutClip = Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
-  const sceneStartTime = isCutClip ? undefined : sourceClipObj?.startSec;
-  const sceneEndTime = isCutClip ? undefined : sourceClipObj?.endSec;
+  const previewVideoSrc = mergedSegments
+    ? mergedPreviewSrc
+    : sceneRange
+      ? sceneRangeSrc
+      : (sourceClipObj?.clipPath || props.sourceClip);
+  // range previews and merged previews start at zero like materialized clips
+  const isCutClip = Boolean(mergedSegments) || Boolean(sourceClipObj?.clipPath) || (Boolean(sceneRange) && !inSceneRangeSeekFallback);
+  const [playerTime, setPlayerTime] = React.useState(0);
+  const [playerDuration, setPlayerDuration] = React.useState(0);
+  const [seekRequest, setSeekRequest] = React.useState<{ time: number; seq: number } | null>(null);
+  const [draftTrimRange, setDraftTrimRange] = React.useState<{ start: number; end: number } | null>(null);
+  const [filmstripScrubbing, setFilmstripScrubbing] = React.useState(false);
 
-  // a non-default Preview Language needs its audio track remuxed in
+  React.useEffect(() => {
+    setPlayerTime(0);
+    setPlayerDuration(0);
+    setDraftTrimRange(null);
+  }, [sourceClipObj?.id]);
+
+  const activeWindow = React.useMemo(() => {
+    if (!sourceClipObj) return { start: 0, end: 0 };
+    if (Boolean(sceneRange) && !inSceneRangeSeekFallback) {
+      return { start: 0, end: playerDuration > 0 ? playerDuration : Math.max(0, (sourceClipObj.endSec ?? 0) - (sourceClipObj.startSec ?? 0)) };
+    }
+    return clipPlayWindow(sourceClipObj, playerDuration);
+  }, [sourceClipObj, sceneRange, inSceneRangeSeekFallback, playerDuration]);
+
+  const hasMaterializedTrim =
+    Boolean(sourceClipObj?.clipPath) &&
+    (typeof sourceClipObj?.trimStartSec === "number" || typeof sourceClipObj?.trimEndSec === "number");
+  const baseStartTime = hasMaterializedTrim
+    ? sourceClipObj?.trimStartSec
+    : isCutClip
+      ? undefined
+      : sourceClipObj?.startSec;
+  const baseEndTime = hasMaterializedTrim
+    ? sourceClipObj?.trimEndSec
+    : isCutClip
+      ? undefined
+      : sourceClipObj?.endSec;
+  const sceneStartTime = draftTrimRange ? draftTrimRange.start : baseStartTime;
+  const sceneEndTime = draftTrimRange ? draftTrimRange.end : baseEndTime;
+
+  const handleFilmstripSeek = React.useCallback((absTime: number) => {
+    setSeekRequest((prev) => ({ time: absTime, seq: (prev?.seq ?? 0) + 1 }));
+    setPlayerTime(absTime);
+  }, []);
+
+  const handlePlayerTimeUpdate = React.useCallback(
+    (time: number) => {
+      setPlayerTime(time);
+      props.onTimeUpdate?.(time);
+    },
+    [props.onTimeUpdate],
+  );
+
+  const handleSplitAt = React.useCallback(
+    (relSplitSec: number, clipDuration: number) => {
+      if (!sourceClipObj) return;
+      const state = useAppStateStore.getState();
+      const res = splitClipInList(state.clips, sourceClipObj.id, relSplitSec, clipDuration);
+      if (!res) return;
+      const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+      syncEpisodeClips(epId, res.nextClips);
+      state.setSelectedClips(new Set());
+      state.setFocusedClip(res.left.src);
+      state.setFocusedClipId(res.left.id);
+      refreshClipThumbnailAsync(epId, res.right);
+    },
+    [sourceClipObj],
+  );
+
+  const handleTrimCommit = React.useCallback(
+    (relIn: number, relOut: number, clipDuration: number, keepCutParts: boolean) => {
+      if (!sourceClipObj) return;
+      const state = useAppStateStore.getState();
+      const res = trimClipInList(state.clips, sourceClipObj.id, relIn, relOut, clipDuration, keepCutParts);
+      if (!res) return;
+      const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+      syncEpisodeClips(epId, res.nextClips);
+      setDraftTrimRange(null);
+      state.setSelectedClips(new Set([res.kept.id]));
+      state.setFocusedClip(res.kept.src);
+      state.setFocusedClipId(res.kept.id);
+      refreshClipThumbnailAsync(epId, res.kept);
+      for (const extra of res.created) {
+        refreshClipThumbnailAsync(epId, extra);
+      }
+    },
+    [sourceClipObj],
+  );
+
+  const handleResetTrim = React.useCallback(() => {
+    if (!sourceClipObj) return;
+    const state = useAppStateStore.getState();
+    const res = resetTrimInList(state.clips, sourceClipObj.id);
+    if (!res) return;
+    const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+    syncEpisodeClips(epId, res.nextClips);
+    setDraftTrimRange(null);
+    state.setFocusedClip(res.restored.src);
+    state.setFocusedClipId(res.restored.id);
+  }, [sourceClipObj]);
+
+  const handleRestoreSplit = React.useCallback(() => {
+    if (!sourceClipObj) return;
+    const state = useAppStateStore.getState();
+    const res = restoreSplitGroupInList(state.clips, sourceClipObj.id);
+    if (!res) return;
+    const epId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+    syncEpisodeClips(epId, res.nextClips);
+    setDraftTrimRange(null);
+    state.setSelectedClips(new Set([res.restored.id]));
+    state.setFocusedClip(res.restored.src);
+    state.setFocusedClipId(res.restored.id);
+  }, [sourceClipObj]);
+
+  // a non-default preview language needs its audio track remuxed in
   const selectedMappedAudioStreamIndex =
     previewAudioStreamIndex !== null && previewAudioStreamIndex > 0 ? previewAudioStreamIndex : null;
   const [languageProxy, setLanguageProxy] = React.useState<{ key: string; path: string } | null>(null);
   const [proxyErrorKey, setProxyErrorKey] = React.useState<string | null>(null);
 
   const [decodeErrorSource, setDecodeErrorSource] = React.useState<string | null>(null);
-  const needsPreviewTranscode = configuredTranscode || (previewVideoSrc !== null && decodeErrorSource === previewVideoSrc);
+  const isRemoteVideo = Boolean(
+    previewVideoSrc?.startsWith("http://") || previewVideoSrc?.startsWith("https://")
+  );
+  const needsPreviewTranscode =
+    !isRemoteVideo && (configuredTranscode || (previewVideoSrc !== null && decodeErrorSource === previewVideoSrc));
 
   // match the grid's quality settings to reuse its cached range preview
   React.useEffect(() => {
@@ -179,6 +399,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       endSec: sceneRange.endSec,
       previewHeight: transcodePreset.height,
       previewCrf: transcodePreset.crf,
+      progressKey: sceneRangeKey,
     })
       .then((path) => {
         if (!cancelled && path) {
@@ -189,7 +410,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
       .catch((err) => {
         console.warn("scene range preview failed", err);
         if (cancelled) return;
-        // Missing source files cannot be seeked directly; other failures fall back to seeking in the source.
+        // missing source files cannot be seeked directly; other failures fall back to seeking in the source
         if (String(err).startsWith("Video not found")) {
           setSceneRangeErrorKey(sceneRangeKey);
         } else {
@@ -197,21 +418,42 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         }
       });
     return () => { cancelled = true; };
-    // sceneRange is rebuilt every render; its key is what identifies it
+    // scenerange is rebuilt every render; its key is what identifies it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneRangeKey, webpPreviewMode, transcodePreset]);
 
-  const previewProxyKey = previewVideoSrc && !sceneRange
+  const activeEncodeKey = mergedPreviewKey ?? sceneRangeKey ?? null;
+  React.useEffect(() => {
+    if (!activeEncodeKey) {
+      setEncodeProgress(null);
+      return;
+    }
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    void listen<{ key: string; percent: number; message: string }>("preview_encode_progress", (e) => {
+      if (disposed || e.payload.key !== activeEncodeKey) return;
+      setEncodeProgress(e.payload);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [activeEncodeKey]);
+
+  const previewProxyKey = previewVideoSrc && !sceneRange && !mergedSegments
     ? `${previewVideoSrc}|${selectedMappedAudioStreamIndex ?? "default"}|${needsPreviewTranscode}|${transcodePreset.height}|${transcodePreset.crf}`
     : null;
   const languageProxySrc = languageProxy?.key === previewProxyKey ? languageProxy?.path ?? null : null;
-  const previewFailed = sceneRangeFailed || (previewProxyKey !== null && proxyErrorKey === previewProxyKey);
+  const previewFailed = mergedPreviewFailed || sceneRangeFailed || (previewProxyKey !== null && proxyErrorKey === previewProxyKey);
 
   // build only the focused clip's proxy, keyed by source, audio and quality
   React.useEffect(() => {
     if (webpPreviewMode) return;
-    if (sceneRange) return;
-    if (!previewVideoSrc) return;
+    if (sceneRange || mergedSegments) return;
+    if (!previewVideoSrc || isRemoteVideo) return;
     if (selectedMappedAudioStreamIndex === null && !needsPreviewTranscode) return;
     let cancelled = false;
     invoke<string>("ensure_preview_proxy", {
@@ -237,17 +479,19 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   ]);
 
   // the raw clip renders black while a transcode is pending, so the player waits for the proxy
-  const playableVideoSrc = sceneRange
-    ? (inSceneRangeSeekFallback ? sceneRange.videoPath : sceneRangeSrc)
-    : needsPreviewTranscode
-      ? languageProxySrc
-      : (languageProxySrc ?? previewVideoSrc);
+  const playableVideoSrc = mergedSegments
+    ? mergedPreviewSrc
+    : sceneRange
+      ? (inSceneRangeSeekFallback ? sceneRange.videoPath : sceneRangeSrc)
+      : needsPreviewTranscode
+        ? languageProxySrc
+        : (languageProxySrc ?? previewVideoSrc);
 
-  // source-anchored time window for the focused scene (mirrors the grid's WebP window)
+  // source-anchored time window for the focused scene (mirrors the grid's webp window)
   const sourcePath = sourceClipObj ? (sourceClipObj.originalPath || sourceClipObj.src) : null;
   const { start: sceneStart, end: sceneEnd } = clampWebpEnd(sourceClipObj?.startSec, sourceClipObj?.endSec);
 
-  // generate the animated WebP for the focused clip on demand (never play the original video)
+  // generate the animated webp for the focused clip on demand (never play the original video)
   React.useEffect(() => {
     if (!webpPreviewMode) return;
     if (!focusedClipId || !sourcePath || previewImageSrc) return;
@@ -266,8 +510,11 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         if (cancelled || !res?.path) return;
         useScenePreviewStore.getState().setAnimated(focusedClipId, res.path);
       })
-      .catch(() => {
-        // best-effort; poster (if any) remains shown
+      .catch((err) => {
+        logScopedError("PreviewContainer.tsx:generate_clip_webp_preview", err, {
+          level: "warn",
+          context: { focusedClipId },
+        });
       });
     return () => {
       cancelled = true;
@@ -283,7 +530,7 @@ export default function PreviewContainer(props: PreviewContainerProps) {
     }
   }, [showMergeNameModal]);
 
-  // one clip per source episode, capped: same episode means same tracks, and probing every clip spawns too many ffprobes
+  // one clip per source episode, capped
   const scenepackProbeKey = React.useMemo(() => {
     if (activePageForPreview !== "scenepacks") return "";
     const seen = new Set<string>();
@@ -314,7 +561,13 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
     Promise.all(
       sources.map((videoPath) =>
-        invoke<PreviewAudioStream[]>("get_audio_streams", { videoPath }).catch(() => [])
+        invoke<PreviewAudioStream[]>("get_audio_streams", { videoPath }).catch((err) => {
+          logScopedError("PreviewContainer.tsx:get_audio_streams", err, {
+            level: "warn",
+            context: { videoPath },
+          });
+          return [];
+        })
       )
     )
       .then((results) => {
@@ -361,25 +614,31 @@ export default function PreviewContainer(props: PreviewContainerProps) {
 
   const onExportClick = () => {
     if (!hasSelectedClips) return;
-    const targetClips = selectedClips;
     if (mergeClipsEnabled) {
       setShowMergeNameModal(true);
-    } else {
-      handleExport(targetClips, false);
+      return;
     }
+    if (isMultiEpisodeExport || isOtherEpisodeOnlyExport) {
+      void handleBatchExport(false);
+      return;
+    }
+    handleExport(selectedClips, false);
   };
 
   const confirmMergeExport = () => {
-    const targetClips = selectedClips;
     const value = (mergeNameInputRef.current?.value ?? "").trim();
     if (!value) return;
     setShowMergeNameModal(false);
-    handleExport(targetClips, true, value);
+    if (isMultiEpisodeExport || isOtherEpisodeOnlyExport) {
+      void handleBatchExport(true, value);
+    } else {
+      handleExport(selectedClips, true, value);
+    }
   };
 
   return (
     <main className="preview-container" >
-      <div className="preview-windows-layout single">
+      <div className="preview-windows-layout single" data-scout-tour="preview-panel" data-scenepacks-tour="preview-panel">
         {hasSource && (
           <div className="preview-window-wrapper source" key="source-wrapper">
             <div className="preview-window">
@@ -398,13 +657,30 @@ export default function PreviewContainer(props: PreviewContainerProps) {
               ) : !webpPreviewMode && playableVideoSrc && !previewFailed && props.active !== false ? (
                 <VideoPlayer
                   key={`${playableVideoSrc}-${importToken}`}
-                  src={convertFileSrc(playableVideoSrc)}
+                  src={mediaSrc(playableVideoSrc)}
                   volume={generalSettings.playbackVolume}
                   clipId={sourceClipObj?.id}
                   startTime={sceneStartTime}
                   endTime={sceneEndTime}
-                  onTimeUpdate={props.onTimeUpdate}
+                  sourcePath={
+                    mergedSegments
+                      ? (mergedPreviewSrc ?? undefined)
+                      : sceneRange
+                        ? sceneRange.videoPath
+                        : (sourceClipObj?.clipPath || sourcePath || undefined)
+                  }
+                  sourceTimeOffset={
+                    sceneRange && !inSceneRangeSeekFallback ? sceneRange.startSec : 0
+                  }
+                  onTimeUpdate={handlePlayerTimeUpdate}
+                  onDurationChange={setPlayerDuration}
+                  seekRequest={seekRequest}
+                  scrubbing={filmstripScrubbing}
                   poster={previewPoster}
+                  onPrevClip={() => stepFocusedClip(-1)}
+                  onNextClip={() => stepFocusedClip(1)}
+                  hasPrevClip={hasPrevClip}
+                  hasNextClip={hasNextClip}
                   onError={() => {
                     if (sceneRangeKey) {
                       if (inSceneRangeSeekFallback) setSceneRangeErrorKey(sceneRangeKey);
@@ -423,12 +699,56 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                       {previewPoster && (
                         <img className="preview-loading-poster" src={previewPoster} alt="" draggable={false} />
                       )}
-                      <LoadingSpinner label={t("preview.loading")} />
+                      {activeEncodeKey ? (
+                        <div className="preview-encode-progress" role="status" aria-live="polite">
+                          <div className="progress-bar preview-encode-bar">
+                            <div
+                              className="progress-fill"
+                              style={{
+                                width: `${Math.max(
+                                  4,
+                                  Math.min(100, encodeProgress?.key === activeEncodeKey ? encodeProgress.percent : 4)
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                          <span className="preview-encode-message">
+                            {encodeProgress?.key === activeEncodeKey
+                              ? encodeProgress.message
+                              : mergedSegments
+                                ? "Combining clips…"
+                                : "Re-encoding clip…"}
+                          </span>
+                        </div>
+                      ) : (
+                        <LoadingSpinner label={t("preview.loading")} />
+                      )}
                     </>
                   )}
                 </div>
               )}
             </div>
+            {!webpPreviewMode &&
+              activePage === "home" &&
+              sourceClipObj &&
+              playableVideoSrc &&
+              !previewFailed &&
+              !isMergedClip(sourceClipObj) && (
+                <ClipFilmstripBar
+                  clip={sourceClipObj}
+                  videoPath={playableVideoSrc}
+                  windowStart={activeWindow.start}
+                  windowEnd={activeWindow.end}
+                  currentTime={playerTime}
+                  onSeek={handleFilmstripSeek}
+                  onDraftRangeChange={setDraftTrimRange}
+                  onScrubbingChange={setFilmstripScrubbing}
+                  onSplitAt={handleSplitAt}
+                  onTrimCommit={handleTrimCommit}
+                  onResetTrim={handleResetTrim}
+                  onRestoreSplit={handleRestoreSplit}
+                />
+              )}
           </div>
         )}
 
@@ -442,6 +762,9 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         <div className="export-header">
           <FaFileExport className="header-icon" />
           <span className="export-title">{t("export.title")}</span>
+          {activePageForPreview === "sceneScout" && /Windows/i.test(navigator.userAgent) && (
+            <SendToAfterEffects scene={sourceClipObj?.database ? sceneRange : null} />
+          )}
         </div>
 
         <div className="export-settings-row">
@@ -508,6 +831,23 @@ export default function PreviewContainer(props: PreviewContainerProps) {
                 onClick={() => setMergeClipsEnabled(!mergeClipsEnabled)}
               />
             </div>
+            {!postPassesHidden && (
+              <div className="export-dir-item export-post-passes-option">
+                <Tooltip content={t("export.postPassesHint")}>
+                  <span className="merge-clips-label" aria-hidden="true">
+                    {t("export.postPasses")}
+                  </span>
+                </Tooltip>
+                <button
+                  type="button"
+                  className="export-merge-switch"
+                  role="switch"
+                  aria-label={t("export.postPassesToggle")}
+                  aria-checked={postExportPassesEnabled}
+                  onClick={() => setPostExportPassesEnabled(!postExportPassesEnabled)}
+                />
+              </div>
+            )}
             {davinciAvailable && (
               <div className="export-dir-item">
                 <Tooltip
@@ -566,13 +906,16 @@ export default function PreviewContainer(props: PreviewContainerProps) {
               disabled={!hasSelectedClips}
               onClick={onExportClick}
             >
-              {t("export.exportNow")}
+              {isMultiEpisodeExport
+                ? t("export.exportAll", {
+                    clips: totalSelectedAcrossEpisodes,
+                    episodes: selectedEpisodeCount,
+                  })
+                : t("export.exportNow")}
             </button>
           </span>
         </Tooltip>
       </div>
-
-      <HowToUse />
 
       {showMergeNameModal && (
         <div

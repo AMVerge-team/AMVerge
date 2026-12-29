@@ -11,6 +11,29 @@
     box-sizing: border-box;
 }
 
+*::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+    background: transparent;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--accent-rgb) / 0.3);
+    border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--accent-rgb) / 0.6);
+}
+
+*::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
 /* registered so it can be transitioned: an unregistered custom property has no
    type, so the browser snaps between values instead of interpolating */
 @property --app-bg-reveal {
@@ -45,6 +68,14 @@ body {
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+    font-size-adjust: inherit;
 }
 
 body::before {

@@ -126,7 +126,7 @@ pub async fn get_audio_streams(app: AppHandle, video_path: String) -> Result<Vec
     Ok(out)
 }
 
-/// probes source streams before a remux export so the UI picks sensible defaults; the CLI does the real preflight
+/// probes source streams before a remux export so the ui picks sensible defaults
 #[tauri::command]
 pub async fn probe_export_source_streams(
     app: AppHandle,

@@ -1,7 +1,7 @@
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportOptionsPayload {
-    // part of the frontend payload contract; not consumed on the Rust side
+    // part of the frontend payload contract; not consumed on the rust side
     #[allow(dead_code)]
     pub(super) profile_id: String,
     pub(super) workflow: String,
@@ -10,6 +10,9 @@ pub struct ExportOptionsPayload {
     pub(super) codec: String,
     pub(super) audio_mode: String,
     pub(super) hardware_mode: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub(super) gpu_backend: Option<String>,
     pub(super) parallel_exports: u8,
 }
 

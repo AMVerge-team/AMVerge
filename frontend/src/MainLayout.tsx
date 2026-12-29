@@ -9,21 +9,24 @@ import { imageThumbnail } from "./utils/mediaSrc";
 /** drag the divider past this share of the width and the preview pane folds away */
 const COLLAPSE_AT_PERCENT = 90;
 
-/** `active` is false for a mounted but hidden layout, whose player must stand down (display:none keeps playing) */
+/** `active` is false for a mounted but hidden layout, whose player must stand down */
 export default function MainLayout({
     intro = false,
     active = true,
     left,
+    right,
     previewIdle = false,
     fullWidth = false,
 }: {
     intro?: boolean;
     active?: boolean;
-    /** replaces the clip grid in the left pane. Events fills it with its own grid */
+    /** replaces the clip grid in the left pane. events fills it with its own grid */
     left?: React.ReactNode;
+    /** replaces the preview/export pane on the right (e.g. Events detail split-view) */
+    right?: React.ReactNode;
     /** drops the preview pane and divider for pages with nothing to preview */
     fullWidth?: boolean;
-    /** keeps the pane as the user left it but empty (Events) */
+    /** keeps the pane as the user left it but empty (events) */
     previewIdle?: boolean;
 }) {
     // in the store so the import row can park the preview toggle over the grid's edge
@@ -95,6 +98,7 @@ export default function MainLayout({
             <div className="split-layout" style={{ flex: 1, minHeight: 0 }}>
                 <div
                     className={`left-pane ${intro ? "app-intro" : ""}`}
+                    data-scenepacks-tour="clips-grid"
                     style={{ width: fullWidth || previewCollapsed ? "100%" : `${leftWidth}%`, ...(intro ? { ["--intro-delay" as any]: "80ms" } : {}) }}
                 >
                     {left ?? <ClipsContainer active={active} />}
@@ -115,11 +119,13 @@ export default function MainLayout({
                     style={{ width: previewCollapsed ? 0 : `${100 - leftWidth}%`, ...(intro ? { ["--intro-delay" as any]: "180ms" } : {}) }}
                     aria-hidden={previewCollapsed}
                 >
-                    <PreviewContainer
-                        sourceClip={previewIdle ? null : focusedClip}
-                        sourceClipThumbnail={previewIdle ? null : focusedClipThumbnail}
-                        active={!previewIdle && active && !previewCollapsed}
-                    />
+                    {right ?? (
+                        <PreviewContainer
+                            sourceClip={previewIdle ? null : focusedClip}
+                            sourceClipThumbnail={previewIdle ? null : focusedClipThumbnail}
+                            active={!previewIdle && active && !previewCollapsed}
+                        />
+                    )}
                 </div>
                 )}
             </div>

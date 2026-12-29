@@ -10,7 +10,7 @@ import {
 } from "../features/export/postPasses";
 import { useUIStateStore } from "./UIStore";
 
-/** what a Tools run makes: one or the other, never both */
+/** what a tools run makes: one or the other, never both */
 export type ToolKind = "upscale" | "depth";
 
 export type ToolStatus = "idle" | "preparing" | "running" | "done" | "error" | "stopped";
@@ -37,7 +37,7 @@ type ToolsState = {
   error: string | null;
   /** the generated result, in the app cache until it is exported */
   outputPath: string | null;
-  /** where Export saved it; null until then */
+  /** where export saved it; null until then */
   exportedPath: string | null;
   compare: ToolCompare | null;
   /** the newest frame of a run, shown while it renders */
@@ -112,7 +112,7 @@ export const useToolsStore = create<ToolsStore>()(
   )
 );
 
-/** opens Tools, with a clip already in it when one is given (the clip's right-click "Open in Tools") */
+/** opens tools, with a clip already in it when one is given (the clip's right-click "open in tools") */
 export function openTools(source?: FlowSource | null): void {
   if (source) useToolsStore.getState().setSource(source);
   useUIStateStore.getState().openTools();

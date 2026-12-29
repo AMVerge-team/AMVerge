@@ -1,4 +1,4 @@
-//! the activity payload: what the UI asks for, and the JSON Discord receives
+//! the activity payload: what the ui asks for, and the json discord receives
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -9,15 +9,15 @@ pub(super) const APP_ID: &str = "1497922104065134823";
 pub(super) const DEFAULT_LARGE_IMAGE: &str = "amverge_logo";
 pub(super) const DEFAULT_LARGE_TEXT: &str = "AMVerge";
 
-/// where the card's links go (art and first line); the activity-level `url` is Streaming-only and rejected over RPC
+/// where the card's links go (art and first line)
 const DISCORD_URL: &str = "https://discord.gg/bmXjTgsAaN";
 const WEBSITE_URL: &str = "https://amverge.app/";
 
-/// Discord rejects a line shorter than 2 characters and truncates past 128
+/// discord rejects a line shorter than 2 characters and truncates past 128
 const TEXT_MIN: usize = 2;
 const TEXT_MAX: usize = 128;
 
-/// what the UI asks to show; unknown fields are ignored so the payload can grow
+/// what the ui asks to show; unknown fields are ignored so the payload can grow
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct PresenceUpdate {
     #[serde(default)]
@@ -42,7 +42,7 @@ fn yes() -> bool {
     true
 }
 
-/// Discord wants 2..=128 chars, cut on a char boundary so the frame stays valid UTF-8
+/// discord wants 2..=128 chars, cut on a char boundary so the frame stays valid utf-8
 fn clamp_text(value: Option<&String>) -> Option<String> {
     let text = value?.trim();
     if text.chars().count() < TEXT_MIN {

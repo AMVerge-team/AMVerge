@@ -15,7 +15,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** which of a searched database's episodes scene scout looks through; hidden ones are left out of every search */
+/** which of a searched database's episodes scene scout looks through */
 export function EpisodeVisibilityPopover({ database, anchor, onClose }: Props) {
   const { t } = useTranslation("scout");
   const videos = useSceneScoutStore((s) => s.videosByDatabase[database.path]);

@@ -22,6 +22,14 @@ pub fn emit_console_log(app: &AppHandle, source: &str, level: &str, message: &st
     );
 }
 
+pub fn emit_rust_error(app: &AppHandle, scope: &str, message: &str) {
+    emit_console_log(app, "rust", "error", &format!("[{scope}] {message}"));
+}
+
+pub fn emit_rust_warn(app: &AppHandle, scope: &str, message: &str) {
+    emit_console_log(app, "rust", "warn", &format!("[{scope}] {message}"));
+}
+
 pub fn console_log(tag: &str, msg: &str) {
     let tag = sanitize_for_console(tag);
     let msg = sanitize_for_console(msg);

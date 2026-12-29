@@ -6,6 +6,7 @@ import Tooltip from "../common/Tooltip";
 import BackgroundJobCard from "./BackgroundJobCard";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { usePassRunStore } from "../../stores/passRunStore";
+import { logScopedError } from "../../utils/errorHandling";
 
 export default function PostExportPassesModal() {
   const { t } = useTranslation("jobs");
@@ -21,7 +22,7 @@ export default function PostExportPassesModal() {
   const finished = usePassRunStore((s) => s.finished);
   const errors = usePassRunStore((s) => s.errors);
 
-  // Escape closes a finished run, and tucks a running one into its mini card rather than stopping it
+  // escape closes a finished run, and tucks a running one into its mini card rather than stopping it
   useEscapeToClose(() => {
     const store = usePassRunStore.getState();
     if (store.finished) store.close();
@@ -48,7 +49,9 @@ export default function PostExportPassesModal() {
 
   const stop = () => {
     usePassRunStore.getState().requestStop();
-    invoke("abort_export").catch(() => {});
+    invoke("abort_export").catch((err) =>
+      logScopedError("PostExportPassesModal.tsx:abort_export", err, { level: "warn" })
+    );
   };
   const close = () => usePassRunStore.getState().close();
   const setMinimized = (v: boolean) => usePassRunStore.getState().setMinimized(v);

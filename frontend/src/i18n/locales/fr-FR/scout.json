@@ -37,7 +37,8 @@
   },
   "toolbar": {
     "gateHint": "Sélectionnez d'abord une base dans le panneau de gauche, ou créez-en une.",
-    "refreshDatabases": "Actualiser les bases"
+    "refreshDatabases": "Actualiser les bases",
+    "searchAgain": "Search again"
   },
   "panels": {
     "hideDatabasePanel": "Masquer le panneau des bases",
@@ -101,7 +102,7 @@
     "inputtedClip": "Clip chargé",
     "previewFailed": "Impossible de préparer un aperçu de ce clip.",
     "preparingPreview": "Préparation de l'aperçu",
-    "inputEpisode": "Charger un épisode",
+    "inputEpisode": "Charger un clip",
     "resizeLabel": "Redimensionner le clip et les résultats"
   },
   "tools": {
@@ -222,5 +223,8 @@
     "placeholder": "Nom de la base",
     "failed": "Impossible de créer la base.",
     "done": "Terminé"
+  },
+  "error": {
+    "more": "More"
   }
 }

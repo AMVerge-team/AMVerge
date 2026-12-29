@@ -1,9 +1,9 @@
 // language preference, kept apart from the theme so "reset appearance" never touches it
 
-export type LanguagePreference = "system" | "en" | "zh-CN" | "fr-FR";
-export type ResolvedLanguage = "en" | "zh-CN" | "fr-FR";
+export type LanguagePreference = "system" | "en" | "zh-CN" | "fr-FR" | "ro-RO";
+export type ResolvedLanguage = "en" | "zh-CN" | "fr-FR" | "ro-RO";
 
-export const SUPPORTED_LANGUAGES: readonly ResolvedLanguage[] = ["en", "zh-CN", "fr-FR"];
+export const SUPPORTED_LANGUAGES: readonly ResolvedLanguage[] = ["en", "zh-CN", "fr-FR", "ro-RO"];
 export const LANGUAGE_STORAGE_KEY = "amverge.language.v1";
 
 export function isLanguagePreference(value: unknown): value is LanguagePreference {
@@ -17,6 +17,7 @@ export function resolveSystemLanguage(locales: readonly string[] | undefined): R
         const tag = locale.toLowerCase();
         if (tag.startsWith("zh")) return "zh-CN";
         if (tag.startsWith("fr")) return "fr-FR";
+        if (tag.startsWith("ro")) return "ro-RO";
         return "en";
     }
     return "en";

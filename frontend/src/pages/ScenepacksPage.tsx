@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import GridPageLayout from "../components/layout/GridPageLayout";
+import ScenepacksTour from "../components/sidebar/scenepacks/ScenepacksTour";
+import ClipsContainer from "../components/clipsGrid/ClipsContainer";
+import ScenepacksGallery from "../components/sidebar/scenepacks/ScenepacksGallery";
+import { ScenepackEmptyDropZone, ScenepackHeader } from "../components/sidebar/scenepacks/ScenepackHeader";
+import { formatPackDuration } from "../components/sidebar/scenepacks/ScenepacksHero";
 import { useAppStateStore } from "../stores/appStore";
+import { useEpisodePanelRuntimeStore } from "../stores/episodeStore";
 import { useScenepacksStore } from "../stores/scenepackStore";
 import { useScenepackPendingStore } from "../stores/scenepackPendingStore";
 import { selectOverlayOpen, useUIStateStore } from "../stores/UIStore";
@@ -30,6 +36,7 @@ function scenepackClipToClipItem(
 export default function ScenepacksPage() {
   const { t } = useTranslation("shell");
   const overlayOpen = useUIStateStore(selectOverlayOpen);
+  const scenepacksTourSeen = useUIStateStore((s) => Boolean(s.toursSeen.scenepacks));
   const openedScenepackId = useScenepacksStore((s) => s.openedScenepackId);
   const scenepacks = useScenepacksStore((s) => s.scenepacks);
   const openedScenepack = useMemo(
@@ -55,8 +62,18 @@ export default function ScenepacksPage() {
       s.setImportedVideoPath(prevVideoPathRef.current);
       s.setImportToken(Date.now().toString());
       s.setFocusedClip(null);
-      // clip ids differ per page, so a leftover selection would inflate home's count
-      s.setSelectedClips(new Set());
+      // restore the opened episode's saved selection when returning to home
+      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
+      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
+      const saved = openedEpisodeId ? s.selectedClipsByEpisode[openedEpisodeId] : undefined;
+      if (openedEp && saved && saved.length > 0) {
+        const validIds = new Set(openedEp.clips.map((c) => c.id));
+        useAppStateStore.setState({
+          selectedClips: new Set(saved.filter((id) => validIds.has(id))),
+        });
+      } else {
+        useAppStateStore.setState({ selectedClips: new Set() });
+      }
     };
   }, []);
 
@@ -82,6 +99,7 @@ export default function ScenepacksPage() {
         ...p.source,
         id: `pending_${p.key}`,
         originalName: p.error ? t("scenepacksPage.failed", { error: p.error }) : "Adding...",
+        pendingProgress: p.progress,
       }));
   }, [pending, openedScenepackId, t]);
 
@@ -93,10 +111,37 @@ export default function ScenepacksPage() {
     useAppStateStore.getState().setClips([...clips, ...pendingClips]);
   }, [openedScenepack, pendingClips]);
 
+  const isPackEmpty = Boolean(openedScenepack && openedScenepack.clips.length === 0 && pendingClips.length === 0);
+
+  const infoText = useMemo(() => {
+    if (!openedScenepack) return undefined;
+    const count = openedScenepack.clips.length;
+    const dur = formatPackDuration(openedScenepack.clips);
+    const label = `${count} ${count === 1 ? "clip" : "clips"}`;
+    return dur ? `${openedScenepack.name} · ${label} · ${dur}` : `${openedScenepack.name} · ${label}`;
+  }, [openedScenepack]);
+
+  const leftContent = !openedScenepack ? (
+    <ScenepacksGallery />
+  ) : (
+    <div className="sp-open-workspace">
+      <ScenepackHeader pack={openedScenepack} />
+      <div className="sp-open-body">
+        {isPackEmpty ? <ScenepackEmptyDropZone pack={openedScenepack} /> : <ClipsContainer active={!overlayOpen} />}
+      </div>
+    </div>
+  );
+
   return (
-    <GridPageLayout
-      active={!overlayOpen}
-      showImportControls={false}
-    />
+    <>
+      <GridPageLayout
+        active={!overlayOpen}
+        showImportControls={false}
+        showToolbar={Boolean(openedScenepack)}
+        left={leftContent}
+        infoText={infoText}
+      />
+      {!scenepacksTourSeen && !overlayOpen && <ScenepacksTour />}
+    </>
   );
 }

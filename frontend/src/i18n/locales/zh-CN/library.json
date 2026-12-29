@@ -56,13 +56,14 @@
     "deleteConfirm": {
       "titleFolder": "删除文件夹",
       "titleEpisode": "删除视频",
-      "linkedIntro": "以下视频已关联到数据库：",
+      "scoutFootnote_one": "{{count}} episode will also be removed from Scene Scout.",
+      "scoutFootnote_other": "{{count}} episodes will also be removed from Scene Scout.",
       "messageFolder": "确定要删除此文件夹吗？",
-      "messageEpisodes": "确定要删除这些视频吗？",
-      "messageEpisode": "确定要删除此视频吗？",
       "checkingDatabases": "正在检查场景搜索（Scene Scout）数据库…",
-      "noteLinked": "这也会删除缓存的片段文件，并将这些视频从对应数据库中移除。",
-      "note": "这也会删除磁盘上所有缓存的片段文件。"
+      "note": "这也会删除磁盘上所有缓存的片段文件。",
+      "subjectEpisodes_one": "The following episode will be deleted:",
+      "subjectEpisodes_other": "The following {{count}} episodes will be deleted:",
+      "subjectEpisode": "The following episode will be deleted:"
     }
   },
   "scenepacks": {

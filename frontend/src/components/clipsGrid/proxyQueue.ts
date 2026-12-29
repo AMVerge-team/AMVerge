@@ -1,4 +1,4 @@
-/** queues HEVC proxy encodes for clips the webview can't decode, visible and hovered tiles first */
+/** queues hevc proxy encodes for clips the webview can't decode, visible and hovered tiles first */
 import { useRef, useCallback } from "react";
 import {
   PREVIEW_TRANSCODE_PRESETS,

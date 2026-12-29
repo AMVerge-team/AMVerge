@@ -7,6 +7,7 @@ type SettingsSectionProps = {
   title: string;
   children: ReactNode;
   tourTarget?: string;
+  defaultOpen?: boolean;
 };
 
 export default function SettingsSection({
@@ -14,9 +15,10 @@ export default function SettingsSection({
   title,
   children,
   tourTarget,
+  defaultOpen = true,
 }: SettingsSectionProps) {
   // open unless the user collapsed it; the store only records sections they toggled
-  const open = useSettingsSectionsStore((state) => state.openSections[id] ?? true);
+  const open = useSettingsSectionsStore((state) => state.openSections[id] ?? defaultOpen);
   const setSectionOpen = useSettingsSectionsStore((state) => state.setSectionOpen);
 
   return (

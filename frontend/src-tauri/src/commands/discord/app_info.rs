@@ -1,4 +1,4 @@
-//! the app's name and art from Discord's public endpoints, so the settings preview draws what Discord draws
+//! the app's name and art from discord's public endpoints, so the settings preview draws what discord draws
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -15,7 +15,7 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DiscordAppInfo {
     pub name: String,
-    /// asset key (`amverge_logo`, `edit_icon_new`, …) → CDN url
+    /// asset key (`amverge_logo`, `edit_icon_new`, …) → cdn url
     pub assets: HashMap<String, String>,
     /// the application icon, used when an activity names no asset
     pub icon: Option<String>,

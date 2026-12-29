@@ -1,28 +1,19 @@
-/* Scene Scout.
-   Reuses the episode panel and import-row classes wherever the layout matches,
-   so the page reads as part of the app rather than a bolt-on. Only what is
-   genuinely new to Scene Scout lives here. */
+/* scene Scout.
+   reuses the episode panel and import-row classes wherever the layout matches,
+   so the page reads as part of the app rather than a bolt-on. only what is
+   genuinely new to scene scout lives here. */
 
 /* the shell reuses `events-toolbar-shell` and `events-toolbar-row`, which is
-   what makes the info and refresh buttons render like the Events page rather
+   what makes the info and refresh buttons render like the events page rather
    than falling back to their bare defaults. only the height is ours. */
 /* one row, the same height as home's import row (grid-toolbar), centred like it */
 .scene-scout-toolbar-shell {
     align-items: center;
 }
 
-/* the toolbar row has a fixed height, so its error is one line with an ellipsis rather
-   than the shared four-line clamp (the tooltip holds the full text) */
-.events-error.scene-scout-toolbar-error {
-    display: block;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* Search field ----------------------------------------------------------- */
+/* the toolbar row has a fixed height, so its error clamps to one line. ScoutError.css owns
+   the clamp and the More link that opens the console with the full text */
+/* search field */
 
 .scene-scout-search-row {
     display: flex;
@@ -37,19 +28,33 @@
     width: 100%;
 }
 
+.scene-scout-search-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+}
+
 .scene-scout-search-field {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
     flex: 1 1 auto;
     min-width: 0;
     height: 38px;
     padding: 0 12px;
-    border: 1px solid rgb(255 255 255 / 0.14);
+    border: 1px solid rgb(255 255 255 / 0.18);
     border-radius: 8px;
-    background: rgb(0 0 0 / 0.4);
-    transition: border-color 0.15s ease, background 0.15s ease;
+    background: rgb(255 255 255 / 0.05);
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.scene-scout-search-field.is-drop-target {
+    border-color: var(--accent);
+    background: rgb(var(--accent-rgb) / 0.08);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.2);
 }
 
 .scene-scout-search-field.is-disabled {
@@ -64,11 +69,15 @@
 
 .scene-scout-search-field:focus-within:not(.is-disabled) {
     border-color: var(--accent);
+    background: rgb(255 255 255 / 0.07);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.16);
 }
 
 .scene-scout-search-icon {
     flex: 0 0 auto;
-    color: rgb(255 255 255 / 0.45);
+    width: 20px;
+    height: 20px;
+    color: rgb(255 255 255 / 0.55);
 }
 
 .scene-scout-search-field input {
@@ -87,6 +96,7 @@
     color: rgb(255 255 255 / 0.35);
 }
 
+.scene-scout-search-image-btn,
 .scene-scout-search-clear,
 .scene-scout-search-go {
     flex: 0 0 auto;
@@ -94,6 +104,167 @@
     background: transparent;
     color: rgb(255 255 255 / 0.55);
     cursor: pointer;
+}
+
+.scene-scout-search-image-btn,
+.scene-scout-search-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    line-height: 0;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.scene-scout-search-clear {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    font-size: 14px;
+}
+
+.scene-scout-search-clear:hover {
+    color: #fff;
+    background: rgb(255 255 255 / 0.08);
+}
+
+.scene-scout-search-image-btn {
+    height: 28px;
+    min-width: 32px;
+    padding: 0 7px;
+    gap: 6px;
+    border: 1px solid rgb(255 255 255 / 0.14);
+    background: rgb(255 255 255 / 0.06);
+    color: rgb(255 255 255 / 0.65);
+    font-size: 16px;
+}
+
+.scene-scout-search-image-icon {
+    flex: 0 0 auto;
+    display: block;
+}
+
+.scene-scout-search-image-btn.has-label {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.scene-scout-search-image-btn:hover:not(:disabled) {
+    color: #fff;
+    background: rgb(255 255 255 / 0.11);
+    border-color: rgb(255 255 255 / 0.24);
+}
+
+.scene-scout-search-image-btn.is-active {
+    color: var(--accent);
+    background: rgb(var(--accent-rgb) / 0.18);
+    border-color: rgb(var(--accent-rgb) / 0.45);
+}
+
+.scene-scout-search-image-btn.is-active:hover:not(:disabled) {
+    color: var(--accent);
+    background: rgb(var(--accent-rgb) / 0.26);
+    border-color: rgb(var(--accent-rgb) / 0.65);
+}
+
+.scene-scout-search-image-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.scene-scout-image-chip {
+    flex: 0 1 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 170px;
+    height: 24px;
+    padding: 0 4px 0 3px;
+    border-radius: 6px;
+    border: 1px solid rgb(var(--accent-rgb) / 0.35);
+    background: rgb(var(--accent-rgb) / 0.12);
+    color: rgb(255 255 255 / 0.92);
+    font-size: 0.74rem;
+}
+
+.scene-scout-image-chip-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex: 0 0 auto;
+}
+
+.scene-scout-image-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.scene-scout-image-chip-remove {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: rgb(255 255 255 / 0.65);
+    font-size: 10px;
+    line-height: 0;
+    cursor: pointer;
+}
+
+.scene-scout-image-chip-remove:hover:not(:disabled) {
+    color: #fff;
+    background: rgb(255 255 255 / 0.14);
+}
+
+.scene-scout-hybrid-balance {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    background: rgb(255 255 255 / 0.03);
+}
+
+.scene-scout-hybrid-label {
+    flex: 0 0 auto;
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    color: rgb(255 255 255 / 0.65);
+    min-width: 66px;
+}
+
+.scene-scout-hybrid-label:last-child {
+    text-align: right;
+}
+
+.scene-scout-hybrid-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 4px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.events-toolbar-row .refresh-button.scene-scout-refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 15px;
+    line-height: 0;
 }
 
 .scene-scout-search-go {
@@ -111,7 +282,7 @@
     cursor: not-allowed;
 }
 
-/* Settings dropdown ------------------------------------------------------ */
+/* settings dropdown */
 
 .scene-scout-settings-toggle.is-open {
     border-color: var(--accent);
@@ -149,7 +320,7 @@
     height: 34px;
 }
 
-/* the shared Dropdown brings its own trigger and menu styling; it only needs a
+/* the shared dropdown brings its own trigger and menu styling; it only needs a
    sensible width here, since its default stretches to its container */
 .scene-scout-dropdown {
     min-width: 150px;
@@ -159,11 +330,11 @@
     min-width: 180px;
 }
 
-/* Sidebar panel ---------------------------------------------------------- */
+/* sidebar panel */
 
-/* The panel reuses `eps-container`, `episode-panel`, `episode-panel-row` and
+/* the panel reuses `eps-container`, `episode-panel`, `episode-panel-row` and
    `scenepack-search` wholesale, so it inherits the border, scrollbar, header
-   and row states. Only the create field below is genuinely new. */
+   and row states. only the create field below is genuinely new. */
 
 .scene-scout-create {
     display: flex;
@@ -209,20 +380,26 @@
     margin-left: auto;
 }
 
-/* the row's database and episode icons are labels, not buttons, so they skip the shared button hover */
+/* the row's database and episode icons are labels, not buttons, so they render as bare icons */
 .episode-panel-import-icon.scene-scout-row-icon {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
     cursor: inherit;
 }
 
 .episode-panel-import-icon.scene-scout-row-icon:hover {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: transparent;
+    background: transparent;
+    border: none;
     color: var(--accent);
     box-shadow: none;
     transform: none;
 }
 
-/* the Custom field replaces the dropdown trigger in place, so it copies the
+/* the custom field replaces the dropdown trigger in place, so it copies the
    trigger's own box rather than sitting beside it as a second control */
 .scene-scout-topk-input {
     height: 34px;
@@ -243,8 +420,8 @@
 }
 
 
-/* the settings row sets the UI font for its labels, but Preview All is the same
-   control as the Home page's, so it follows the app font the user picked in
+/* the settings row sets the ui font for its labels, but preview all is the same
+   control as the home page's, so it follows the app font the user picked in
    settings instead */
 .scene-scout-settings-row .checkbox-row > span {
     font-family: var(--app-font);
@@ -253,7 +430,7 @@
 /* names a database that already exists on disk, so it can only ever change the
    sidebar label and never fails */
 .app-modal.scene-scout-name-modal {
-    width: min(420px, 92vw);
+    width: min(500px, 92vw);
     height: auto;
     max-height: min(70vh, 480px);
 }
@@ -302,6 +479,7 @@
     width: 100%;
     height: auto;
     display: block;
+    filter: drop-shadow(0 0 20px rgb(var(--accent-rgb) / 0.2));
 }
 
 .scene-scout-logo .ss-logo-light { fill: var(--ss-logo-light); }
@@ -309,6 +487,12 @@
 .scene-scout-logo .ss-logo-mid { fill: var(--ss-logo-mid); }
 .scene-scout-logo .ss-logo-dark { fill: var(--ss-logo-dark); }
 .scene-scout-logo .ss-logo-deep { fill: var(--ss-logo-deep); }
+
+.scene-scout-logo .ss-logo-white-light { fill: #ffffff; }
+.scene-scout-logo .ss-logo-white-base { fill: #f7f7f7; }
+.scene-scout-logo .ss-logo-white-mid { fill: #ececec; }
+.scene-scout-logo .ss-logo-white-dark { fill: #dedede; }
+.scene-scout-logo .ss-logo-white-deep { fill: #cccccc; }
 
 .scene-scout-hero-logo-wrap {
     width: min(420px, 90%);
@@ -322,9 +506,17 @@
     margin: 0;
 }
 
-.scene-scout-logo-credit {
-    align-self: flex-end;
+.scene-scout-logo-credits {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    width: 100%;
     margin-top: 2px;
+}
+
+.scene-scout-logo-credit {
     font-family: var(--ui-font);
     font-size: 0.62rem;
     font-weight: 400;
@@ -353,10 +545,15 @@
     height: 46px;
 }
 
+.scene-scout-hero-search .scene-scout-search-go {
+    height: 30px;
+}
+
 .scene-scout-hero-dbs {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    overflow: hidden;
     padding: 10px;
     border-radius: 10px;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -366,18 +563,33 @@
 }
 
 .scene-scout-hero-dbs-head {
+    flex: none;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
     justify-content: space-between;
-    padding: 0 2px 4px;
+    padding: 0 2px 2px;
+    margin: 0;
     font-family: var(--ui-font);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: rgba(255, 255, 255, 0.5);
+}
+
+.scene-scout-hero-guide-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 6px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: rgba(255, 255, 255, 0.78);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
 .scene-scout-hero-new {
@@ -464,7 +676,7 @@
     color: rgba(255, 255, 255, 0.5);
 }
 
-/* fixed Calibri, never the user's chosen app font */
+/* fixed calibri, never the user's chosen app font */
 .scene-scout-hero-empty {
     padding: 14px 8px;
     font-family: var(--ui-font);
@@ -495,7 +707,7 @@
     max-height: min(80vh, 560px);
 }
 
-/* Add episodes: pre-cut home episodes (left) or a full video file (right) ------ */
+/* add episodes: pre-cut home episodes (left) or a full video file (right) */
 .app-modal.scout-add-modal {
     width: min(720px, 94vw);
     height: auto;
@@ -505,8 +717,8 @@
 .scout-add {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 22px 24px 20px;
+    gap: 10px;
+    padding: 18px 22px 18px;
     font-family: var(--ui-font);
     font-size-adjust: none;
     color: #fff;
@@ -530,7 +742,7 @@
 .scout-add-column {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
 }
 
@@ -668,29 +880,64 @@
 /* same thin accent scrollbar as the episode panel and the clip grid */
 .scout-add-list::-webkit-scrollbar,
 .scout-visibility-list::-webkit-scrollbar,
+.scene-scout-hero::-webkit-scrollbar,
+.scene-scout-hero-guide-body::-webkit-scrollbar,
 .scene-scout-hero-db-list::-webkit-scrollbar,
-.scene-scout-delete-list::-webkit-scrollbar {
+.scene-scout-delete-list::-webkit-scrollbar,
+.flow-db-prompt-list::-webkit-scrollbar,
+.scout-guide-scroll::-webkit-scrollbar,
+.scout-queue-list::-webkit-scrollbar {
     width: 8px;
+    height: 6px;
+    background: transparent;
+}
+
+.scout-add-list::-webkit-scrollbar-track,
+.scout-visibility-list::-webkit-scrollbar-track,
+.scene-scout-hero::-webkit-scrollbar-track,
+.scene-scout-hero-guide-body::-webkit-scrollbar-track,
+.scene-scout-hero-db-list::-webkit-scrollbar-track,
+.scene-scout-delete-list::-webkit-scrollbar-track,
+.flow-db-prompt-list::-webkit-scrollbar-track,
+.scout-guide-scroll::-webkit-scrollbar-track,
+.scout-queue-list::-webkit-scrollbar-track {
     background: transparent;
 }
 
 .scout-add-list::-webkit-scrollbar-thumb,
 .scout-visibility-list::-webkit-scrollbar-thumb,
+.scene-scout-hero::-webkit-scrollbar-thumb,
+.scene-scout-hero-guide-body::-webkit-scrollbar-thumb,
 .scene-scout-hero-db-list::-webkit-scrollbar-thumb,
-.scene-scout-delete-list::-webkit-scrollbar-thumb {
+.scene-scout-delete-list::-webkit-scrollbar-thumb,
+.flow-db-prompt-list::-webkit-scrollbar-thumb,
+.scout-guide-scroll::-webkit-scrollbar-thumb,
+.scout-queue-list::-webkit-scrollbar-thumb {
     background: rgb(var(--accent-rgb) / 0.35);
     border-radius: 999px;
 }
 
 .scout-add-list::-webkit-scrollbar-thumb:hover,
+.scout-visibility-list::-webkit-scrollbar-thumb:hover,
+.scene-scout-hero::-webkit-scrollbar-thumb:hover,
+.scene-scout-hero-guide-body::-webkit-scrollbar-thumb:hover,
 .scene-scout-hero-db-list::-webkit-scrollbar-thumb:hover,
-.scene-scout-delete-list::-webkit-scrollbar-thumb:hover {
+.scene-scout-delete-list::-webkit-scrollbar-thumb:hover,
+.flow-db-prompt-list::-webkit-scrollbar-thumb:hover,
+.scout-guide-scroll::-webkit-scrollbar-thumb:hover,
+.scout-queue-list::-webkit-scrollbar-thumb:hover:hover:hover {
     background: rgb(var(--accent-rgb) / 0.6);
 }
 
 .scout-add-list::-webkit-scrollbar-button,
+.scout-visibility-list::-webkit-scrollbar-button,
+.scene-scout-hero::-webkit-scrollbar-button,
+.scene-scout-hero-guide-body::-webkit-scrollbar-button,
 .scene-scout-hero-db-list::-webkit-scrollbar-button,
-.scene-scout-delete-list::-webkit-scrollbar-button {
+.scene-scout-delete-list::-webkit-scrollbar-button,
+.flow-db-prompt-list::-webkit-scrollbar-button,
+.scout-guide-scroll::-webkit-scrollbar-button,
+.scout-queue-list::-webkit-scrollbar-button {
     display: none;
 }
 
@@ -753,7 +1000,7 @@
 .scout-add-go,
 .scout-add-pick {
     align-self: flex-start;
-    margin-top: 4px;
+    margin-top: 2px;
 }
 
 .scout-add-go:disabled {
@@ -874,7 +1121,7 @@
     color: rgba(255, 255, 255, 0.55);
 }
 
-/* options overlay: floats over the grid under the Options button instead of pushing the page down */
+/* options overlay: floats over the grid under the options button instead of pushing the page down */
 .scene-scout-options-anchor {
     display: inline-flex;
 }
@@ -957,7 +1204,7 @@
     flex: 1;
 }
 
-/* Search / Flow tabs: a segmented switch in the toolbar row */
+/* search / flow tabs: a segmented switch in the toolbar row */
 /* same frame as the 2rem import buttons beside it: accent border, rounded, blurred glass */
 .scene-scout-mode-tabs {
     display: inline-flex;
@@ -995,7 +1242,7 @@
     color: var(--accent);
 }
 
-/* Flow tab: the inputted clip over the matches grid; the clicked match plays in the preview pane */
+/* flow tab: the inputted clip over the matches grid; the clicked match plays in the preview pane */
 /* both tabs' left pane: their header (search bar or input clip) above the results grid */
 .scene-scout-view {
     display: flex;
@@ -1056,7 +1303,7 @@
     width: min(100cqw, (100cqh - var(--flow-label-height)) * 16 / 9);
 }
 
-/* fixed Calibri, never the user's chosen app font */
+/* fixed calibri, never the user's chosen app font */
 .scene-scout-flow-player-role {
     font-family: var(--ui-font);
     font-size-adjust: none;
@@ -1082,7 +1329,7 @@
     border: 1px solid rgb(255 255 255 / 0.08);
 }
 
-/* the database prompt for a flow started with nothing in the Searching list */
+/* the database prompt for a flow started with nothing in the searching list */
 .flow-db-prompt-all {
     display: block;
     margin: 0 0 8px auto;
@@ -1269,8 +1516,13 @@ body.scene-scout-resizing {
     user-select: none;
 }
 
-/* "Searching" / "All databases": calibri so they stay readable whatever font the user picks */
+/* "searching" / "all databases": calibri so they stay readable whatever font the user picks */
 .scene-scout-section-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     font-family: var(--ui-font);
     font-size-adjust: none;
     padding: 4px 6px 6px;
@@ -1281,6 +1533,11 @@ body.scene-scout-resizing {
     opacity: 0.5;
 }
 
+.scene-scout-section-count {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
 .scene-scout-drop-hint {
     padding: 10px 8px;
     font-size: 12px;
@@ -1288,14 +1545,90 @@ body.scene-scout-resizing {
     text-align: center;
 }
 
-/* rows are dragged by hand, so a drag must not select their text */
+/* rows are clickable/toggleable, avoid accidental text selection */
 .scene-scout-db-row {
+    gap: 5px;
     user-select: none;
 }
 
-/* already searched: stays listed below, greyed so it reads as picked */
-.scene-scout-db-row.is-in-search {
-    opacity: 0.4;
+.scene-scout-db-row.is-search-active .scene-scout-row-icon {
+    color: var(--accent);
+}
+
+.scout-active-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin-right: 0;
+    border-radius: 4px;
+    border: 1px solid rgb(255 255 255 / 0.22);
+    background: transparent;
+    color: transparent;
+    font-size: 9px;
+    cursor: pointer;
+    padding: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.scout-active-toggle:hover {
+    border-color: var(--accent);
+}
+
+.scout-active-toggle.is-active {
+    background: rgb(var(--accent-rgb) / 0.22);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.scene-scout-db-row .episode-row-hover-action {
+    margin-left: -5px;
+}
+
+.info-modal.scout-guide-modal {
+    height: min(600px, 100%);
+    max-height: min(600px, 100%);
+}
+
+.info-modal.scout-guide-modal .info-modal-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    padding: 12px 18px 16px;
+}
+
+.scout-info-tabs {
+    flex: none;
+    align-self: flex-start;
+    margin: 0 0 10px;
+    display: inline-flex;
+}
+
+.scout-guide-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--accent-rgb) / 0.42) transparent;
+}
+
+.scout-guide-scroll > h4:first-child,
+.scout-guide-scroll > p:first-child {
+    margin-top: 0;
+}
+
+.scout-guide-footer {
+    flex: none;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    justify-content: flex-end;
 }
 
 .scene-scout-drag-ghost {
@@ -1310,18 +1643,23 @@ body.scene-scout-resizing {
     white-space: nowrap;
 }
 
-.scene-scout-db-menu .scene-scout-menu-danger {
-    color: #ef4444;
-}
-
 .scene-scout-db-menu .episode-context-menu-item:disabled {
     opacity: 0.4;
     cursor: default;
 }
 
+.scene-scout-name-group {
+    width: 100%;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
 .scene-scout-name-input {
     width: 100%;
-    max-width: 320px;
+    max-width: 400px;
+    box-sizing: border-box;
     height: 36px;
     padding: 0 10px;
     border: 1px solid rgb(255 255 255 / 0.15);
@@ -1331,6 +1669,20 @@ body.scene-scout-resizing {
     font-family: var(--ui-font);
     font-size: 0.9rem;
     text-align: center;
+}
+
+.scene-scout-location-box {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 2px 4px;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.56);
+    font-family: monospace;
+    font-size: 11px;
+    line-height: 1.35;
+    text-align: center;
+    word-break: break-all;
 }
 
 .scene-scout-name-input:focus {
@@ -1366,8 +1718,16 @@ body.scene-scout-resizing {
 /* the title is the panel's heading, so the credit sits beside it as a footnote
    rather than competing with it. baseline-aligned so it sits on the same line
    as the title's text rather than its box */
+.episode-panel-title:has(.scene-scout-credit) {
+    display: flex;
+    align-items: baseline;
+}
+
 .episode-panel-title .scene-scout-credit {
     margin-left: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-family: var(--ui-font);
     font-size: 0.62rem;
     font-weight: 400;
@@ -1427,7 +1787,7 @@ body.scene-scout-resizing {
     box-shadow: none;
 }
 
-.episode-panel-import-icon.episode-delete-btn:hover {
+.episode-panel-import-icon.episode-delete-btn:hover:not(:disabled) {
     background: #ef4444;
     border-color: #ef4444;
     color: #ffffff;
@@ -1441,116 +1801,1271 @@ body.scene-scout-resizing {
     margin-top: 10px;
 }
 
+.scene-scout-db-row.is-unsupported {
+    opacity: 0.72;
+}
 
-/* first-visit walkthrough: the highlight's huge shadow dims everything around the target */
-.scout-tour {
-    position: fixed;
+.scout-schema-badge {
+    flex: none;
+    margin-right: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.5;
+    cursor: pointer;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.scout-schema-badge.is-upgrade {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+}
+
+.scout-schema-badge.is-upgrade:hover {
+    background: rgba(245, 158, 11, 0.28);
+}
+
+.scout-schema-badge.is-unsupported {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #f87171;
+}
+
+.scout-upgrade-warning-box {
+    margin: 8px 0 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 12.5px;
+    line-height: 1.45;
+    text-align: left;
+}
+
+.scout-upgrade-backup-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0 10px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.88);
+    cursor: pointer;
+    user-select: none;
+}
+
+/* --- Collection Queue trigger button & sidebar badge --- */
+.scout-queue-trigger-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.scout-queue-trigger-btn.is-running {
+    border-color: rgb(var(--accent-rgb) / 0.7);
+    box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.28);
+}
+
+.scout-queue-btn-badge,
+.scout-panel-queue-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    background: rgb(var(--accent-rgb) / 0.22);
+    color: var(--accent);
+    border: 1px solid rgb(var(--accent-rgb) / 0.45);
+}
+
+.scout-panel-queue-badge {
+    flex: none;
+    margin-right: 4px;
+    min-width: 16px;
+    height: 16px;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.scout-panel-queue-badge:hover {
+    background: rgb(var(--accent-rgb) / 0.35);
+}
+
+/* --- Collection Queue Modal --- */
+/* fixed height so adding rows, switching collections, or toggling the library picker
+   never bounces or expands the modal frame */
+.app-modal.scout-queue-modal {
+    width: min(860px, 94vw);
+    height: min(640px, 86vh);
+}
+
+.scout-queue {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px 22px 18px;
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    color: #fff;
+    height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
+}
+
+.scout-queue-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 28px;
+}
+
+.scout-queue-title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.scout-queue-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.scout-queue-subtitle {
+    margin: 0;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.scout-queue-title-icon {
+    color: var(--accent);
+}
+
+.scout-queue-title {
+    margin: 0;
+    font-family: var(--app-font);
+    font-size: 1.25rem;
+    font-weight: 500;
+}
+
+/* setup block: single compact row */
+.scout-queue-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 0 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scout-queue-target {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+.scout-queue-target-checks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-left: auto;
+}
+
+.scout-queue-target-label {
+    flex: none;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.scout-queue-target-dropdown {
+    flex: 0 1 215px;
+    width: 215px;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.scout-queue-target-dropdown .dropdown-item-icon,
+.scout-queue-target-dropdown .dropdown-item.active .dropdown-item-icon {
+    background: transparent;
+    border-color: transparent;
+    color: var(--accent);
+}
+
+.scout-queue-target-dropdown .dropdown-trigger {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 13px;
+}
+
+.scout-queue-target-dropdown .dropdown-value:not(.rich),
+.scout-queue-target-dropdown .dropdown-item-label {
+    font-size: 13px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+/* the modal is a paint-contained box: the collection list must fit inside it, so
+   the menu scrolls instead of growing past the frame. the menu's own max-height
+   is forced to none by the shared rule, so the cap goes on the wrapper instead */
+.scout-queue-target-dropdown .dropdown-menu {
+    min-width: 280px;
+    max-height: min(300px, 36vh) !important;
+    overflow-y: auto !important;
+}
+
+.scout-queue-new-collection-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 6px;
+    background: transparent;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--accent);
+    text-align: left;
+}
+
+.scout-queue-new-collection-btn:hover {
+    background: rgb(var(--accent-rgb) / 0.14);
+    color: var(--accent);
+}
+
+.scene-scout-create-move-check {
+    margin-top: 4px;
+    justify-content: flex-start;
+    text-align: left;
+}
+
+.scout-queue-target-dropdown .dropdown-menu::-webkit-scrollbar {
+    display: block !important;
+    width: 6px !important;
+}
+
+.scout-queue-target-dropdown .dropdown-menu::-webkit-scrollbar-thumb {
+    background: rgb(var(--accent-rgb) / 0.35);
+    border-radius: 999px;
+}
+
+.scout-queue-opt-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.scout-queue-detector-dropdown {
+    width: 310px;
+    max-width: 100%;
+}
+
+.scout-queue-detector-dropdown .dropdown-trigger {
+    height: 30px;
+    min-height: 0;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+.scout-queue-detector-dropdown .dropdown-value:not(.rich),
+.scout-queue-detector-dropdown .dropdown-item-label {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+/* minimal compact add strip: zero outline, zero box, single horizontal flow */
+.scout-queue-add {
+    display: flex;
+    flex-direction: column;
+}
+
+.scout-queue-zone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scout-queue-zone-title {
+    flex: none;
+    width: 132px;
+    text-align: right;
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.scout-queue-zone-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.scout-queue-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.92);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.scout-queue-sep {
+    margin: 0 9px;
+    color: rgba(255, 255, 255, 0.3);
+    user-select: none;
+}
+
+.scout-queue-link:hover,
+.scout-queue-link.is-open {
+    background: rgb(var(--accent-rgb) / 0.14);
+    border-color: var(--accent);
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.scout-queue-import-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(18, 19, 24, 0.96);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.scout-queue-import-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.9);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.scout-queue-import-item:hover,
+.scout-queue-import-item.is-open {
+    background: rgb(var(--accent-rgb) / 0.14);
+    color: var(--accent);
+}
+
+.scout-queue-import-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.scout-queue-skip-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    max-width: 360px;
+}
+
+.scout-queue-skip-note {
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #f87171;
+    text-align: right;
+    line-height: 1.3;
+    max-width: 340px;
+}
+
+.scout-queue-reindex-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    background: rgba(251, 191, 36, 0.14);
+    color: #fcd34d;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.scout-queue-reindex-action:hover {
+    background: rgba(251, 191, 36, 0.24);
+    border-color: rgba(251, 191, 36, 0.72);
+    color: #fef08a;
+}
+
+.scout-queue-library-inline {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 8px 6px 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scout-queue-library-inline .scout-add-list {
+    max-height: 210px;
+    gap: 2px;
+}
+
+.scout-queue-options-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    padding: 0;
+}
+
+/* detection is a labelled dropdown now, matching the target collection label width */
+.scout-queue-opt-label {
+    flex: none;
+    width: 100px;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.65);
+    white-space: nowrap;
+}
+
+.scout-queue-checks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.scout-queue-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.84);
+    cursor: pointer;
+    user-select: none;
+}
+
+.scout-queue-check:first-of-type {
+    margin-left: auto;
+}
+
+.scout-queue-check .custom-checkbox {
+    width: 17px;
+    height: 17px;
+    margin-right: 0;
+    flex: none;
+}
+
+.scout-queue-check .custom-checkbox > .checkmark {
+    border-width: 1.5px;
+    border-radius: 5px;
+}
+
+.scout-queue-check .custom-checkbox input:checked + .checkmark::after {
+    width: 4px;
+    height: 7.5px;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(45deg) translateY(-1px) translateX(-0.5px);
+}
+
+/* shared disclosure chevron for the queue's Add Videos + Library dropdowns.
+   same motion in and out of the tour: pivots from its center, down = closed, up = open */
+.scout-queue-chevron {
+    flex-shrink: 0;
+    transform: rotate(0deg);
+    transform-origin: 50% 50%;
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
+}
+
+.scout-queue-chevron.is-open {
+    transform: rotate(180deg);
+}
+
+.scout-queue-library-popover {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(18, 18, 22, 0.97);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    color: #fff;
+    animation: scene-scout-pop-in 120ms ease-out;
+}
+
+.scout-queue-library-popover .scout-add-list {
+    max-height: 210px;
+    gap: 2px;
+}
+
+.scout-queue-library-popover .scout-add-row {
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 5px;
+    background: transparent;
+    padding: 6px 6px;
+}
+
+.scout-queue-library-popover .scout-add-row:last-child {
+    border-bottom: none;
+}
+
+.scout-queue-library-popover .scout-add-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.scout-queue-library-popover .scout-add-row.is-picked {
+    background: rgb(var(--accent-rgb) / 0.12);
+}
+
+/* episode already indexed in this collection: inert, greyed, tooltip explains why */
+.scout-queue-library-popover .scout-add-row.is-indexed,
+.scout-queue-library-popover .scout-add-row.is-indexed:hover {
+    background: transparent;
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.scout-queue-library-popover .scout-add-row.is-indexed .scout-add-check {
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.scout-queue-library-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.scout-queue-library-go {
+    height: 26px;
+    min-height: 0;
+    padding: 0 11px;
+    font-size: 11.5px;
+    border-radius: 6px;
+}
+
+.scout-queue-error {
+    margin: 0;
+    font-size: 12px;
+}
+
+.scout-queue-monitor {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 2px 2px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: transparent;
+}
+
+.scout-queue-monitor-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+}
+
+.scout-queue-monitor-file {
+    font-weight: 600;
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scout-queue-monitor-stage {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 11.5px;
+    white-space: nowrap;
+}
+
+.scout-queue-monitor-bar {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    height: 6px;
+}
+
+.scout-queue-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.scout-queue-stats strong {
+    color: #fff;
+}
+
+.scout-queue-list-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    border-radius: 10px;
+    border: 1.5px dashed transparent;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.scout-queue-list-wrap.is-drag-active {
+    border-color: rgb(var(--accent-rgb) / 0.72);
+    background: rgb(var(--accent-rgb) / 0.06);
+}
+
+.scout-queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 3px;
+}
+
+.scout-queue-drop-overlay {
+    position: absolute;
     inset: 0;
-    z-index: 11000;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 18px 16px;
+    border-radius: 8px;
+    background: rgba(14, 15, 20, 0.84);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: center;
+    pointer-events: none;
+}
+
+.scout-queue-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 14px;
+    text-align: center;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.48);
+}
+
+.scout-queue-empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 28px 18px;
+    text-align: center;
+}
+
+.scout-queue-empty-icon {
+    color: var(--accent);
+    opacity: 0.78;
+}
+
+.scout-queue-empty-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.86);
+}
+
+.scout-queue-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.scout-queue-empty-hint {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.46);
+    max-width: 380px;
+    line-height: 1.4;
+}
+
+.scene-scout-db-row.is-drag-drop-target {
+    background: rgb(var(--accent-rgb) / 0.2) !important;
+    outline: 1.5px dashed rgb(var(--accent-rgb) / 0.85);
+    outline-offset: -1.5px;
+}
+
+/* list rows: hairline separators and a 2px state rail instead of boxed cards */
+.scout-queue-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.scout-queue-row:last-child {
+    border-bottom: none;
+}
+
+.scout-queue-row:hover {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.scout-queue-row.is-processing {
+    background: rgb(var(--accent-rgb) / 0.06);
+}
+
+.scout-queue-row.is-failed {
+    background: rgba(239, 68, 68, 0.06);
+}
+
+.scout-queue-row.is-reindex {
+    background: rgba(251, 191, 36, 0.07);
+    box-shadow: inset 2px 0 0 rgba(251, 191, 36, 0.78);
+}
+
+.scout-queue-row.is-reindex:hover {
+    background: rgba(251, 191, 36, 0.11);
+}
+
+.scout-queue-row.is-selected {
+    background: rgb(var(--accent-rgb) / 0.14);
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.scout-queue-row.is-selected:hover {
+    background: rgb(var(--accent-rgb) / 0.18);
+}
+
+.scout-queue-ctx-menu {
+    position: fixed;
+    z-index: 10070;
+    min-width: 150px;
+}
+
+.scout-queue-ctx-menu .episode-context-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.scout-queue-ctx-menu .episode-context-menu-item:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* compact 16px status indicator: loader spinner while processing, subtle dot when pending */
+.scout-queue-status-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.scout-queue-drag-handle {
+    display: block;
+    flex: none;
+}
+
+.scout-queue-status-icon .loading-spinner {
+    width: 13px;
+    height: 13px;
+    border-width: 1.8px;
+}
+
+.scout-queue-status-icon.is-draggable {
+    cursor: grab;
+    color: rgba(255, 255, 255, 0.48);
+    transition: color 120ms ease;
+}
+
+.scout-queue-row:hover .scout-queue-status-icon.is-draggable,
+.scout-queue-status-icon.is-draggable:hover {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.scout-queue-row.is-drag-slot {
+    border: 1px dashed rgb(var(--accent-rgb) / 0.65);
+    background: rgb(var(--accent-rgb) / 0.06);
+}
+
+.scout-queue-row.is-drag-slot > * {
+    opacity: 0.16;
+}
+
+.scout-queue-drag-ghost {
+    position: fixed;
+    z-index: 10060;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: rgba(20, 20, 24, 0.94);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgb(var(--accent-rgb) / 0.6);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    font-family: var(--ui-font);
+    font-size-adjust: none;
+    color: #fff;
+    box-sizing: border-box;
+    transform: scale(1.01);
+}
+
+body.scout-queue-dragging,
+body.scout-queue-dragging * {
+    cursor: grabbing !important;
+    user-select: none;
+}
+
+.scout-queue-fail-mark {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+}
+
+.scout-queue-row-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.scout-queue-row-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.scout-queue-row-name {
+    font-size: 12.5px;
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* folder / re-index are plain muted text, not boxed chips */
+.scout-queue-folder-chip,
+.scout-queue-reindex-chip {
+    flex: none;
+    padding: 0;
+    border-radius: 0;
+    font-size: 11px;
+    background: none;
+    color: rgba(255, 255, 255, 0.45);
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scout-queue-folder-chip::before {
+    content: "- ";
+}
+
+.scout-queue-reindex-chip {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 500;
+    background: rgba(251, 191, 36, 0.15);
+    border: 1px solid rgba(251, 191, 36, 0.36);
+    color: #fcd34d;
+    white-space: nowrap;
+}
+
+.scout-queue-row-error {
+    font-size: 11px;
+    color: #fca5a5;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* compact per-row Dropdown: hugs its label + chevron tightly and opens via portal */
+.scout-queue-row-det {
+    flex: none;
+    min-width: 0;
+}
+
+.scout-queue-row-det .dropdown-trigger {
+    width: fit-content;
+    min-width: 0;
+    height: 26px;
+    min-height: 0;
+    padding: 0 8px;
+    gap: 6px;
+    border-radius: 6px;
+    border-color: transparent;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.scout-queue-row-det .dropdown-trigger:hover {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: none;
+}
+
+.scout-queue-row-det .dropdown-value {
+    flex: 0 1 auto;
+}
+
+.scout-queue-row-det .dropdown-value:not(.rich),
+.scout-queue-row-det .dropdown-item-label {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.scout-queue-row-det .dropdown-icon {
+    margin-left: 0;
+    font-size: 10px;
+}
+
+.scout-queue-row-det-lock {
+    display: inline-flex;
+    flex: none;
+    cursor: not-allowed;
+}
+
+.scout-queue-row-det.is-locked .dropdown-trigger {
+    opacity: 0.48;
+    pointer-events: none;
+}
+
+.scout-queue-row-det-menu {
     font-family: var(--ui-font);
     font-size-adjust: none;
 }
 
-.scout-tour.is-interactive {
-    pointer-events: none;
+.scout-queue-row-det-menu .dropdown-item {
+    padding: 6px 8px;
 }
 
-.scout-tour.is-interactive .scout-tour-card,
-.scout-tour-shield {
-    pointer-events: auto;
+.scout-queue-row-det-menu .dropdown-item-label {
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
-.scout-tour-shield {
-    position: fixed;
+.scout-queue-row-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
 }
 
-.scout-tour-dim {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+.scout-queue-row-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
 }
 
-.scout-tour-highlight {
-    position: fixed;
-    border-radius: 10px;
-    border: 2px solid var(--accent);
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6), 0 0 18px rgba(var(--accent-rgb), 0.45);
-    pointer-events: none;
-    transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+.scout-queue-row-btn.is-danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.25);
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #fecaca;
 }
 
-.scout-tour-card {
-    position: fixed;
-    width: 340px;
-    max-width: calc(100vw - 24px);
-    box-sizing: border-box;
-    padding: 16px 18px 14px;
-    border-radius: 12px;
-    background: rgba(16, 16, 20, 0.97);
-    border: 1px solid rgba(var(--accent-rgb), 0.4);
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
-    color: rgba(255, 255, 255, 0.85);
-    transition: top 0.25s ease, left 0.25s ease;
+.scout-queue-row-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
-.scout-tour-title {
-    margin: 0 0 8px;
-    font-size: 15px;
-    font-weight: 700;
-    color: #ffffff;
-}
-
-.scout-tour-body {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-.scout-tour-body b {
-    color: #ffffff;
-}
-
-.scout-tour-footer {
+.scout-queue-footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    margin-top: 14px;
+    gap: 8px;
+    padding-top: 0;
+    margin-top: -2px;
 }
 
-.scout-tour-count {
-    font-size: 12px;
-    opacity: 0.5;
-}
-
-.scout-tour-actions {
+.scout-queue-footer-left,
+.scout-queue-footer-right,
+.scout-queue-confirm-clear {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
 }
 
-.scout-tour-btn {
+.scout-queue-footer-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 6px 12px;
     border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
     background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    color: rgba(255, 255, 255, 0.85);
-    font-family: inherit;
+    color: rgba(255, 255, 255, 0.88);
     font-size: 12px;
     cursor: pointer;
 }
 
-.scout-tour-btn:hover {
+.scout-queue-footer-btn:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.12);
 }
 
-.scout-tour-btn.is-ghost {
-    background: none;
-    border-color: transparent;
-    color: rgba(255, 255, 255, 0.5);
+.scout-queue-footer-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    color: rgba(255, 255, 255, 0.55);
 }
 
-.scout-tour-btn.is-primary {
-    background: rgba(var(--accent-rgb), 0.2);
-    border-color: var(--accent);
+.scout-queue-footer-btn.is-danger {
+    border-color: rgba(239, 68, 68, 0.5);
+    background: rgba(239, 68, 68, 0.18);
+    color: #fecaca;
+}
+
+.scout-queue-footer-right .event-host-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    padding: 7px 14px;
+}
+
+.scout-sync-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid rgb(var(--accent-rgb) / 0.4);
+    background: rgb(var(--accent-rgb) / 0.14);
     color: var(--accent);
-    font-weight: 700;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.scout-sync-badge:hover {
+    background: rgb(var(--accent-rgb) / 0.24);
+    border-color: var(--accent);
+}
+
+.scout-upgrade-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.scout-upgrade-badge:hover {
+    background: rgba(245, 158, 11, 0.25);
+    border-color: #fbbf24;
+}
+
+.app-modal.scene-scout-upgrade-modal {
+    width: min(500px, 92vw);
+}
+
+.scene-scout-upgrade-modal .denial-notice-icon {
+    color: var(--accent);
+}
+
+.scene-scout-upgrade-note {
+    max-width: 420px;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.scene-scout-upgrade-list {
+    max-height: 190px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.scene-scout-upgrade-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.scene-scout-upgrade-item + .scene-scout-upgrade-item {
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scene-scout-upgrade-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.scene-scout-upgrade-item-name {
+    color: rgba(255, 255, 255, 0.94);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scene-scout-upgrade-version {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgb(var(--accent-rgb) / 0.16);
+    border: 1px solid rgb(var(--accent-rgb) / 0.35);
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+.scene-scout-upgrade-item-meta {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 11.5px;
+}
+
+.scene-scout-upgrade-options {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.scene-scout-upgrade-check {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.82);
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+}
+
+.scene-scout-upgrade-check .custom-checkbox {
+    width: 17px;
+    height: 17px;
+    margin-right: 0;
+    flex: none;
+}
+
+.scene-scout-upgrade-check .custom-checkbox > .checkmark {
+    border-width: 1.5px;
+    border-radius: 5px;
+}
+
+.scene-scout-upgrade-check .custom-checkbox input:checked + .checkmark::after {
+    width: 4px;
+    height: 7.5px;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(45deg) translateY(-1px) translateX(-0.5px);
+}
+
+.scene-scout-upgrade-error {
+    width: 100%;
+    margin: 4px 0 0;
+    font-size: 12px;
+    text-align: left;
 }

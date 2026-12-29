@@ -1,7 +1,7 @@
 /** "contest" runs between two dates; "hour" is one slot whose window the server derives */
 export type EventType = "contest" | "hour";
 
-/** shape returned by the AMVerge API, passed straight through by Rust */
+/** shape returned by the amverge api, passed straight through by rust */
 export type CommunityEvent = {
   id: string;
   title: string;
@@ -18,7 +18,7 @@ export type CommunityEvent = {
   /** the name shown publicly; null is anonymous */
   hostName: string | null;
   hasThumbnail: boolean;
-  /** absolute by the time it reaches the webview; Rust rewrites it */
+  /** absolute by the time it reaches the webview; rust rewrites it */
   thumbnailUrl: string | null;
   /** inline copy of an unapproved event's cover, for its host's edit form. the
    *  public thumbnail route serves approved events only */
@@ -37,7 +37,7 @@ export type CommunityEvent = {
   editCooldownSeconds?: number | null;
   /** the event's page on hyetta: from the feed, or linked by the host */
   hyettaUrl?: string | null;
-  /** optional YouTube or direct video URL for the host's announcement video */
+  /** optional youtube or direct video url for the host's announcement video */
   announcementVideoUrl?: string | null;
 };
 
@@ -75,7 +75,7 @@ export type EventsResult = {
   ok: boolean;
   message: string | null;
   events: CommunityEvent[];
-  /** seconds left before the host may submit again. only from fetchMyEvents */
+  /** seconds left before the host may submit again. only from fetchmyevents */
   submitCooldownSeconds?: number | null;
   /** present when the account is banned from hosting */
   ban?: HostBan | null;

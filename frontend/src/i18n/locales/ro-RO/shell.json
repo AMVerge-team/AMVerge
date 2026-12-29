@@ -1,340 +1,340 @@
 {
   "app": {
-    "resetFailedTitle": "Reset failed",
-    "resetFailed": "Failed to reset episode directory: {{error}}",
+    "resetFailedTitle": "Resetarea a esuat",
+    "resetFailed": "Nu s-a putut reseta directorul de episoade: {{error}}",
     "aiPack": {
-      "ml": "AI Scene Detection",
+      "ml": "Detectare scene AI",
       "depth": "Depth Maps",
       "upscale": "Upscaling",
-      "generic": "AI Models"
+      "generic": "Modele AI"
     },
     "progress": {
-      "sampling": "Sampling frames",
-      "embedding": "Embedding scenes",
-      "searching": "Searching scenes",
-      "thumbnails": "Generating thumbnails",
-      "reencoding": "Reencoding",
-      "processing": "Processing clips",
-      "previews": "Generating previews {{done}}/{{total}}",
-      "downloading": "Downloading {{name}}"
+      "sampling": "Se extrag cadre",
+      "embedding": "Se indexeaza scenele",
+      "searching": "Se cauta scene",
+      "thumbnails": "Se genereaza thumbnail-uri",
+      "reencoding": "Se recodeaza",
+      "processing": "Se proceseaza clipuri",
+      "previews": "Se genereaza preview-uri {{done}}/{{total}}",
+      "downloading": "Se descarca {{name}}"
     }
   },
   "layout": {
-    "dropFiles": "Drag file(s) here.",
-    "resizeSidebar": "Resize sidebar"
+    "dropFiles": "Trage fisierul/fisierele aici.",
+    "resizeSidebar": "Redimensioneaza bara laterala"
   },
   "navbar": {
-    "quickNav": "Quick navigation (Esc)",
-    "menu": "Menu",
-    "joinDiscord": "Join AMVerge Discord",
-    "bigger": "Bigger tiles, fewer columns",
-    "smaller": "Smaller tiles, more columns",
-    "gridCols_one": "Grid: <strong>{{count}}</strong> col",
-    "gridCols_other": "Grid: <strong>{{count}}</strong> cols",
-    "unpin": "Unpin window",
-    "pin": "Keep window on top",
-    "minimize": "Minimize",
-    "restore": "Restore",
-    "maximize": "Maximize"
+    "quickNav": "Navigare rapida (Esc)",
+    "menu": "Meniu",
+    "joinDiscord": "Intra pe Discord-ul AMVerge",
+    "bigger": "Clipuri mai mari, mai putine coloane",
+    "smaller": "Clipuri mai mici, mai multe coloane",
+    "gridCols_one": "Grila: <strong>{{count}}</strong> col",
+    "gridCols_other": "Grila: <strong>{{count}}</strong> col",
+    "unpin": "Anuleaza fixarea ferestrei",
+    "pin": "Pastreaza fereastra deasupra",
+    "minimize": "Minimizeaza",
+    "restore": "Restaureaza",
+    "maximize": "Maximizeaza"
   },
   "quickMenu": {
-    "ariaLabel": "Quick menu",
-    "title": "Quick Navigation",
-    "subtitle": "Quickly jump between pages, search, or configure preferences.",
+    "ariaLabel": "Meniu rapid",
+    "title": "Navigare rapida",
+    "subtitle": "Sari rapid intre pagini, cauta sau configureaza preferintele.",
     "search": {
-      "title": "Search",
-      "desc": "Search across episodes, scenepacks, settings, and commands"
+      "title": "Cautare",
+      "desc": "Cauta prin episoade, scenepack-uri, setari si comenzi"
     },
     "tools": {
-      "title": "Tools",
-      "desc": "Upscale a clip or turn it into a depth map"
+      "title": "Unelte",
+      "desc": "Fa upscale unui clip sau transforma-l intr-un depth map"
     },
     "menu": {
-      "title": "Menu",
-      "desc": "About, Update Logs, Console, Credits, and Bug Reports"
+      "title": "Meniu",
+      "desc": "Despre, Jurnal de actualizari, Consola, Credite si Raportare bug-uri"
     },
     "settings": {
-      "title": "Settings",
-      "desc": "General options, export profiles, appearance, and AI models"
+      "title": "Setari",
+      "desc": "Optiuni generale, profiluri de export, aspect si modele AI"
     }
   },
   "splash": {
-    "tagline": "Scene selection made easy."
+    "tagline": "Selectia scenelor, mai simpla ca oricand."
   },
   "features": {
-    "aiSceneDetection": "AI Scene Detection",
+    "aiSceneDetection": "Detectare scene AI",
     "sceneScout": "Scene Scout",
-    "scenepacks": "Scenepacks",
-    "depthPass": "Depth Map Pass",
-    "upscalePass": "Upscale Pass",
-    "turnOn": "Turn on {{feature}} in Settings › Features"
+    "scenepacks": "Scenepack-uri",
+    "depthPass": "Pas Depth Map",
+    "upscalePass": "Pas Upscale",
+    "turnOn": "Activeaza {{feature}} din Setari › Caracteristici"
   },
   "sidebar": {
-    "library": "Library",
-    "scenepacks": "Scenepacks",
+    "library": "Librarie",
+    "scenepacks": "Scenepack-uri",
     "sceneScout": "Scene Scout",
-    "events": "Community Events",
-    "newEvents_one": "{{count}} new event",
-    "newEvents_other": "{{count}} new events",
-    "muteEvents": "Mute event notifications",
-    "unmuteEvents": "Unmute event notifications"
+    "events": "Evenimente comunitare",
+    "newEvents_one": "{{count}} eveniment nou",
+    "newEvents_other": "{{count}} evenimente noi",
+    "muteEvents": "Dezactiveaza notificarile de evenimente",
+    "unmuteEvents": "Activeaza notificarile de evenimente"
   },
   "menuPage": {
-    "label": "Menu",
+    "label": "Meniu",
     "tabs": {
-      "about": "About",
-      "console": "Console",
-      "logs": "Update Logs",
-      "credits": "Credits",
-      "resources": "Resources",
-      "bugreport": "Report Bug"
+      "about": "Despre",
+      "console": "Consola",
+      "logs": "Jurnal actualizari",
+      "credits": "Credite",
+      "resources": "Resurse",
+      "bugreport": "Raporteaza bug"
     }
   },
   "settingsPage": {
-    "title": "Settings",
+    "title": "Setari",
     "tabs": {
       "general": "General",
       "export": "Export",
-      "appearance": "Appearance",
-      "features": "Features",
+      "appearance": "Aspect",
+      "features": "Caracteristici",
       "discord": "Discord RPC",
-      "storage": "Storage"
+      "storage": "Stocare"
     }
   },
   "scenepacksPage": {
-    "failed": "Failed: {{error}}"
+    "failed": "Esuat: {{error}}"
   },
   "palette": {
-    "ariaLabel": "Spotlight Command Center",
-    "placeholder": "Search episodes, scenepacks, actions, settings, menu...",
-    "clear": "Clear search",
-    "emptyTitle": "No matching results found",
-    "emptyHint": "Try searching another title or use category filter chips above",
-    "navigate": "Navigate",
-    "open": "Open",
-    "nextFilter": "Next Filter",
-    "close": "Close",
+    "ariaLabel": "Centru de comenzi Spotlight",
+    "placeholder": "Cauta episoade, scenepack-uri, actiuni, setari, meniu...",
+    "clear": "Sterge cautarea",
+    "emptyTitle": "Nu s-au gasit rezultate",
+    "emptyHint": "Incearca un alt titlu sau foloseste filtrele de categorii de mai sus",
+    "navigate": "Navigheaza",
+    "open": "Deschide",
+    "nextFilter": "Urmatorul filtru",
+    "close": "Inchide",
     "chips": {
-      "all": "All",
-      "episodes": "Episodes",
-      "scenepacks": "Scenepacks",
+      "all": "Toate",
+      "episodes": "Episoade",
+      "scenepacks": "Scenepack-uri",
       "sceneScout": "Scene Scout",
-      "actions": "Actions",
-      "settings": "Settings",
-      "menu": "System & Menu"
+      "actions": "Actiuni",
+      "settings": "Setari",
+      "menu": "Sistem si meniu"
     },
     "inspector": {
-      "empty": "Select an item to view preview",
-      "target": "Target",
-      "execute": "Execute Command",
-      "reveal": "Reveal in {{manager}}"
+      "empty": "Selecteaza un element pentru preview",
+      "target": "Tinta",
+      "execute": "Executa comanda",
+      "reveal": "Arata in {{manager}}"
     }
   },
   "commands": {
-    "openShortcut": "↵ Open",
+    "openShortcut": "↵ Deschide",
     "episode": {
-      "fallbackName": "Episode {{id}}",
-      "subtitle_one": "{{count}} cut scene • {{path}}",
-      "subtitle_other": "{{count}} cut scenes • {{path}}",
-      "readyInWorkspace": "Ready in workspace",
-      "localFile": "Local video file",
-      "description": "Immediately loads and streams all cut scenes into the grid timeline."
+      "fallbackName": "Episodul {{id}}",
+      "subtitle_one": "{{count}} scena taiata • {{path}}",
+      "subtitle_other": "{{count}} scene taiate • {{path}}",
+      "readyInWorkspace": "Pregatit in spatiul de lucru",
+      "localFile": "Fisier video local",
+      "description": "Incarca si afiseaza imediat toate scenele taiate in grila."
     },
     "scenepack": {
-      "subtitle_one": "{{count}} scene in collection",
-      "subtitle_other": "{{count}} scenes in collection",
-      "meta": "Custom Scenepack Folder",
-      "description": "Browse, filter, and batch export clips collected in this scenepack."
+      "subtitle_one": "{{count}} scena in colectie",
+      "subtitle_other": "{{count}} scene in colectie",
+      "meta": "Folder Scenepack personalizat",
+      "description": "Rasfoieste, filtreaza si exporta in lot clipurile adunate in acest scenepack."
     },
     "scoutDb": {
       "subtitle": "{{episodes}} • {{scenes}}",
-      "episodes_one": "{{count}} episode",
-      "episodes_other": "{{count}} episodes",
-      "scenes_one": "{{count}} scene",
-      "scenes_other": "{{count}} scenes",
-      "description": "Opens this database in Scene Scout and searches it."
+      "episodes_one": "{{count}} episod",
+      "episodes_other": "{{count}} episoade",
+      "scenes_one": "{{count}} scena",
+      "scenes_other": "{{count}} scene",
+      "description": "Deschide aceasta baza de date in Scene Scout si cauta in ea."
     },
     "scoutSearch": {
-      "title": "Scene Scout: Search",
-      "subtitle": "Find scenes by describing them",
-      "meta": "Scene Scout Search",
-      "description": "Describe a scene in words and Scene Scout finds it across your databases."
+      "title": "Scene Scout: Cautare",
+      "subtitle": "Gaseste scene descriindu-le",
+      "meta": "Cautare Scene Scout",
+      "description": "Descrie o scena in cuvinte si Scene Scout o gaseste in bazele tale de date."
     },
     "scoutFlow": {
-      "title": "Scene Scout: Find matching clips",
-      "subtitle": "Pick a video file and find scenes that could follow it",
-      "meta": "Match Search",
-      "description": "Finds scenes that look like they follow the last frame of the file you pick."
+      "title": "Scene Scout: Gaseste clipuri potrivite",
+      "subtitle": "Alege un fisier video si gaseste scene care ar putea urma dupa el",
+      "meta": "Cautare potrivire",
+      "description": "Gaseste scene care par sa continue ultimul cadru al fisierului ales."
     },
     "import": {
-      "title": "Import New Episode",
-      "subtitle": "Select video file to detect and cut into scene clips",
-      "meta": "Scene Detection Pipeline",
-      "description": "Open file dialog to run TransNetV2 AI or fast keyframe demux."
+      "title": "Importa episod nou",
+      "subtitle": "Selecteaza un fisier video pentru a detecta si taia scenele",
+      "meta": "Pipeline detectare scene",
+      "description": "Deschide selectorul de fisiere pentru TransNetV2 AI sau demux rapid prin keyframe-uri."
     },
     "selectAll": {
-      "title": "Select All Clips",
-      "subtitle_one": "Highlight all {{count}} scene in timeline",
-      "subtitle_other": "Highlight all {{count}} scenes in timeline",
-      "meta": "Bulk Selection",
-      "description": "Selects every scene for batch export, merging, or scenepack grouping."
+      "title": "Selecteaza toate clipurile",
+      "subtitle_one": "Selecteaza {{count}} scena din timeline",
+      "subtitle_other": "Selecteaza toate cele {{count}} scene din timeline",
+      "meta": "Selectie in lot",
+      "description": "Selecteaza fiecare scena pentru export in lot, combinare sau grupare in scenepack."
     },
     "clearSelection": {
-      "title": "Clear Clip Selection",
-      "subtitle_one": "Deselect currently selected {{count}} scene",
-      "subtitle_other": "Deselect currently selected {{count}} scenes",
-      "meta": "Deselect All",
-      "description": "Clears selection state across the grid."
+      "title": "Deselecteaza clipurile",
+      "subtitle_one": "Deselecteaza {{count}} scena selectata",
+      "subtitle_other": "Deselecteaza cele {{count}} scene selectate",
+      "meta": "Deselecteaza tot",
+      "description": "Goleste selectia curenta din grila."
     },
     "pin": {
-      "unpinTitle": "Unpin Window (Normal Mode)",
-      "pinTitle": "Pin Window (Always on Top)",
-      "subtitle": "Toggle floating companion window for After Effects / Premiere",
-      "meta": "Always on Top Mode",
-      "description": "Shrinks and pins AMVerge floating above your editing application."
+      "unpinTitle": "Anuleaza fixarea ferestrei (Mod normal)",
+      "pinTitle": "Fixeaza fereastra (Mereu deasupra)",
+      "subtitle": "Comuta fereastra plutitoare pentru After Effects / Premiere",
+      "meta": "Mod mereu deasupra",
+      "description": "Micsoreaza si fixeaza AMVerge deasupra programului tau de editat."
     },
     "sidebar": {
-      "hideTitle": "Hide Sidebar",
-      "showTitle": "Show Sidebar",
-      "subtitle": "Toggle left navigation and episode tree panel",
-      "meta": "Sidebar Visibility",
-      "description": "Expands or collapses the left episode panel to save screen space."
+      "hideTitle": "Ascunde bara laterala",
+      "showTitle": "Arata bara laterala",
+      "subtitle": "Comuta navigarea din stanga si panoul de episoade",
+      "meta": "Vizibilitate bara laterala",
+      "description": "Extinde sau restrange panoul din stanga pentru a economisi spatiu pe ecran."
     },
     "preview": {
-      "showTitle": "Show Video Preview Panel",
-      "hideTitle": "Hide Video Preview Panel",
-      "subtitle": "Toggle the right preview player to expand clip grid full-width",
-      "meta": "Preview Pane Toggle",
-      "description": "Hides or restores the right video playback and export controls pane."
+      "showTitle": "Arata panoul de preview video",
+      "hideTitle": "Ascunde panoul de preview video",
+      "subtitle": "Comuta player-ul din dreapta pentru a extinde grila de clipuri pe toata latimea",
+      "meta": "Comutare panou preview",
+      "description": "Ascunde sau readuce panoul din dreapta cu redarea video si controalele de export."
     },
-    "columns_one": "Currently {{count}} column per row",
-    "columns_other": "Currently {{count}} columns per row",
+    "columns_one": "Momentan {{count}} coloana pe rand",
+    "columns_other": "Momentan {{count}} coloane pe rand",
     "zoomIn": {
-      "title": "Grid: Zoom In (Larger Tiles)",
-      "meta": "Bigger Clip Tiles",
-      "description": "Decreases columns to give each clip thumbnail more screen real estate."
+      "title": "Grila: Mareste (Clipuri mai mari)",
+      "meta": "Clipuri mai mari",
+      "description": "Scade numarul de coloane ca fiecare thumbnail sa aiba mai mult spatiu."
     },
     "zoomOut": {
-      "title": "Grid: Zoom Out (More Columns)",
-      "meta": "Smaller Clip Tiles",
-      "description": "Increases columns to view more scene clips at a glance."
+      "title": "Grila: Micsoreaza (Mai multe coloane)",
+      "meta": "Clipuri mai mici",
+      "description": "Creste numarul de coloane ca sa vezi mai multe scene dintr-o privire."
     },
     "audio": {
-      "muteTitle": "Mute Audio on Hover",
-      "enableTitle": "Enable Audio on Hover",
-      "subtitle": "Toggle clip hover sound in the scene grid",
-      "meta": "Hover Audio Playback",
-      "description": "Controls whether hovering over a clip tile plays its synchronized audio track."
+      "muteTitle": "Dezactiveaza sunetul la hover",
+      "enableTitle": "Activeaza sunetul la hover",
+      "subtitle": "Comuta sunetul clipurilor la trecerea cursorului in grila",
+      "meta": "Redare audio la hover",
+      "description": "Controleaza daca trecerea cursorului peste un clip ii reda pista audio sincronizata."
     },
     "settingsGeneral": {
-      "title": "Settings: General",
-      "subtitle": "Scene detection methods, episodes storage path, and app defaults",
-      "meta": "General Preferences",
-      "defaultPath": "Default Cache Directory",
-      "description": "Configure detection algorithms, cache locations, and video decode pipelines."
+      "title": "Setari: General",
+      "subtitle": "Metode de detectare a scenelor, calea de stocare si optiuni implicite",
+      "meta": "Preferinte generale",
+      "defaultPath": "Director cache implicit",
+      "description": "Configureaza algoritmii de detectare, locatiile cache si decodarea video."
     },
     "settingsExport": {
-      "title": "Settings: Export Profiles",
-      "subtitle": "GPU acceleration encoders (NVENC / AMF / QSV) and video codecs",
-      "meta": "Export Configuration",
-      "defaultPath": "Default Export Folder",
-      "description": "Manage export encoders, bitrates, hardware profiles, and container formats."
+      "title": "Setari: Profiluri de export",
+      "subtitle": "Encodere cu accelerare GPU (NVENC / AMF / QSV) si codecuri video",
+      "meta": "Configurare export",
+      "defaultPath": "Folder de export implicit",
+      "description": "Gestioneaza encoderele de export, bitrate-urile, profilurile hardware si formatele."
     },
     "settingsAppearance": {
-      "title": "Settings: Appearance",
-      "subtitle": "Custom colors, wallpaper background blur, and clip styling",
-      "meta": "Visual Styling",
+      "title": "Setari: Aspect",
+      "subtitle": "Culori personalizate, blur pe fundal si stilizarea clipurilor",
+      "meta": "Stilizare vizuala",
       "accent": "Accent: {{color}}",
-      "description": "Personalize app colors, background images, opacity, and typography."
+      "description": "Personalizeaza culorile aplicatiei, imaginile de fundal, opacitatea si fonturile."
     },
     "settingsFeatures": {
-      "title": "Settings: Features",
-      "subtitle": "Turn AI Scene Detection, Scene Scout, Scenepacks and export passes on or off",
-      "meta": "Features & storage",
-      "description": "Switch major features on or off, download what they need, and see how much disk space they use."
+      "title": "Setari: Caracteristici",
+      "subtitle": "Activeaza sau dezactiveaza Detectare scene AI, Scene Scout, Scenepack-uri si pasii de export",
+      "meta": "Caracteristici si stocare",
+      "description": "Activeaza sau dezactiveaza functiile principale, descarca ce au nevoie si vezi cat spatiu ocupa pe disc."
     },
     "settingsDiscord": {
-      "title": "Settings: Discord Rich Presence",
-      "subtitle": "Configure Discord status badges, filenames, and rich details",
-      "meta": "Discord RPC Integration",
-      "description": "Show your editing status and active clips count on Discord."
+      "title": "Setari: Discord Rich Presence",
+      "subtitle": "Configureaza statusul Discord, numele fisierelor si detaliile afisate",
+      "meta": "Integrare Discord RPC",
+      "description": "Arata pe Discord statusul tau de editat si numarul de clipuri active."
     },
     "library": {
-      "title": "Library",
-      "subtitle": "Your imported episodes and their clips",
-      "description": "Back to the episode grid."
+      "title": "Librarie",
+      "subtitle": "Episoadele tale importate si clipurile lor",
+      "description": "Inapoi la grila de episoade."
     },
     "scenepacks": {
-      "title": "Scenepacks",
-      "subtitle": "Themed collections of clips",
-      "description": "Browse and export the clips you grouped into Scenepacks."
+      "title": "Scenepack-uri",
+      "subtitle": "Colectii tematice de clipuri",
+      "description": "Rasfoieste si exporta clipurile grupate in Scenepack-uri."
     },
     "sceneScout": {
       "title": "Scene Scout",
-      "subtitle": "Search your episodes by describing a scene",
-      "description": "Search indexed episodes by text, or find clips that match each other."
+      "subtitle": "Cauta prin episoade descriind o scena",
+      "description": "Cauta prin episoadele indexate dupa text sau gaseste clipuri care se potrivesc intre ele."
     },
     "events": {
-      "title": "Community Events",
-      "subtitle": "Browse contests, collabs, and jams, or host your own",
-      "description": "Events hosted by the AMVerge community, reviewed before they appear."
+      "title": "Evenimente comunitare",
+      "subtitle": "Descopera concursuri, collab-uri si jam-uri, sau organizeaza unul",
+      "description": "Evenimente organizate de comunitatea AMVerge, verificate inainte de publicare."
     },
     "console": {
-      "title": "Developer Console Logs",
-      "subtitle": "Live CLI IPC events, backend streams, and diagnostic logs",
-      "meta": "Diagnostic Console",
-      "description": "Inspect live stderr/stdout telemetry from FFmpeg, PyAV, and AI sidecars."
+      "title": "Consola dezvoltator",
+      "subtitle": "Evenimente CLI IPC live, fluxuri backend si loguri de diagnostic",
+      "meta": "Consola de diagnostic",
+      "description": "Inspecteaza telemetria stderr/stdout live de la FFmpeg, PyAV si sidecar-urile AI."
     },
     "patchNotes": {
-      "title": "Update Logs & Patch Notes",
-      "subtitle": "Read release history and new features in AMVerge v2",
-      "meta": "Version Release Logs",
-      "description": "Browse changelogs, bug fixes, and feature additions."
+      "title": "Jurnal actualizari si Patch Notes",
+      "subtitle": "Vezi istoricul versiunilor si noutatile din AMVerge v2",
+      "meta": "Jurnal versiuni",
+      "description": "Rasfoieste changelog-urile, remedierile de bug-uri si functiile noi."
     },
     "about": {
-      "title": "About AMVerge",
-      "subtitle": "Architecture, system info, and open-source licenses",
-      "meta": "About AMVerge Desktop",
-      "description": "High-performance anime & video scene cutter by Crptk, Moongetsu & team."
+      "title": "Despre AMVerge",
+      "subtitle": "Arhitectura, informatii de sistem si licente open-source",
+      "meta": "Despre AMVerge Desktop",
+      "description": "Program rapid de taiat scene din anime si video de Crptk, Moongetsu & echipa."
     },
     "bugReport": {
-      "title": "Report a Bug / Issue",
-      "subtitle": "Submit feedback with diagnostic telemetry or connect to Discord",
-      "meta": "Feedback & Bug Reports",
-      "description": "Submit reproducible bugs directly to the development team."
+      "title": "Raporteaza un bug / o problema",
+      "subtitle": "Trimite feedback cu loguri de diagnostic sau conecteaza-te pe Discord",
+      "meta": "Feedback si raportare bug-uri",
+      "description": "Trimite bug-uri reproductibile direct echipei de dezvoltare."
     }
   },
   "colorPicker": {
-    "choose": "Choose color",
-    "presets": "Presets"
+    "choose": "Alege culoarea",
+    "presets": "Presetari"
   },
   "crop": {
-    "title": "Crop & Transform",
-    "hint": "Drag corners to resize freely",
-    "resetTooltip": "Reset all changes",
-    "imageAlt": "Crop me",
-    "aspectRatio": "Aspect Ratio",
-    "free": "Free",
-    "widthShort": "W",
-    "heightShort": "H",
-    "width": "Width",
-    "height": "Height",
-    "rotateFlip": "Rotate & Flip",
-    "rotateLeft": "Rotate left",
-    "rotateRight": "Rotate right",
-    "flipHorizontal": "Flip horizontal",
-    "flipVertical": "Flip vertical",
+    "title": "Decupare si transformare",
+    "hint": "Trage de colturi pentru a redimensiona liber",
+    "resetTooltip": "Reseteaza toate modificarile",
+    "imageAlt": "Decupeaza-ma",
+    "aspectRatio": "Raport de aspect",
+    "free": "Liber",
+    "widthShort": "L",
+    "heightShort": "I",
+    "width": "Latime",
+    "height": "Inaltime",
+    "rotateFlip": "Rotire si oglindire",
+    "rotateLeft": "Roteste la stanga",
+    "rotateRight": "Roteste la dreapta",
+    "flipHorizontal": "Oglindeste orizontal",
+    "flipVertical": "Oglindeste vertical",
     "zoom": "Zoom ({{percent}}%)",
-    "saveApply": "Save & Apply"
+    "saveApply": "Salveaza si aplica"
   },
   "infoButton": {
-    "about": "About {{title}}"
+    "about": "Despre {{title}}"
   },
   "modal": {
-    "closeLabel": "Close {{label}}"
+    "closeLabel": "Inchide {{label}}"
   },
   "previewAll": {
-    "start": "Preview all clips",
-    "stop": "Stop previewing all clips"
+    "start": "Previzualizeaza clipurile de pe ecran",
+    "stop": "Opreste previzualizarile automate"
   }
 }

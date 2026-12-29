@@ -1,4 +1,4 @@
-//! Discord Rich Presence over the local IPC pipe, no sidecar; this file holds state and commands, with activity.rs, worker.rs and app_info.rs beside it
+//! discord rich presence over the local ipc pipe, no sidecar
 
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -17,7 +17,7 @@ pub use app_info::DiscordAppInfo;
 
 use worker::Cmd;
 
-/// everything the settings screen needs to explain what Discord is doing
+/// everything the settings screen needs to explain what discord is doing
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DiscordRpcStatus {
     pub enabled: bool,
@@ -121,7 +121,7 @@ pub async fn discord_rpc_app_info(
     Ok(info)
 }
 
-/// best-effort and time-boxed: a dead Discord must not hold the window open
+/// best-effort and time-boxed: a dead discord must not hold the window open
 pub fn shutdown(app: &AppHandle) {
     let state = app.state::<DiscordRPCState>();
     state.send(Cmd::Shutdown);

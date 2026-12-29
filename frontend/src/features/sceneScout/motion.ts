@@ -38,7 +38,7 @@ export function describeMotion(tags: MotionTags): string {
   return `${subject} · camera ${cameraLabel(tags.camera)}`;
 }
 
-/** the file (or range of the source) a grid clip plays, for a flow search; merged clips have no single ending */
+/** the file (or range of the source) a grid clip plays, for a flow search */
 export function flowSourceForClip(clip: ClipItem): FlowSource | null {
   if (clip.mergedSrcs?.length) return null;
   const label = clip.originalName ?? clip.src.split(/[/\\]/).pop() ?? "clip";

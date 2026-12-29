@@ -7,6 +7,7 @@ import { DEFAULT_GENERAL_SETTINGS } from "./stores/settingsStore";
 import AppLayout from "./components/layout/AppLayout";
 import HomePage from "./pages/HomePage";
 import { AppNotice } from "./components/dialogs/AppNotice";
+import { PlainImportDialogs } from "./components/dialogs/PlainImportDialogs";
 import { errorText, showNotice } from "./features/notice/notice";
 import type { StartupNotification } from "./components/dialogs/StartupNotificationModal";
 import ImportTerminal from "./components/jobs/ImportTerminal";
@@ -17,13 +18,20 @@ import { processLabel, registerProcessAbort, runningProcess } from "./features/p
 import { clearReencodeQueue, resumeBackgroundCuts } from "./features/import/reencodeQueue";
 import { importAbortRef } from "./features/import/importPipeline";
 
+import { OPEN_SHORTCUTS_EVENT } from "./components/common/ShortcutsModal";
+import { isEditableTarget, matchesShortcut } from "./features/shortcuts/matcher";
+
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
 const QuickMenu = lazy(() => import("./components/menu/QuickMenu"));
 const CommandPalette = lazy(() => import("./components/commandPalette/CommandPalette"));
+const ShortcutsModal = lazy(() => import("./components/common/ShortcutsModal"));
 const MenuModal = lazy(() => import("./components/menu/MenuModal"));
 const ToolsModal = lazy(() => import("./components/tools/ToolsModal"));
 const FlowDatabasePrompt = lazy(() =>
   import("./components/sceneScout/FlowDatabasePrompt").then((m) => ({ default: m.FlowDatabasePrompt }))
+);
+const CollectionQueueModal = lazy(() =>
+  import("./components/sceneScout/CollectionQueueModal").then((m) => ({ default: m.CollectionQueueModal }))
 );
 const EventsPage = lazy(() => import("./pages/EventsPage"));
 const HostEventModal = lazy(() => import("./components/events/HostEventModal"));
@@ -31,6 +39,7 @@ const BanNoticeModal = lazy(() => import("./components/events/BanNoticeModal"));
 const DenialNoticeModal = lazy(() => import("./components/events/DenialNoticeModal"));
 const ApprovalNoticeModal = lazy(() => import("./components/events/ApprovalNoticeModal"));
 const ScenepacksPage = lazy(() => import("./pages/ScenepacksPage"));
+const CharacterBuildModal = lazy(() => import("./components/scenepacks/CharacterBuildModal"));
 const SceneScoutPage = lazy(() => import("./pages/SceneScoutPage"));
 const StartupNotificationModal = lazy(() => import("./components/dialogs/StartupNotificationModal"));
 const V1ImportNotice = lazy(() =>
@@ -48,6 +57,9 @@ import useDragDropImport from "./hooks/useDragDropImport";
 import useImportExport from "./hooks/useImportExport";
 import useStartupUpdateNotification from "./hooks/useStartupUpdateNotification";
 import useStartupPatchNotes from "./hooks/useStartupPatchNotes";
+import useRemoteStartupNotification, {
+  persistDismissedStartupNotification,
+} from "./hooks/useRemoteStartupNotification";
 import useExtensionSync from "./hooks/useExtensionSync";
 import useDiscordAuth from "./hooks/useDiscordAuth";
 import useEventsWatch from "./hooks/useEventsWatch";
@@ -56,15 +68,21 @@ import useContextMenuCloseOnScroll from "./hooks/useContextMenuCloseOnScroll";
 import { rebaseStoragePaths, restoreOpenedEpisodeGrid } from "./features/storage/rebaseStoragePaths";
 
 import { useAiDepsStore } from "./stores/aiDepsStore";
+import { isPackInstalled } from "./features/aiDeps/packs";
+import { scoutPrewarm } from "./features/sceneScout/api";
 import { useAppStateStore } from "./stores/appStore";
 import { useWebpLoadingStore } from "./stores/webpLoadingStore";
 import { useUIStateStore } from "./stores/UIStore";
 import { applyThemeSettings, useGeneralSettingsStore, useThemeSettingsStore } from "./stores/settingsStore";
+import { errorStack, reportCrashError } from "./utils/crashReporter";
+import { logScopedError } from "./utils/errorHandling";
 import { useEpisodePanelRuntimeStore } from "./stores/episodeStore";
 import { useScenePreviewStore } from "./stores/scenePreviewStore";
+import { useSceneScoutStore } from "./stores/sceneScoutStore";
 
 /** dragging the sidebar divider past this folds the sidebar away, well under its 220px minimum */
 const SIDEBAR_COLLAPSE_BELOW_PX = 140;
+let startupDetectionInitialized = false;
 
 
 function App() {
@@ -88,6 +106,8 @@ function App() {
 
   const sceneDetectionMethod = useGeneralSettingsStore((s) => s.sceneDetectionMethod);
   const importMethodSetting = useGeneralSettingsStore((s) => s.importMethod);
+  const activeDetectionMethod = useAppStateStore((s) => s.activeDetectionMethod);
+  const activeImportMethod = useAppStateStore((s) => s.activeImportMethod);
   const activeOperation = useAppStateStore((s) => s.activeOperation);
   const clearBgProgress = () => {
     useAppStateStore.setState((s) => ({ ...s, bgProgress: null, bgImportProgress: null, reencodeProgress: null }));
@@ -105,11 +125,42 @@ function App() {
   const userHasHEVC = useAppStateStore((s) => s.userHasHEVC);
 
   const scenepacksEnabled = useGeneralSettingsStore((s) => s.scenepacksEnabled);
+  const characterRecognitionEnabled = useGeneralSettingsStore((s) => s.characterRecognitionEnabled);
   const sceneScoutEnabled = useGeneralSettingsStore((s) => s.sceneScoutEnabled);
 
   const [splashVisible, setSplashVisible] = useState(true);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
-  // background layers stay hidden under the splash and fade in with the app; before paint, or frame one shows them
+  useEffect(() => {
+    const onOpenShortcuts = () => setShortcutsOpen(true);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!matchesShortcut(e, "global.shortcuts")) return;
+      if (isEditableTarget(e.target)) return;
+      const ui = useUIStateStore.getState();
+      if (
+        ui.settingsOpen ||
+        ui.menuOpen ||
+        ui.toolsOpen ||
+        ui.commandPaletteOpen ||
+        ui.quickMenuOpen ||
+        document.querySelector(
+          ".modal-overlay, .app-modal-overlay, .command-palette-overlay, .episode-modal-overlay, .crop-modal-overlay, .pxm-overlay"
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setShortcutsOpen((prev) => !prev);
+    };
+    window.addEventListener(OPEN_SHORTCUTS_EVENT, onOpenShortcuts);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener(OPEN_SHORTCUTS_EVENT, onOpenShortcuts);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  // background layers stay hidden under the splash and fade in with the app
   useLayoutEffect(() => {
     document.body.style.setProperty("--app-bg-reveal", "0");
   }, []);
@@ -171,16 +222,44 @@ function App() {
     useThemeSettingsStore.getState().resetThemeSettings();
   }
 
-  const [startupNotification, setStartupNotification] = useState<StartupNotification | null>(null);
-  const [showStartupNotification, setShowStartupNotification] = useState(false);
+  const [dismissedStartupIds, setDismissedStartupIds] = useState<string[]>([]);
   const startupUpdateNotification = useStartupUpdateNotification();
   const startupPatchNotes = useStartupPatchNotes();
+  const remoteStartupNotification = useRemoteStartupNotification();
+  // Show update notices first, then patch notes, then remote admin startup announcements.
+  const activeStartupNotification =
+    [startupUpdateNotification, startupPatchNotes, remoteStartupNotification].find(
+      (item): item is StartupNotification =>
+        Boolean(item && !dismissedStartupIds.includes(item.id))
+    ) ?? null;
   useExtensionSync();
   // app-level, since a login can finish after the events modal closed
   useDiscordAuth();
   // polls so a newly approved event badges the sidebar
   useEventsWatch();
   useContextMenuCloseOnScroll();
+
+  // suppress native browser context menu outside editable inputs, active text selections, and dev Shift+Right-Click
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      if (import.meta.env.DEV && e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.closest("[contenteditable='true']"))
+      ) {
+        return;
+      }
+      const selection = window.getSelection()?.toString().trim();
+      if (selection) return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
 
   const parseThumbnailProgress = (message: string): { done: number; total: number } | null => {
     const match = message.match(/generating thumbnails\.\.\.\s*(\d+)\s*\/\s*(\d+)/i);
@@ -238,7 +317,7 @@ function App() {
 
   const { updateRPC } = useDiscordRPC();
 
-  const { handleImport, handleBatchImport } = useImportExport({
+  const { handleImport, handleBatchImport, handlePlainImport } = useImportExport({
     onRPCUpdate: updateRPC
   });
 
@@ -246,11 +325,16 @@ function App() {
 
   useDragDropImport({
     handleImport,
-    handleBatchImport
+    handleBatchImport,
+    handlePlainImport
   });
 
   async function handleAbort() {
     importAbortRef.current = true;
+    if (useAppStateStore.getState().activeOperation === "scout_add") {
+      await useSceneScoutStore.getState().stopQueue();
+      return;
+    }
     // emptied first, so the resume stopped below does not start the next episode
     clearReencodeQueue();
 
@@ -261,6 +345,7 @@ function App() {
         invoke("abort_editor_import"),
         invoke("abort_scout_index"),
         invoke("abort_resume_episode"),
+        invoke("abort_plain_import"),
       ]);
     } catch (err) {
       console.error("abort tasks failed:", err);
@@ -275,9 +360,36 @@ function App() {
   const [minimizeOverride, setMinimizeOverride] = useState<boolean | null>(null);
 
   useEffect(() => {
-    void useAiDepsStore.getState().refresh();
+    const settings = useGeneralSettingsStore.getState();
+    const computeDevice = settings.scoutComputeDevice;
+    if (computeDevice && computeDevice !== "auto") {
+      void invoke("set_ai_compute_device", { device: computeDevice }).catch((err) =>
+        logScopedError("App.tsx:set_ai_compute_device", err, { level: "warn", context: { computeDevice } })
+      );
+    }
+    let prewarmTimer: number | null = null;
+    void useAiDepsStore
+      .getState()
+      .refresh()
+      .then((status) => {
+        const current = useGeneralSettingsStore.getState();
+        if (!startupDetectionInitialized) {
+          startupDetectionInitialized = true;
+          const aiReady = current.aiSceneDetectionEnabled && isPackInstalled(status, "ml");
+          const startupMethod = aiReady ? "transnetv2_gpu" : "keyframe_detection";
+          current.setSceneDetectionMethod(startupMethod);
+          useSceneScoutStore.getState().updateSettings({ lastIndexDetection: startupMethod });
+        }
+        if (!current.sceneScoutEnabled || !isPackInstalled(status, "scout")) return;
+        prewarmTimer = window.setTimeout(() => {
+          void scoutPrewarm(current.episodesPath ?? null, current.scoutComputeDevice ?? null, true).catch(() => {});
+        }, 2500);
+      });
     // scene scout's library cuts from earlier sessions go on in the background
     resumeBackgroundCuts();
+    return () => {
+      if (prewarmTimer !== null) window.clearTimeout(prewarmTimer);
+    };
   }, []);
 
   const resumingEpisodeId = useAppStateStore((s) => s.resumingEpisodeId);
@@ -288,7 +400,7 @@ function App() {
   useEffect(() => {
     if (loading) setImportUiActive(true);
   }, [loading]);
-  // a resumed episode brings the CLI mini window back (minimized, since only background work runs)
+  // a resumed episode brings the cli mini window back (minimized, since only background work runs)
   useEffect(() => {
     if (resumingEpisodeId) setImportUiActive(true);
   }, [resumingEpisodeId]);
@@ -346,7 +458,7 @@ function App() {
     };
   }
 
-  // "stop it and continue" in ProcessConflictModal: the same stop the progress window's ✕ does
+  // "stop it and continue" in processconflictmodal: the same stop the progress window's ✕ does
   useEffect(() => {
     registerProcessAbort(async () => {
       await handleAbort();
@@ -358,10 +470,12 @@ function App() {
 
   useEffect(() => {
     applyThemeSettings(themeSettings);
-    void invoke("write_app_theme", { themeJson: JSON.stringify(themeSettings) }).catch(() => {});
+    void invoke("write_app_theme", { themeJson: JSON.stringify(themeSettings) }).catch((err) =>
+      logScopedError("App.tsx:write_app_theme", err, { level: "warn" })
+    );
   }, [themeSettings]);
 
-  // Synchronize the currently opened episode with the AE extension sync pointer
+  // synchronize the currently opened episode with the ae extension sync pointer
   const episodesPath = useGeneralSettingsStore((s) => s.episodesPath);
 
   useEffect(() => {
@@ -381,7 +495,9 @@ function App() {
 
   useEffect(() => {
     if (!openedEpisodeId || !openedEpisode) {
-      void invoke("clear_active_episode_sync").catch(() => {});
+      void invoke("clear_active_episode_sync").catch((err) =>
+        logScopedError("App.tsx:clear_active_episode_sync", err, { level: "warn" })
+      );
       return;
     }
 
@@ -417,7 +533,7 @@ function App() {
     episodesPath,
   ]);
 
-  // keeps the AI env's cli on the newest compatible patch; delayed so it never competes with startup
+  // keeps the ai env's cli on the newest compatible patch; delayed so it never competes with startup
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     const timer = window.setTimeout(() => {
@@ -436,25 +552,20 @@ function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // a page whose feature was switched off in Settings > Features sends the user back to the library
+  // a page whose feature was switched off in settings > features sends the user back to the library
   useEffect(() => {
     if ((activePage === "scenepacks" && !scenepacksEnabled) || (activePage === "sceneScout" && !sceneScoutEnabled)) {
       useUIStateStore.getState().setActivePage("home");
     }
   }, [activePage, scenepacksEnabled, sceneScoutEnabled]);
 
-  useEffect(() => {
-    const nextNotification = startupPatchNotes ?? startupUpdateNotification;
-    if (!nextNotification) {
-      return;
+  const handleCloseStartupNotification = (doNotShowAgain: boolean) => {
+    if (!activeStartupNotification) return;
+    if (doNotShowAgain && activeStartupNotification.mode !== "update") {
+      persistDismissedStartupNotification(activeStartupNotification.id);
     }
-
-    setStartupNotification(nextNotification);
-    setShowStartupNotification(true);
-  }, [startupPatchNotes, startupUpdateNotification]);
-
-  const handleCloseStartupNotification = (_doNotShowAgain: boolean) => {
-    setShowStartupNotification(false);
+    const closedId = activeStartupNotification.id;
+    setDismissedStartupIds((prev) => (prev.includes(closedId) ? prev : [...prev, closedId]));
   };
 
   useEffect(() => {
@@ -464,6 +575,13 @@ function App() {
       const stop = await listen<{ percent: number; message: string }>(
         "scene_progress",
         (event: Event<{ percent: number; message: string }>) => {
+          // background library cuts/re-encodes must not clobber Scene Scout indexing progress
+          if (
+            useAppStateStore.getState().activeOperation === "scout_add" &&
+            useSceneScoutStore.getState().indexing?.stage !== "cutting"
+          ) {
+            return;
+          }
           setProgress(event.payload.percent);
           setProgressMsg(event.payload.message);
 
@@ -517,6 +635,12 @@ function App() {
         }
       } catch (err) {
         console.error("codec probe failed:", err);
+        void reportCrashError({
+          category: "codec_probe_error",
+          message: err instanceof Error ? err.message : String(err),
+          stack: errorStack(err),
+          videoPath: importedVideoPath,
+        });
 
         if (!cancelled) {
           setVideoIsHEVC(false);
@@ -545,8 +669,8 @@ function App() {
             onAbort={previewsOnly ? handleAbortAndCloseBgProgress : handleAbort}
             commandLabel={batchCurrentFile || resumingEpisodeName || (previewsOnly ? openedEpisodeName : undefined) || undefined}
             operation={activeOperation ?? (resumingEpisodeId ? "resume" : previewsOnly ? "previews" : "import")}
-            detectionMethod={sceneDetectionMethod}
-            importMethod={importMethodSetting}
+            detectionMethod={activeDetectionMethod ?? sceneDetectionMethod}
+            importMethod={activeImportMethod ?? importMethodSetting}
             exportMerges={exportMerges}
             minimized={overlayMinimized}
             onToggleMinimize={() =>
@@ -577,13 +701,19 @@ function App() {
         </Suspense>
       </div>
       <AppNotice />
+      <PlainImportDialogs />
       <ProcessConflictModal />
       <Suspense fallback={null}>
         <QuickMenu />
         <CommandPalette />
+        {shortcutsOpen && (
+          <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        )}
         <MenuModal />
         <ToolsModal />
+        {characterRecognitionEnabled && <CharacterBuildModal />}
         <FlowDatabasePrompt />
+        <CollectionQueueModal />
         <HostEventModal />
         <BanNoticeModal />
         <DenialNoticeModal />
@@ -592,18 +722,23 @@ function App() {
           onGeneralSettingsReset={handleResetGeneralSettings}
           onThemeReset={handleResetTheme}
         />
-        {showStartupNotification && startupNotification ? (
+      </Suspense>
+      <Suspense fallback={null}>
+        {!splashVisible && activeStartupNotification ? (
           <StartupNotificationModal
-            notification={startupNotification}
+            key={activeStartupNotification.id}
+            notification={activeStartupNotification}
             onClose={handleCloseStartupNotification}
           />
         ) : null}
+      </Suspense>
+      <Suspense fallback={null}>
         <PostExportPassesModal />
         <PassTargetsModal />
         <AiInstallModal />
         <StorageMoveModal />
         {splashVisible ? null : <V1ImportNotice />}
-        {!splashVisible && !showStartupNotification && !gettingStartedSeen && !menuOpen && !toolsOpen && (
+        {!splashVisible && !activeStartupNotification && !gettingStartedSeen && !menuOpen && !toolsOpen && (
           <GettingStartedTour />
         )}
       </Suspense>

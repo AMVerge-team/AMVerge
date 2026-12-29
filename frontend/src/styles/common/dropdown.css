@@ -69,6 +69,8 @@
 }
 
 .dropdown-item-label {
+  display: block;
+  flex: 1 1 auto;
   min-width: 0;
   font-weight: 400;
   text-transform: uppercase;
@@ -78,7 +80,22 @@
   text-overflow: ellipsis;
 }
 
+.dropdown-item-trailing {
+  flex: none;
+  white-space: nowrap;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.52);
+  margin-left: 6px;
+}
+
+.dropdown-footer {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 .dropdown-item-description {
+  display: block;
   min-width: 0;
   font-size: 0.74rem;
   line-height: 1.45;
@@ -87,6 +104,17 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.hover-marquee-inner {
+  display: inline-block;
+  min-width: 100%;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.is-marquee-scrolling {
+  text-overflow: clip !important;
 }
 
 .dropdown-item-icon {
@@ -109,6 +137,24 @@
   border-radius: 4px;
 }
 
+.language-dropdown .dropdown-item-icon,
+.language-dropdown .dropdown-item.active .dropdown-item-icon {
+  width: 18px;
+  height: 12px;
+  flex: 0 0 18px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.language-flag-icon {
+  width: 18px;
+  height: 12px;
+  display: block;
+  object-fit: contain;
+}
+
 /* the icon turns itself when the dropdown opens; a transform here would add a second turn */
 .dropdown-icon {
   font-size: 0.75rem;
@@ -126,6 +172,7 @@
   left: 0;
   right: 0;
   background: rgba(20, 20, 20, 0.95);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 8px;

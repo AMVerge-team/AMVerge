@@ -1,6 +1,6 @@
 import type { PersistStorage, StateStorage, StorageValue } from "zustand/middleware";
 
-// the episode list lives in IndexedDB (same names and payload as V1): localStorage caps at ~5 MB, which a big library outgrows
+// the episode list lives in indexeddb : localstorage caps at ~5 mb, which a big library outgrows
 const DB_NAME = "amverge_persist_v1";
 const STORE_NAME = "zustand";
 
@@ -100,7 +100,7 @@ export const episodePersistStorage: StateStorage = {
 
     const normalized = normalizeLegacyPayload(legacy);
 
-    // an episode list from before this lived in localStorage; it moves over on first read
+    // an episode list from before this lived in localstorage; it moves over on first read
     try {
       await writeToDb(name, normalized);
     } catch (error) {
@@ -203,7 +203,7 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
       await writeSplit(name, { layout: SPLIT_LAYOUT, ids: episodes.map((ep) => ep.id), version: value.version }, changed, removedIds);
       written = new Map(episodes.map((ep) => [ep.id, ep]));
     } catch (error) {
-      // no IndexedDB: the old whole-list save, which falls back to localStorage
+      // no indexeddb: the old whole-list save, which falls back to localstorage
       console.warn("[episodePersistStorage] split write failed, saving the whole list.", error);
       written = new Map();
       await episodePersistStorage.setItem(name, JSON.stringify(value));
@@ -240,7 +240,7 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
         lastList = episodes;
         return { state: { episodes } as S, version: index.version };
       }
-      // a whole-list save (older builds, V1): written out split on the next save, since nothing is recorded yet
+      // a whole-list save (older builds, v1): written out split on the next save, since nothing is recorded yet
       const legacy = parsed as StorageValue<S>;
       lastList = undefined;
       written = new Map();

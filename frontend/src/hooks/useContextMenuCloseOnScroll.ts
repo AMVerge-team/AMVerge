@@ -14,7 +14,7 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-/** scrolling the page closes an open right-click menu, so it never floats over content that moved; a long menu still scrolls itself */
+/** scrolling the page closes an open right-click menu, so it never floats over content that moved */
 export default function useContextMenuCloseOnScroll() {
   useEffect(() => {
     const closeIfOpen = () => {

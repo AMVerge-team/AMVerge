@@ -4,6 +4,7 @@ import Dropdown from "../../common/Dropdown";
 import SettingRow from "../../common/SettingRow";
 import { useGeneralSettingsStore } from "../../../stores/settingsStore";
 import {
+  EXPORT_AUDIO_CONTAINER_OPTIONS,
   EXPORT_CONTAINER_OPTIONS,
   getExportWorkflowOptions,
   getActiveExportProfile,
@@ -12,6 +13,7 @@ import {
   getParallelExportLimit,
   isCodecGpuEligible,
   normalizeExportProfile,
+  resolveEffectiveGpuBackend,
   supportsAudioMode,
   supportsContainerSelection,
   usesEncoding,
@@ -26,9 +28,7 @@ import ProfileActions from "./ProfileActions";
 import ProfileIconPicker from "./ProfileIconPicker";
 import ExportCodecSettings from "./ExportCodecSettings";
 import ExportHardwareSettings from "./ExportHardwareSettings";
-import PostExportPassesSection from "./PostExportPassesSection";
 import SettingsSection from "../../common/SettingsSection";
-import { useFeature } from "../../../features/featureToggles";
 
 function resolveGpuEncoderForCodec(
   codec: ExportProfile["codec"],
@@ -62,11 +62,6 @@ export default function ExportSection() {
     (state) => state.setOpenFileLocationAfterExport
   );
 
-  // with both passes hidden the section would be an empty header
-  const depthFeature = useFeature("depthPass");
-  const upscaleFeature = useFeature("upscalePass");
-  const passesHidden = depthFeature.hidden && upscaleFeature.hidden;
-
   const {
     nvidiaDetection,
     gpuCapabilities,
@@ -99,13 +94,18 @@ export default function ExportSection() {
   const gpuReadyForCodec = Boolean(selectedGpuEncoder);
   const encoderLockedToCpu = encodingWorkflow && !codecGpuEligible;
 
+  const effectiveGpuBackend = resolveEffectiveGpuBackend(
+    activeProfile.gpuBackend,
+    gpuCapabilities.preferredBackend,
+    gpuCapabilities.availableBackends
+  );
   const nvidiaParallelLimit = getParallelExportLimit(activeProfile);
   const parallelLimit =
     !encodingWorkflow || activeProfile.hardwareMode === "cpu"
       ? 1
       : !codecGpuEligible || !gpuReadyForCodec
         ? 1
-        : gpuCapabilities.preferredBackend === "nvidia"
+        : effectiveGpuBackend === "nvidia"
           ? nvidiaParallelLimit
           : 1;
 
@@ -128,7 +128,7 @@ export default function ExportSection() {
     [parallelLimit, t]
   );
 
-  // syncs the encoder profile to the GPU probe and clamps parallel exports down when the limit shrinks, never up
+  // syncs the encoder profile to the gpu probe and clamps parallel exports down when the limit shrinks, never up
   useEffect(() => {
     if (!gpuProbeComplete || !encodingWorkflow) return;
 
@@ -140,7 +140,7 @@ export default function ExportSection() {
 
     const nextParallelLimit =
       resolvedProfile !== "unsupported" &&
-      gpuCapabilities.preferredBackend === "nvidia" &&
+      effectiveGpuBackend === "nvidia" &&
       Boolean(detectedEncoderForCodec) &&
       codecGpuEligible
         ? getParallelExportLimit({
@@ -173,13 +173,13 @@ export default function ExportSection() {
     encodingWorkflow,
     gpuProbeComplete,
     gpuCapabilities,
-    gpuCapabilities.preferredBackend,
+    effectiveGpuBackend,
     nvidiaDetection.hasNvidiaGpu,
     nvidiaDetection.profile,
     updateExportProfile,
   ]);
 
-  // codecs that have no GPU encoder path (for example ProRes) must be CPU
+  // codecs that have no gpu encoder path (for example prores) must be cpu
   useEffect(() => {
     if (!encoderLockedToCpu) return;
     if (activeProfile.hardwareMode === "cpu") return;
@@ -212,8 +212,19 @@ export default function ExportSection() {
   };
 
   const handleWorkflowChange = (workflow: ExportWorkflow) => {
+    const nextContainer =
+      workflow === "audio_only"
+        ? activeProfile.container === "wav"
+          ? "wav"
+          : "mp3"
+        : activeProfile.container === "mp3" || activeProfile.container === "wav"
+          ? "mp4"
+          : activeProfile.container;
     updateActiveProfile({
       workflow,
+      container: nextContainer,
+      audioMode: workflow === "audio_only" ? (nextContainer === "wav" ? "pcm16" : "mp3") : activeProfile.audioMode,
+      mergeEnabled: workflow === "audio_only" ? false : activeProfile.mergeEnabled,
       hardwareMode: usesEncoding(workflow) ? activeProfile.hardwareMode : "cpu",
       parallelExports: usesEncoding(workflow) ? activeProfile.parallelExports : 1,
     });
@@ -274,6 +285,64 @@ export default function ExportSection() {
 
         <SettingsSection id="export.workflow" title={t("workflow.section")}>
         <SettingRow
+          label="Quick Presets"
+          description="One-click starting points for the active profile. Tweak details under Advanced Encoding below."
+          control={
+            <div className="settings-quick-presets">
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() =>
+                  updateActiveProfile({
+                    workflow: "video_encode",
+                    container: "mp4",
+                    codec: "h264_high",
+                    audioMode: "aac_320",
+                  })
+                }
+              >
+                Standard MP4 <span className="settings-rec-badge">Recommended</span>
+              </button>
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() =>
+                  updateActiveProfile({
+                    workflow: "video_encode",
+                    container: "mov",
+                    codec: "h264_high",
+                    audioMode: "pcm16",
+                  })
+                }
+              >
+                H.264 MOV
+              </button>
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() => updateActiveProfile({ workflow: "video_remux" })}
+              >
+                Instant Cut (Fastest)
+              </button>
+              <button
+                type="button"
+                className="settings-preset-btn"
+                onClick={() =>
+                  updateActiveProfile({
+                    workflow: "video_encode",
+                    container: "mov",
+                    codec: "prores_422_hq",
+                    audioMode: "pcm16",
+                  })
+                }
+              >
+                After Effects / ProRes
+              </button>
+            </div>
+          }
+        />
+
+        <SettingRow
           label={t("workflow.label")}
           description={t("workflow.description")}
           control={
@@ -301,56 +370,67 @@ export default function ExportSection() {
             </label>
           }
         />
-
-        {(encodingWorkflow || showAudioSetting) && (
-          <ExportCodecSettings
-            activeProfile={activeProfile}
-            showCodecSettings={encodingWorkflow}
-            showAudioSetting={showAudioSetting}
-            updateActiveProfile={updateActiveProfile}
-          />
-        )}
-
-        {encodingWorkflow && (
-          <ExportHardwareSettings
-            activeProfile={activeProfile}
-            nvidiaDetection={nvidiaDetection}
-            gpuCapabilities={gpuCapabilities}
-            gpuProbeComplete={gpuProbeComplete}
-            selectedGpuEncoder={selectedGpuEncoder}
-            gpuReadyForCodec={gpuReadyForCodec}
-            encoderLockedToCpu={encoderLockedToCpu}
-            parallelLocked={parallelLocked}
-            parallelLimit={parallelLimit}
-            effectiveParallelExports={effectiveParallelExports}
-            parallelExportOptions={parallelExportOptions}
-            updateActiveProfile={updateActiveProfile}
-          />
-        )}
-
-        {showContainerSetting && (
-          <SettingRow
-            label={t("container.label")}
-            description={t("container.description")}
-            control={
-              <Dropdown
-                className="settings-wide-dropdown"
-                options={EXPORT_CONTAINER_OPTIONS}
-                value={activeProfile.container}
-                onChange={(container) => updateActiveProfile({ container })}
-              />
-            }
-          />
-        )}
         </SettingsSection>
 
-        {!passesHidden && (
-          <>
-            <div className="settings-section-divider" />
-            <SettingsSection id="export.postPasses" title={t("passes.section")}>
-              <PostExportPassesSection />
-            </SettingsSection>
-          </>
+        {(encodingWorkflow || showAudioSetting || showContainerSetting) && (
+          <SettingsSection id="export.advanced" title="Advanced Encoding" defaultOpen={false}>
+            {(encodingWorkflow || showAudioSetting) && (
+              <ExportCodecSettings
+                activeProfile={activeProfile}
+                showCodecSettings={encodingWorkflow}
+                showAudioSetting={showAudioSetting}
+                updateActiveProfile={updateActiveProfile}
+              />
+            )}
+
+            {encodingWorkflow && (
+              <ExportHardwareSettings
+                activeProfile={activeProfile}
+                nvidiaDetection={nvidiaDetection}
+                gpuCapabilities={gpuCapabilities}
+                effectiveGpuBackend={effectiveGpuBackend}
+                gpuProbeComplete={gpuProbeComplete}
+                selectedGpuEncoder={selectedGpuEncoder}
+                gpuReadyForCodec={gpuReadyForCodec}
+                encoderLockedToCpu={encoderLockedToCpu}
+                parallelLocked={parallelLocked}
+                parallelLimit={parallelLimit}
+                effectiveParallelExports={effectiveParallelExports}
+                parallelExportOptions={parallelExportOptions}
+                updateActiveProfile={updateActiveProfile}
+              />
+            )}
+
+            {showContainerSetting && (
+              <SettingRow
+                label={t("container.label")}
+                description={
+                  activeProfile.workflow === "audio_only"
+                    ? "The audio format: MP3 (320 kbps) or lossless WAV."
+                    : t("container.description")
+                }
+                control={
+                  <Dropdown
+                    className="settings-wide-dropdown"
+                    options={
+                      activeProfile.workflow === "audio_only"
+                        ? EXPORT_AUDIO_CONTAINER_OPTIONS
+                        : EXPORT_CONTAINER_OPTIONS
+                    }
+                    value={activeProfile.container}
+                    onChange={(container) =>
+                      updateActiveProfile({
+                        container,
+                        ...(activeProfile.workflow === "audio_only"
+                          ? { audioMode: container === "wav" ? "pcm16" : "mp3" }
+                          : {}),
+                      })
+                    }
+                  />
+                }
+              />
+            )}
+          </SettingsSection>
         )}
       </div>
     </section>

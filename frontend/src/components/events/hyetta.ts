@@ -18,7 +18,7 @@ function httpsUrl(value: unknown): string | null {
   return typeof value === "string" && value.startsWith("https://") ? value : null;
 }
 
-/** hours from the title ("Sirius 3HC"), never a prize ("$50 hc"); else the window, whose extra minutes are upload time */
+/** hours from the title ("sirius 3hc"), never a prize ("$50 hc") */
 function hourCount(title: string, startsMs: number, endsMs: number): number {
   const named = title.match(/(?<![$\d.,])(\d{1,2})\s*hc\b/i);
   const hours = named ? Number(named[1]) : Math.floor((endsMs - startsMs) / 3_600_000);

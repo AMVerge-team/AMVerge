@@ -1,4 +1,4 @@
-//! one-click PC specs for bug reports (OS, CPU, RAM, GPU, nothing identifying); Windows reads the registry since WMI is too slow
+//! one-click pc specs for bug reports (os, cpu, ram, gpu, nothing identifying)
 
 #[cfg(target_os = "macos")]
 use std::process::Command;
@@ -8,12 +8,12 @@ use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
 #[cfg(windows)]
 use winreg::RegKey;
 
-/// where Windows keeps the display adapters, one subkey per driver
+/// where windows keeps the display adapters, one subkey per driver
 #[cfg(windows)]
 const DISPLAY_CLASS_KEY: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
-/// the build that made Windows 11; ProductName still says 10
+/// the build that made windows 11; productname still says 10
 #[cfg(windows)]
 const FIRST_WINDOWS_11_BUILD: u32 = 22000;
 
@@ -68,7 +68,7 @@ fn reg_string(key: &RegKey, name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// "Windows 11 Pro 25H2 (build 26200.9168)", as far as the registry can tell
+/// "windows 11 pro 25h2 (build 26200.9168)", as far as the registry can tell
 #[cfg(windows)]
 fn windows_edition() -> String {
     let Some(key) = reg_key(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") else {
@@ -86,7 +86,7 @@ fn windows_edition() -> String {
         return String::new();
     }
 
-    // "25H2": the name users and changelogs actually use for a release
+    // "25h2": the name users and changelogs actually use for a release
     if let Some(release) =
         reg_string(&key, "DisplayVersion").or_else(|| reg_string(&key, "ReleaseId"))
     {
@@ -97,7 +97,7 @@ fn windows_edition() -> String {
         return name;
     }
 
-    // UBR is the patch level: 26200.9168 pins the exact Windows the bug hit
+    // ubr is the patch level: 26200.9168 pins the exact windows the bug hit
     match key.get_value::<u32, _>("UBR") {
         Ok(ubr) => format!("{name} (build {build}.{ubr})"),
         Err(_) => format!("{name} (build {build})"),
@@ -115,7 +115,7 @@ fn windows_cpu() -> String {
 #[cfg(windows)]
 fn windows_ram() -> String {
     let mut kilobytes: u64 = 0;
-    // SAFETY: the call only writes the u64 we hand it, and reports failure
+    // safety: the call only writes the u64 we hand it, and reports failure
     // through its return value rather than the buffer
     let ok = unsafe {
         windows_sys::Win32::System::SystemInformation::GetPhysicallyInstalledSystemMemory(
@@ -179,7 +179,7 @@ fn read_command(program: &str, args: &[&str]) -> Option<String> {
     }
 }
 
-/// macOS lists GPUs as "Chipset Model" lines in `system_profiler`
+/// macos lists gpus as "chipset model" lines in `system_profiler`
 #[cfg(target_os = "macos")]
 fn macos_gpu_names() -> String {
     let Some(report) = read_command("system_profiler", &["SPDisplaysDataType"]) else {
@@ -223,7 +223,7 @@ fn collect_specs() -> Result<String, String> {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 fn collect_specs() -> Result<String, String> {
-    // 1) OS name from /etc/os-release (e.g. Fedora Linux 41)
+    // 1) os name from /etc/os-release (e.g. fedora linux 41)
     let os = if let Ok(content) = std::fs::read_to_string("/etc/os-release") {
         content
             .lines()
@@ -234,7 +234,7 @@ fn collect_specs() -> Result<String, String> {
         format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH)
     };
 
-    // 2) CPU Model from /proc/cpuinfo
+    // 2) cpu model from /proc/cpuinfo
     let cpu = if let Ok(content) = std::fs::read_to_string("/proc/cpuinfo") {
         content
             .lines()
@@ -246,7 +246,7 @@ fn collect_specs() -> Result<String, String> {
         String::new()
     };
 
-    // 3) RAM total from /proc/meminfo
+    // 3) ram total from /proc/meminfo
     let ram = if let Ok(content) = std::fs::read_to_string("/proc/meminfo") {
         content
             .lines()
@@ -264,7 +264,7 @@ fn collect_specs() -> Result<String, String> {
     join_summary(vec![os, cpu, ram])
 }
 
-/// fills the bug report's PC Specs field, still editable
+/// fills the bug report's pc specs field, still editable
 #[tauri::command]
 pub async fn detect_pc_specs() -> Result<String, String> {
     tokio::task::spawn_blocking(collect_specs)

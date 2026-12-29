@@ -9,7 +9,7 @@ import type {
 import type { HyettaEvent } from "../components/events/hyetta";
 
 
-// thin wrappers over the rust commands, the only way past the CSP; the session token stays in rust
+// thin wrappers over the rust commands, the only way past the csp; the session token stays in rust
 
 export function fetchEvents(scope: "active" | "past"): Promise<EventsResult> {
   return invoke<EventsResult>("fetch_events", { scope });
@@ -50,7 +50,7 @@ export function acknowledgeEventApproval(eventId: string): Promise<EventMutation
   return invoke<EventMutationResult>("acknowledge_event_approval", { eventId });
 }
 
-/** returns the Discord authorize URL to open in the system browser */
+/** returns the discord authorize url to open in the system browser */
 export function beginDiscordLogin(): Promise<string> {
   return invoke<string>("begin_discord_login");
 }

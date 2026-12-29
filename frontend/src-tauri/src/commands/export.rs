@@ -7,12 +7,15 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::payloads::{PassLogPayload, PassPreviewPayload, PassProgressPayload, ProgressPayload};
 use crate::state::{ActiveFfmpegPids, ExportAbortState};
-use crate::utils::logging::{console_log, emit_console_log, sanitize_for_console};
+use crate::utils::logging::{
+    console_log, emit_console_log, emit_rust_error, sanitize_for_console,
+};
 use crate::utils::paths::file_name_only;
 use crate::utils::sidecar::{
     amverge_ai_command, amverge_command, amverge_exe_name, parse_progress_line, run_cli_process,
 };
 
+mod audio;
 mod hardware;
 mod ops;
 mod types;
@@ -21,7 +24,7 @@ pub use types::{
     ExportOptionsPayload, GpuEncoderCapabilitiesPayload, NvidiaEncoderDetectionPayload,
 };
 
-/// one clip to export: a whole pre-cut file, or a source range the CLI exports in the chosen mode; sent as `--inputs-json`
+/// one clip to export: a whole pre-cut file, or a source range the cli exports in the chosen mode
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(crate) struct ClipSpec {
     input: String,
@@ -29,12 +32,12 @@ pub(crate) struct ClipSpec {
     start_sec: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     end_sec: Option<f64>,
-    /// the number a separate export's "####" becomes; the CLI uses the position when absent
+    /// the number a separate export's "####" becomes; the cli uses the position when absent
     #[serde(default, skip_serializing_if = "Option::is_none")]
     scene_index: Option<u32>,
 }
 
-/// per-session keyframe scans the CLI reuses across exports; wiped on launch and exit
+/// per-session keyframe scans the cli reuses across exports; wiped on launch and exit
 fn keyframe_cache_dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_cache_dir().ok().map(|dir| dir.join("export_keyframes"))
 }
@@ -87,7 +90,7 @@ fn normalize_save_path(save_path: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// the CLI `--codec`: stream copy for remux, the profile's codec for encode
+/// the cli `--codec`: stream copy for remux, the profile's codec for encode
 fn codec_for(options: Option<&ExportOptionsPayload>) -> String {
     match options {
         Some(o) if o.workflow().contains("remux") => "copy".to_string(),
@@ -96,7 +99,7 @@ fn codec_for(options: Option<&ExportOptionsPayload>) -> String {
     }
 }
 
-/// a concise message from the CLI's structured preflight error, falling back to `message`
+/// a concise message from the cli's structured preflight error, falling back to `message`
 fn cli_error_message(error: &serde_json::Map<String, Value>) -> String {
     if let Some(message) = error.get("message").and_then(Value::as_str) {
         return message.to_string();
@@ -111,6 +114,30 @@ fn cli_error_message(error: &serde_json::Map<String, Value>) -> String {
         );
     }
     "Export failed".to_string()
+}
+
+#[tauri::command]
+pub async fn export_audio_clip(
+    app: AppHandle,
+    source_path: String,
+    start_sec: Option<f64>,
+    end_sec: Option<f64>,
+    output_path: String,
+    format: String,
+) -> Result<String, String> {
+    audio::export_audio_clip_inner(app, source_path, start_sec, end_sec, output_path, format).await
+}
+
+#[tauri::command]
+pub async fn export_vocals_clip(
+    app: AppHandle,
+    source_path: String,
+    start_sec: Option<f64>,
+    end_sec: Option<f64>,
+    output_path: String,
+    format: String,
+) -> Result<String, String> {
+    audio::export_vocals_clip_inner(app, source_path, start_sec, end_sec, output_path, format).await
 }
 
 /// exports the selected clips with `amverge export --ipc`, forwarding progress; returns the produced paths
@@ -178,13 +205,75 @@ pub async fn export_clips(
         .unwrap_or("mp4")
         .to_ascii_lowercase();
 
+    let is_audio_only = export_options
+        .as_ref()
+        .map(|o| o.workflow() == "audio_only")
+        .unwrap_or(false)
+        || container == "mp3"
+        || container == "wav";
+
+    if is_audio_only {
+        let fmt = if container == "wav" { "wav" } else { "mp3" };
+        let ffmpeg = crate::utils::ffmpeg::resolve_bundled_tool(&app, "ffmpeg")?;
+        let total = clips.len();
+        let mut outputs: Vec<String> = Vec::with_capacity(total);
+
+        for (idx, clip) in clips.iter().enumerate() {
+            if abort_requested.load(Ordering::SeqCst) {
+                return Err("Export canceled.".to_string());
+            }
+
+            let out_path = if total == 1 {
+                normalized_save_path.clone()
+            } else {
+                let num = clip.scene_index.unwrap_or(idx as u32);
+                PathBuf::from(&out_dir).join(format!("{stem}_{num:04}.{fmt}"))
+            };
+            let out_str = out_path.to_string_lossy().to_string();
+
+            let pct = ((idx as f64 / total.max(1) as f64) * 100.0).round() as u8;
+            let _ = app.emit(
+                "scene_progress",
+                ProgressPayload {
+                    percent: pct,
+                    message: format!("Exporting audio {}/{}", idx + 1, total),
+                },
+            );
+
+            let ff = ffmpeg.clone();
+            let src = clip.input.clone();
+            let s_sec = clip.start_sec;
+            let e_sec = clip.end_sec;
+            let out_clone = out_str.clone();
+            let fmt_str = fmt.to_string();
+
+            let produced = tokio::task::spawn_blocking(move || {
+                audio::run_ffmpeg_audio_extract(&ff, &src, s_sec, e_sec, &out_clone, &fmt_str)
+            })
+            .await
+            .map_err(|e| format!("Audio export task failed: {e}"))??;
+
+            outputs.push(produced);
+        }
+
+        let _ = app.emit(
+            "scene_progress",
+            ProgressPayload {
+                percent: 100,
+                message: "Audio export complete".to_string(),
+            },
+        );
+        console_log("EXPORT|end", &format!("ok audio files={}", outputs.len()));
+        return Ok(outputs);
+    }
+
     let codec = codec_for(export_options.as_ref());
     let audio = export_options
         .as_ref()
         .map(|o| o.audio_mode.clone())
         .unwrap_or_else(|| "copy".to_string());
-    // remux profiles set hardware_mode="cpu" in the UI because pure remuxing
-    // doesn't encode; pass "auto" when codec=="copy" so --exact-copy can use NVENC
+    // remux profiles set hardware_mode="cpu" in the ui because pure remuxing
+    // doesn't encode; pass "auto" when codec=="copy" so --exact-copy can use nvenc
     let hardware = if codec == "copy" {
         "auto".to_string()
     } else {
@@ -209,7 +298,7 @@ pub async fn export_clips(
         ),
     );
 
-    // the CLI reads the input clip list from a temp JSON file
+    // the cli reads the input clip list from a temp json file
     let inputs_path = std::env::temp_dir().join(format!("amverge_export_{}.json", std::process::id()));
     std::fs::write(
         &inputs_path,
@@ -244,6 +333,9 @@ pub async fn export_clips(
     }
     if merge_enabled {
         cmd.arg("--merge");
+    } else if clips.len() == 1 && !stem.contains("####") {
+        // solo-clip save dialogs pass an exact target filename, never a #### pattern
+        cmd.arg("--exact-name");
     }
     if codec == "copy" {
         // neighbouring scenes in one keyframe interval would otherwise export the same frames
@@ -288,7 +380,7 @@ pub async fn export_clips(
     if let Ok(payload) = serde_json::from_str::<Value>(output.stdout.trim()) {
         if let Some(err) = payload.get("error").and_then(|e| e.as_object()) {
             let msg = cli_error_message(err);
-            console_log("ERROR|export_clips", &sanitize_for_console(&msg));
+            emit_rust_error(&app, "commands/export.rs:export_clips", &msg);
             return Err(msg);
         }
         let outputs: Vec<String> = payload
@@ -311,7 +403,7 @@ pub async fn export_clips(
     })
 }
 
-/// a pass's CLI subcommand and whether it needs the AI env
+/// a pass's cli subcommand and whether it needs the ai env
 fn pass_cli_command(pass: &str) -> Result<(&'static str, bool), String> {
     match pass {
         "depth" => Ok(("depth-map", true)),

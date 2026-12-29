@@ -1,4 +1,4 @@
-//! optional AI dependencies: torch packs installed on demand into an app-managed uv venv, pinned to the sidecar's CLI version
+//! optional ai dependencies
 
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
@@ -9,7 +9,10 @@ use crate::commands::settings::{
     path_is_inside_fs, remove_with_retries, replace_staged_entry, same_fs_path,
     scan_path_stats, MoveProgressTracker,
 };
-use crate::state::{ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, ExportAbortState};
+use crate::state::{
+    ActiveFfmpegPids, ActiveInstall, ActiveResume, ActiveSidecar, AiComputeDeviceState,
+    ExportAbortState,
+};
 use crate::utils::logging::console_log;
 use crate::utils::paths::STORAGE_MOVE_LOCK;
 use crate::utils::process::kill_process_tree;
@@ -31,7 +34,7 @@ pub(crate) use install::*;
 pub(crate) use packs::*;
 pub(crate) use status::*;
 
-/// what is installed right now: drives the lock badges and the Dependencies tab
+/// what is installed right now: drives the lock badges and the dependencies tab
 #[tauri::command]
 pub async fn ai_env_status(app: AppHandle) -> Result<AiEnvStatus, String> {
     tokio::task::spawn_blocking(move || compute_status(&app))
@@ -39,7 +42,7 @@ pub async fn ai_env_status(app: AppHandle) -> Result<AiEnvStatus, String> {
         .map_err(|e| format!("status task panicked: {e}"))?
 }
 
-/// install one pack. `gpu` picks the CUDA wheel, `gpu_decode` rebuilds on the NVDEC profile
+/// install one pack. `gpu` picks GPU wheels, `gpu_decode` rebuilds on the nvdec profile
 #[tauri::command]
 pub async fn install_ai_pack(
     app: AppHandle,
@@ -48,6 +51,7 @@ pub async fn install_ai_pack(
     pack: String,
     gpu: bool,
     gpu_decode: Option<bool>,
+    backend: Option<String>,
 ) -> Result<AiEnvStatus, String> {
     let target = pack_by_id(&pack)?;
 
@@ -66,7 +70,14 @@ pub async fn install_ai_pack(
     let app_for_task = app.clone();
     let state_for_task = state.clone();
     let outcome = tokio::task::spawn_blocking(move || {
-        let result = install_ai_pack_inner(&app_for_task, &state_for_task, target, gpu, gpu_decode);
+        let result = install_ai_pack_inner(
+            &app_for_task,
+            &state_for_task,
+            target,
+            gpu,
+            gpu_decode,
+            backend.as_deref(),
+        );
         state_for_task.finish();
         result
     })
@@ -160,7 +171,7 @@ pub async fn uninstall_ai_pack(
     ai_env_status(app).await
 }
 
-/// delete the whole AI environment (venv + managed interpreters + wheel cache)
+/// delete the whole ai environment (venv + managed interpreters + wheel cache)
 #[tauri::command]
 pub async fn remove_ai_env(
     app: AppHandle,
@@ -188,9 +199,9 @@ pub async fn remove_ai_env(
     ai_env_status(app).await
 }
 
-/// Relocate AI runtime (`pyenv`, `python`, `uv-cache`), CLI weights (`models`), and Scene Scout's
-/// SigLIP 2 weights to `new_dir` (or back to the default path when `None`), patching `pyvenv.cfg`
-/// so all installed packages continue to be recognized without re-downloading.
+/// relocate ai runtime (`pyenv`, `python`, `uv-cache`), cli weights (`models`), and scene scout's
+/// siglip 2 weights to `new_dir` (or back to the default path when `none`), patching `pyvenv.cfg`
+/// so all installed packages continue to be recognized without re-downloading
 #[tauri::command]
 pub async fn move_ai_storage_to_new_dir(
     app: AppHandle,
@@ -453,6 +464,7 @@ pub async fn move_ai_storage_to_new_dir(
                         );
                         let mut cmd = std::process::Command::new(uv);
                         crate::utils::process::apply_no_window(&mut cmd);
+                        crate::utils::sidecar::sanitize_python_env(&mut cmd);
                         cmd.env("UV_PYTHON_INSTALL_DIR", &moved_python_dir)
                             .env("UV_CACHE_DIR", target_loc.runtime_dir.join("uv-cache"))
                             .arg("venv")
@@ -534,6 +546,87 @@ pub async fn move_ai_storage_to_new_dir(
     install_guard.finish();
     outcome?;
     ai_env_status(app).await
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiComputeDeviceOption {
+    pub id: String,
+    pub backend: String,
+    pub index: Option<u32>,
+    pub name: String,
+    #[serde(alias = "vram_gb")]
+    pub vram_gb: f64,
+    #[serde(alias = "is_integrated")]
+    pub is_integrated: bool,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiComputeDevicesPayload {
+    pub recommended: String,
+    pub devices: Vec<AiComputeDeviceOption>,
+}
+
+fn cpu_compute_fallback() -> AiComputeDevicesPayload {
+    AiComputeDevicesPayload {
+        recommended: "cpu".to_string(),
+        devices: vec![AiComputeDeviceOption {
+            id: "cpu".to_string(),
+            backend: "cpu".to_string(),
+            index: None,
+            name: "CPU".to_string(),
+            vram_gb: 0.0,
+            is_integrated: false,
+            label: "CPU".to_string(),
+        }],
+    }
+}
+
+/// enumerate compute devices known to the AI runtime (`amverge gpu --json`)
+#[tauri::command]
+pub async fn list_ai_compute_devices(app: AppHandle) -> Result<AiComputeDevicesPayload, String> {
+    let Ok(mut cmd) = crate::utils::sidecar::amverge_ai_command(&app) else {
+        return Ok(cpu_compute_fallback());
+    };
+    cmd.args(["gpu", "--json"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+
+    let Ok(output) = tokio::process::Command::from(cmd).output().await else {
+        return Ok(cpu_compute_fallback());
+    };
+    if !output.status.success() {
+        return Ok(cpu_compute_fallback());
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let Some(last_line) = stdout.lines().rev().find(|l| !l.trim().is_empty()) else {
+        return Ok(cpu_compute_fallback());
+    };
+    Ok(serde_json::from_str::<AiComputeDevicesPayload>(last_line).unwrap_or_else(|_| cpu_compute_fallback()))
+}
+
+/// update active AI compute device override and stop any warm Scene Scout daemon to apply cleanly
+#[tauri::command]
+pub async fn set_ai_compute_device(
+    device: String,
+    device_state: State<'_, AiComputeDeviceState>,
+    worker_state: State<'_, SceneScoutWorkerState>,
+) -> Result<String, String> {
+    let normalized = {
+        let trimmed = device.trim().to_ascii_lowercase();
+        if trimmed.is_empty() {
+            "auto".to_string()
+        } else {
+            trimmed
+        }
+    };
+    if let Ok(mut guard) = device_state.0.lock() {
+        *guard = normalized.clone();
+    }
+    worker_state.stop_daemon("changing compute device").await;
+    Ok(normalized)
 }
 
 fn find_base_python_in(dir: &std::path::Path) -> Option<PathBuf> {
@@ -625,7 +718,7 @@ mod tests {
         let loc_b = tmp.path().join("ai_b");
         let loc_c = tmp.path().join("ai_c");
 
-        // Seed full AI layout in loc_a: runtime/{python,pyenv,uv-cache}, config/models, hf-cache/hub/siglip2
+        // seed full ai layout in loc_a: runtime/{python,pyenv,uv-cache}, config/models, hf-cache/hub/siglip2
         let py_bin = loc_a.join("runtime/python/cpython-3.12-windows/python.exe");
         let venv_cfg = loc_a.join("runtime/pyenv/pyvenv.cfg");
         let uv_marker = loc_a.join("runtime/uv-cache/CACHEDIR.TAG");
@@ -684,7 +777,7 @@ mod tests {
             fs::write(&snap_link, b"siglip-weights").unwrap();
         }
 
-        // Move A -> B (forcing copy+delete path by pre-creating destination folders), then B -> C
+        // move a -> b (forcing copy+delete path by pre-creating destination folders), then b -> c
         for (from, to) in [(&loc_a, &loc_b), (&loc_b, &loc_c)] {
             fs::create_dir_all(to.join("runtime/pyenv")).unwrap();
             fs::create_dir_all(to.join("hf-cache/hub").join(SIGLIP_CACHE_DIR_NAME).join("snapshots")).unwrap();

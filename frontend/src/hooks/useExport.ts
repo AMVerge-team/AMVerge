@@ -4,18 +4,17 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
 import { showNotice } from "../features/notice/notice";
 import { ClipItem } from "../types/domain";
-import { fileNameFromPath } from "../utils/episodeUtils";
 import { runPostExportPasses, type PassTarget } from "../features/export/runPostExportPasses";
 import {
   anyPassEnabled,
-  effectivePostExportPasses,
   PASS_SUFFIX,
   POST_EXPORT_PASS_KINDS,
   type PostExportPassKind,
   type PostExportPasses,
 } from "../features/export/postPasses";
 import { pickPassTargets, type PassClipPicks } from "../features/export/passTargets";
-import { clipExportSpecs, separateExportNumbers } from "../features/export/clipSpecs";
+import { clipExportSpecs, needsReencodeProfile, separateExportNumbers, singleClipBaseName } from "../features/export/clipSpecs";
+import { isMergedClip } from "../features/clips/mergeClips";
 import { deliverExportedFiles } from "../features/export/deliverExports";
 import { claimProcess } from "../features/processes/singleProcess";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../features/export/remuxPolicy";
@@ -30,7 +29,11 @@ import {
   type ExportOptionsPayload,
 } from "../features/export/exportOptions";
 import { useAppStateStore, useAppPersistedStore } from "../stores/appStore";
+import { useEpisodePanelMetadataStore, useEpisodePanelRuntimeStore } from "../stores/episodeStore";
+import { useUIStateStore } from "../stores/UIStore";
 import { useGeneralSettingsStore } from "../stores/settingsStore";
+import { truncateFileName } from "../utils/episodeUtils";
+import { formatUserError, logScopedError } from "../utils/errorHandling";
 
 const ERROR_MESSAGE_TIMEOUT_MS = 8000;
 // what export_clips rejects with after an abort (rust export.rs)
@@ -63,17 +66,26 @@ export function useExport({ onRPCUpdate }: Params) {
   }, [onRPCUpdate, generalSettings.rpcShowMiniIcons]);
 
   const reportFailure = useCallback(
-    (err: unknown, logLabel: string, notifyRPC: boolean) => {
+    (err: unknown, logLabel: string, notifyRPC: boolean, videoPath?: string) => {
       const message = errorMessage(err);
       // a stop the user asked for (✕, or the job conflict prompt) is not a failure to report
       if (message === EXPORT_CANCELED) {
         console.info("Export canceled by the user");
         return;
       }
-      console.error(logLabel, err);
+      logScopedError("useExport.ts:reportFailure", err, {
+        reportCategory: "export_error",
+        videoPath,
+        context: { logLabel },
+      });
+      const userMessage = formatUserError(
+        "Export could not complete",
+        err,
+        "Check Console for details, or verify source file access and output folder permissions."
+      );
       useAppStateStore.getState().setProgressMsg(t("jobs:export.failedMsg", { message }));
       // the terminal closes in the caller's finally, so every failure gets a notice that stays
-      void showNotice(t("jobs:export.failedTitle"), message);
+      void showNotice(t("jobs:export.failedTitle"), userMessage);
       if (notifyRPC) {
         onRPCUpdate?.({
           type: "update",
@@ -112,7 +124,7 @@ export function useExport({ onRPCUpdate }: Params) {
     try {
       source = await invoke<ExportSourceStreams>("probe_export_source_streams", { videoPath: sourcePath });
     } catch (error) {
-      // falls back to MP4; the cli's preflight explains anything it can't copy
+      // falls back to mp4; the cli's preflight explains anything it can't copy
       console.warn("Could not inspect remux source streams", error);
     }
     const container = remuxContainerForSource(sourcePath, source.videoCodec);
@@ -126,19 +138,25 @@ export function useExport({ onRPCUpdate }: Params) {
   }, [exportContext]);
 
   const runExportClips = useCallback(
-    (clips: unknown[], savePath: string, mergeEnabled: boolean, exportOptions?: ExportOptionsPayload) =>
+    (
+      clips: unknown[],
+      savePath: string,
+      mergeEnabled: boolean,
+      exportOptions?: ExportOptionsPayload,
+      audioTrackOverride?: number | null
+    ) =>
       invoke<string[]>("export_clips", {
         clips,
         savePath,
         mergeEnabled,
         exportOptions,
-        audioTrack: generalSettings.previewAudioStreamIndex,
+        audioTrack: audioTrackOverride !== undefined ? audioTrackOverride : generalSettings.previewAudioStreamIndex,
         audioLanguage: generalSettings.previewAudioLanguage,
       }),
     [generalSettings.previewAudioStreamIndex, generalSettings.previewAudioLanguage]
   );
 
-  // never overwrite: an existing merged file (or one of its pass outputs) bumps the name to "name (1)", "name (2)", ...
+  // never overwrite: an existing merged file bumps the name to "name (1)", "name (2)", 
   const mergeBaseName = (selected: ClipItem[], dir: string, format: string, mergeFileName?: string) => {
     const stem = (selected[0]?.originalName || "episode").replace(/\.[^./\\]+$/, "");
     return invoke<string>("unique_export_base_name", {
@@ -149,7 +167,7 @@ export function useExport({ onRPCUpdate }: Params) {
     });
   };
 
-  /** merge with a pass on only some clips: the full merge as usual, that pass on its own staged merge of the picks */
+  /** merge with a pass on only some clips */
   const exportMergedWithPasses = useCallback(
     async (
       selected: ClipItem[],
@@ -205,9 +223,15 @@ export function useExport({ onRPCUpdate }: Params) {
         await runPostExportPasses(targets, passes);
 
         await deliverExportedFiles(mergedFiles);
+        if (useUIStateStore.getState().activePage === "home") {
+          const openedId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+          if (openedId) useEpisodePanelMetadataStore.getState().markEpisodeExported(openedId);
+        }
+        useAppStateStore.getState().setSelectedClips(new Set());
         rpcFinished();
       } catch (err) {
-        reportFailure(err, "Export failed:", true);
+        const videoPath = selected[0]?.originalPath || selected[0]?.src;
+        reportFailure(err, "Export failed:", true, videoPath);
       } finally {
         setLoading(false);
         setActiveOperation(null);
@@ -230,6 +254,11 @@ export function useExport({ onRPCUpdate }: Params) {
         .clips.filter((c: ClipItem) => selectedClips.has(c.id));
       if (selected.length === 0) return;
 
+      if (needsReencodeProfile(selected, exportContext().exportOptions, mergeEnabled)) {
+        await showNotice(t("jobs:export.mixedCutsTitle"), t("jobs:export.mixedCutsMsg"));
+        return;
+      }
+
       let dir = persistedState.exportDir;
       if (!dir) {
         const picked = await open({ directory: true, multiple: false });
@@ -238,10 +267,15 @@ export function useExport({ onRPCUpdate }: Params) {
         persistedState.setExportDir(dir);
       }
 
-      const passesSnapshot = effectivePostExportPasses(generalSettings.postExportPasses, generalSettings.postExportPassesEnabled);
-      // which selected clips get each pass; cancelling drops the export
-      const picks = await pickPassTargets(selected, passesSnapshot, mergeEnabled);
-      if (!picks) return;
+      // when post-export is toggled on, ask which clips get depth/upscale and their model options
+      const selection = await pickPassTargets(
+        selected,
+        generalSettings.postExportPasses,
+        generalSettings.postExportPassesEnabled,
+        mergeEnabled
+      );
+      if (!selection) return;
+      const { picks, passes: passesSnapshot } = selection;
 
       // one long job at a time: asks to stop whatever runs, or keeps it and drops this export
       if (!(await claimProcess("export"))) return;
@@ -257,6 +291,7 @@ export function useExport({ onRPCUpdate }: Params) {
 
       // fed to the passes once the export loader closes; empty on failure so no passes run
       let producedFiles: string[] = [];
+      let producedOwners: string[] | null = null;
 
       try {
         useAppStateStore.setState({ exportMerges: mergeEnabled });
@@ -269,6 +304,40 @@ export function useExport({ onRPCUpdate }: Params) {
         let savePath: string;
         if (mergeEnabled) {
           savePath = `${dir}${sep}${await mergeBaseName(selected, dir, format, mergeFileName)}.${format}`;
+          producedFiles = await runExportClips(clipArray, savePath, true, exportOptions);
+        } else if (selected.some(isMergedClip)) {
+          // each unified in-grid clip always exports as one merged file even when global merge is off
+          const normalClips = selected.filter((c) => !isMergedClip(c));
+          const mergedClips = selected.filter(isMergedClip);
+          const allProduced: string[] = [];
+          const allOwners: string[] = [];
+          for (const mc of mergedClips) {
+            const mSpecs = clipExportSpecs(mc);
+            const mBase = await mergeBaseName([mc], dir, format);
+            const mSavePath = `${dir}${sep}${mBase}.${format}`;
+            const out = await runExportClips(mSpecs, mSavePath, true, exportOptions);
+            allProduced.push(...out);
+            allOwners.push(...out.map(() => mc.id));
+          }
+          if (normalClips.length > 0) {
+            const firstFile = (normalClips[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
+            const defaultBase = firstFile.replace(/\.[^/.]+$/, "").replace(/_\d{4}$/, "");
+            const numbers = separateExportNumbers(normalClips);
+            const nSpecs = normalClips.flatMap(clipExportSpecs).map((spec, i) => ({ ...spec, scene_index: numbers[i] }));
+            const tails = numbers.map((n) => `_${String(n).padStart(4, "0")}`);
+            const base = await invoke<string>("unique_export_base_name", {
+              dir,
+              base: sanitizeExportBaseName(defaultBase),
+              extension: format,
+              suffixes: tails.flatMap((tail) => [tail, ...Object.values(PASS_SUFFIX).map((pass) => `${tail}${pass}`)]),
+            });
+            const nSavePath = `${dir}${sep}${base}_####.${format}`;
+            const out = await runExportClips(nSpecs, nSavePath, false, exportOptions);
+            allProduced.push(...out);
+            allOwners.push(...specOwners(normalClips));
+          }
+          producedFiles = allProduced;
+          producedOwners = allOwners;
         } else {
           const firstFile = (selected[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
           const defaultBase = firstFile.replace(/\.[^/.]+$/, "").replace(/_\d{4}$/, "");
@@ -283,13 +352,18 @@ export function useExport({ onRPCUpdate }: Params) {
             suffixes: tails.flatMap((tail) => [tail, ...Object.values(PASS_SUFFIX).map((pass) => `${tail}${pass}`)]),
           });
           savePath = `${dir}${sep}${base}_####.${format}`;
+          producedFiles = await runExportClips(clipArray, savePath, false, exportOptions);
         }
-
-        producedFiles = await runExportClips(clipArray, savePath, mergeEnabled, exportOptions);
         await deliverExportedFiles(producedFiles);
+        if (useUIStateStore.getState().activePage === "home") {
+          const openedId = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
+          if (openedId) useEpisodePanelMetadataStore.getState().markEpisodeExported(openedId);
+        }
+        useAppStateStore.getState().setSelectedClips(new Set());
         rpcFinished();
       } catch (err) {
-        reportFailure(err, "Export failed:", true);
+        const videoPath = selected[0]?.originalPath || selected[0]?.src;
+        reportFailure(err, "Export failed:", true, videoPath);
       } finally {
         setLoading(false);
         setActiveOperation(null);
@@ -297,7 +371,7 @@ export function useExport({ onRPCUpdate }: Params) {
 
       // the export loader is closed now, and the passes modal drives itself
       if (producedFiles.length > 0 && anyPassEnabled(passesSnapshot)) {
-        const owners = mergeEnabled ? [] : specOwners(selected);
+        const owners = mergeEnabled ? [] : (producedOwners ?? specOwners(selected));
         const targets: PassTarget[] = producedFiles.map((path, i) =>
           mergeEnabled
             ? { path, depth: picks.depth.size > 0, upscale: picks.upscale.size > 0 }
@@ -314,6 +388,7 @@ export function useExport({ onRPCUpdate }: Params) {
       persistedState,
       generalSettings.postExportPasses,
       generalSettings.postExportPassesEnabled,
+      exportContext,
       exportMergedWithPasses,
       exportContextForClips,
       runExportClips,
@@ -325,7 +400,7 @@ export function useExport({ onRPCUpdate }: Params) {
   );
 
   const handlePickExportDir = useCallback(async () => {
-    // opens where the last export went, which Tools' exports update too
+    // opens where the last export went, which tools' exports update too
     const dir = await open({ directory: true, multiple: false, defaultPath: persistedState.exportDir ?? undefined });
     if (dir) persistedState.setExportDir(dir as string);
   }, [persistedState]);
@@ -334,7 +409,7 @@ export function useExport({ onRPCUpdate }: Params) {
     async (clip: ClipItem) => {
       try {
         const { exportOptions, format } = await exportContextForClips([clip]);
-        const fileName = (clip.originalName || fileNameFromPath(clip.src)).replace(/\.[^./\\]+$/, "");
+        const fileName = singleClipBaseName(clip);
         const savePath = await save({
           defaultPath: `${fileName}.${format}`,
           filters: [{ name: t("jobs:dialog.videoFilter"), extensions: [format] }],
@@ -349,7 +424,8 @@ export function useExport({ onRPCUpdate }: Params) {
         const exportedFiles = await runExportClips(srcs, savePath, srcs.length > 1, exportOptions);
         await deliverExportedFiles(exportedFiles);
       } catch (err) {
-        reportFailure(err, "Single clip download failed:", false);
+        const videoPath = clip.originalPath || clip.src;
+        reportFailure(err, "Single clip download failed:", false, videoPath);
       } finally {
         setLoading(false);
         setActiveOperation(null);
@@ -358,5 +434,226 @@ export function useExport({ onRPCUpdate }: Params) {
     [exportContextForClips, runExportClips, reportFailure, setActiveOperation, setLoading]
   );
 
-  return { handleExport, handlePickExportDir, handleDownloadSingleClip };
+  const handleBatchExport = useCallback(
+    async (mergeEnabled: boolean, mergeFileName?: string) => {
+      const { selectedClipsByEpisode } = useAppStateStore.getState();
+      const { episodes, openedEpisodeId } = useEpisodePanelRuntimeStore.getState();
+
+      const batchItems: { episode: (typeof episodes)[number]; clips: ClipItem[] }[] = [];
+      for (const episode of episodes) {
+        const ids = selectedClipsByEpisode[episode.id];
+        if (!ids || ids.length === 0) continue;
+        const idSet = new Set(ids);
+        const validClips = episode.clips.filter((c) => idSet.has(c.id));
+        if (validClips.length > 0) {
+          batchItems.push({ episode, clips: validClips });
+        }
+      }
+      if (batchItems.length === 0) return;
+
+      // single opened episode delegates to the standard path
+      if (batchItems.length === 1 && batchItems[0].episode.id === openedEpisodeId) {
+        await handleExport(new Set(batchItems[0].clips.map((c) => c.id)), mergeEnabled, mergeFileName);
+        return;
+      }
+
+      // preflight: validate re-encode profile requirement across all episodes up front
+      const baseOptions = exportContext().exportOptions;
+      for (const item of batchItems) {
+        if (needsReencodeProfile(item.clips, baseOptions, mergeEnabled)) {
+          await showNotice(t("jobs:export.mixedCutsTitle"), t("jobs:export.mixedCutsMsg"));
+          return;
+        }
+      }
+
+      let dir = persistedState.exportDir;
+      if (!dir) {
+        const picked = await open({ directory: true, multiple: false });
+        if (!picked) return;
+        dir = picked as string;
+        persistedState.setExportDir(dir);
+      }
+
+      const passesSnapshot = generalSettings.postExportPasses;
+      const runPasses = generalSettings.postExportPassesEnabled && anyPassEnabled(passesSnapshot);
+
+      if (!(await claimProcess("export"))) return;
+
+      const sep = pathSeparatorFor(dir);
+      const usedFolderNames = new Set<string>();
+      const allProducedFiles: string[] = [];
+      const allPassTargets: PassTarget[] = [];
+
+      const uniqueFolderName = (displayName: string) => {
+        const base = sanitizeExportBaseName(displayName);
+        let candidate = base;
+        let suffix = 2;
+        while (usedFolderNames.has(candidate.toLowerCase())) {
+          candidate = `${base} (${suffix++})`;
+        }
+        usedFolderNames.add(candidate.toLowerCase());
+        return candidate;
+      };
+
+      try {
+        useAppStateStore.setState({
+          exportMerges: mergeEnabled,
+          batchTotal: batchItems.length,
+          batchDone: 0,
+          batchCurrentFile: null,
+          progress: 0,
+        });
+        setActiveOperation("export");
+        setLoading(true);
+
+        for (let i = 0; i < batchItems.length; i++) {
+          const { episode, clips: epClips } = batchItems[i];
+          useAppStateStore.setState({
+            batchDone: i,
+            batchCurrentFile: truncateFileName(episode.displayName),
+            progress: 0,
+          });
+
+          const epDir = `${dir}${sep}${uniqueFolderName(episode.displayName)}`;
+          const { exportOptions, format } = await exportContextForClips(epClips);
+          // only the opened episode matches previewAudioStreamIndex; others resolve by audioLanguage
+          const audioTrackOverride = episode.id === openedEpisodeId ? undefined : null;
+
+          let epProduced: string[] = [];
+          try {
+            if (mergeEnabled) {
+              const requestedBase = mergeFileName?.trim()
+                ? sanitizeExportBaseName(
+                    mergeFileName.replace(/\{episode\}/gi, episode.displayName)
+                  )
+                : sanitizeExportBaseName(episode.displayName);
+              const base = await mergeBaseName(
+                epClips,
+                epDir,
+                format,
+                requestedBase
+              );
+              const savePath = `${epDir}${sep}${base}.${format}`;
+              epProduced = await runExportClips(
+                epClips.flatMap(clipExportSpecs),
+                savePath,
+                true,
+                exportOptions,
+                audioTrackOverride
+              );
+            } else if (epClips.some(isMergedClip)) {
+              const normalClips = epClips.filter((c) => !isMergedClip(c));
+              const mergedClips = epClips.filter(isMergedClip);
+              const produced: string[] = [];
+              for (const mc of mergedClips) {
+                const mSpecs = clipExportSpecs(mc);
+                const mBase = await mergeBaseName([mc], epDir, format);
+                const mSavePath = `${epDir}${sep}${mBase}.${format}`;
+                const out = await runExportClips(mSpecs, mSavePath, true, exportOptions, audioTrackOverride);
+                produced.push(...out);
+              }
+              if (normalClips.length > 0) {
+                const firstFile = (normalClips[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
+                const defaultBase = firstFile.replace(/\.[^/.]+$/, "").replace(/_\d{4}$/, "");
+                const numbers = separateExportNumbers(normalClips);
+                const nSpecs = normalClips
+                  .flatMap(clipExportSpecs)
+                  .map((spec, idx) => ({ ...spec, scene_index: numbers[idx] }));
+                const tails = numbers.map((n) => `_${String(n).padStart(4, "0")}`);
+                const base = await invoke<string>("unique_export_base_name", {
+                  dir: epDir,
+                  base: sanitizeExportBaseName(defaultBase),
+                  extension: format,
+                  suffixes: tails.flatMap((tail) => [
+                    tail,
+                    ...Object.values(PASS_SUFFIX).map((pass) => `${tail}${pass}`),
+                  ]),
+                });
+                const nSavePath = `${epDir}${sep}${base}_####.${format}`;
+                const out = await runExportClips(nSpecs, nSavePath, false, exportOptions, audioTrackOverride);
+                produced.push(...out);
+              }
+              epProduced = produced;
+            } else {
+              const firstFile = (epClips[0]?.src || "").split(/[/\\]/).pop() || `episode_0000.${format}`;
+              const defaultBase = firstFile.replace(/\.[^/.]+$/, "").replace(/_\d{4}$/, "");
+              const numbers = separateExportNumbers(epClips);
+              const clipArray = epClips
+                .flatMap(clipExportSpecs)
+                .map((spec, idx) => ({ ...spec, scene_index: numbers[idx] }));
+              const tails = numbers.map((n) => `_${String(n).padStart(4, "0")}`);
+              const base = await invoke<string>("unique_export_base_name", {
+                dir: epDir,
+                base: sanitizeExportBaseName(defaultBase),
+                extension: format,
+                suffixes: tails.flatMap((tail) => [
+                  tail,
+                  ...Object.values(PASS_SUFFIX).map((pass) => `${tail}${pass}`),
+                ]),
+              });
+              const savePath = `${epDir}${sep}${base}_####.${format}`;
+              epProduced = await runExportClips(clipArray, savePath, false, exportOptions, audioTrackOverride);
+            }
+          } catch (err) {
+            if (errorMessage(err) === EXPORT_CANCELED) {
+              console.info("Batch export canceled by the user");
+              break;
+            }
+            const videoPath = epClips[0]?.originalPath || epClips[0]?.src;
+            reportFailure(err, "Batch export failed:", true, videoPath);
+            break;
+          }
+
+          allProducedFiles.push(...epProduced);
+          if (runPasses) {
+            for (const path of epProduced) {
+              allPassTargets.push({
+                path,
+                depth: passesSnapshot.depth.enabled,
+                upscale: passesSnapshot.upscale.enabled,
+              });
+            }
+          }
+          useEpisodePanelMetadataStore.getState().markEpisodeExported(episode.id);
+          useAppStateStore.getState().clearEpisodeSelection(episode.id);
+          useAppStateStore.setState({
+            batchDone: i + 1,
+            progress: i + 1 < batchItems.length ? 0 : 100,
+          });
+        }
+
+        if (allProducedFiles.length > 0) {
+          await deliverExportedFiles(allProducedFiles);
+          rpcFinished();
+        }
+      } finally {
+        setLoading(false);
+        setActiveOperation(null);
+        useAppStateStore.setState({
+          batchTotal: 0,
+          batchDone: 0,
+          batchCurrentFile: null,
+        });
+      }
+
+      if (runPasses && allPassTargets.length > 0) {
+        void runPostExportPasses(allPassTargets, passesSnapshot);
+      }
+    },
+    [
+      handleExport,
+      exportContext,
+      persistedState,
+      generalSettings.postExportPasses,
+      generalSettings.postExportPassesEnabled,
+      exportContextForClips,
+      runExportClips,
+      reportFailure,
+      rpcFinished,
+      setActiveOperation,
+      setLoading,
+    ]
+  );
+
+  return { handleExport, handleBatchExport, handlePickExportDir, handleDownloadSingleClip };
 }

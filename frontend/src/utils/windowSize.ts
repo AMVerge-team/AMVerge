@@ -4,7 +4,7 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 // window size per mode (pinned / free); frameless, so the css size is the window size
 const WIN_SIZE_KEY = { pinned: "amverge.pinnedSize", free: "amverge.windowSize" } as const;
 
-/** mirrors `minWidth`/`minHeight` in tauri.conf.json; the OS clamps to these anyway */
+/** mirrors `minwidth`/`minheight` in tauri.conf.json; the os clamps to these anyway */
 const MIN = { w: 920, h: 540 } as const;
 
 /** no size remembered yet: compact when pinned, roomy when free */
@@ -37,7 +37,7 @@ export function rememberWinSize(mode: WinMode): void {
 
 export async function applyWindowSize(w: number, h: number): Promise<void> {
     const win = getCurrentWindow();
-    // a maximized, fullscreen or snapped window ignores setSize, so drop those first, then re-center
+    // a maximized, fullscreen or snapped window ignores setsize, so drop those first, then re-center
     try { await win.setFullscreen(false); } catch { /* noop */ }
     try { await win.unmaximize(); } catch { /* noop */ }
     try { await win.setSize(new LogicalSize(w, h)); } catch { /* noop */ }
