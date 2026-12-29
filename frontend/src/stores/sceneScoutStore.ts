@@ -53,7 +53,7 @@ import {
   type UiIndexDetector,
 } from "../features/sceneScout/types";
 import { claimProcess } from "../features/processes/singleProcess";
-import { type SceneRange } from "../features/sceneScout/precutEpisodes";
+import { precutEpisodes, type SceneRange } from "../features/sceneScout/precutEpisodes";
 import type { EpisodeEntry } from "../types/domain";
 import { cutIntoLibrary, existingLibraryScenes, prioritizeHits } from "../features/sceneScout/library";
 import { buildEpisodeCacheId } from "../features/import/manifest";
@@ -67,6 +67,7 @@ import {
 import { DETECT_CANCELED, importAbortRef } from "../features/import/importPipeline";
 import { useAiDepsStore } from "./aiDepsStore";
 import { useAppStateStore } from "./appStore";
+import { useEpisodePanelRuntimeStore } from "./episodeStore";
 import { useGeneralSettingsStore } from "./settingsStore";
 import { useUIStateStore } from "./UIStore";
 import {
@@ -275,13 +276,14 @@ type SceneScoutActions = {
     paths: string[],
     options?: {
       recursive?: boolean;
-      detector?: UiIndexDetector | QueueDetector | null;
+      detector?: UiIndexDetector | QueueDetector | string | null;
       forceReprocess?: boolean;
     }
   ) => Promise<ScoutEnqueueResult | null>;
   enqueueLibraryEpisodes: (
     dbPath: string,
-    episodes: EpisodeEntry[]
+    episodes: EpisodeEntry[],
+    options?: { forceReprocess?: boolean }
   ) => Promise<ScoutEnqueueResult | null>;
   removeQueueItems: (dbPath: string, itemIds: number[]) => Promise<void>;
   updateQueueDetector: (
@@ -1174,19 +1176,28 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
       enqueuePaths: async (dbPath, paths, options) => {
         if (!paths.length) return null;
+        const libraryPaths = precutEpisodes(useEpisodePanelRuntimeStore.getState().episodes)
+          .map((e) => e.videoPath)
+          .filter(Boolean);
         if (get().tutorialStep !== null) {
-          const items: ScoutQueueItem[] = paths.map((p, idx) => ({
-            id: Date.now() + idx,
-            path: p,
-            name: p.split(/[/\\]/).pop() || p,
-            status: "pending",
-            detector: toCanonicalDetector(options?.detector ?? "single_scene"),
-            position: idx + 1,
-            sourceFolder: null,
-            error: null,
-            forceReprocess: Boolean(options?.forceReprocess),
-            addedAt: new Date().toISOString(),
-          }));
+          const libSet = new Set(libraryPaths.map((p) => normPath(p)));
+          const items: ScoutQueueItem[] = paths.map((p, idx) => {
+            const hasCuts = Boolean(options?.forceReprocess) || libSet.has(normPath(p));
+            return {
+              id: Date.now() + idx,
+              path: p,
+              name: p.split(/[/\\]/).pop() || p,
+              status: "pending",
+              detector: hasCuts
+                ? "reuse_scenes"
+                : toCanonicalDetector(options?.detector ?? "single_scene"),
+              position: idx + 1,
+              sourceFolder: null,
+              error: null,
+              forceReprocess: Boolean(options?.forceReprocess),
+              addedAt: new Date().toISOString(),
+            };
+          });
           set((state) => {
             const merged = [...(state.queueByDatabase[dbPath] ?? []), ...items];
             return {
@@ -1217,6 +1228,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             recursive,
             detector: canonDet,
             forceReprocess: options?.forceReprocess ?? get().queueForceReprocess,
+            libraryPaths,
           });
           set((state) => ({
             queueByDatabase: { ...state.queueByDatabase, [dbPath]: res.items },
@@ -1232,19 +1244,20 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      enqueueLibraryEpisodes: async (dbPath, episodes) => {
+      enqueueLibraryEpisodes: async (dbPath, episodes, options) => {
         if (!episodes.length) return null;
+        const forceReprocess = Boolean(options?.forceReprocess);
         if (get().tutorialStep !== null) {
           const items: ScoutQueueItem[] = episodes.map((ep, idx) => ({
             id: Date.now() + idx,
             path: ep.videoPath,
             name: ep.displayName,
             status: "pending",
-            detector: "single_scene",
+            detector: "reuse_scenes",
             position: idx + 1,
             sourceFolder: null,
             error: null,
-            forceReprocess: false,
+            forceReprocess,
             addedAt: new Date().toISOString(),
           }));
           set((state) => {
@@ -1267,8 +1280,8 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         const paths = episodes.map((e) => e.videoPath).filter(Boolean);
         return get().enqueuePaths(dbPath, paths, {
           recursive: false,
-          detector: "single_scene",
-          forceReprocess: false,
+          detector: "reuse_scenes",
+          forceReprocess,
         });
       },
 
@@ -1669,12 +1682,16 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 });
 
                 const detector = toUiDetector(item.detector, fallbackDetector);
-                const existingScenes = existingLibraryScenes(item.path);
+                const libraryScenes = existingLibraryScenes(item.path);
+                const reuseExisting = detector === "reuse_scenes";
+                const scenesToPass = reuseExisting ? libraryScenes : null;
+                const shouldCutToLibrary =
+                  cutToLibrary && !libraryScenes && !reuseExisting && detector !== "single_scene";
                 const { scoutIndexingQuality: indexingQuality, scoutComputeDevice: computeDevice } =
                   useGeneralSettingsStore.getState();
 
                 try {
-                  if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
+                  if (shouldCutToLibrary && detector === "transnetv2_gpu") {
                     const episodeCacheId = buildEpisodeCacheId(item.path);
                     const episodesCustomPath = useGeneralSettingsStore.getState().episodesPath;
                     runsDetection = true;
@@ -1704,8 +1721,8 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                       pendingCut = null;
                       if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
                     }
-                    let scenes = existingScenes;
-                    if (!scenes && cutToLibrary && detector !== "single_scene") {
+                    let scenes = scenesToPass;
+                    if (shouldCutToLibrary) {
                       set({ indexing: { video: item.path, stage: "cutting", done: 0, total: 1 } });
                       appState.setProgressMsg(`Cutting ${name} into the library…`);
                       scenes = await cutIntoLibrary(item.path, folderName, detector);

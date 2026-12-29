@@ -5,17 +5,27 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::iter::Peekable;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::str::Chars;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::AppHandle;
+
+use crate::utils::ffmpeg::resolve_bundled_tool;
+use crate::utils::process::apply_no_window;
 
 use super::cli::scout_root;
 use super::db_read::{resolve_db_path, strip_verbatim_prefix};
 use super::types::{ScoutEnqueueResult, ScoutQueueItem};
 
 const MAX_SCAN_DEPTH: usize = 16;
+const PRECUT_MAX_BYTES: u64 = 100 * 1024 * 1024;
+const PRECUT_MAX_DURATION_SECS: f64 = 12.0;
+const PRECUT_MAX_KEYFRAMES: usize = 2;
+const PRECUT_PROBE_CONCURRENCY: usize = 8;
 
 /// Shared supported extensions matching Scene Scout standalone and AMVerge.
 const QUEUE_VIDEO_EXTENSIONS: &[&str] = &[
@@ -84,6 +94,9 @@ fn normalize_detector(raw: Option<&str>) -> Option<String> {
         "transnetv2" | "transnetv2_gpu" | "accurate" | "ai" => Some("transnetv2".to_string()),
         "keyframe" | "keyframe_detection" | "fast" => Some("keyframe".to_string()),
         "single_scene" | "skip" | "skip_detection" => Some("single_scene".to_string()),
+        "reuse_scenes" | "reuse_cuts" | "reuse" | "existing_cuts" => {
+            Some("reuse_scenes".to_string())
+        }
         _ => None,
     }
 }
@@ -412,15 +425,162 @@ fn list_queue_sync(db_path: &Path) -> Result<Vec<ScoutQueueItem>, String> {
     }
 }
 
-fn enqueue_sync(
+fn probe_duration_secs_sync(ffprobe: &Path, video_path: &str) -> Option<f64> {
+    let mut cmd = Command::new(ffprobe);
+    apply_no_window(&mut cmd);
+    cmd.args([
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        video_path,
+    ]);
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let secs = text.trim().parse::<f64>().ok()?;
+    if secs.is_finite() && secs > 0.0 {
+        Some(secs)
+    } else {
+        None
+    }
+}
+
+fn probe_keyframe_count_sync(ffprobe: &Path, video_path: &str) -> Option<usize> {
+    let mut cmd = Command::new(ffprobe);
+    apply_no_window(&mut cmd);
+    cmd.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "packet=flags",
+        "-of",
+        "csv=p=0",
+        video_path,
+    ]);
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let count = text
+        .lines()
+        .filter(|line| line.trim_start().starts_with('K'))
+        .count();
+    if count > 0 {
+        Some(count)
+    } else {
+        None
+    }
+}
+
+fn is_precut_metrics(secs: Option<f64>, keyframes: Option<usize>) -> bool {
+    matches!(
+        (secs, keyframes),
+        (Some(s), Some(k))
+            if s.is_finite()
+                && s > 0.0
+                && s <= PRECUT_MAX_DURATION_SECS
+                && k > 0
+                && k <= PRECUT_MAX_KEYFRAMES
+    )
+}
+
+fn probe_precut_clip_sync(ffprobe: &Path, video_path: &str) -> bool {
+    let Some(secs) = probe_duration_secs_sync(ffprobe, video_path) else {
+        return false;
+    };
+    if secs > PRECUT_MAX_DURATION_SECS {
+        return false;
+    }
+    let keyframes = probe_keyframe_count_sync(ffprobe, video_path);
+    is_precut_metrics(Some(secs), keyframes)
+}
+
+fn detect_precut_clips_with<F>(
+    discovered: &[(String, Option<String>)],
+    library_set: &HashSet<String>,
+    probe_is_precut: F,
+) -> HashSet<String>
+where
+    F: Fn(&str) -> bool + Sync,
+{
+    let candidates: Vec<(String, String)> = discovered
+        .iter()
+        .filter_map(|(vp, _)| {
+            let key = vp.to_lowercase();
+            if library_set.contains(&key) {
+                return None;
+            }
+            let size = fs::metadata(vp).ok()?.len();
+            if size >= PRECUT_MAX_BYTES {
+                return None;
+            }
+            Some((vp.clone(), key))
+        })
+        .collect();
+
+    if candidates.is_empty() {
+        return HashSet::new();
+    }
+
+    let workers = PRECUT_PROBE_CONCURRENCY.min(candidates.len());
+    let next_idx = AtomicUsize::new(0);
+    let detected = Mutex::new(HashSet::new());
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let idx = next_idx.fetch_add(1, AtomicOrdering::Relaxed);
+                let Some((vp, key)) = candidates.get(idx) else {
+                    break;
+                };
+                if probe_is_precut(vp) {
+                    if let Ok(mut guard) = detected.lock() {
+                        guard.insert(key.clone());
+                    }
+                }
+            });
+        }
+    });
+
+    detected.into_inner().unwrap_or_default()
+}
+
+fn enqueue_sync_with_probe<F>(
     db_path: &Path,
     paths: Vec<String>,
     recursive: bool,
     detector: Option<String>,
     force_reprocess: bool,
-) -> Result<ScoutEnqueueResult, String> {
+    library_paths: Option<Vec<String>>,
+    probe_is_precut: Option<F>,
+) -> Result<ScoutEnqueueResult, String>
+where
+    F: Fn(&str) -> bool + Sync,
+{
     let (discovered, root_folders, skipped_unsupported) = scan_video_paths(&paths, recursive);
     let canon_det = normalize_detector(detector.as_deref());
+    let library_set: HashSet<String> = library_paths
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| normalize_path_str(&p).to_lowercase())
+        .collect();
+
+    // Probe candidate short clips before opening the SQLite write transaction.
+    let precut_set: HashSet<String> = match probe_is_precut {
+        Some(f) if canon_det.as_deref() != Some("single_scene") => {
+            detect_precut_clips_with(&discovered, &library_set, f)
+        }
+        _ => HashSet::new(),
+    };
 
     let mut conn = open_rw(db_path)?;
     let tx = conn
@@ -512,11 +672,19 @@ fn enqueue_sync(
                 continue;
             }
             let item_force_reprocess = already_indexed && allow_reindex;
+            let has_existing_cuts = item_force_reprocess || library_set.contains(&key);
+            let item_det = if has_existing_cuts {
+                Some("reuse_scenes".to_string())
+            } else if precut_set.contains(&key) {
+                Some("single_scene".to_string())
+            } else {
+                canon_det.clone()
+            };
             if let Some((qid, qst)) = existing_queue.get(&key) {
                 if qst == "failed" {
                     retry_stmt
                         .execute(params![
-                            canon_det,
+                            item_det,
                             if item_force_reprocess { 1 } else { 0 },
                             src_folder,
                             qid
@@ -536,7 +704,7 @@ fn enqueue_sync(
                 .execute(params![
                     vp,
                     if recursive { 1 } else { 0 },
-                    canon_det,
+                    item_det,
                     next_pos,
                     src_folder,
                     if item_force_reprocess { 1 } else { 0 },
@@ -563,6 +731,29 @@ fn enqueue_sync(
         skipped_already_indexed_paths,
         items,
     })
+}
+
+fn enqueue_sync(
+    db_path: &Path,
+    paths: Vec<String>,
+    recursive: bool,
+    detector: Option<String>,
+    force_reprocess: bool,
+    library_paths: Option<Vec<String>>,
+    ffprobe_path: Option<PathBuf>,
+) -> Result<ScoutEnqueueResult, String> {
+    let probe = ffprobe_path
+        .as_deref()
+        .map(|fp| move |vp: &str| probe_precut_clip_sync(fp, vp));
+    enqueue_sync_with_probe(
+        db_path,
+        paths,
+        recursive,
+        detector,
+        force_reprocess,
+        library_paths,
+        probe,
+    )
 }
 
 fn claim_next_sync(db_path: &Path) -> Result<Option<ScoutQueueItem>, String> {
@@ -632,15 +823,19 @@ pub async fn scout_queue_enqueue(
     recursive: Option<bool>,
     detector: Option<String>,
     force_reprocess: Option<bool>,
+    library_paths: Option<Vec<String>>,
     custom_path: Option<String>,
 ) -> Result<ScoutEnqueueResult, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
     let db_path = resolve_db_path(&database, Path::new(&root));
     let rec = recursive.unwrap_or(true);
     let force = force_reprocess.unwrap_or(false);
-    tokio::task::spawn_blocking(move || enqueue_sync(&db_path, paths, rec, detector, force))
-        .await
-        .map_err(|e| e.to_string())?
+    let ffprobe_path = resolve_bundled_tool(&app, "ffprobe").ok();
+    tokio::task::spawn_blocking(move || {
+        enqueue_sync(&db_path, paths, rec, detector, force, library_paths, ffprobe_path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -702,6 +897,33 @@ pub async fn scout_queue_clear(
     .map_err(|e| e.to_string())?
 }
 
+fn update_detector_sync(
+    db_path: &Path,
+    item_ids: Vec<i64>,
+    detector: Option<String>,
+) -> Result<u64, String> {
+    if item_ids.is_empty() {
+        return Ok(0);
+    }
+    let canon = normalize_detector(detector.as_deref());
+    let mut conn = open_rw(db_path)?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    ensure_queue_columns(&tx)?;
+    let mut updated: u64 = 0;
+    {
+        let mut stmt = tx
+            .prepare("UPDATE index_queue SET detector = ? WHERE id = ? AND status != 'processing'")
+            .map_err(|e| e.to_string())?;
+        for id in item_ids {
+            updated += stmt.execute(params![canon, id]).map_err(|e| e.to_string())? as u64;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(updated)
+}
+
 #[tauri::command]
 pub async fn scout_queue_update_detector(
     app: AppHandle,
@@ -712,30 +934,9 @@ pub async fn scout_queue_update_detector(
 ) -> Result<u64, String> {
     let root = scout_root(&app, custom_path.as_deref())?;
     let db_path = resolve_db_path(&database, Path::new(&root));
-    let canon = normalize_detector(detector.as_deref());
-    tokio::task::spawn_blocking(move || -> Result<u64, String> {
-        if item_ids.is_empty() {
-            return Ok(0);
-        }
-        let mut conn = open_rw(&db_path)?;
-        let tx = conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|e| e.to_string())?;
-        ensure_queue_columns(&tx)?;
-        let mut updated: u64 = 0;
-        {
-            let mut stmt = tx
-                .prepare("UPDATE index_queue SET detector = ? WHERE id = ? AND status != 'processing'")
-                .map_err(|e| e.to_string())?;
-            for id in item_ids {
-                updated += stmt.execute(params![canon, id]).map_err(|e| e.to_string())? as u64;
-            }
-        }
-        tx.commit().map_err(|e| e.to_string())?;
-        Ok(updated)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || update_detector_sync(&db_path, item_ids, detector))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -952,6 +1153,8 @@ mod tests {
             false,
             Some("transnetv2_gpu".into()),
             false,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(res_nonrec.added, 0);
@@ -964,6 +1167,8 @@ mod tests {
             true,
             Some("keyframe_detection".into()),
             false,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(res_rec.added, 1);
@@ -1058,9 +1263,211 @@ mod tests {
             false,
             Some("keyframe_detection".into()),
             false,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(res.added, 0);
         assert_eq!(res.skipped_already_indexed, 2);
+    }
+
+    #[test]
+    fn normalize_detector_supports_reuse_aliases() {
+        for raw in ["reuse_scenes", "REUSE_CUTS", "reuse", "existing_cuts"] {
+            assert_eq!(normalize_detector(Some(raw)).as_deref(), Some("reuse_scenes"));
+        }
+    }
+
+    #[test]
+    fn enqueue_defaults_reindex_and_library_items_to_reuse_scenes_and_allows_override() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("reuse_queue.scoutdb");
+        create_test_db(&db);
+
+        let dir = tmp.path().join("media");
+        fs::create_dir_all(&dir).unwrap();
+        let ep_indexed = dir.join("01_indexed.mkv");
+        let ep_library = dir.join("02_library.mkv");
+        let ep_new = dir.join("03_new.mkv");
+        fs::write(&ep_indexed, b"a").unwrap();
+        fs::write(&ep_library, b"b").unwrap();
+        fs::write(&ep_new, b"c").unwrap();
+
+        let indexed_norm = normalize_path_str(ep_indexed.to_str().unwrap());
+        let lib_norm = normalize_path_str(ep_library.to_str().unwrap());
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute(
+                "INSERT INTO processed_videos (filepath, modified_at, status, scene_count) VALUES (?, 1.0, 'completed', 12)",
+                params![indexed_norm],
+            )
+            .unwrap();
+        }
+
+        let res = enqueue_sync(
+            &db,
+            vec![dir.to_string_lossy().to_string()],
+            false,
+            Some("transnetv2_gpu".into()),
+            true,
+            Some(vec![lib_norm]),
+            None,
+        )
+        .unwrap();
+        assert_eq!(res.added, 3);
+        assert_eq!(res.reindexed, 1);
+
+        let by_name = |needle: &str| {
+            res.items
+                .iter()
+                .find(|i| i.name == needle)
+                .unwrap()
+                .clone()
+        };
+        let item_indexed = by_name("01_indexed.mkv");
+        let item_library = by_name("02_library.mkv");
+        let item_new = by_name("03_new.mkv");
+
+        assert!(item_indexed.force_reprocess);
+        assert_eq!(item_indexed.detector.as_deref(), Some("reuse_scenes"));
+
+        assert!(!item_library.force_reprocess);
+        assert_eq!(item_library.detector.as_deref(), Some("reuse_scenes"));
+
+        assert!(!item_new.force_reprocess);
+        assert_eq!(item_new.detector.as_deref(), Some("transnetv2"));
+
+        // Overriding a reuse_scenes row persists each detector cleanly and can revert to reuse_scenes
+        for next in ["transnetv2", "keyframe", "single_scene", "reuse_scenes"] {
+            let updated = update_detector_sync(&db, vec![item_library.id], Some(next.into())).unwrap();
+            assert_eq!(updated, 1);
+            let listed = list_queue_sync(&db).unwrap();
+            let row = listed.iter().find(|i| i.id == item_library.id).unwrap();
+            assert_eq!(row.detector.as_deref(), Some(next));
+        }
+    }
+
+    #[test]
+    fn precut_metrics_requires_duration_and_keyframe_limits() {
+        assert!(is_precut_metrics(Some(12.0), Some(1)));
+        assert!(is_precut_metrics(Some(12.0), Some(2)));
+        assert!(!is_precut_metrics(Some(6.0), Some(3)));
+        assert!(!is_precut_metrics(Some(12.1), Some(1)));
+        assert!(!is_precut_metrics(Some(5.0), Some(0)));
+        assert!(!is_precut_metrics(Some(5.0), None));
+        assert!(!is_precut_metrics(None, Some(1)));
+    }
+
+    #[test]
+    fn detect_precut_clips_respects_duration_keyframes_library_and_probe_errors() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("clips");
+        fs::create_dir_all(&dir).unwrap();
+        let boundary = dir.join("01_boundary_12s_2kf.mp4");
+        let many_kf = dir.join("02_short_3kf.mp4");
+        let longer = dir.join("03_longer_12_1s.mp4");
+        let library = dir.join("04_library_5s.mp4");
+        let broken = dir.join("05_probe_failed.mp4");
+        for f in [&boundary, &many_kf, &longer, &library, &broken] {
+            fs::write(f, b"clip").unwrap();
+        }
+
+        let boundary_norm = normalize_path_str(boundary.to_str().unwrap());
+        let many_kf_norm = normalize_path_str(many_kf.to_str().unwrap());
+        let longer_norm = normalize_path_str(longer.to_str().unwrap());
+        let library_norm = normalize_path_str(library.to_str().unwrap());
+        let broken_norm = normalize_path_str(broken.to_str().unwrap());
+
+        let discovered = vec![
+            (boundary_norm.clone(), None),
+            (many_kf_norm.clone(), None),
+            (longer_norm.clone(), None),
+            (library_norm.clone(), None),
+            (broken_norm.clone(), None),
+        ];
+        let mut library_set = HashSet::new();
+        library_set.insert(library_norm.to_lowercase());
+
+        let probed = Mutex::new(Vec::<String>::new());
+        let detected = detect_precut_clips_with(&discovered, &library_set, |vp| {
+            probed.lock().unwrap().push(vp.to_string());
+            if vp == boundary_norm {
+                is_precut_metrics(Some(12.0), Some(2))
+            } else if vp == many_kf_norm {
+                is_precut_metrics(Some(6.0), Some(3))
+            } else if vp == longer_norm {
+                is_precut_metrics(Some(12.1), Some(1))
+            } else if vp == library_norm {
+                is_precut_metrics(Some(5.0), Some(1))
+            } else {
+                is_precut_metrics(None, None)
+            }
+        });
+
+        assert!(detected.contains(&boundary_norm.to_lowercase()));
+        assert!(!detected.contains(&many_kf_norm.to_lowercase()));
+        assert!(!detected.contains(&longer_norm.to_lowercase()));
+        assert!(!detected.contains(&library_norm.to_lowercase()));
+        assert!(!detected.contains(&broken_norm.to_lowercase()));
+        assert!(!probed.into_inner().unwrap().contains(&library_norm));
+    }
+
+    #[test]
+    fn enqueue_auto_detects_precut_clips_without_overriding_existing_cuts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("precut_queue.scoutdb");
+        create_test_db(&db);
+
+        let dir = tmp.path().join("media");
+        fs::create_dir_all(&dir).unwrap();
+        let ep_indexed_short = dir.join("01_indexed_short.mp4");
+        let ep_new_short = dir.join("02_new_short.mp4");
+        let ep_new_short_multicut = dir.join("03_new_short_multicut.mp4");
+        let ep_new_long = dir.join("04_new_long.mp4");
+        for f in [
+            &ep_indexed_short,
+            &ep_new_short,
+            &ep_new_short_multicut,
+            &ep_new_long,
+        ] {
+            fs::write(f, b"x").unwrap();
+        }
+
+        let indexed_norm = normalize_path_str(ep_indexed_short.to_str().unwrap());
+        let short_norm = normalize_path_str(ep_new_short.to_str().unwrap());
+        let short_multicut_norm = normalize_path_str(ep_new_short_multicut.to_str().unwrap());
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute(
+                "INSERT INTO processed_videos (filepath, modified_at, status, scene_count) VALUES (?, 1.0, 'completed', 4)",
+                params![indexed_norm],
+            )
+            .unwrap();
+        }
+
+        let res = enqueue_sync_with_probe(
+            &db,
+            vec![dir.to_string_lossy().to_string()],
+            false,
+            Some("transnetv2_gpu".into()),
+            true,
+            None,
+            Some(|vp: &str| {
+                if vp == indexed_norm || vp == short_norm {
+                    is_precut_metrics(Some(6.5), Some(1))
+                } else if vp == short_multicut_norm {
+                    is_precut_metrics(Some(6.5), Some(3))
+                } else {
+                    is_precut_metrics(Some(45.0), Some(10))
+                }
+            }),
+        )
+        .unwrap();
+
+        let by_name = |needle: &str| res.items.iter().find(|i| i.name == needle).unwrap().clone();
+        assert_eq!(by_name("01_indexed_short.mp4").detector.as_deref(), Some("reuse_scenes"));
+        assert_eq!(by_name("02_new_short.mp4").detector.as_deref(), Some("single_scene"));
+        assert_eq!(by_name("03_new_short_multicut.mp4").detector.as_deref(), Some("transnetv2"));
+        assert_eq!(by_name("04_new_long.mp4").detector.as_deref(), Some("transnetv2"));
     }
 }

@@ -240,6 +240,7 @@ export function scoutQueueEnqueue(
     recursive?: boolean;
     detector?: QueueDetector | string | null;
     forceReprocess?: boolean;
+    libraryPaths?: string[];
   }
 ): Promise<ScoutEnqueueResult> {
   return invoke<ScoutEnqueueResult>("scout_queue_enqueue", {
@@ -248,6 +249,7 @@ export function scoutQueueEnqueue(
     recursive: options?.recursive ?? true,
     detector: options?.detector ?? null,
     forceReprocess: options?.forceReprocess ?? false,
+    libraryPaths: options?.libraryPaths ?? null,
     customPath,
   });
 }

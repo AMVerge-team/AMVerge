@@ -64,7 +64,7 @@ export function libraryClipFor(
       nearest = candidate;
     }
   }
-  const fallback = nearestDiff <= 2 ? nearest : (episode.clips[0] ?? null);
+  const fallback = nearestDiff <= 2 ? nearest : null;
   return fallback ? { episode, clip: fallback } : null;
 }
 
