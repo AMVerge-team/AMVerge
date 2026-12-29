@@ -352,6 +352,11 @@ export default function AiInstallModal() {
               <span className="pxm-pct">{indeterminate ? "…" : `${percent}%`}</span>
             </div>
             <p className="pxm-message">{message}</p>
+            {stage === "installing" && (/\btorch\b/i.test(message) || elapsed >= 45) ? (
+              <p className="aid-note" style={{ marginTop: -4, marginBottom: 8 }}>
+                {t("aiInstall.largeDownloadHint")}
+              </p>
+            ) : null}
 
             <div className="pxm-logs" ref={logRef}>
               {logs.map((line, i) => (

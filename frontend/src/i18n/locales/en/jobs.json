@@ -200,6 +200,7 @@
     "notNow": "Not now",
     "install": "Install",
     "progress": "Progress",
+    "largeDownloadHint": "PyTorch is a large (~2.5 GB) download. Progress can pause for several minutes while downloading, unpacking, or scanning files, so please let it finish.",
     "speed": "Speed: ",
     "size": "Size: ",
     "elapsed": "Elapsed: ",
