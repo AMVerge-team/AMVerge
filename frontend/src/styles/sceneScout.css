@@ -2933,3 +2933,139 @@ body.scout-queue-dragging * {
     background: rgb(var(--accent-rgb) / 0.24);
     border-color: var(--accent);
 }
+
+.scout-upgrade-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.scout-upgrade-badge:hover {
+    background: rgba(245, 158, 11, 0.25);
+    border-color: #fbbf24;
+}
+
+.app-modal.scene-scout-upgrade-modal {
+    width: min(500px, 92vw);
+}
+
+.scene-scout-upgrade-modal .denial-notice-icon {
+    color: var(--accent);
+}
+
+.scene-scout-upgrade-note {
+    max-width: 420px;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.scene-scout-upgrade-list {
+    max-height: 190px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.scene-scout-upgrade-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.scene-scout-upgrade-item + .scene-scout-upgrade-item {
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scene-scout-upgrade-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.scene-scout-upgrade-item-name {
+    color: rgba(255, 255, 255, 0.94);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scene-scout-upgrade-version {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgb(var(--accent-rgb) / 0.16);
+    border: 1px solid rgb(var(--accent-rgb) / 0.35);
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+.scene-scout-upgrade-item-meta {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 11.5px;
+}
+
+.scene-scout-upgrade-options {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.scene-scout-upgrade-check {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.82);
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+}
+
+.scene-scout-upgrade-check .custom-checkbox {
+    width: 17px;
+    height: 17px;
+    margin-right: 0;
+    flex: none;
+}
+
+.scene-scout-upgrade-check .custom-checkbox > .checkmark {
+    border-width: 1.5px;
+    border-radius: 5px;
+}
+
+.scene-scout-upgrade-check .custom-checkbox input:checked + .checkmark::after {
+    width: 4px;
+    height: 7.5px;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(45deg) translateY(-1px) translateX(-0.5px);
+}
+
+.scene-scout-upgrade-error {
+    width: 100%;
+    margin: 4px 0 0;
+    font-size: 12px;
+    text-align: left;
+}

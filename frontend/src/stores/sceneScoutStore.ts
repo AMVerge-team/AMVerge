@@ -29,6 +29,7 @@ import {
   scoutUnloadModel,
   scoutGenerateThumbnails,
   scoutUpgradeDatabase,
+  scoutValidateDatabase,
   isScoutCanceled,
 } from "../features/sceneScout/api";
 import {
@@ -52,7 +53,7 @@ import {
   type UiIndexDetector,
 } from "../features/sceneScout/types";
 import { claimProcess } from "../features/processes/singleProcess";
-import { type SceneRange } from "../features/sceneScout/precutEpisodes";
+import { precutEpisodes, type SceneRange } from "../features/sceneScout/precutEpisodes";
 import type { EpisodeEntry } from "../types/domain";
 import { cutIntoLibrary, existingLibraryScenes, prioritizeHits } from "../features/sceneScout/library";
 import { buildEpisodeCacheId } from "../features/import/manifest";
@@ -66,6 +67,7 @@ import {
 import { DETECT_CANCELED, importAbortRef } from "../features/import/importPipeline";
 import { useAiDepsStore } from "./aiDepsStore";
 import { useAppStateStore } from "./appStore";
+import { useEpisodePanelRuntimeStore } from "./episodeStore";
 import { useGeneralSettingsStore } from "./settingsStore";
 import { useUIStateStore } from "./UIStore";
 import {
@@ -158,7 +160,12 @@ type SceneScoutState = {
   queueLastResult: ScoutEnqueueResult | null;
   queueLastResultNonce: number;
   dragHoverDatabase: string | null;
+  dragDropPreview: { dbCount: number; otherCount: number } | null;
   pendingCreateDropPaths: string[] | null;
+  pendingUpgradePrompt: {
+    databases: ScoutDatabase[];
+    pendingQueuePaths?: string[];
+  } | null;
   queueForceReprocess: boolean;
 };
 
@@ -170,18 +177,36 @@ type SceneScoutActions = {
   refreshStatus: () => Promise<void>;
   loadDatabases: () => Promise<void>;
   createDatabase: (pathOrName: string) => Promise<{ ok: boolean; message: string | null; path: string | null }>;
-  openExistingDatabase: (filePath: string) => Promise<{
+  openExistingDatabase: (
+    filePath: string,
+    options?: { preserveSearchSelection?: boolean }
+  ) => Promise<{
     ok: boolean;
     reason?: "needs_upgrade" | "unsupported_newer" | "error";
     message: string | null;
     database?: ScoutDatabase;
   }>;
-  upgradeDatabase: (filePath: string, backup: boolean) => Promise<{
+  importDroppedDatabases: (
+    dbPaths: string[],
+    options?: { pendingQueuePaths?: string[] }
+  ) => Promise<{
+    importedPaths: string[];
+    lastReadyPath: string | null;
+    needsUpgrade: ScoutDatabase[];
+    errors: string[];
+  }>;
+  upgradeDatabase: (
+    filePath: string,
+    backup: boolean,
+    options?: { preserveSearchSelection?: boolean }
+  ) => Promise<{
     ok: boolean;
     message: string | null;
     database?: ScoutDatabase;
     backupPath?: string | null;
   }>;
+  promptDatabaseUpgrade: (databases: ScoutDatabase[], pendingQueuePaths?: string[]) => void;
+  dismissUpgradePrompt: () => void;
   clearAutoUpgradeFailures: () => void;
   renameDatabase: (path: string, displayName: string) => void;
   unloadDatabase: (path: string) => void;
@@ -236,6 +261,7 @@ type SceneScoutActions = {
   endTutorial: () => void;
   /** Collection Queue actions */
   setDragHoverDatabase: (path: string | null) => void;
+  setDragDropPreview: (preview: { dbCount: number; otherCount: number } | null) => void;
   setPendingCreateDropPaths: (paths: string[] | null) => void;
   setQueueForceReprocess: (force: boolean) => void;
   openQueueModal: (
@@ -250,13 +276,14 @@ type SceneScoutActions = {
     paths: string[],
     options?: {
       recursive?: boolean;
-      detector?: UiIndexDetector | QueueDetector | null;
+      detector?: UiIndexDetector | QueueDetector | string | null;
       forceReprocess?: boolean;
     }
   ) => Promise<ScoutEnqueueResult | null>;
   enqueueLibraryEpisodes: (
     dbPath: string,
-    episodes: EpisodeEntry[]
+    episodes: EpisodeEntry[],
+    options?: { forceReprocess?: boolean }
   ) => Promise<ScoutEnqueueResult | null>;
   removeQueueItems: (dbPath: string, itemIds: number[]) => Promise<void>;
   updateQueueDetector: (
@@ -327,7 +354,9 @@ const INITIAL: SceneScoutState = {
   queueLastResult: null,
   queueLastResultNonce: 0,
   dragHoverDatabase: null,
+  dragDropPreview: null,
   pendingCreateDropPaths: null,
+  pendingUpgradePrompt: null,
   queueForceReprocess: false,
 };
 
@@ -605,14 +634,14 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      openExistingDatabase: async (filePath) => {
+      openExistingDatabase: async (filePath, options) => {
         const appState = useAppStateStore.getState();
         const baseName = filePath.split(/[/\\]/).pop() || filePath;
         appState.setActiveOperation("scout_open");
         appState.setLoading(true);
         appState.setProgressMsg(`Inspecting database ${baseName}…`);
         try {
-          const inspected = await scoutDatabaseInfo(filePath, customPath());
+          const inspected = await scoutValidateDatabase(filePath);
           if (inspected.schemaStatus === "unsupported_newer") {
             const ver = inspected.schemaVersion ?? "?";
             return {
@@ -636,7 +665,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
               await get().loadDatabases();
               await get().openDatabase(db.path);
-              get().selectDatabase(db.path, "single");
+              if (options?.preserveSearchSelection) {
+                get().addToSearch([db.path]);
+              } else {
+                get().selectDatabase(db.path, "single");
+              }
               appState.setProgressMsg("Database upgraded to v4");
               get().backfillThumbnails([db.path]);
               await new Promise((r) => setTimeout(r, 600));
@@ -661,7 +694,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
           await get().loadDatabases();
           await get().openDatabase(db.path);
-          get().selectDatabase(db.path, "single");
+          if (options?.preserveSearchSelection) {
+            get().addToSearch([db.path]);
+          } else {
+            get().selectDatabase(db.path, "single");
+          }
           appState.setProgressMsg("Database loaded successfully");
           // databases made elsewhere may lack stored thumbnails; write them in once
           get().backfillThumbnails([db.path]);
@@ -676,11 +713,119 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
+      importDroppedDatabases: async (dbPaths, options) => {
+        const uniquePaths: string[] = [];
+        for (const p of dbPaths) {
+          if (!uniquePaths.some((seen) => samePath(seen, p))) {
+            uniquePaths.push(p);
+          }
+        }
+
+        const importedPaths: string[] = [];
+        const needsUpgrade: ScoutDatabase[] = [];
+        let lastReadyPath: string | null = null;
+        const errors: string[] = [];
+
+        const pushNeedsUpgrade = (db: ScoutDatabase) => {
+          if (!needsUpgrade.some((d) => samePath(d.path, db.path))) {
+            needsUpgrade.push(db);
+          }
+        };
+
+        for (const filePath of uniquePaths) {
+          const existing = get().databases.find((d) => samePath(d.path, filePath));
+          if (existing && isScoutDatabaseReady(existing)) {
+            get().addToSearch([existing.path]);
+            if (!importedPaths.some((p) => samePath(p, existing.path))) {
+              importedPaths.push(existing.path);
+            }
+            lastReadyPath = existing.path;
+            continue;
+          }
+          if (
+            existing &&
+            existing.schemaStatus === "needs_upgrade" &&
+            !useGeneralSettingsStore.getState().scoutAutoUpgradeDatabases
+          ) {
+            pushNeedsUpgrade(existing);
+            continue;
+          }
+
+          const res = await get().openExistingDatabase(filePath, {
+            preserveSearchSelection: true,
+          });
+          if (res.ok && res.database?.path) {
+            if (!importedPaths.some((p) => samePath(p, res.database!.path))) {
+              importedPaths.push(res.database.path);
+            }
+            if (isScoutDatabaseReady(res.database)) {
+              lastReadyPath = res.database.path;
+            }
+          } else if (res.reason === "needs_upgrade" && res.database) {
+            pushNeedsUpgrade(res.database);
+          } else if (res.message) {
+            errors.push(res.message);
+          }
+        }
+
+        if (importedPaths.length > 0) {
+          get().addToSearch(importedPaths);
+          get().setHighlightedDatabases(importedPaths);
+        }
+        if (lastReadyPath) {
+          get().setActiveDatabase(lastReadyPath);
+          if (get().queueModalOpen) {
+            await get().setQueueActiveTab(lastReadyPath);
+          }
+        }
+        if (needsUpgrade.length > 0) {
+          get().promptDatabaseUpgrade(
+            needsUpgrade,
+            lastReadyPath ? undefined : options?.pendingQueuePaths
+          );
+        }
+        if (errors.length > 0) {
+          get().setSearchError(errors.join(" "));
+        } else if (importedPaths.length > 0) {
+          get().setSearchError(null);
+        }
+
+        return { importedPaths, lastReadyPath, needsUpgrade, errors };
+      },
+
+      promptDatabaseUpgrade: (databases, pendingQueuePaths) => {
+        if (databases.length === 0) return;
+        set((state) => {
+          const merged = [...(state.pendingUpgradePrompt?.databases ?? [])];
+          for (const db of databases) {
+            if (!merged.some((existing) => samePath(existing.path, db.path))) {
+              merged.push(db);
+            }
+          }
+          const existingQueue = state.pendingUpgradePrompt?.pendingQueuePaths ?? [];
+          const mergedQueue = pendingQueuePaths
+            ? Array.from(new Set([...existingQueue, ...pendingQueuePaths]))
+            : existingQueue.length > 0
+              ? existingQueue
+              : undefined;
+          return {
+            pendingUpgradePrompt: {
+              databases: merged,
+              ...(mergedQueue && mergedQueue.length > 0 ? { pendingQueuePaths: mergedQueue } : {}),
+            },
+          };
+        });
+      },
+
+      dismissUpgradePrompt: () => {
+        set({ pendingUpgradePrompt: null });
+      },
+
       clearAutoUpgradeFailures: () => {
         failedAutoUpgrades.clear();
       },
 
-      upgradeDatabase: async (filePath, backup) => {
+      upgradeDatabase: async (filePath, backup, options) => {
         failedAutoUpgrades.delete(normPath(filePath));
         const appState = useAppStateStore.getState();
         const baseName = filePath.split(/[/\\]/).pop() || filePath;
@@ -698,7 +843,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
           await get().loadDatabases();
           await get().openDatabase(db.path);
-          get().selectDatabase(db.path, "single");
+          if (options?.preserveSearchSelection) {
+            get().addToSearch([db.path]);
+          } else {
+            get().selectDatabase(db.path, "single");
+          }
           appState.setProgressMsg("Database upgraded to v4");
           get().backfillThumbnails([db.path]);
           return { ok: true, message: null, database: db, backupPath: res.backupPath };
@@ -940,6 +1089,15 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         set({ dragHoverDatabase: path });
       },
 
+      setDragDropPreview: (preview) => {
+        const cur = get().dragDropPreview;
+        if (cur === preview) return;
+        if (cur && preview && cur.dbCount === preview.dbCount && cur.otherCount === preview.otherCount) {
+          return;
+        }
+        set({ dragDropPreview: preview });
+      },
+
       setPendingCreateDropPaths: (paths) => {
         set({ pendingCreateDropPaths: paths });
       },
@@ -1018,19 +1176,28 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
 
       enqueuePaths: async (dbPath, paths, options) => {
         if (!paths.length) return null;
+        const libraryPaths = precutEpisodes(useEpisodePanelRuntimeStore.getState().episodes)
+          .map((e) => e.videoPath)
+          .filter(Boolean);
         if (get().tutorialStep !== null) {
-          const items: ScoutQueueItem[] = paths.map((p, idx) => ({
-            id: Date.now() + idx,
-            path: p,
-            name: p.split(/[/\\]/).pop() || p,
-            status: "pending",
-            detector: toCanonicalDetector(options?.detector ?? "single_scene"),
-            position: idx + 1,
-            sourceFolder: null,
-            error: null,
-            forceReprocess: Boolean(options?.forceReprocess),
-            addedAt: new Date().toISOString(),
-          }));
+          const libSet = new Set(libraryPaths.map((p) => normPath(p)));
+          const items: ScoutQueueItem[] = paths.map((p, idx) => {
+            const hasCuts = Boolean(options?.forceReprocess) || libSet.has(normPath(p));
+            return {
+              id: Date.now() + idx,
+              path: p,
+              name: p.split(/[/\\]/).pop() || p,
+              status: "pending",
+              detector: hasCuts
+                ? "reuse_scenes"
+                : toCanonicalDetector(options?.detector ?? "single_scene"),
+              position: idx + 1,
+              sourceFolder: null,
+              error: null,
+              forceReprocess: Boolean(options?.forceReprocess),
+              addedAt: new Date().toISOString(),
+            };
+          });
           set((state) => {
             const merged = [...(state.queueByDatabase[dbPath] ?? []), ...items];
             return {
@@ -1061,6 +1228,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             recursive,
             detector: canonDet,
             forceReprocess: options?.forceReprocess ?? get().queueForceReprocess,
+            libraryPaths,
           });
           set((state) => ({
             queueByDatabase: { ...state.queueByDatabase, [dbPath]: res.items },
@@ -1076,19 +1244,20 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      enqueueLibraryEpisodes: async (dbPath, episodes) => {
+      enqueueLibraryEpisodes: async (dbPath, episodes, options) => {
         if (!episodes.length) return null;
+        const forceReprocess = Boolean(options?.forceReprocess);
         if (get().tutorialStep !== null) {
           const items: ScoutQueueItem[] = episodes.map((ep, idx) => ({
             id: Date.now() + idx,
             path: ep.videoPath,
             name: ep.displayName,
             status: "pending",
-            detector: "single_scene",
+            detector: "reuse_scenes",
             position: idx + 1,
             sourceFolder: null,
             error: null,
-            forceReprocess: false,
+            forceReprocess,
             addedAt: new Date().toISOString(),
           }));
           set((state) => {
@@ -1111,8 +1280,8 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         const paths = episodes.map((e) => e.videoPath).filter(Boolean);
         return get().enqueuePaths(dbPath, paths, {
           recursive: false,
-          detector: "single_scene",
-          forceReprocess: false,
+          detector: "reuse_scenes",
+          forceReprocess,
         });
       },
 
@@ -1513,12 +1682,16 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                 });
 
                 const detector = toUiDetector(item.detector, fallbackDetector);
-                const existingScenes = existingLibraryScenes(item.path);
+                const libraryScenes = existingLibraryScenes(item.path);
+                const reuseExisting = detector === "reuse_scenes";
+                const scenesToPass = reuseExisting ? libraryScenes : null;
+                const shouldCutToLibrary =
+                  cutToLibrary && !libraryScenes && !reuseExisting && detector !== "single_scene";
                 const { scoutIndexingQuality: indexingQuality, scoutComputeDevice: computeDevice } =
                   useGeneralSettingsStore.getState();
 
                 try {
-                  if (!existingScenes && cutToLibrary && detector === "transnetv2_gpu") {
+                  if (shouldCutToLibrary && detector === "transnetv2_gpu") {
                     const episodeCacheId = buildEpisodeCacheId(item.path);
                     const episodesCustomPath = useGeneralSettingsStore.getState().episodesPath;
                     runsDetection = true;
@@ -1548,8 +1721,8 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                       pendingCut = null;
                       if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
                     }
-                    let scenes = existingScenes;
-                    if (!scenes && cutToLibrary && detector !== "single_scene") {
+                    let scenes = scenesToPass;
+                    if (shouldCutToLibrary) {
                       set({ indexing: { video: item.path, stage: "cutting", done: 0, total: 1 } });
                       appState.setProgressMsg(`Cutting ${name} into the library…`);
                       scenes = await cutIntoLibrary(item.path, folderName, detector);

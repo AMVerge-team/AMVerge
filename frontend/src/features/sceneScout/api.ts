@@ -27,6 +27,10 @@ export function scoutDatabaseInfo(
   return invoke<ScoutDatabase>("scout_database_info", { path, customPath });
 }
 
+export function scoutValidateDatabase(path: string): Promise<ScoutDatabase> {
+  return invoke<ScoutDatabase>("scout_validate_database", { path });
+}
+
 export function scoutCreateDatabase(
   name: string,
   customPath: string | null
@@ -236,6 +240,7 @@ export function scoutQueueEnqueue(
     recursive?: boolean;
     detector?: QueueDetector | string | null;
     forceReprocess?: boolean;
+    libraryPaths?: string[];
   }
 ): Promise<ScoutEnqueueResult> {
   return invoke<ScoutEnqueueResult>("scout_queue_enqueue", {
@@ -244,6 +249,7 @@ export function scoutQueueEnqueue(
     recursive: options?.recursive ?? true,
     detector: options?.detector ?? null,
     forceReprocess: options?.forceReprocess ?? false,
+    libraryPaths: options?.libraryPaths ?? null,
     customPath,
   });
 }

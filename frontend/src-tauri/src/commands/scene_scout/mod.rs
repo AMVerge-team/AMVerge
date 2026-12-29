@@ -21,6 +21,7 @@ use cli::{
 };
 use db_read::{
     try_list_databases_v4, try_read_database_info_v4, try_read_videos_batch_v4, try_read_videos_v4,
+    validate_database_file,
 };
 use worker::{emit_loading_model, ensure_worker, normalize_compute_device};
 
@@ -66,6 +67,13 @@ impl ActiveScoutIndex {
 pub fn scout_default_dir(app: AppHandle, custom_path: Option<String>) -> Result<String, String> {
     let dir = crate::utils::paths::resolve_scene_scout_storage_dir(&app, custom_path.as_deref())?;
     Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub async fn scout_validate_database(path: String) -> Result<ScoutDatabase, String> {
+    tokio::task::spawn_blocking(move || validate_database_file(&path))
+        .await
+        .map_err(|e| format!("Database validation failed: {e}"))?
 }
 
 #[tauri::command]

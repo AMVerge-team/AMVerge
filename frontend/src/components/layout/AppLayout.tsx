@@ -40,6 +40,7 @@ export default function AppLayout({
   const queueActiveTab = useSceneScoutStore((s) => s.queueActiveTab);
   const scoutMode = useSceneScoutStore((s) => s.mode);
   const dragHoverDatabase = useSceneScoutStore((s) => s.dragHoverDatabase);
+  const dragDropPreview = useSceneScoutStore((s) => s.dragDropPreview);
   const scoutDatabases = useSceneScoutStore((s) => s.databases);
   const scoutDisplayNames = useSceneScoutStore((s) => s.displayNames);
   const highlightedDatabases = useSceneScoutStore((s) => s.highlightedDatabases);
@@ -49,6 +50,21 @@ export default function AppLayout({
   const dropOverlay = React.useMemo(() => {
     if (activePage !== "sceneScout") {
       return { title: t("layout.dropFiles"), sub: null as string | null };
+    }
+    if (dragDropPreview && dragDropPreview.dbCount > 0) {
+      if (dragDropPreview.otherCount > 0) {
+        return {
+          title: t("layout.dropScoutImportAndQueue", { count: dragDropPreview.dbCount }),
+          sub: null as string | null,
+        };
+      }
+      if (dragDropPreview.dbCount > 1) {
+        return {
+          title: t("layout.dropScoutImportMany", { count: dragDropPreview.dbCount }),
+          sub: null as string | null,
+        };
+      }
+      return { title: t("layout.dropScoutImport"), sub: null as string | null };
     }
     const targetPath = resolveQueueDropTarget(
       {
@@ -77,6 +93,7 @@ export default function AppLayout({
     return { title: t("layout.dropScoutQueue", { name }), sub: t("layout.dropScoutQueueSub") };
   }, [
     activePage,
+    dragDropPreview,
     dragHoverDatabase,
     highlightedDatabases,
     openedDatabase,

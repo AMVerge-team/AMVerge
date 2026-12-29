@@ -24,11 +24,12 @@ import {
   suggestCollectionNameFromPaths,
 } from "../../features/sceneScout/queueDragDrop";
 import {
-  toUiDetector,
+  toCanonicalDetector,
   type QueueDetector,
   type ScoutQueueItem,
-  type UiIndexDetector,
 } from "../../features/sceneScout/types";
+
+type RealIndexDetector = "transnetv2_gpu" | "keyframe_detection" | "single_scene";
 import { useCreateScoutDatabase } from "./useCreateScoutDatabase";
 
 function formatDurationMs(ms: number | null | undefined): string {
@@ -70,6 +71,7 @@ export function CollectionQueueModal() {
   const settings = useSceneScoutStore((s) => s.settings);
   const tutorialStep = useSceneScoutStore((s) => s.tutorialStep);
   const storeError = useSceneScoutStore((s) => s.error);
+  const dragDropPreview = useSceneScoutStore((s) => s.dragDropPreview);
   const isDragging = useUIStateStore((s) => s.isDragging);
 
   const addToSearch = useSceneScoutStore((s) => s.addToSearch);
@@ -103,7 +105,7 @@ export function CollectionQueueModal() {
   const aiAvailable = aiSceneDetectionEnabled && mlInstalled;
   const homeEpisodes = useEpisodePanelRuntimeStore((s) => s.episodes);
 
-  const [defaultDetector, setDefaultDetector] = useState<UiIndexDetector>(() => {
+  const [defaultDetector, setDefaultDetector] = useState<RealIndexDetector>(() => {
     const saved = settings.lastIndexDetection;
     if (saved === "transnetv2_gpu" || saved === "keyframe_detection" || saved === "single_scene") {
       return saved;
@@ -202,7 +204,7 @@ export function CollectionQueueModal() {
             groupItems.map((i) => i.path),
             {
               recursive: false,
-              detector: (det || defaultDetector) as QueueDetector | UiIndexDetector,
+              detector: (det || defaultDetector) as QueueDetector | RealIndexDetector,
               forceReprocess: false,
             }
           );
@@ -535,6 +537,23 @@ export function CollectionQueueModal() {
     return Boolean(ep) && alreadyIndexed(ep!.videoPath);
   };
 
+  useEffect(() => {
+    if (forceReprocess) return;
+    setPickedLibrary((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of prev) {
+        const ep = offeredLibrary.find((e) => e.id === id);
+        if (ep && alreadyIndexed(ep.videoPath)) {
+          next.delete(id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [forceReprocess, activeTab, indexedVideos, offeredLibrary]);
+
   const pickLibraryEpisode = (id: string, shift: boolean) => {
     const anchor = libraryAnchorRef.current;
     libraryAnchorRef.current = id;
@@ -543,9 +562,9 @@ export function CollectionQueueModal() {
       const from = anchor ? offeredLibrary.findIndex((e) => e.id === anchor) : -1;
       const to = offeredLibrary.findIndex((e) => e.id === id);
       if (shift && from >= 0 && to >= 0) {
-        // a shift-range sweeps over indexed episodes too; they stay unpickable
+        // a shift-range skips indexed episodes unless re-index is enabled
         for (const ep of offeredLibrary.slice(Math.min(from, to), Math.max(from, to) + 1)) {
-          if (!isIndexedEpisode(ep.id)) next.add(ep.id);
+          if (forceReprocess || !isIndexedEpisode(ep.id)) next.add(ep.id);
         }
       } else if (next.has(id)) {
         next.delete(id);
@@ -562,7 +581,7 @@ export function CollectionQueueModal() {
     if (!chosen.length) return;
     setLocalError("");
     setSkipNote("");
-    const res = await enqueueLibraryEpisodes(activeTab, chosen);
+    const res = await enqueueLibraryEpisodes(activeTab, chosen, { forceReprocess });
     setSkipNote(formatEnqueueOutcome(res));
     setPickedLibrary(new Set());
     if (tutorialStep === null) {
@@ -572,7 +591,8 @@ export function CollectionQueueModal() {
   };
 
   const rememberDetectorDefault = async (canon: QueueDetector): Promise<boolean> => {
-    const nextUi: UiIndexDetector =
+    if (canon === "reuse_scenes") return true;
+    const nextUi: RealIndexDetector =
       canon === "transnetv2"
         ? "transnetv2_gpu"
         : canon === "keyframe"
@@ -795,13 +815,27 @@ export function CollectionQueueModal() {
     queueRunState === "paused" &&
     !!activeTab &&
     (!queueActiveDatabase || samePath(activeTab, queueActiveDatabase));
-  const fallbackUi = (defaultDetector ?? (aiAvailable ? "transnetv2_gpu" : "keyframe_detection")) as UiIndexDetector;
+  const fallbackUi: RealIndexDetector = defaultDetector ?? (aiAvailable ? "transnetv2_gpu" : "keyframe_detection");
+  const fallbackCanon: QueueDetector =
+    fallbackUi === "transnetv2_gpu"
+      ? "transnetv2"
+      : fallbackUi === "keyframe_detection"
+        ? "keyframe"
+        : "single_scene";
   const errorBanner = localError || createError || storeError;
 
-  const rowDetectorOptions: DropdownOption<QueueDetector>[] = [
+  const reuseReindexOption: DropdownOption<QueueDetector> = {
+    value: "reuse_scenes",
+    label: t("queue.reuseCuts", "Reuse cuts (re-embed)"),
+  };
+  const useLibraryCutsOption: DropdownOption<QueueDetector> = {
+    value: "reuse_scenes",
+    label: t("queue.useLibraryCuts", "Use library cuts"),
+  };
+  const baseRowDetectorOptions: DropdownOption<QueueDetector>[] = [
     { value: "transnetv2", label: "AI Detection" },
     { value: "keyframe", label: "Keyframe" },
-    { value: "single_scene", label: "Skip detection" },
+    { value: "single_scene", label: t("queue.skipDetectionSingleScene", "Pre-cut clip") },
   ];
 
   return (
@@ -1020,28 +1054,35 @@ export function CollectionQueueModal() {
                     {offeredLibrary.map((episode) => {
                       const isPicked = pickedLibrary.has(episode.id);
                       const isIndexed = alreadyIndexed(episode.videoPath);
+                      const isBlocked = isIndexed && !forceReprocess;
                       const sceneCount = episodeSceneRanges(episode).length;
                       return (
                         <Tooltip
                           key={episode.id}
-                          content={isIndexed ? t("queue.alreadyInCollection") : null}
+                          content={
+                            isIndexed
+                              ? forceReprocess
+                                ? t("queue.alreadyInCollectionReindex")
+                                : t("queue.alreadyInCollection")
+                              : null
+                          }
                           side="right"
                         >
                           <button
                             type="button"
                             role="option"
                             aria-selected={isPicked}
-                            aria-disabled={isIndexed || undefined}
-                            className={`scout-add-row${isPicked ? " is-picked" : ""}${isIndexed ? " is-indexed" : ""}`}
+                            aria-disabled={isBlocked || undefined}
+                            className={`scout-add-row${isPicked ? " is-picked" : ""}${isBlocked ? " is-indexed" : ""}`}
                             onClick={(e) => {
-                              // already in the collection: nothing to add, so the row is inert
-                              if (isIndexed) return;
+                              // already in the collection: inert unless re-index existing is enabled
+                              if (isBlocked) return;
                               pickLibraryEpisode(episode.id, e.shiftKey);
                             }}
                             onMouseDown={(e) => {
                               if (e.shiftKey) e.preventDefault();
                             }}
-                            title={isIndexed ? undefined : episode.videoPath}
+                            title={isBlocked ? undefined : episode.videoPath}
                           >
                             <span className="scout-add-check" aria-hidden="true">
                               {isPicked && <FaCheck />}
@@ -1067,7 +1108,15 @@ export function CollectionQueueModal() {
               {queueModalOpen && isDragging && (
                 <div className="scout-queue-drop-overlay" aria-hidden="true">
                   <QueueAddIcon size={28} />
-                  <span>{t("queue.dropOverlay", { name: labelFor(activeTab) })}</span>
+                  <span>
+                    {dragDropPreview && dragDropPreview.dbCount > 0
+                      ? dragDropPreview.otherCount > 0
+                        ? t("queue.dropOverlayImportAndQueue", { count: dragDropPreview.dbCount })
+                        : dragDropPreview.dbCount > 1
+                          ? t("queue.dropOverlayImportMany", { count: dragDropPreview.dbCount })
+                          : t("queue.dropOverlayImport")
+                      : t("queue.dropOverlay", { name: labelFor(activeTab) })}
+                  </span>
                 </div>
               )}
               <div ref={listRef} className="scout-queue-list">
@@ -1116,21 +1165,51 @@ export function CollectionQueueModal() {
                   const isFailed = item.status === "failed";
                   const isDragSlot = dragId === item.id;
                   const isSelected = selectedIds.has(item.id);
-                  const isFromLibrary = offeredLibrary.some((e) => samePath(e.videoPath, item.path));
-                  const effectiveUiDet = toUiDetector(item.detector, fallbackUi);
-                  const canonDet =
-                    effectiveUiDet === "transnetv2_gpu"
-                      ? "transnetv2"
-                      : effectiveUiDet === "keyframe_detection"
-                        ? "keyframe"
-                        : "single_scene";
+                  const libraryEpisodeFor = (videoPath: string) =>
+                    offeredLibrary.find((e) => samePath(e.videoPath, videoPath));
+                  const isMultiSceneLibraryItem = (i: ScoutQueueItem) => {
+                    const ep = libraryEpisodeFor(i.path);
+                    return Boolean(ep && episodeSceneRanges(ep).length > 1);
+                  };
+                  const isDbReindexItem = (i: ScoutQueueItem) =>
+                    i.forceReprocess || alreadyIndexed(i.path);
+                  const itemHasExistingCuts = (i: ScoutQueueItem) =>
+                    Boolean(libraryEpisodeFor(i.path)) || isDbReindexItem(i);
+                  const isDbReindex = isDbReindexItem(item);
+                  const isMultiSceneLib = isMultiSceneLibraryItem(item);
+                  const hasExistingCuts = itemHasExistingCuts(item);
+                  const rawCanon = toCanonicalDetector(item.detector);
+                  const canonDet: QueueDetector = rawCanon
+                    ? rawCanon === "reuse_scenes" && !hasExistingCuts
+                      ? fallbackCanon
+                      : rawCanon
+                    : hasExistingCuts
+                      ? "reuse_scenes"
+                      : fallbackCanon;
+                  const rowBaseOptions =
+                    isMultiSceneLib && canonDet !== "single_scene"
+                      ? baseRowDetectorOptions.filter((opt) => opt.value !== "single_scene")
+                      : baseRowDetectorOptions;
+                  const rowOptions = hasExistingCuts
+                    ? [isDbReindex ? reuseReindexOption : useLibraryCutsOption, ...rowBaseOptions]
+                    : rowBaseOptions;
+                  const rowDetTooltip =
+                    canonDet === "reuse_scenes"
+                      ? isDbReindex
+                        ? t("queue.reuseCutsTooltip")
+                        : t("queue.useLibraryCutsTooltip")
+                      : canonDet === "transnetv2"
+                        ? t("queue.aiDetectionTooltip")
+                        : canonDet === "keyframe"
+                          ? t("queue.keyframeDetectionTooltip")
+                          : t("queue.precutClipTooltip");
                   const rowDetDropdown = (
                     <Dropdown
                       portal
-                      className={`scout-queue-row-det${isFromLibrary ? " is-locked" : ""}`}
-                      disabled={isProc || isFromLibrary}
-                      options={rowDetectorOptions}
-                      value={isFromLibrary ? "single_scene" : canonDet}
+                      className="scout-queue-row-det"
+                      disabled={isProc}
+                      options={rowOptions}
+                      value={canonDet}
                       onChange={async (next) => {
                         const ok = await rememberDetectorDefault(next);
                         if (!ok) return;
@@ -1141,7 +1220,8 @@ export function CollectionQueueModal() {
                                   (i) =>
                                     selectedIds.has(i.id) &&
                                     i.status !== "processing" &&
-                                    !offeredLibrary.some((e) => samePath(e.videoPath, i.path))
+                                    (next !== "reuse_scenes" || itemHasExistingCuts(i)) &&
+                                    (next !== "single_scene" || !isMultiSceneLibraryItem(i))
                                 )
                                 .map((i) => i.id)
                             : [item.id];
@@ -1211,13 +1291,9 @@ export function CollectionQueueModal() {
                         onClick={(e) => e.stopPropagation()}
                         onPointerDown={(e) => e.stopPropagation()}
                       >
-                        {isFromLibrary ? (
-                          <Tooltip content={t("queue.librarySkipTooltip")}>
-                            <span className="scout-queue-row-det-lock">{rowDetDropdown}</span>
-                          </Tooltip>
-                        ) : (
-                          rowDetDropdown
-                        )}
+                        <Tooltip content={rowDetTooltip}>
+                          <span>{rowDetDropdown}</span>
+                        </Tooltip>
                       </div>
                       {isFailed && (
                         <Tooltip content={t("queue.retryItem")}>

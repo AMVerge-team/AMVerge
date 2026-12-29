@@ -142,8 +142,8 @@ export type ScoutSearchSettings = {
   queueRecursive?: boolean;
 };
 
-export type QueueDetector = "transnetv2" | "keyframe" | "single_scene";
-export type UiIndexDetector = "transnetv2_gpu" | "keyframe_detection" | "single_scene";
+export type QueueDetector = "transnetv2" | "keyframe" | "single_scene" | "reuse_scenes";
+export type UiIndexDetector = "transnetv2_gpu" | "keyframe_detection" | "single_scene" | "reuse_scenes";
 
 export function toCanonicalDetector(det?: string | null): QueueDetector | null {
   if (!det) return null;
@@ -151,6 +151,9 @@ export function toCanonicalDetector(det?: string | null): QueueDetector | null {
   if (low === "transnetv2" || low === "transnetv2_gpu" || low === "accurate" || low === "ai") return "transnetv2";
   if (low === "keyframe" || low === "keyframe_detection" || low === "fast") return "keyframe";
   if (low === "single_scene" || low === "skip" || low === "skip_detection") return "single_scene";
+  if (low === "reuse_scenes" || low === "reuse_cuts" || low === "reuse" || low === "existing_cuts") {
+    return "reuse_scenes";
+  }
   return null;
 }
 
@@ -159,6 +162,7 @@ export function toUiDetector(det?: string | null, fallback: UiIndexDetector = "t
   if (canon === "transnetv2") return "transnetv2_gpu";
   if (canon === "keyframe") return "keyframe_detection";
   if (canon === "single_scene") return "single_scene";
+  if (canon === "reuse_scenes") return "reuse_scenes";
   return fallback;
 }
 
