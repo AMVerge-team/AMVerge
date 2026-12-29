@@ -200,6 +200,7 @@
     "notNow": "",
     "install": "",
     "progress": "",
+    "largeDownloadHint": "",
     "speed": "",
     "size": "",
     "elapsed": "",
