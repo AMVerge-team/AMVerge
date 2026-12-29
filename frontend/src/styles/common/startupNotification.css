@@ -16,76 +16,122 @@
     max-height: min(88vh, 860px);
     display: flex;
     flex-direction: column;
-    background: rgba(0, 0, 0, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 12px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    background: linear-gradient(180deg, rgba(20, 20, 24, 0.96) 0%, rgba(10, 10, 13, 0.98) 100%);
+    border: 1px solid rgb(var(--accent-rgb) / 0.28);
+    border-radius: 14px;
+    box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.05) inset,
+        0 0 36px rgb(var(--accent-rgb) / 0.08);
     overflow: hidden;
 }
 
 .startup-notification-modal--update {
-    width: min(560px, 100%);
-    max-height: min(85vh, 640px);
-    padding-top: 8px;
+    width: min(640px, 100%);
+    max-height: min(86vh, 720px);
 }
 
 .startup-notification-icon-close {
     position: absolute;
-    top: 8px;
-    right: 10px;
-    min-width: 30px;
-    min-height: 30px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 8px;
-    background: rgba(0, 0, 0, 0.55);
-    color: #fff;
-    font-size: 20px;
+    top: 12px;
+    right: 12px;
+    z-index: 3;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 9px;
+    background: rgba(12, 12, 15, 0.78);
+    backdrop-filter: blur(8px);
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 14px;
     line-height: 1;
     cursor: pointer;
+    transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease, transform 0.16s ease;
 }
 
 .startup-notification-icon-close:hover {
     border-color: rgb(var(--accent-rgb) / 0.9);
+    background: rgb(var(--accent-rgb) / 0.16);
     color: var(--accent);
 }
 
+.startup-notification-banner-wrap {
+    position: relative;
+    width: 100%;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.startup-notification-banner-wrap::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 44px;
+    background: linear-gradient(to bottom, transparent, rgba(16, 16, 20, 0.85));
+    pointer-events: none;
+}
+
 .startup-notification-banner {
+    display: block;
     width: 100%;
     max-height: 220px;
     object-fit: cover;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .startup-notification-title {
     margin: 0;
-    padding: 14px 18px 10px;
+    padding: 18px 54px 12px;
     text-align: center;
-    font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+    font-size: clamp(1.15rem, 2.2vw, 1.55rem);
     color: #fff;
-    letter-spacing: 1px;
-    font-weight: 1;
+    letter-spacing: 0.03em;
+    font-weight: 700;
+}
+
+.startup-notification-modal--update .startup-notification-title {
+    position: relative;
+    padding-bottom: 14px;
+}
+
+.startup-notification-modal--update .startup-notification-title::after {
+    content: "";
+    display: block;
+    width: 56px;
+    height: 2px;
+    margin: 10px auto 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
 }
 
 .startup-notification-body {
-    margin: 0 14px;
-    padding: 10px 12px;
+    margin: 0 16px;
+    padding: 12px 14px;
     min-height: 120px;
     max-height: 45vh;
     overflow-y: auto;
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.03);
-    color: rgba(255, 255, 255, 0.95);
-    line-height: 1.4;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.025);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 13.5px;
+    line-height: 1.5;
     scrollbar-width: thin;
-    scrollbar-color: var(--accent) transparent;
+    scrollbar-color: rgb(var(--accent-rgb) / 0.45) transparent;
 }
 
 .startup-notification-body--update {
     min-height: 0;
     max-height: 60vh;
-    margin: 0 18px 18px;
-    padding: 14px 16px;
+    margin: 0;
+    padding: 4px 22px 20px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
 }
 
 .startup-notification-body a {
@@ -98,12 +144,20 @@
 }
 
 .startup-notification-body::-webkit-scrollbar {
-    width: 10px;
+    width: 6px;
+}
+
+.startup-notification-body::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 .startup-notification-body::-webkit-scrollbar-thumb {
-    background: var(--accent);
-    border-radius: 8px;
+    background: rgb(var(--accent-rgb) / 0.35);
+    border-radius: 999px;
+}
+
+.startup-notification-body::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--accent-rgb) / 0.65);
 }
 
 .startup-notification-body p {
@@ -118,12 +172,75 @@
 .startup-notification-body h2,
 .startup-notification-body h3,
 .startup-notification-body h4 {
-    margin: 0 0 8px;
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #fff;
+}
+
+.startup-notification-body--update h3 {
+    padding: 0 0 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    color: rgba(255, 255, 255, 0.96);
 }
 
 .startup-notification-body ul,
 .startup-notification-body ol {
-    margin: 0 0 10px 20px;
+    margin: 0 0 10px;
+    padding-left: 20px;
+}
+
+.startup-notification-body--update ul {
+    list-style: none;
+    margin: 0;
+    padding-left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.startup-notification-body--update li {
+    position: relative;
+    padding: 10px 4px 10px 18px;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.84);
+    line-height: 1.48;
+}
+
+.startup-notification-body--update li:last-child {
+    border-bottom: none;
+    padding-bottom: 2px;
+}
+
+.startup-notification-body--update li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 17px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.65);
+}
+
+.startup-notification-body--update li strong {
+    color: #fff;
+    font-weight: 650;
+}
+
+.startup-notification-body--update li code {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.95);
+    font-family: inherit;
+    font-size: inherit;
 }
 
 .startup-notification-actions {

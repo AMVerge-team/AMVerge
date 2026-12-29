@@ -8,6 +8,22 @@ import type { StartupNotification } from "../components/dialogs/StartupNotificat
 const LAST_SEEN_VERSION_KEY = "amverge.lastSeenAppVersion";
 const FORCE_PATCH_NOTES_FOR_DEV = import.meta.env.DEV;
 
+// paste a direct image URL (or Imgur link) for a version's patch notes banner here
+const PATCH_NOTES_BANNERS: Record<string, string> = {
+  "2.5.0": "https://i.imgur.com/sq9G9dg.jpeg",
+};
+
+function bannerForVersion(version: string): string | null {
+  const clean = version.trim().replace(/^v/i, "");
+  const normalized = clean.replace(/(\.0)+$/, "");
+  const candidate =
+    PATCH_NOTES_BANNERS[clean] ??
+    PATCH_NOTES_BANNERS[`v${clean}`] ??
+    PATCH_NOTES_BANNERS[normalized] ??
+    "";
+  return candidate.trim() || null;
+}
+
 function sectionForVersion(version: string): string | null {
   const clean = version.trim().replace(/^v/i, "");
   const wanted = `v${clean}`;
@@ -69,7 +85,7 @@ export default function useStartupPatchNotes(): StartupNotification | null {
           mode: "update",
           title: t("jobs:patchNotesNotice.title", { version: currentVersion }),
           bodyMarkdown: body,
-          bannerImageUrl: null,
+          bannerImageUrl: bannerForVersion(currentVersion),
           createdAt: null,
         });
       } catch (error) {

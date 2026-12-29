@@ -38,7 +38,7 @@ type LanguageState = {
 };
 
 export const useLanguageStore = create<LanguageState>((set) => ({
-    preference: "system",
+    preference: "en",
     language: "en",
     setPreference: (preference) => {
         writeLanguagePreference(preference);
@@ -83,17 +83,6 @@ export function initI18n() {
         saveMissing: import.meta.env.DEV,
         react: { useSuspense: false },
     });
-
-    // "follow system" re-resolves when the webview reports a new system language
-    if (typeof window !== "undefined") {
-        window.addEventListener("languagechange", () => {
-            const { preference } = useLanguageStore.getState();
-            if (preference !== "system") return;
-            const next = resolveLanguage("system");
-            useLanguageStore.setState({ language: next });
-            void applyLanguage(next);
-        });
-    }
 
     return i18n;
 }

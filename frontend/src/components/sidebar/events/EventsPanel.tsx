@@ -84,11 +84,13 @@ export function EventsPanel() {
                 className={`events-next-card${detailId === nextEvent.id ? " is-active" : ""}`}
                 onClick={() => openDetail(nextEvent.id)}
               >
-                <div className="events-next-top">
+                <div className="events-next-row">
                   <span className="events-next-badge">{eventTypeBadge(nextEvent)}</span>
+                  <span className="events-next-title" title={nextEvent.title}>
+                    {nextEvent.title}
+                  </span>
                   <span className="events-next-countdown">{countdownLabel(nextEvent) ?? "Soon"}</span>
                 </div>
-                <span className="events-next-title">{nextEvent.title}</span>
                 {nextEvent.prizePool && (
                   <span className="events-next-prize">
                     <FaTrophy aria-hidden="true" /> {nextEvent.prizePool}

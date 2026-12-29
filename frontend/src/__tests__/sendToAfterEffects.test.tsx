@@ -26,6 +26,9 @@ it("sends the latest preview range without rounding, and ignores an empty previe
     await act(async () => { shortcut(); });
     expect(ipc).toHaveBeenLastCalledWith("send_scene_to_after_effects", next);
     expect(ipc).toHaveBeenCalledTimes(2);
+    await act(async () => root.render(createElement(SendToAfterEffects, { scene: next, active: false })));
+    await act(async () => { shortcut(); });
+    expect(ipc).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());
     clearMocks();
