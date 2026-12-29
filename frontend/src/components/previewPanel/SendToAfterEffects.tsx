@@ -4,14 +4,20 @@ import { useTranslation } from "react-i18next";
 
 type SceneRange = { videoPath: string; startSec: number; endSec: number };
 
-export function SendToAfterEffects({ scene }: { scene: SceneRange | null }) {
+export function SendToAfterEffects({
+  scene,
+  active = true,
+}: {
+  scene: SceneRange | null;
+  active?: boolean;
+}) {
   const { t } = useTranslation("preview");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const button = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
-    if (!scene) return;
+    if (!scene || !active) return;
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey ||
           event.code !== "KeyJ" || event.repeat || event.defaultPrevented) return;
@@ -22,7 +28,7 @@ export function SendToAfterEffects({ scene }: { scene: SceneRange | null }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [Boolean(scene)]);
+  }, [Boolean(scene), active]);
 
   async function send() {
     if (!scene || busy) return;

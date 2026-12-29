@@ -302,6 +302,67 @@ export default function PreviewContainer(props: PreviewContainerProps) {
   const sceneStartTime = draftTrimRange ? draftTrimRange.start : baseStartTime;
   const sceneEndTime = draftTrimRange ? draftTrimRange.end : baseEndTime;
 
+  const isSupportedAfterEffectsPage =
+    activePageForPreview === "home" ||
+    activePageForPreview === "scenepacks" ||
+    activePageForPreview === "sceneScout";
+
+  const afterEffectsScene = React.useMemo(() => {
+    if (!hasSource || !sourceClipObj || !isSupportedAfterEffectsPage) return null;
+
+    if (sourceClipObj.database) {
+      return sceneRange;
+    }
+
+    if (mergedSegments) {
+      if (
+        mergedSegments.length === 1 &&
+        typeof mergedSegments[0].startSec === "number" &&
+        typeof mergedSegments[0].endSec === "number" &&
+        mergedSegments[0].endSec > mergedSegments[0].startSec
+      ) {
+        return {
+          videoPath: mergedSegments[0].path,
+          startSec: mergedSegments[0].startSec,
+          endSec: mergedSegments[0].endSec,
+        };
+      }
+      if (mergedPreviewSrc && playerDuration > 0) {
+        return { videoPath: mergedPreviewSrc, startSec: 0, endSec: playerDuration };
+      }
+      return null;
+    }
+
+    if (sceneRange) {
+      const startSec = draftTrimRange ? sceneRange.startSec + draftTrimRange.start : sceneRange.startSec;
+      const endSec = draftTrimRange ? sceneRange.startSec + draftTrimRange.end : sceneRange.endSec;
+      return endSec > startSec ? { videoPath: sceneRange.videoPath, startSec, endSec } : null;
+    }
+
+    const playWin = clipPlayWindow(sourceClipObj, playerDuration);
+    const startSec = draftTrimRange ? draftTrimRange.start : playWin.start;
+    const endSec = draftTrimRange ? draftTrimRange.end : playWin.end;
+    const videoPath = sourceClipObj.clipPath || sourceClipObj.originalPath || sourceClipObj.src;
+    if (
+      !videoPath ||
+      videoPath.startsWith("http://") ||
+      videoPath.startsWith("https://") ||
+      !(endSec > startSec)
+    ) {
+      return null;
+    }
+    return { videoPath, startSec, endSec };
+  }, [
+    hasSource,
+    sourceClipObj,
+    isSupportedAfterEffectsPage,
+    sceneRange,
+    mergedSegments,
+    mergedPreviewSrc,
+    playerDuration,
+    draftTrimRange,
+  ]);
+
   const handleFilmstripSeek = React.useCallback((absTime: number) => {
     setSeekRequest((prev) => ({ time: absTime, seq: (prev?.seq ?? 0) + 1 }));
     setPlayerTime(absTime);
@@ -762,8 +823,8 @@ export default function PreviewContainer(props: PreviewContainerProps) {
         <div className="export-header">
           <FaFileExport className="header-icon" />
           <span className="export-title">{t("export.title")}</span>
-          {activePageForPreview === "sceneScout" && /Windows/i.test(navigator.userAgent) && (
-            <SendToAfterEffects scene={sourceClipObj?.database ? sceneRange : null} />
+          {isSupportedAfterEffectsPage && /Windows/i.test(navigator.userAgent) && (
+            <SendToAfterEffects scene={afterEffectsScene} active={props.active !== false} />
           )}
         </div>
 

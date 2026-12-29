@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 
 import Tooltip from "../common/Tooltip";
 import { useEscapeToClose } from "../common/useEscapeToClose";
+import { FaTimes } from "../icons/animated";
 
 export type StartupNotification = {
   id: string;
@@ -176,22 +177,24 @@ export default function StartupNotificationModal({
               aria-label={t("startupNotification.closeAria")}
               onClick={() => onClose(false)}
             >
-              x
+              <FaTimes aria-hidden="true" />
             </button>
           </Tooltip>
         ) : null}
         {bannerSrc ? (
-          <img
-            className="startup-notification-banner"
-            src={bannerSrc}
-            alt={t("startupNotification.bannerAlt")}
-            loading="eager"
-            onError={() => {
-              setBannerIndex((current) =>
-                current + 1 < bannerCandidates.length ? current + 1 : bannerCandidates.length
-              );
-            }}
-          />
+          <div className="startup-notification-banner-wrap">
+            <img
+              className="startup-notification-banner"
+              src={bannerSrc}
+              alt={t("startupNotification.bannerAlt")}
+              loading="eager"
+              onError={() => {
+                setBannerIndex((current) =>
+                  current + 1 < bannerCandidates.length ? current + 1 : bannerCandidates.length
+                );
+              }}
+            />
+          </div>
         ) : null}
 
         <h2 id="startup-notification-title" className="startup-notification-title">
