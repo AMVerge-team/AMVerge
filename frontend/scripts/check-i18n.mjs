@@ -99,6 +99,7 @@ const { outputText } = ts.transpileModule(languageSource, {
 const lang = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 assert.equal(lang.resolveLanguage("fr-FR"), "fr-FR");
 assert.equal(lang.resolveLanguage("ro-RO"), "ro-RO");
+assert.equal(lang.resolveLanguage("ru-RU"), "ru-RU");
 assert.equal(lang.resolveLanguage("en"), "en");
 assert.equal(lang.resolveLanguage("zh-CN"), "zh-CN");
 assert.equal(lang.isLanguagePreference("system"), false);
