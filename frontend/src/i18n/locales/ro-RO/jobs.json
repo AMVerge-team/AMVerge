@@ -200,6 +200,7 @@
     "notNow": "Nu acum",
     "install": "Instaleaza",
     "progress": "Progres",
+    "largeDownloadHint": "PyTorch este o descarcare mare (~2.5 GB). Progresul se poate opri cateva minute in timp ce descarca, dezarhiveaza sau scaneaza fisierele, asa ca lasa-l sa termine.",
     "speed": "Viteza: ",
     "size": "Dimensiune: ",
     "elapsed": "A durat: ",
