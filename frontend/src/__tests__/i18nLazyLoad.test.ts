@@ -450,6 +450,165 @@ describe("atomic i18n failure handling and stale-seq protection", () => {
   });
 });
 
+describe("LanguagePicker lazy CJK font loading", () => {
+  afterEach(() => {
+    vi.doUnmock("@fontsource-variable/noto-sans-sc");
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+  });
+
+  it("does not load the CJK font while closed and triggers ensureLocaleFont('zh-CN') once on open", async () => {
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+
+    const cjkFontLoader = vi.fn(() => ({}));
+    vi.doMock("@fontsource-variable/noto-sans-sc", () => cjkFontLoader());
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      const i18nMod = await import("../i18n");
+      const { default: LanguagePicker } = await import("../components/settings/general/LanguagePicker");
+
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      await act(async () => {
+        root.render(createElement(LanguagePicker));
+      });
+
+      // Closed picker must not trigger CJK font loading
+      expect(container.querySelector(".dropdown-menu")).toBeNull();
+      expect(cjkFontLoader).not.toHaveBeenCalled();
+
+      const trigger = container.querySelector<HTMLElement>(".dropdown-trigger");
+      expect(trigger).not.toBeNull();
+
+      // Opening the picker loads the CJK variable font once
+      await act(async () => {
+        trigger!.click();
+        await vi.waitFor(() => {
+          expect(cjkFontLoader).toHaveBeenCalledTimes(1);
+        });
+      });
+
+      expect(container.querySelector(".dropdown-menu")?.textContent).toContain("简体中文");
+      expect(container.querySelector(".dropdown-menu")?.textContent).toContain("Русский");
+
+      // Closing and reopening (or calling ensureLocaleFont again) stays idempotent
+      await act(async () => {
+        trigger!.click();
+      });
+      expect(container.querySelector(".dropdown-menu")).toBeNull();
+
+      await act(async () => {
+        trigger!.click();
+      });
+      await i18nMod.ensureLocaleFont("zh-CN");
+      expect(cjkFontLoader).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it("keeps LanguagePicker functional without unhandled rejections if CJK font import fails", async () => {
+    vi.resetModules();
+    localStorage.clear();
+    document.documentElement.lang = "en";
+
+    const cjkFontLoader = vi.fn(() => {
+      throw new Error("Simulated CJK font chunk failure");
+    });
+    vi.doMock("@fontsource-variable/noto-sans-sc", () => cjkFontLoader());
+
+    const unhandledRejections: unknown[] = [];
+    const onProcessRejection = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+    const onWindowRejection = (event: PromiseRejectionEvent) => {
+      unhandledRejections.push(event.reason);
+    };
+    const nodeProcess = (
+      globalThis as {
+        process?: {
+          on?: (event: string, listener: (reason: unknown) => void) => void;
+          off?: (event: string, listener: (reason: unknown) => void) => void;
+        };
+      }
+    ).process;
+    nodeProcess?.on?.("unhandledRejection", onProcessRejection);
+    window.addEventListener("unhandledrejection", onWindowRejection);
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      const i18nMod = await import("../i18n");
+      const { default: LanguagePicker } = await import("../components/settings/general/LanguagePicker");
+
+      i18nMod.initI18n();
+      await i18nMod.waitForI18n();
+
+      await act(async () => {
+        root.render(createElement(LanguagePicker));
+      });
+      expect(cjkFontLoader).not.toHaveBeenCalled();
+
+      const trigger = container.querySelector<HTMLElement>(".dropdown-trigger");
+      expect(trigger).not.toBeNull();
+
+      await act(async () => {
+        trigger!.click();
+        await vi.waitFor(() => {
+          expect(warnSpy).toHaveBeenCalledWith(
+            "[i18n] could not load CJK variable font",
+            expect.any(Error),
+          );
+        });
+      });
+
+      // Allow a macrotask turn so any unhandled rejection would surface
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(cjkFontLoader).toHaveBeenCalledTimes(1);
+      expect(unhandledRejections).toEqual([]);
+
+      // Menu remains rendered and selecting a language still works
+      const items = Array.from(container.querySelectorAll<HTMLElement>(".dropdown-item"));
+      const frenchItem = items.find((el) => el.textContent?.includes("Français"));
+      expect(frenchItem).toBeDefined();
+
+      await act(async () => {
+        frenchItem!.click();
+        await vi.waitFor(() => {
+          expect(i18nMod.default.language).toBe("fr-FR");
+          expect(i18nMod.useLanguageStore.getState().preference).toBe("fr-FR");
+        });
+      });
+
+      expect(container.querySelector(".dropdown-menu")).toBeNull();
+      expect(container.querySelector(".dropdown-trigger")?.textContent).toContain("Français");
+    } finally {
+      nodeProcess?.off?.("unhandledRejection", onProcessRejection);
+      window.removeEventListener("unhandledrejection", onWindowRejection);
+      warnSpy.mockRestore();
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+});
+
 describe("tauri.conf.json security policy invariants", () => {
   it("declares strict CSP directives and enables requireLiteralLeadingDot on assetProtocol", () => {
     const csp = tauriConf.app.security.csp;
