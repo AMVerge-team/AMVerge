@@ -455,7 +455,7 @@ export default function GeneralSettings({
                 onClick={() => {
                   setShowFactoryResetConfirm(true);
                 }}
-                style={{ width: "auto", padding: "0 16px", marginBottom: 0, color: "#ff7882", borderColor: "rgba(220, 53, 69, 0.55)" }}
+                style={{ width: "auto", padding: "0 16px", marginBottom: 0 }}
               >
                 {t("resetToDefaults")}
               </button>

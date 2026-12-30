@@ -491,7 +491,7 @@ export default function AppearanceSection({
               <button
                 className="buttons emergency"
                 onClick={onThemeReset}
-                style={{ width: "auto", padding: "0 16px", marginBottom: 0, color: "red"}}
+                style={{ width: "auto", padding: "0 16px", marginBottom: 0 }}
               >
                 {t("resetToDefaults")}
               </button>

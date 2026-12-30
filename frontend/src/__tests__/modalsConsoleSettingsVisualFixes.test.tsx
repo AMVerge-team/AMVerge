@@ -264,7 +264,20 @@ describe("VIS-4 modals, console, settings, and events visual fixes", () => {
     const consoleCss = readCss("menu/console.css");
     const exportProfilesCss = readCss("settings/settings/exportProfiles.css");
     const cropModalCss = readCss("settings/cropModal.css");
+    const settingsPanelCss = readCss("settings/settings/panel.css");
     const shortcutsModalCss = readCss("shortcutsModal.css");
+    const generalSettingsTsx = readFileSync(
+      resolve(cwd, "src/components/settings/GeneralSettings.tsx"),
+      "utf8"
+    );
+    const appearanceSectionTsx = readFileSync(
+      resolve(cwd, "src/components/settings/AppearanceSection.tsx"),
+      "utf8"
+    );
+    const storageSectionTsx = readFileSync(
+      resolve(cwd, "src/components/settings/StorageSection.tsx"),
+      "utf8"
+    );
 
     const episodeModalZ = readZIndex(sidebarCss, ".episode-modal-overlay");
     const pxmZ = readZIndex(postExportCss, ".pxm-overlay");
@@ -305,5 +318,22 @@ describe("VIS-4 modals, console, settings, and events visual fixes", () => {
       expect(disabledMatch![1]).toMatch(/opacity:\s*0\.45;/);
       expect(disabledMatch![1]).toMatch(/cursor:\s*not-allowed;/);
     }
+
+    const zoomRangeMatch = cropModalCss.match(/\.zoom-section input\[type="range"\]\s*\{([^}]*)\}/);
+    expect(zoomRangeMatch).not.toBeNull();
+    expect(zoomRangeMatch![1]).not.toContain("accent-color");
+    expect(zoomRangeMatch![1]).not.toContain("outline: none");
+    expect(cropModalCss).toMatch(/\.zoom-section input\[type="range"\]::-webkit-slider-runnable-track\s*\{[^}]*height:\s*6px;/);
+    expect(cropModalCss).toMatch(/\.zoom-section input\[type="range"\]::-webkit-slider-thumb\s*\{[^}]*height:\s*16px;[^}]*width:\s*16px;/);
+    expect(cropModalCss).toMatch(/\.zoom-section input\[type="range"\]::-moz-range-thumb\s*\{[^}]*height:\s*16px;[^}]*width:\s*16px;[^}]*box-shadow:\s*0 0 10px var\(--accent\);/);
+
+    expect(generalSettingsTsx).not.toContain("borderColor:");
+    for (const src of [generalSettingsTsx, appearanceSectionTsx, storageSectionTsx]) {
+      expect(src).not.toMatch(/color:\s*["']red["']/);
+    }
+    expect(settingsPanelCss).toMatch(/\.buttons\.emergency\s*\{[^}]*border-color:\s*rgba\(220,\s*53,\s*69,\s*0\.65\);/);
+    expect(settingsPanelCss).toMatch(/\.buttons\.emergency:hover:not\(:disabled\)\s*\{[^}]*border-color:\s*rgba\(220,\s*53,\s*69,\s*0\.85\);/);
+
+    expect(eventsBrowserCss).toMatch(/\.events-grid\.is-list\s+\.event-card-badges\s*\{[^}]*top:\s*6px;[^}]*bottom:\s*auto;/);
   });
 });
