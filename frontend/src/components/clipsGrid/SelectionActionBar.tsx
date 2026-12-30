@@ -178,7 +178,7 @@ export function SelectionActionBar() {
               onClick={() => setShowModal(true)}
             >
               <FaLayerGroup />
-              <span>{compact ? (pinnedPack ? "Other…" : "Pack") : pinnedPack ? "Other pack..." : t("addToScenepack.title")}</span>
+              <span>{compact ? (pinnedPack ? "Other..." : "Pack") : pinnedPack ? "Other pack..." : t("addToScenepack.title")}</span>
             </button>
           </Tooltip>
         )}
