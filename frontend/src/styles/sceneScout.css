@@ -1868,6 +1868,10 @@ body.scene-scout-resizing {
     white-space: nowrap;
 }
 
+button.scout-schema-badge {
+    cursor: pointer;
+}
+
 .scout-schema-badge.is-upgrade {
     background: rgba(245, 158, 11, 0.18);
     border-color: rgba(245, 158, 11, 0.45);

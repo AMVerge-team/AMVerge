@@ -264,6 +264,19 @@ describe("VIS-3 Scenepacks & Scene Scout visual/UX regressions", () => {
     await act(async () => {
       root.unmount();
     });
+
+    const fsSpec = "node:fs";
+    const pathSpec = "node:path";
+    const { readFileSync } = (await import(/* @vite-ignore */ fsSpec)) as {
+      readFileSync: (path: string, encoding: "utf8") => string;
+    };
+    const { resolve } = (await import(/* @vite-ignore */ pathSpec)) as {
+      resolve: (...parts: string[]) => string;
+    };
+    const cwd = (globalThis as { process?: { cwd: () => string } }).process?.cwd() ?? ".";
+    const sceneScoutCss = readFileSync(resolve(cwd, "src/styles/sceneScout.css"), "utf8");
+    expect(sceneScoutCss).toMatch(/\.scout-schema-badge\s*\{[^}]*cursor:\s*default;/);
+    expect(sceneScoutCss).toMatch(/button\.scout-schema-badge\s*\{[^}]*cursor:\s*pointer;/);
   });
 
   it("VIS-SS-05: sets highlightedDatabases in tutorialCreateCollection, falls back in SceneScoutHero, and focuses clip src in Tour Step 5", () => {
