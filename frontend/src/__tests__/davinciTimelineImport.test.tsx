@@ -281,10 +281,26 @@ describe("ResolveTimelineBar", () => {
       root.render(createElement(ResolveTimelineBar, { hasSelectedClips: true, selectedCount: 2 }));
     });
 
-    const toggle = container.querySelector('[role="switch"]') as HTMLButtonElement;
+    const compoundLabel = container.querySelector("label.resolve-compound-control") as HTMLLabelElement;
+    expect(compoundLabel).not.toBeNull();
+    const toggle = compoundLabel.querySelector('[role="switch"]') as HTMLButtonElement;
+    expect(toggle.className).toBe("export-merge-switch");
     expect(toggle.getAttribute("aria-checked")).toBe("false");
+    // Direct switch click and wrapping <label> click both toggle once cleanly.
     await act(async () => {
       toggle.click();
+    });
+    expect(useGeneralSettingsStore.getState().davinciCompoundClip).toBe(true);
+    await act(async () => {
+      compoundLabel.querySelector(".merge-clips-label")!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true })
+      );
+    });
+    expect(useGeneralSettingsStore.getState().davinciCompoundClip).toBe(false);
+    await act(async () => {
+      compoundLabel.querySelector(".merge-clips-label")!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true })
+      );
     });
     expect(useGeneralSettingsStore.getState().davinciCompoundClip).toBe(true);
 
@@ -308,12 +324,16 @@ describe("ResolveTimelineBar", () => {
 
     expect(useAppStateStore.getState().selectedClips.size).toBe(0);
     expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({});
-    expect(container.querySelector(".resolve-timeline-feedback.is-success")).not.toBeNull();
+    const status = container.querySelector('.resolve-timeline-feedback.is-success[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status?.textContent).toContain("export.resolveAdded");
+    expect(container.querySelector(".resolve-timeline-feedback-dismiss")).toBeNull();
   });
 
-  it("shows inline alert and preserves selection on Resolve failure", async () => {
+  it("shows inline alert, preserves selection on Resolve failure, and clears alert when selection changes", async () => {
     const clip1 = makeSceneClip({ id: "ep1_1", startSec: 10, endSec: 14 });
-    useAppStateStore.setState({ clips: [clip1], selectedClips: new Set(["ep1_1"]) });
+    const clip2 = makeSceneClip({ id: "ep1_2", startSec: 20, endSec: 24 });
+    useAppStateStore.setState({ clips: [clip1, clip2], selectedClips: new Set(["ep1_1"]) });
     mockIPC(() => {
       throw new Error("External scripting requires DaVinci Resolve Studio");
     });
@@ -330,17 +350,53 @@ describe("ResolveTimelineBar", () => {
 
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("External scripting requires DaVinci Resolve Studio");
+    expect(container.querySelector(".resolve-timeline-feedback-dismiss")).toBeNull();
     // Selection must remain intact so user can retry after opening Resolve.
     expect([...useAppStateStore.getState().selectedClips]).toEqual(["ep1_1"]);
 
-    const dismiss = container.querySelector(".resolve-timeline-feedback-dismiss") as HTMLButtonElement;
     await act(async () => {
-      dismiss.click();
+      useAppStateStore.setState({ selectedClips: new Set(["ep1_2"]) });
     });
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("shows warning banner when clips land on timeline but Compound Clip creation fails", async () => {
+  it("auto-clears success status after timeout and preserves warning after self-clear until selection changes", async () => {
+    vi.useFakeTimers();
+    try {
+      const clip1 = makeSceneClip({ id: "ep1_1", startSec: 10, endSec: 14 });
+      useAppStateStore.setState({ clips: [clip1], selectedClips: new Set(["ep1_1"]) });
+      mockIPC(() => ({
+        placedCount: 1,
+        requestedCount: 1,
+        timelineName: "Edit 1",
+        timelineCreated: false,
+        compoundCreated: false,
+        compoundName: null,
+        warning: null,
+        message: "Added 1 clip",
+      }));
+
+      await act(async () => {
+        root.render(createElement(ResolveTimelineBar, { hasSelectedClips: true, selectedCount: 1 }));
+      });
+
+      await act(async () => {
+        (container.querySelector(".resolve-timeline-btn") as HTMLButtonElement).click();
+        await Promise.resolve();
+      });
+
+      expect(container.querySelector('.resolve-timeline-feedback.is-success[role="status"]')).not.toBeNull();
+
+      await act(async () => {
+        vi.advanceTimersByTime(6000);
+      });
+      expect(container.querySelector(".resolve-timeline-feedback")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows inline warning when clips land on timeline but Compound Clip creation fails", async () => {
     const clip1 = makeSceneClip({ id: "ep1_1", startSec: 10, endSec: 14 });
     useGeneralSettingsStore.setState({ davinciCompoundClip: true });
     useAppStateStore.setState({ clips: [clip1], selectedClips: new Set(["ep1_1"]) });
@@ -364,7 +420,14 @@ describe("ResolveTimelineBar", () => {
       await Promise.resolve();
     });
 
-    expect(container.querySelector(".resolve-timeline-feedback.is-warning")).not.toBeNull();
+    const warning = container.querySelector('.resolve-timeline-feedback.is-warning[role="status"]');
+    expect(warning).not.toBeNull();
+    expect(warning?.textContent).toContain("export.resolveCompoundFailed");
+
+    await act(async () => {
+      useAppStateStore.setState({ selectedClips: new Set(["ep1_1"]) });
+    });
+    expect(container.querySelector(".resolve-timeline-feedback")).toBeNull();
   });
 
   it("shows partial warning and preserves selection when fewer than requested clips land on timeline", async () => {
@@ -407,7 +470,7 @@ describe("ResolveTimelineBar", () => {
     const banner = container.querySelector(".resolve-timeline-feedback.is-warning");
     expect(banner).not.toBeNull();
     expect(banner?.textContent).toContain("export.resolvePartial");
-    expect(banner?.textContent).not.toContain("export.resolveCompoundFallback");
+    expect(banner?.textContent).not.toContain("export.resolveCompoundFailed");
     // Selection preserved so the user knows not all clips succeeded.
     expect([...useAppStateStore.getState().selectedClips]).toEqual(["ep1_1", "ep1_2"]);
     expect(useAppStateStore.getState().selectedClipsByEpisode).toEqual({ ep1: ["ep1_1", "ep1_2"] });

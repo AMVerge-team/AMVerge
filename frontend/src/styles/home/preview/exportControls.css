@@ -654,7 +654,7 @@
     grid-area: davinci;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     padding-top: 12px;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     min-width: 0;
@@ -683,36 +683,36 @@
     width: 100%;
     min-height: 36px;
     padding: 0 12px;
-    border: 1px solid rgb(var(--accent-rgb) / 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 8px;
-    background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.88);
     font-family: var(--app-font);
     font-size: 13px;
-    font-weight: var(--font-weight-heading);
+    font-weight: var(--font-weight-label);
     line-height: 1;
     letter-spacing: normal;
     white-space: nowrap;
     cursor: pointer;
-    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
 }
 
 .resolve-timeline-btn:not(:disabled):hover {
     background: var(--accent);
     border-color: var(--accent);
-    color: #000;
-    box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.25);
+    color: var(--accent-contrast, #000);
 }
 
 .resolve-timeline-btn:not(:disabled):active {
     background: rgb(var(--accent-rgb) / 0.85);
+    border-color: rgb(var(--accent-rgb) / 0.85);
+    color: var(--accent-contrast, #000);
 }
 
 .resolve-timeline-btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;
-    filter: saturate(0.65);
-    box-shadow: none;
+    color: rgba(255, 255, 255, 0.55);
 }
 
 .resolve-timeline-btn:focus-visible {
@@ -726,12 +726,6 @@
     display: block;
 }
 
-.resolve-timeline-label {
-    display: inline-flex;
-    align-items: center;
-    line-height: 1;
-}
-
 .resolve-compound-control {
     display: inline-flex;
     align-items: center;
@@ -739,93 +733,38 @@
     gap: 8px;
     flex: 0 0 auto;
     min-height: 36px;
-}
-
-.resolve-compound-label {
-    font-size: 12px;
-    font-weight: var(--font-weight-label);
-    line-height: 1;
-    color: rgba(255, 255, 255, 0.85);
-    white-space: nowrap;
-    user-select: none;
     cursor: pointer;
 }
 
-.resolve-compound-switch {
-    width: 36px;
-    height: 28px;
-}
-
-.resolve-compound-switch::before {
-    inset: 4px 0;
-}
-
-.resolve-compound-switch::after {
-    left: 3px;
-    width: 12px;
-    height: 12px;
-}
-
-.resolve-compound-switch[aria-checked="true"]::after {
-    transform: translate(17px, -50%);
+.resolve-compound-control:has(.export-merge-switch:disabled) {
+    cursor: not-allowed;
 }
 
 .resolve-timeline-feedback {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 8px;
+    min-width: 0;
+    max-width: 100%;
+    font-family: var(--ui-font);
+    font-size-adjust: none;
     font-size: 12px;
     line-height: 1.4;
-    min-width: 0;
     overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
 }
 
 .resolve-timeline-feedback.is-success {
-    background: rgb(var(--accent-rgb) / 0.12);
-    border: 1px solid rgb(var(--accent-rgb) / 0.4);
-    color: rgba(255, 255, 255, 0.92);
+    color: rgba(255, 255, 255, 0.65);
 }
 
 .resolve-timeline-feedback.is-warning {
-    background: rgba(245, 158, 11, 0.12);
-    border: 1px solid rgba(245, 158, 11, 0.4);
-    color: #fde68a;
+    color: rgba(255, 255, 255, 0.85);
 }
 
 .resolve-timeline-feedback.is-error {
-    background: rgba(239, 68, 68, 0.12);
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    color: #fca5a5;
-}
-
-.resolve-timeline-feedback-text {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.resolve-timeline-feedback-dismiss {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: inherit;
-    opacity: 0.7;
-    cursor: pointer;
-    transition: opacity 0.15s ease, background 0.15s ease;
-}
-
-.resolve-timeline-feedback-dismiss:hover {
-    opacity: 1;
-    background: rgba(255, 255, 255, 0.1);
+    color: #ff7b7b;
 }
 
 .export-panel .checkbox-row {
