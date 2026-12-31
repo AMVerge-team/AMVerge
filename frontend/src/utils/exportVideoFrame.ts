@@ -27,7 +27,7 @@ export async function exportVideoFrameDialog(sourcePath: string, timestampSec: n
       timestampSec: safeTime,
       outputPath,
     });
-    await invoke("reveal_in_file_manager", { path: outputPath }).catch((err) =>
+    await invoke("reveal_in_file_manager", { filePath: outputPath }).catch((err) =>
       logScopedError("exportVideoFrame.ts:reveal_in_file_manager", err, {
         level: "warn",
         context: { outputPath },

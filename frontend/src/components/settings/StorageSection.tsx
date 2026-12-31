@@ -16,6 +16,7 @@ import { rebaseStoragePaths, restoreOpenedEpisodeGrid } from "../../features/sto
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { useAppStateStore } from "../../stores/appStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
+import { useScenePreviewStore } from "../../stores/scenePreviewStore";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useStorageMoveStore } from "../../stores/storageMoveStore";
 import { clearEpisodePanelCache } from "../../utils/episodeUtils";
@@ -210,6 +211,7 @@ export default function StorageSection() {
     setError(null);
     try {
       await invoke<number>("clear_preview_cache");
+      useScenePreviewStore.getState().invalidateCache();
       await refreshAll();
     } catch (err) {
       setError(String(err));

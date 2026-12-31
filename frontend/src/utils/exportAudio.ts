@@ -86,7 +86,7 @@ export async function exportAudioDialog(
     }, 3000);
 
     try {
-      await invoke("reveal_in_file_manager", { path: outputPath });
+      await invoke("reveal_in_file_manager", { filePath: outputPath });
     } catch {
       // ignore if file manager reveal is unavailable
     }

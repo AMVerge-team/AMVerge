@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, State};
 
 #[cfg(unix)]
@@ -15,8 +16,174 @@ use crate::utils::logging::console_log;
 use crate::utils::paths::file_name_only;
 use crate::utils::process::{apply_no_window, bind_to_app_lifetime, output_bound};
 
-/// codecs chromium (webview2) decodes on its own; hevc also needs the system extension
+/// codecs Chromium/WebView2 decode; macOS WKWebView excludes vp8
+#[cfg(target_os = "macos")]
+const BROWSER_CODECS: &[&str] = &["h264", "hevc", "vp9", "av1"];
+#[cfg(not(target_os = "macos"))]
 const BROWSER_CODECS: &[&str] = &["h264", "hevc", "vp8", "vp9", "av1"];
+
+struct PidGuard {
+    pids: Arc<Mutex<Vec<u32>>>,
+    pid: u32,
+}
+
+impl Drop for PidGuard {
+    fn drop(&mut self) {
+        if let Ok(mut list) = self.pids.lock() {
+            list.retain(|p| *p != self.pid);
+        }
+    }
+}
+
+struct TempFileGuard(PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn stable_hash_hex(parts: &[String]) -> String {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(part.as_bytes());
+        hasher.update(b"\0");
+    }
+    hex::encode(hasher.finalize())[..16].to_string()
+}
+
+fn file_meta_stamp(path: &Path) -> (u64, u128) {
+    match std::fs::metadata(path) {
+        Ok(m) => {
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            (m.len(), mtime)
+        }
+        Err(_) => (0, 0),
+    }
+}
+
+fn clamp_even_height(height: Option<u32>, default_height: u32) -> u32 {
+    let clamped = height.unwrap_or(default_height).clamp(144, 2160);
+    (clamped / 2) * 2
+}
+
+/// Rounds output height to an even integer even when `ih < max_height` and odd (required by libx264 yuv420p).
+fn even_scale_filter(max_height: u32) -> String {
+    format!("scale=-2:'max(2,trunc(min({max_height},ih)/2)*2)'")
+}
+
+fn compute_even_canvas(source_dims: Option<(u32, u32)>, max_height: u32) -> (u32, u32) {
+    let max_h = (max_height.clamp(144, 2160) / 2) * 2;
+    let (sw, sh) = match source_dims {
+        Some((w, h)) if w >= 2 && h >= 2 => (w, h),
+        _ => {
+            let w = ((((max_h as f64) * 16.0 / 9.0) / 2.0).round() as u32 * 2).max(2);
+            return (w, max_h);
+        }
+    };
+    let target_h = ((sh.min(max_h) / 2) * 2).max(2);
+    let scaled_w = (sw as f64) * (target_h as f64) / (sh as f64);
+    let target_w = ((scaled_w / 2.0).round() as u32 * 2).max(2);
+    (target_w, target_h)
+}
+
+fn validate_range_secs(start_sec: f64, end_sec: f64) -> Result<(), String> {
+    if !start_sec.is_finite() || !end_sec.is_finite() || start_sec < 0.0 || end_sec <= start_sec {
+        return Err(format!("Invalid range {start_sec}..{end_sec}"));
+    }
+    Ok(())
+}
+
+fn is_browser_playable_stream(codec: &str, pix_fmt: Option<&str>, profile: Option<&str>) -> bool {
+    let codec_low = codec.trim().to_ascii_lowercase();
+    if !BROWSER_CODECS.contains(&codec_low.as_str()) {
+        return false;
+    }
+
+    let pix = pix_fmt.map(|s| s.trim().to_ascii_lowercase()).unwrap_or_default();
+    let prof = profile.map(|s| s.trim().to_ascii_lowercase()).unwrap_or_default();
+
+    // No webview decodes 4:2:2, 4:4:4, or RGB video planes natively
+    if !pix.is_empty()
+        && (pix.contains("422")
+            || pix.contains("444")
+            || pix.contains("gbr")
+            || pix.contains("rgb")
+            || pix.contains("bgr"))
+    {
+        return false;
+    }
+
+    if codec_low == "h264" {
+        if !pix.is_empty() && !matches!(pix.as_str(), "yuv420p" | "yuvj420p" | "nv12") {
+            return false;
+        }
+        if prof.contains("10") || prof.contains("4:2:2") || prof.contains("4:4:4") {
+            return false;
+        }
+    }
+
+    true
+}
+
+fn parse_video_codec_info(json: &serde_json::Value) -> VideoCodecInfo {
+    let Some(streams) = json.get("streams").and_then(|s| s.as_array()) else {
+        return PLAYABLE_FALLBACK;
+    };
+    let stream = streams
+        .iter()
+        .find(|s| {
+            s.get("codec_type").and_then(|v| v.as_str()) == Some("video")
+                && s.get("disposition")
+                    .and_then(|d| d.get("attached_pic"))
+                    .and_then(|v| v.as_i64())
+                    != Some(1)
+        })
+        .or_else(|| streams.first());
+    let Some(stream) = stream else {
+        return PLAYABLE_FALLBACK;
+    };
+    let codec = stream
+        .get("codec_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let pix_fmt = stream.get("pix_fmt").and_then(|v| v.as_str());
+    let profile = stream.get("profile").and_then(|v| v.as_str());
+    VideoCodecInfo {
+        hevc: codec == "hevc",
+        browser_playable: is_browser_playable_stream(&codec, pix_fmt, profile),
+    }
+}
+
+fn format_concat_list(srcs: &[String]) -> Result<String, String> {
+    let mut out = String::new();
+    for raw in srcs {
+        if raw.contains('\n') || raw.contains('\r') || raw.contains('\0') {
+            return Err("Invalid control character in clip path".to_string());
+        }
+        let path = PathBuf::from(raw);
+        let abs = if path.is_absolute() {
+            path
+        } else {
+            std::fs::canonicalize(&path).unwrap_or(path)
+        };
+        let s = abs.to_string_lossy();
+        if s.contains('\n') || s.contains('\r') || s.contains('\0') {
+            return Err("Invalid control character in resolved clip path".to_string());
+        }
+        // FFmpeg's single-quoted concat syntax treats backslashes literally and escapes `'` via `'\''`.
+        let escaped = s.replace('\'', "'\\''");
+        out.push_str(&format!("file '{escaped}'\n"));
+    }
+    Ok(out)
+}
 
 fn cached_preview(path: &Path, track_usage: bool) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
@@ -43,18 +210,8 @@ fn probe_seek_origin_cached(ffprobe: &Path, video_path: &str) -> f64 {
     static CACHE: OnceLock<Mutex<HashMap<String, f64>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
 
-    let cache_key = match std::fs::metadata(video_path) {
-        Ok(m) => {
-            let mtime = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            format!("{video_path}:{}:{mtime}", m.len())
-        }
-        Err(_) => video_path.to_string(),
-    };
+    let (len, mtime) = file_meta_stamp(Path::new(video_path));
+    let cache_key = format!("{video_path}:{len}:{mtime}");
 
     if let Ok(map) = cache.lock() {
         if let Some(&val) = map.get(&cache_key) {
@@ -73,6 +230,7 @@ fn probe_seek_origin_cached(ffprobe: &Path, video_path: &str) -> f64 {
         "format=start_time:stream=start_time",
         "-of",
         "json",
+        "-i",
         video_path,
     ]);
 
@@ -103,11 +261,11 @@ fn probe_seek_origin_cached(ffprobe: &Path, video_path: &str) -> f64 {
     origin
 }
 
-#[derive(serde::Serialize, Clone, Copy)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoCodecInfo {
     pub hevc: bool,
-    /// false for codecs no webview can show (xvid, mpeg-2, prores...), which always need a proxy
+    /// false for codecs/pixel formats no webview can show (10-bit H.264, xvid, mpeg-2, prores...), which always need a proxy
     pub browser_playable: bool,
 }
 
@@ -139,12 +297,11 @@ pub async fn check_video_codec(app: AppHandle, video_path: String) -> Result<Vid
         cmd.args([
             "-v",
             "error",
-            "-select_streams",
-            "v:0",
             "-show_entries",
-            "stream=codec_name",
+            "stream=codec_type,codec_name,pix_fmt,profile:stream_disposition=attached_pic",
             "-of",
-            "default=nk=1:nw=1",
+            "json",
+            "-i",
             &video_path,
         ]);
         output_bound(&mut cmd)
@@ -177,14 +334,10 @@ pub async fn check_video_codec(app: AppHandle, video_path: String) -> Result<Vid
         });
     }
 
-    let codec = String::from_utf8_lossy(&ffprobe_output.stdout)
-        .trim()
-        .to_ascii_lowercase();
+    let json: serde_json::Value = serde_json::from_slice(&ffprobe_output.stdout)
+        .map_err(|e| format!("Failed to parse ffprobe json: {e}"))?;
 
-    Ok(VideoCodecInfo {
-        hevc: codec == "hevc",
-        browser_playable: BROWSER_CODECS.contains(&codec.as_str()),
-    })
+    Ok(parse_video_codec_info(&json))
 }
 
 #[tauri::command]
@@ -193,11 +346,11 @@ pub async fn hover_preview_error(
     clip_path: String,
     error_code: Option<u16>,
 ) -> Result<(), String> {
-    let clip_id = clip_id.replace('\n', " ").replace('\r', " ");
-    let clip_path = clip_path.replace('\n', " ").replace('\r', " ");
+    let clip_id = clip_id.replace(['\n', '\r'], " ");
+    let clip_name = file_name_only(&clip_path).replace(['\n', '\r'], " ");
     println!(
-        "hover_preview_error|clip_id={}|clip_path={}|error_code={:?}",
-        clip_id, clip_path, error_code
+        "hover_preview_error|clip_id={}|clip={}|error_code={:?}",
+        clip_id, clip_name, error_code
     );
 
     Ok(())
@@ -219,7 +372,7 @@ pub async fn ensure_preview_proxy(
 ) -> Result<String, String> {
     let in_cache = in_cache.unwrap_or(false);
     let transcode_video = transcode_video.unwrap_or(true);
-    let preview_height = preview_height.unwrap_or(480).clamp(144, 2160);
+    let preview_height = clamp_even_height(preview_height, 480);
     let preview_crf = preview_crf.unwrap_or(32).clamp(0, 51);
     let audio_suffix = audio_stream_index
         .map(|idx| format!("a{idx}"))
@@ -320,10 +473,7 @@ pub async fn ensure_preview_proxy(
 
         if transcode_video {
             cmd.args(["-c:v", "libx264"]);
-            cmd.args([
-                "-vf",
-                &format!("scale=-2:'min({preview_height},ih)'"),
-            ]);
+            cmd.args(["-vf", &even_scale_filter(preview_height)]);
             cmd.args(["-g", "1"]);
             cmd.args(["-preset", "ultrafast"]);
             cmd.args(["-threads", &encode_threads.to_string()]);
@@ -353,9 +503,13 @@ pub async fn ensure_preview_proxy(
             .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
         let pid = child.id();
         bind_to_app_lifetime(pid);
-        if let Ok(mut l) = pids.lock() { l.push(pid); }
-        let result = child.wait_with_output().map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
-        if let Ok(mut l) = pids.lock() { l.retain(|p| *p != pid); }
+        if let Ok(mut l) = pids.lock() {
+            l.push(pid);
+        }
+        let _pid_guard = PidGuard { pids, pid };
+        let result = child
+            .wait_with_output()
+            .map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
         Ok::<std::process::Output, String>(result)
     })
     .await
@@ -420,18 +574,14 @@ pub async fn ensure_preview_proxy(
 
 /// a cache name for a picked file: its path, size and change time, so an edited file gets a fresh preview
 fn cache_stem(path: &Path) -> String {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-
-    let mut hasher = DefaultHasher::new();
-    path.hash(&mut hasher);
-    if let Ok(meta) = std::fs::metadata(path) {
-        meta.len().hash(&mut hasher);
-        if let Ok(modified) = meta.modified() {
-            modified.hash(&mut hasher);
-        }
-    }
-    format!("file-{:016x}", hasher.finish())
+    let (len, mtime) = file_meta_stamp(path);
+    let hash = stable_hash_hex(&[
+        "proxy_file_v2".to_string(),
+        path.to_string_lossy().into_owned(),
+        len.to_string(),
+        mtime.to_string(),
+    ]);
+    format!("file-{hash}")
 }
 
 /// a small x264 preview of `[start_sec, end_sec)` of a source, for scout tiles
@@ -481,6 +631,10 @@ fn run_ffmpeg_with_progress(
     if let Ok(mut l) = pids.lock() {
         l.push(pid);
     }
+    let _pid_guard = PidGuard {
+        pids: Arc::clone(pids),
+        pid,
+    };
 
     let stderr_handle = child.stderr.take().map(|mut err| {
         std::thread::spawn(move || {
@@ -522,9 +676,6 @@ fn run_ffmpeg_with_progress(
     let status = child
         .wait()
         .map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
-    if let Ok(mut l) = pids.lock() {
-        l.retain(|p| *p != pid);
-    }
     let stderr = stderr_handle
         .and_then(|h| h.join().ok())
         .unwrap_or_default();
@@ -550,35 +701,33 @@ pub async fn ensure_scene_range_preview(
     cache_only: Option<bool>,
     progress_key: Option<String>,
 ) -> Result<String, String> {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-
     let input_path = PathBuf::from(&video_path);
     if !input_path.is_file() {
         return Err(format!("Video not found: {}", file_name_only(&video_path)));
     }
-    if !(end_sec > start_sec) || start_sec < 0.0 {
-        return Err(format!("Invalid range {start_sec}..{end_sec}"));
-    }
+    validate_range_secs(start_sec, end_sec)?;
 
-    let preview_height = preview_height.unwrap_or(480).clamp(144, 2160);
+    let preview_height = clamp_even_height(preview_height, 480);
     let preview_crf = preview_crf.unwrap_or(32).clamp(0, 51);
 
-    // milliseconds keep the cache key stable against float noise in the times
+    // milliseconds + file metadata keep the cache key stable and invalidate on file edits
     let start_ms = (start_sec * 1000.0).round() as u64;
     let end_ms = (end_sec * 1000.0).round() as u64;
-    let mut hasher = DefaultHasher::new();
-    "range_v2".hash(&mut hasher);
-    video_path.hash(&mut hasher);
-    start_ms.hash(&mut hasher);
-    end_ms.hash(&mut hasher);
-    preview_height.hash(&mut hasher);
-    preview_crf.hash(&mut hasher);
-    let hash = hasher.finish();
+    let (file_len, file_mtime) = file_meta_stamp(&input_path);
+    let hash = stable_hash_hex(&[
+        "range_v3".to_string(),
+        video_path.clone(),
+        file_len.to_string(),
+        file_mtime.to_string(),
+        start_ms.to_string(),
+        end_ms.to_string(),
+        preview_height.to_string(),
+        preview_crf.to_string(),
+    ]);
 
     let cache_dir = preview_cache_dir(&app)?;
-    let preview_path = cache_dir.join(format!("{hash:016x}.mp4"));
-    let preview_tmp_path = cache_dir.join(format!("{hash:016x}.tmp.mp4"));
+    let preview_path = cache_dir.join(format!("{hash}.mp4"));
+    let preview_tmp_path = cache_dir.join(format!("{hash}.tmp.mp4"));
 
     if cache_only.unwrap_or(false) {
         return Ok(cached_preview(&preview_path, true).unwrap_or_default());
@@ -634,19 +783,20 @@ pub async fn ensure_scene_range_preview(
             apply_no_window(&mut cmd);
             #[cfg(not(windows))]
             cmd.process_group(0);
+            cmd.args(["-y", "-hide_banner", "-loglevel", "error"]);
             // decoding the (often 10-bit hevc) source is most of the cost on a weak cpu; the gpu does it at a fixed cost
             if hw_decode {
                 cmd.args(["-hwaccel", "auto"]);
             }
             // input-side seek is frame accurate when re-encoding and skips decoding everything before the scene
-            cmd.args(["-y", "-threads:v", &encode_threads.to_string(), "-filter_threads", "1"]);
+            cmd.args(["-threads:v", &encode_threads.to_string(), "-filter_threads", "1"]);
             cmd.args(["-ss", &format!("{seek_start:.6}"), "-i"]);
             cmd.arg(&input);
             cmd.args(["-t", &format!("{cut_duration:.6}")]);
             cmd.args(["-fps_mode", "passthrough"]);
             cmd.args(["-map", "0:v:0", "-map", "0:a:0?"]);
             cmd.args(["-c:v", "libx264"]);
-            cmd.args(["-vf", &format!("scale=-2:'min({preview_height},ih)'")]);
+            cmd.args(["-vf", &even_scale_filter(preview_height)]);
             // a half-second gop keeps scrubbing snappy at a third of all-intra's size
             cmd.args(["-g", "12"]);
             cmd.args(["-preset", "ultrafast"]);
@@ -714,25 +864,22 @@ pub async fn ensure_merged_preview(
         return Ok(srcs[0].clone());
     }
 
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
-    srcs.hash(&mut hasher);
-    audio_stream_index.hash(&mut hasher);
-    let hash = hasher.finish();
+    let mut hash_parts = vec!["merged_v2".to_string()];
+    for s in &srcs {
+        let (len, mtime) = file_meta_stamp(Path::new(s));
+        hash_parts.push(format!("{s}:{len}:{mtime}"));
+    }
+    hash_parts.push(
+        audio_stream_index
+            .map(|i| i.to_string())
+            .unwrap_or_else(|| "none".to_string()),
+    );
+    let hash = stable_hash_hex(&hash_parts);
 
-    let first_path = PathBuf::from(&srcs[0]);
-    let parent = first_path
-        .parent()
-        .ok_or("Invalid src path (no parent directory)")?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("Invalid src filename")?;
-
-    let preview_path = parent.join(format!("{stem}.merged.{hash:016x}.preview.mp4"));
-    let preview_tmp_path = parent.join(format!("{stem}.merged.{hash:016x}.preview.tmp.mp4"));
-    let list_path = parent.join(format!("{stem}.merged.{hash:016x}.concat.txt"));
+    let cache_dir = preview_cache_dir(&app)?;
+    let preview_path = cache_dir.join(format!("merged_{hash}.mp4"));
+    let preview_tmp_path = cache_dir.join(format!("merged_{hash}.tmp.mp4"));
+    let list_path = cache_dir.join(format!("merged_{hash}.{}.concat.txt", uuid::Uuid::new_v4().simple()));
 
     let lock_key = preview_path.to_string_lossy().to_string();
     let clip_lock = {
@@ -744,20 +891,15 @@ pub async fn ensure_merged_preview(
     };
     let _guard = clip_lock.lock().await;
 
-    if let Ok(meta) = std::fs::metadata(&preview_path) {
-        if meta.is_file() && meta.len() > 0 {
-            return Ok(preview_path.to_string_lossy().to_string());
-        }
+    if let Some(hit) = cached_preview(&preview_path, true) {
+        return Ok(hit);
     }
 
     let ffmpeg = resolve_bundled_tool(&app, "ffmpeg")?;
-
-    let content: String = srcs
-        .iter()
-        .map(|s| format!("file '{}'\n", s.replace('\'', "'\\''")))
-        .collect();
+    let content = format_concat_list(&srcs)?;
     std::fs::write(&list_path, &content)
         .map_err(|e| format!("Failed to write concat list: {e}"))?;
+    let _list_guard = TempFileGuard(list_path.clone());
 
     let _ = std::fs::remove_file(&preview_tmp_path);
 
@@ -766,7 +908,7 @@ pub async fn ensure_merged_preview(
     let output_clone = preview_tmp_path.clone();
     let pids = ffmpeg_pids.pids.clone();
 
-    let ffmpeg_result = tokio::task::spawn_blocking(move || {
+    let ffmpeg_output = tokio::task::spawn_blocking(move || {
         let mut cmd = Command::new(&ffmpeg_clone);
         apply_no_window(&mut cmd);
         #[cfg(not(windows))]
@@ -778,7 +920,7 @@ pub async fn ensure_merged_preview(
             cmd.args(["-map", &format!("0:a:{audio_index}?")]);
             cmd.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000"]);
         } else {
-            cmd.args(["-c", "copy"]);
+            cmd.args(["-map", "0:a:0?", "-c", "copy"]);
         }
         cmd.arg(out_str);
 
@@ -789,16 +931,17 @@ pub async fn ensure_merged_preview(
             .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
         let pid = child.id();
         bind_to_app_lifetime(pid);
-        if let Ok(mut l) = pids.lock() { l.push(pid); }
-        let result = child.wait_with_output().map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
-        if let Ok(mut l) = pids.lock() { l.retain(|p| *p != pid); }
+        if let Ok(mut l) = pids.lock() {
+            l.push(pid);
+        }
+        let _pid_guard = PidGuard { pids, pid };
+        let result = child
+            .wait_with_output()
+            .map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
         Ok::<std::process::Output, String>(result)
     })
     .await
-    .map_err(|e| format!("ffmpeg task panicked: {e}"))?;
-
-    let _ = std::fs::remove_file(&list_path);
-    let ffmpeg_output = ffmpeg_result?;
+    .map_err(|e| format!("ffmpeg task panicked: {e}"))??;
 
     if !ffmpeg_output.status.success() {
         let _ = std::fs::remove_file(&preview_tmp_path);
@@ -839,8 +982,8 @@ pub async fn ensure_merged_preview(
         let _ = std::fs::remove_file(&preview_tmp_path);
     }
 
-    let final_path = preview_path.to_string_lossy().to_string();
-    Ok(final_path)
+    prune_in_background(&app);
+    Ok(preview_path.to_string_lossy().to_string())
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -851,39 +994,79 @@ pub struct MergePreviewSegment {
     pub end_sec: Option<f64>,
 }
 
-fn probe_video_duration(ffprobe: &std::path::Path, path: &str) -> Option<f64> {
+fn probe_video_duration(ffprobe: &Path, path: &str) -> Option<f64> {
     let mut cmd = Command::new(ffprobe);
     apply_no_window(&mut cmd);
     cmd.args([
-        "-v", "error",
-        "-select_streams", "v:0",
-        "-show_entries", "stream=duration",
-        "-of", "csv=p=0",
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=duration:format=duration",
+        "-of",
+        "json",
+        "-i",
         path,
     ]);
-    if let Ok(out) = cmd.stdout(Stdio::piped()).stderr(Stdio::null()).output() {
-        if out.status.success() {
-            if let Ok(d) = String::from_utf8_lossy(&out.stdout).trim().parse::<f64>() {
-                if d.is_finite() && d > 0.0 {
-                    return Some(d);
-                }
-            }
-        }
+    let out = output_bound(&mut cmd).ok()?;
+    if !out.status.success() {
+        return None;
     }
-    None
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let stream_dur = parse_ffprobe_time(
+        json.get("streams")
+            .and_then(|s| s.get(0))
+            .and_then(|s| s.get("duration")),
+    )
+    .filter(|d| *d > 0.0);
+    stream_dur.or_else(|| {
+        parse_ffprobe_time(json.get("format").and_then(|f| f.get("duration"))).filter(|d| *d > 0.0)
+    })
 }
 
-fn probe_audio_stream_count(ffprobe: &std::path::Path, path: &str) -> u32 {
+fn probe_video_dimensions(ffprobe: &Path, path: &str) -> Option<(u32, u32)> {
     let mut cmd = Command::new(ffprobe);
     apply_no_window(&mut cmd);
     cmd.args([
-        "-v", "error",
-        "-select_streams", "a",
-        "-show_entries", "stream=index",
-        "-of", "csv=p=0",
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=width,height",
+        "-of",
+        "csv=s=x:p=0",
+        "-i",
         path,
     ]);
-    match cmd.stdout(Stdio::piped()).stderr(Stdio::null()).output() {
+    let out = output_bound(&mut cmd).ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let (w, h) = text.trim().split_once('x')?;
+    let w = w.trim().parse::<u32>().ok()?;
+    let h = h.trim().parse::<u32>().ok()?;
+    (w >= 2 && h >= 2).then_some((w, h))
+}
+
+fn probe_audio_stream_count(ffprobe: &Path, path: &str) -> u32 {
+    let mut cmd = Command::new(ffprobe);
+    apply_no_window(&mut cmd);
+    cmd.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "a",
+        "-show_entries",
+        "stream=index",
+        "-of",
+        "csv=p=0",
+        "-i",
+        path,
+    ]);
+    match output_bound(&mut cmd) {
         Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
             .lines()
             .filter(|l| !l.trim().is_empty())
@@ -912,28 +1095,34 @@ pub async fn ensure_merged_range_preview(
         if !PathBuf::from(&seg.path).is_file() {
             return Err(format!("Clip file not found: {}", file_name_only(&seg.path)));
         }
+        if let (Some(s), Some(e)) = (seg.start_sec, seg.end_sec) {
+            validate_range_secs(s, e)?;
+        } else if seg.start_sec.is_some_and(|s| !s.is_finite() || s < 0.0)
+            || seg.end_sec.is_some_and(|e| !e.is_finite() || e <= 0.0)
+        {
+            return Err("Segment contains non-finite or negative timestamp".to_string());
+        }
     }
 
-    let preview_height = preview_height.unwrap_or(480).clamp(144, 2160);
+    let preview_height = clamp_even_height(preview_height, 480);
     let preview_crf = preview_crf.unwrap_or(30).clamp(0, 51);
 
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
-    "merged_range_v4".hash(&mut hasher);
+    let mut hash_parts = vec!["merged_range_v5".to_string()];
     for seg in &segments {
-        seg.path.hash(&mut hasher);
-        seg.start_sec.map(|s| (s * 1000.0).round() as u64).hash(&mut hasher);
-        seg.end_sec.map(|s| (s * 1000.0).round() as u64).hash(&mut hasher);
+        let (len, mtime) = file_meta_stamp(Path::new(&seg.path));
+        hash_parts.push(format!(
+            "{}:{len}:{mtime}:{:?}:{:?}",
+            seg.path,
+            seg.start_sec.map(|s| (s * 1000.0).round() as u64),
+            seg.end_sec.map(|e| (e * 1000.0).round() as u64),
+        ));
     }
-    audio_stream_index.hash(&mut hasher);
-    preview_height.hash(&mut hasher);
-    preview_crf.hash(&mut hasher);
-    let hash = hasher.finish();
+    hash_parts.push(format!("{audio_stream_index:?}:{preview_height}:{preview_crf}"));
+    let hash = stable_hash_hex(&hash_parts);
 
     let cache_dir = preview_cache_dir(&app)?;
-    let preview_path = cache_dir.join(format!("m_{hash:016x}.mp4"));
-    let preview_tmp_path = cache_dir.join(format!("m_{hash:016x}.tmp.mp4"));
+    let preview_path = cache_dir.join(format!("m_{hash}.mp4"));
+    let preview_tmp_path = cache_dir.join(format!("m_{hash}.tmp.mp4"));
 
     let lock_key = preview_path.to_string_lossy().to_string();
     let clip_lock = {
@@ -949,6 +1138,7 @@ pub async fn ensure_merged_range_preview(
         return Ok(hit);
     }
 
+    let encode_threads = transcode_slots.threads_per_encode;
     let _slot = transcode_slots
         .semaphore
         .acquire()
@@ -972,7 +1162,6 @@ pub async fn ensure_merged_range_preview(
     emit_preview_progress(&app, p_key.as_deref(), 2.0, "Checking segments…");
 
     let ffmpeg_output = tokio::task::spawn_blocking(move || {
-        use std::collections::HashMap;
         let mut audio_counts: HashMap<String, u32> = HashMap::new();
         let mut video_durations: HashMap<String, Option<f64>> = HashMap::new();
         for seg in &segs_clone {
@@ -985,6 +1174,11 @@ pub async fn ensure_merged_range_preview(
                     .or_insert_with(|| probe_video_duration(&ffprobe, &seg.path));
             }
         }
+        let first_dims = segs_clone
+            .first()
+            .and_then(|s| probe_video_dimensions(&ffprobe, &s.path));
+        let (target_w, target_h) = compute_even_canvas(first_dims, preview_height);
+
         let total_dur_sec: f64 = segs_clone
             .iter()
             .map(|seg| match (seg.start_sec, seg.end_sec) {
@@ -1001,7 +1195,16 @@ pub async fn ensure_merged_range_preview(
         apply_no_window(&mut cmd);
         #[cfg(not(windows))]
         cmd.process_group(0);
-        cmd.args(["-y", "-hide_banner", "-loglevel", "error"]);
+        cmd.args([
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-threads:v",
+            &encode_threads.to_string(),
+            "-filter_threads",
+            "1",
+        ]);
 
         let mut filter_parts: Vec<String> = Vec::with_capacity(segs_clone.len() * 2 + 1);
         let mut concat_inputs = String::new();
@@ -1012,43 +1215,34 @@ pub async fn ensure_merged_range_preview(
                 _ => None,
             };
 
-            if let Some((start, _)) = ranged {
-                let coarse = (start - 2.0).max(0.0);
-                if coarse > 0.0 {
-                    cmd.args(["-ss", &format!("{coarse:.3}")]);
+            if let Some((start, end)) = ranged {
+                let seek_origin = probe_seek_origin_cached(&ffprobe, &seg.path);
+                let seek_start = (start + seek_origin).max(0.0);
+                let dur = (end - start).max(0.05);
+                if seek_start > 0.0 {
+                    cmd.args(["-ss", &format!("{seek_start:.6}")]);
                 }
+                cmd.args(["-t", &format!("{dur:.6}")]);
             }
             cmd.args(["-i", &seg.path]);
 
-            let v_chain = if let Some((start, end)) = ranged {
-                let coarse = (start - 2.0).max(0.0);
-                let fine = (start - coarse).max(0.0);
-                let dur = (end - start).max(0.05);
-                format!(
-                    "[{idx}:v:0]trim=start={fine:.6}:duration={dur:.6},setpts=PTS-STARTPTS,scale=-2:'min({preview_height},ih)':flags=fast_bilinear,setsar=1,format=yuv420p[v{idx}]"
-                )
-            } else {
-                format!(
-                    "[{idx}:v:0]setpts=PTS-STARTPTS,scale=-2:'min({preview_height},ih)':flags=fast_bilinear,setsar=1,format=yuv420p[v{idx}]"
-                )
-            };
+            // Uniform even canvas via scale+pad prevents concat crashes on mixed aspect ratios & odd dims.
+            let v_chain = format!(
+                "[{idx}:v:0]setpts=PTS-STARTPTS,scale={target_w}:{target_h}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p[v{idx}]"
+            );
             filter_parts.push(v_chain);
             concat_inputs.push_str(&format!("[v{idx}]"));
 
             if any_has_audio {
                 let count = *audio_counts.get(&seg.path).unwrap_or(&0);
+                let seg_dur = ranged
+                    .map(|(s, e)| (e - s).max(0.05))
+                    .or_else(|| video_durations.get(&seg.path).and_then(|d| *d));
                 let a_chain = if count > 0 {
                     let a_idx = if requested_audio < count { requested_audio } else { 0 };
-                    if let Some((start, end)) = ranged {
-                        let coarse = (start - 2.0).max(0.0);
-                        let fine = (start - coarse).max(0.0);
-                        let dur = (end - start).max(0.05);
+                    if let Some(dur) = seg_dur {
                         format!(
-                            "[{idx}:a:{a_idx}]atrim=start={fine:.6}:duration={dur:.6},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
-                        )
-                    } else if let Some(v_dur) = video_durations.get(&seg.path).and_then(|d| *d) {
-                        format!(
-                            "[{idx}:a:{a_idx}]apad,atrim=duration={v_dur:.6},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]"
+                            "[{idx}:a:{a_idx}]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration={dur:.6}[a{idx}]"
                         )
                     } else {
                         format!(
@@ -1056,10 +1250,7 @@ pub async fn ensure_merged_range_preview(
                         )
                     }
                 } else {
-                    let dur = ranged
-                        .map(|(s, e)| (e - s).max(0.05))
-                        .or_else(|| video_durations.get(&seg.path).and_then(|d| *d))
-                        .unwrap_or(0.1);
+                    let dur = seg_dur.unwrap_or(0.1);
                     format!("anullsrc=r=48000:cl=stereo,atrim=duration={dur:.6},asetpts=PTS-STARTPTS[a{idx}]")
                 };
                 filter_parts.push(a_chain);
@@ -1083,14 +1274,24 @@ pub async fn ensure_merged_range_preview(
             cmd.arg("-an");
         }
         cmd.args([
-            "-dn", "-sn",
-            "-map_chapters", "-1",
-            "-c:v", "libx264",
-            "-preset", "ultrafast",
-            "-crf", &preview_crf.to_string(),
-            "-g", "12",
-            "-pix_fmt", "yuv420p",
-            "-movflags", "+faststart",
+            "-dn",
+            "-sn",
+            "-map_chapters",
+            "-1",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-threads",
+            &encode_threads.to_string(),
+            "-crf",
+            &preview_crf.to_string(),
+            "-g",
+            "12",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
             out_str,
         ]);
 
@@ -1136,4 +1337,64 @@ pub async fn ensure_merged_range_preview(
 
     prune_in_background(&app);
     Ok(preview_path.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn browser_playability_rejects_10bit_h264_and_422_444() {
+        assert!(is_browser_playable_stream("h264", Some("yuv420p"), Some("High")));
+        assert!(is_browser_playable_stream("h264", Some("yuvj420p"), Some("Main")));
+        assert!(!is_browser_playable_stream("h264", Some("yuv420p10le"), Some("High 10")));
+        assert!(!is_browser_playable_stream("h264", Some("yuv422p"), Some("High 4:2:2")));
+        assert!(!is_browser_playable_stream("h264", Some("yuv444p"), Some("High 4:4:4 Predictive")));
+        assert!(is_browser_playable_stream("hevc", Some("yuv420p10le"), Some("Main 10")));
+        assert!(!is_browser_playable_stream("hevc", Some("yuv444p10le"), Some("Rext")));
+        assert!(!is_browser_playable_stream("prores", Some("yuv422p10le"), None));
+    }
+
+    #[test]
+    fn parse_video_codec_info_skips_attached_cover_art() {
+        let json = serde_json::json!({
+            "streams": [
+                { "codec_type": "video", "codec_name": "mjpeg", "pix_fmt": "yuvj420p", "disposition": { "attached_pic": 1 } },
+                { "codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p10le", "profile": "High 10", "disposition": { "attached_pic": 0 } }
+            ]
+        });
+        let info = parse_video_codec_info(&json);
+        assert!(!info.hevc);
+        assert!(!info.browser_playable);
+    }
+
+    #[test]
+    fn canvas_and_scale_always_produce_even_dimensions() {
+        assert_eq!(even_scale_filter(480), "scale=-2:'max(2,trunc(min(480,ih)/2)*2)'");
+        let (w1, h1) = compute_even_canvas(Some((359, 359)), 480);
+        assert_eq!(w1 % 2, 0);
+        assert_eq!(h1 % 2, 0);
+        assert!(w1 >= 2 && h1 >= 2);
+        let (w2, h2) = compute_even_canvas(Some((1920, 1080)), 481);
+        assert_eq!((w2, h2), (854, 480));
+    }
+
+    #[test]
+    fn concat_list_rejects_control_chars_and_escapes_quotes() {
+        assert!(format_concat_list(&["/tmp/a.mp4\nfile '/etc/passwd'".to_string()]).is_err());
+        assert!(format_concat_list(&["/tmp/a.mp4\r".to_string()]).is_err());
+        assert!(format_concat_list(&["/tmp/a\0b.mp4".to_string()]).is_err());
+
+        let list = format_concat_list(&["/tmp/O'Brien's Clip.mp4".to_string()]).unwrap();
+        assert_eq!(list, "file '/tmp/O'\\''Brien'\\''s Clip.mp4'\n");
+    }
+
+    #[test]
+    fn validate_range_rejects_infinity_nan_and_inverted_bounds() {
+        assert!(validate_range_secs(0.0, f64::INFINITY).is_err());
+        assert!(validate_range_secs(f64::NAN, 2.0).is_err());
+        assert!(validate_range_secs(-0.1, 2.0).is_err());
+        assert!(validate_range_secs(3.0, 3.0).is_err());
+        assert!(validate_range_secs(1.0, 2.5).is_ok());
+    }
 }

@@ -2,12 +2,38 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+fn percent_decode_uri_path(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(decoded) = u8::from_str_radix(hex, 16) {
+                    out.push(decoded);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn clean_input_path(file_path: &str) -> String {
     let trimmed = file_path.trim().trim_matches('"').trim();
     let without_uri = if let Some(rest) = trimmed.strip_prefix("file://localhost/") {
-        format!("/{rest}")
+        format!("/{}", percent_decode_uri_path(rest))
     } else if let Some(rest) = trimmed.strip_prefix("file:///") {
-        format!("/{rest}")
+        format!("/{}", percent_decode_uri_path(rest))
+    } else if let Some(rest) = trimmed.strip_prefix("file://") {
+        let decoded = percent_decode_uri_path(rest);
+        if cfg!(windows) {
+            return format!(r"\\{}", decoded.replace('/', "\\"));
+        }
+        return format!("//{decoded}");
     } else {
         return trimmed.to_string();
     };
@@ -91,20 +117,33 @@ fn reveal_platform(path: &Path, is_dir: bool) -> Result<(), String> {
     if !is_dir {
         cmd.arg("-R");
     }
-    cmd.arg(path)
-        .spawn()
+    let status = cmd
+        .arg("--")
+        .arg(path)
+        .status()
         .map_err(|e| format!("Failed to open Finder: {e}"))?;
+    if !status.success() {
+        return Err(format!("Finder exited with status {status}"));
+    }
+    Ok(())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn spawn_xdg_open_detached(target: &Path) -> Result<(), String> {
+    let mut child = Command::new("xdg-open")
+        .arg(target)
+        .spawn()
+        .map_err(|e| format!("Failed to open file manager: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
     Ok(())
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn reveal_platform(path: &Path, is_dir: bool) -> Result<(), String> {
     if is_dir {
-        Command::new("xdg-open")
-            .arg(path)
-            .spawn()
-            .map_err(|e| format!("Failed to open file manager: {e}"))?;
-        return Ok(());
+        return spawn_xdg_open_detached(path);
     }
 
     let uri = path_to_file_uri(path);
@@ -128,11 +167,7 @@ fn reveal_platform(path: &Path, is_dir: bool) -> Result<(), String> {
     }
 
     let parent = path.parent().unwrap_or(path);
-    Command::new("xdg-open")
-        .arg(parent)
-        .spawn()
-        .map_err(|e| format!("Failed to open file manager: {e}"))?;
-    Ok(())
+    spawn_xdg_open_detached(parent)
 }
 
 #[cfg(not(any(target_os = "windows", unix)))]
@@ -191,6 +226,24 @@ mod tests {
             path_to_file_uri(Path::new("/home/mark/[VCB-Studio] Episode 01 (★).mkv")),
             "file:///home/mark/%5BVCB-Studio%5D%20Episode%2001%20%28%E2%98%85%29.mkv"
         );
+    }
+
+    #[test]
+    fn clean_input_path_decodes_percent_escapes_and_handles_unc_uris() {
+        assert_eq!(
+            clean_input_path("file:///Users/fir4s/My%20Videos/%5BSub%5D%20Ep+01%20(%E2%98%85).mkv"),
+            "/Users/fir4s/My Videos/[Sub] Ep+01 (★).mkv"
+        );
+        assert_eq!(
+            clean_input_path("file:///C%3A/My%20Clips/100%25.mp4"),
+            "C:/My Clips/100%.mp4"
+        );
+        let unc = clean_input_path("file://nas/media/My%20Clip.mp4");
+        if cfg!(windows) {
+            assert_eq!(unc, r"\\nas\media\My Clip.mp4");
+        } else {
+            assert_eq!(unc, "//nas/media/My Clip.mp4");
+        }
     }
 
     #[test]

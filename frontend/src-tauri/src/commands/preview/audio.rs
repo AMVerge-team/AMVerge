@@ -35,6 +35,7 @@ pub(crate) fn normalize_language_label(raw: &str) -> String {
         "ces" | "cze" | "cs" => "Czech".to_string(),
         "ron" | "rum" | "ro" => "Romanian".to_string(),
         "hun" | "hu" => "Hungarian".to_string(),
+        "und" | "unknown" | "none" => "Unknown".to_string(),
         _ => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
@@ -44,6 +45,18 @@ pub(crate) fn normalize_language_label(raw: &str) -> String {
             }
         }
     }
+}
+
+fn find_tag_ci<'a>(
+    tags: Option<&'a serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> &'a str {
+    tags.and_then(|map| {
+        map.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .and_then(|(_, v)| v.as_str())
+    })
+    .unwrap_or("")
 }
 
 #[tauri::command]
@@ -66,6 +79,7 @@ pub async fn get_audio_streams(app: AppHandle, video_path: String) -> Result<Vec
             "stream=index:stream_tags=language,title",
             "-of",
             "json",
+            "-i",
             &video_path,
         ]);
         output_bound(&mut cmd)
@@ -95,16 +109,8 @@ pub async fn get_audio_streams(app: AppHandle, video_path: String) -> Result<Vec
     let mut out: Vec<PreviewAudioStream> = Vec::with_capacity(streams.len());
     for (audio_order_index, stream) in streams.into_iter().enumerate() {
         let tags = stream.get("tags").and_then(|v| v.as_object());
-        let language_raw = tags
-            .and_then(|t| t.get("language"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let title = tags
-            .and_then(|t| t.get("title"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
+        let language_raw = find_tag_ci(tags, "language");
+        let title = find_tag_ci(tags, "title").trim().to_string();
 
         let language = normalize_language_label(language_raw);
         // no trailing track number; the title already tells same-language tracks apart
@@ -141,7 +147,14 @@ pub async fn probe_export_source_streams(
         let mut cmd = Command::new(&ffprobe);
         apply_no_window(&mut cmd);
         cmd.args([
-            "-v", "error", "-show_entries", "stream=codec_name,codec_type", "-of", "json", &video_path,
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name,codec_type:stream_disposition=attached_pic",
+            "-of",
+            "json",
+            "-i",
+            &video_path,
         ]);
         output_bound(&mut cmd)
             .map_err(|e| format!("Failed to run ffprobe ({}): {e}", ffprobe.display()))
@@ -160,13 +173,29 @@ pub async fn probe_export_source_streams(
 
     let parsed: serde_json::Value = serde_json::from_slice(&ffprobe_output.stdout)
         .map_err(|e| format!("Failed to parse ffprobe json: {e}"))?;
-    let streams = parsed.get("streams").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    Ok(parse_export_source_streams(&parsed))
+}
+
+fn parse_export_source_streams(parsed: &serde_json::Value) -> ExportSourceStreams {
+    let streams = parsed
+        .get("streams")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
     let mut video_codec = None;
     let mut audio_codecs = Vec::new();
     for stream in streams {
-        let codec = stream.get("codec_name").and_then(|v| v.as_str()).map(str::to_ascii_lowercase);
+        let codec = stream
+            .get("codec_name")
+            .and_then(|v| v.as_str())
+            .map(str::to_ascii_lowercase);
+        let is_attached_pic = stream
+            .get("disposition")
+            .and_then(|d| d.get("attached_pic"))
+            .and_then(|v| v.as_i64())
+            == Some(1);
         match stream.get("codec_type").and_then(|v| v.as_str()) {
-            Some("video") if video_codec.is_none() => video_codec = codec,
+            Some("video") if !is_attached_pic && video_codec.is_none() => video_codec = codec,
             Some("audio") => {
                 if let Some(codec) = codec {
                     audio_codecs.push(codec);
@@ -175,5 +204,39 @@ pub async fn probe_export_source_streams(
             _ => {}
         }
     }
-    Ok(ExportSourceStreams { video_codec, audio_codecs })
+    ExportSourceStreams {
+        video_codec,
+        audio_codecs,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_und_and_reads_tags_case_insensitively() {
+        assert_eq!(normalize_language_label("und"), "Unknown");
+        assert_eq!(normalize_language_label("UND"), "Unknown");
+        assert_eq!(normalize_language_label("jpn"), "Japanese");
+
+        let val = serde_json::json!({ "LANGUAGE": "eng", "Title": "Commentary" });
+        let map = val.as_object();
+        assert_eq!(find_tag_ci(map, "language"), "eng");
+        assert_eq!(find_tag_ci(map, "title"), "Commentary");
+    }
+
+    #[test]
+    fn skips_attached_pic_cover_art_when_picking_video_codec() {
+        let parsed = serde_json::json!({
+            "streams": [
+                { "codec_type": "video", "codec_name": "mjpeg", "disposition": { "attached_pic": 1 } },
+                { "codec_type": "video", "codec_name": "hevc", "disposition": { "attached_pic": 0 } },
+                { "codec_type": "audio", "codec_name": "aac" }
+            ]
+        });
+        let result = parse_export_source_streams(&parsed);
+        assert_eq!(result.video_codec.as_deref(), Some("hevc"));
+        assert_eq!(result.audio_codecs, vec!["aac"]);
+    }
 }

@@ -405,6 +405,18 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
     [processQueue]
   );
 
+  // clear_preview_cache deletes preview_webp_cache on disk; drop memoized paths so tiles regenerate
+  useEffect(
+    () =>
+      useScenePreviewStore.subscribe((state, prev) => {
+        if (state.cacheGeneration !== prev.cacheGeneration) {
+          epochRef.current += 1;
+          cacheRef.current.clear();
+        }
+      }),
+    []
+  );
+
   // paints each scene as its encode finishes; only in-flight work is accepted, so stale episode events drop
   useEffect(() => {
     let unlisten: (() => void) | undefined;

@@ -1,9 +1,9 @@
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use tauri::AppHandle;
 
 use crate::utils::ffmpeg::resolve_bundled_tool;
-use crate::utils::process::apply_no_window;
+use crate::utils::process::{apply_no_window, output_bound};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,32 +15,51 @@ pub struct SkipRange {
     pub source: String, // "chapter"
 }
 
+fn is_indexed_prefix(collapsed: &str, prefix: &str) -> bool {
+    let Some(rest) = collapsed.strip_prefix(prefix) else {
+        return false;
+    };
+    if rest.is_empty() {
+        return true;
+    }
+    if let Some(after_space) = rest.strip_prefix(' ') {
+        return after_space
+            .split_whitespace()
+            .next()
+            .is_some_and(|tok| {
+                tok.chars().all(|c| c.is_ascii_digit())
+                    || matches!(tok, "i" | "ii" | "iii" | "iv" | "v" | "a" | "b" | "ver" | "version" | "theme" | "song" | "credits")
+            });
+    }
+    rest.chars().all(|c| c.is_ascii_digit())
+}
+
 fn classify_chapter_title(raw: &str) -> Option<&'static str> {
     let cleaned = raw
         .trim()
         .to_lowercase()
-        .replace(['_', '-', ':', '.', '(', ')', '[', ']'], " ");
+        .replace(['_', '-', ':', '.', '(', ')', '[', ']', '/'], " ");
     let collapsed: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
         return None;
     }
 
-    // exact or numbered matches for OP / Opening / Intro
+    // exact or numbered matches for OP / Opening / Intro (avoids story titles like "Opening Scene")
     if matches!(
         collapsed.as_str(),
-        "op" | "opening" | "opening theme" | "opening song" | "intro" | "opening credits"
-    ) || collapsed.starts_with("op ")
-        || collapsed.starts_with("opening ")
+        "op" | "opening" | "op opening" | "opening op" | "opening theme" | "opening song" | "intro" | "opening credits"
+    ) || is_indexed_prefix(&collapsed, "op")
+        || is_indexed_prefix(&collapsed, "opening")
     {
         return Some("op");
     }
 
-    // exact or numbered matches for ED / Ending / Outro / Credits
+    // exact or numbered matches for ED / Ending / Outro / Credits (avoids "Ending Scene")
     if matches!(
         collapsed.as_str(),
-        "ed" | "ending" | "ending theme" | "ending song" | "outro" | "credits" | "end credits" | "closing"
-    ) || collapsed.starts_with("ed ")
-        || collapsed.starts_with("ending ")
+        "ed" | "ending" | "ed ending" | "ending ed" | "ending theme" | "ending song" | "outro" | "credits" | "end credits" | "closing"
+    ) || is_indexed_prefix(&collapsed, "ed")
+        || is_indexed_prefix(&collapsed, "ending")
     {
         return Some("ed");
     }
@@ -50,7 +69,8 @@ fn classify_chapter_title(raw: &str) -> Option<&'static str> {
         collapsed.as_str(),
         "pv" | "preview" | "next episode" | "next time" | "recap" | "teaser"
     ) || collapsed.starts_with("next episode ")
-        || collapsed.starts_with("preview ")
+        || is_indexed_prefix(&collapsed, "preview")
+        || is_indexed_prefix(&collapsed, "pv")
     {
         return Some("preview");
     }
@@ -77,11 +97,9 @@ pub async fn detect_skip_ranges(
             "-v", "error",
             "-show_chapters",
             "-of", "json",
-            &path_clone,
+            "-i", &path_clone,
         ]);
-        cmd.stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .output()
+        output_bound(&mut cmd)
             .map_err(|e| format!("Failed to run ffprobe: {e}"))
     })
     .await
@@ -147,4 +165,22 @@ pub async fn detect_skip_ranges(
     }
 
     Ok(ranges)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_chapter_title;
+
+    #[test]
+    fn classifies_op_ed_variants_without_matching_story_scenes() {
+        assert_eq!(classify_chapter_title("OP"), Some("op"));
+        assert_eq!(classify_chapter_title("OP1"), Some("op"));
+        assert_eq!(classify_chapter_title("OP/Opening"), Some("op"));
+        assert_eq!(classify_chapter_title("Opening Theme"), Some("op"));
+        assert_eq!(classify_chapter_title("ED2"), Some("ed"));
+        assert_eq!(classify_chapter_title("Ending Credits"), Some("ed"));
+        assert_eq!(classify_chapter_title("PV1"), Some("preview"));
+        assert_eq!(classify_chapter_title("Opening Scene"), None);
+        assert_eq!(classify_chapter_title("Ending Battle"), None);
+    }
 }
