@@ -117,6 +117,7 @@ type UseWebpPreviewArgs = {
       job: Omit<SceneWebpJob, "sceneId">;
     } | null
   ) => void;
+  downgradeWebpDemand?: (clipId: string) => void;
 };
 
 /** the animated-webp encode job for a clip, or null if it has no source */
@@ -143,6 +144,7 @@ export function useWebpPreview({
   episodeId,
   previewWebpPath,
   reportWebpDemand,
+  downgradeWebpDemand,
 }: UseWebpPreviewArgs) {
   const webpSourcePath = clip.originalPath || clip.src;
   const { start: webpStart, end: webpEnd } = clampWebpEnd(clip.startSec, clip.endSec);
@@ -193,24 +195,13 @@ export function useWebpPreview({
       },
     });
 
-    // unmounting drops to background priority instead of withdrawing, so the total doesn't shrink on scroll
+    // unmounting drops an existing pending demand to background priority without re-enqueuing closed/resolved clips
     return () => {
-      reportWebpDemand(clip.id, {
-        isVisible: false,
-        order: index,
-        priority: false,
-        job: {
-          sourcePath: webpSourcePath,
-          start: webpStart,
-          end: webpEnd,
-          fps: webpFps,
-          kind: "animated",
-          episodeCacheId: episodeId ?? null,
-        },
-      });
+      downgradeWebpDemand?.(clip.id);
     };
   }, [
     clip.id,
+    downgradeWebpDemand,
     index,
     isHovered,
     isVideoMode,

@@ -46,6 +46,8 @@ export default function ScenepacksPage() {
 
   const prevClipsRef = useRef<ClipItem[] | null>(null);
   const prevVideoPathRef = useRef<string | null>(null);
+  const prevImportTokenRef = useRef<string | null>(null);
+  const openedEpisodeAtMountRef = useRef<string | null>(null);
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -53,40 +55,86 @@ export default function ScenepacksPage() {
       const s = useAppStateStore.getState();
       prevClipsRef.current = s.clips;
       prevVideoPathRef.current = s.importedVideoPath;
+      prevImportTokenRef.current = s.importToken;
+      openedEpisodeAtMountRef.current = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
       mountedRef.current = true;
     }
 
     return () => {
-      const s = useAppStateStore.getState();
-      s.setClips(prevClipsRef.current ?? []);
-      s.setImportedVideoPath(prevVideoPathRef.current);
-      s.setImportToken(Date.now().toString());
-      s.setFocusedClip(null);
-      // restore the opened episode's saved selection when returning to home
-      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
-      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
-      const saved = openedEpisodeId ? s.selectedClipsByEpisode[openedEpisodeId] : undefined;
-      if (openedEp && saved && saved.length > 0) {
-        const validIds = new Set(openedEp.clips.map((c) => c.id));
-        useAppStateStore.setState({
-          selectedClips: new Set(saved.filter((id) => validIds.has(id))),
-        });
-      } else {
-        useAppStateStore.setState({ selectedClips: new Set() });
+      const releaseOwner = () => {
+        if (useAppStateStore.getState().clipsOwnerPage === "scenepacks") {
+          useAppStateStore.getState().setClipsOwnerPage("home");
+        }
+      };
+      // jumping to a library episode via "show in episode" owns the home grid
+      if (useUIStateStore.getState().pendingEpisodeJump) {
+        releaseOwner();
+        return;
       }
+      const s = useAppStateStore.getState();
+      // an active/live import (e.g. drag-drop or command palette) owns the home grid
+      if (s.activeOperation === "import" || s.liveImportEpisodeIds.length > 0) {
+        releaseOwner();
+        return;
+      }
+
+      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
+      // another episode was opened while leaving this page (e.g. command palette) — don't clobber it;
+      // if episode storage was cleared (openedEpisodeId === null), fall through so foreign pack clips are cleared
+      if (openedEpisodeId !== null && openedEpisodeId !== openedEpisodeAtMountRef.current) {
+        releaseOwner();
+        return;
+      }
+
+      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
+      const nextClips = openedEp
+        ? openedEp.clips
+        : openedEpisodeAtMountRef.current === null
+          ? (prevClipsRef.current ?? [])
+          : [];
+      const nextVideoPath = openedEp
+        ? openedEp.videoPath
+        : openedEpisodeAtMountRef.current === null
+          ? prevVideoPathRef.current
+          : null;
+      const nextImportToken = openedEp
+        ? `${openedEp.id}:${openedEp.importedAt ?? 0}`
+        : openedEpisodeAtMountRef.current === null
+          ? (prevImportTokenRef.current || Date.now().toString())
+          : Date.now().toString();
+      // restore the opened episode's saved selection when returning to home
+      const saved = openedEpisodeId ? s.selectedClipsByEpisode[openedEpisodeId] : undefined;
+      const validIds = openedEp ? new Set(openedEp.clips.map((c) => c.id)) : null;
+      const nextSelected =
+        openedEp && saved && saved.length > 0 && validIds
+          ? new Set(saved.filter((id) => validIds.has(id)))
+          : new Set<string>();
+
+      useAppStateStore.setState({
+        clips: nextClips,
+        importedVideoPath: nextVideoPath,
+        importToken: nextImportToken,
+        clipsOwnerPage: "home",
+        focusedClip: null,
+        focusedClipId: null,
+        selectedClips: nextSelected,
+      });
     };
   }, []);
 
   useEffect(() => {
-    const store = useAppStateStore.getState();
     const sp = useScenepacksStore.getState().scenepacks.find((s) => s.id === openedScenepackId);
-    store.setClips(sp ? sp.clips.map((c, i) => scenepackClipToClipItem(sp.id, c, i)) : []);
-    store.setImportedVideoPath(null);
-    store.setImportToken(Date.now().toString());
-    // a new pack starts with a clean selection
-    store.setSelectedClips(new Set());
-    store.setFocusedClip(null);
-    store.setFocusedClipId(null);
+    // claim shared clip store atomically so Home never paints or queues pack clips across page switches
+    useAppStateStore.setState({
+      clipsOwnerPage: "scenepacks",
+      clips: sp ? sp.clips.map((c, i) => scenepackClipToClipItem(sp.id, c, i)) : [],
+      importedVideoPath: null,
+      importToken: Date.now().toString(),
+      // a new pack starts with a clean selection
+      selectedClips: new Set(),
+      focusedClip: null,
+      focusedClipId: null,
+    });
   }, [openedScenepackId]);
 
   // clips still being cut into this pack, drawn from their episode copy until the cli produces their file
@@ -108,7 +156,7 @@ export default function ScenepacksPage() {
     const clips = openedScenepack.clips.map((c, i) =>
       scenepackClipToClipItem(openedScenepack.id, c, i)
     );
-    useAppStateStore.getState().setClips([...clips, ...pendingClips]);
+    useAppStateStore.setState({ clipsOwnerPage: "scenepacks", clips: [...clips, ...pendingClips] });
   }, [openedScenepack, pendingClips]);
 
   const isPackEmpty = Boolean(openedScenepack && openedScenepack.clips.length === 0 && pendingClips.length === 0);

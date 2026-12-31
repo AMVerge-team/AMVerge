@@ -49,14 +49,24 @@ type BatchPlan = {
 
 const MAX_WEBP_CACHE_ENTRIES = 3000;
 
+type CachedWebp = {
+  path: string;
+  sig: string;
+};
+
+function jobSignature(job: { sourcePath: string; start: number; end: number; fps?: number }): string {
+  return `${job.sourcePath}|${job.start}|${job.end}|${job.fps ?? ""}`;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}) {
-  const cacheRef = useRef<Map<string, string>>(new Map());
+  const cacheRef = useRef<Map<string, CachedWebp>>(new Map());
   const demandRef = useRef<Map<string, QueueDemand>>(new Map());
   const inFlightRef = useRef<Set<string>>(new Set());
+  const inFlightSigRef = useRef<Map<string, string>>(new Map());
   const seqRef = useRef(0);
   const processingRef = useRef(false);
   const epochRef = useRef(0);
@@ -65,6 +75,7 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   const pendingLoadRef = useRef<Set<string>>(new Set());
   const loadTotalRef = useRef(0);
   const loadDoneRef = useRef(0);
+  const ownerRef = useRef<symbol>(Symbol("webpQueue"));
 
   // once per frame at most: app reads this counter, and scrolling a webp episode moves it for every tile
   const publishFrameRef = useRef<number | null>(null);
@@ -72,9 +83,32 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
     if (publishFrameRef.current !== null) return;
     publishFrameRef.current = requestAnimationFrame(() => {
       publishFrameRef.current = null;
-      useWebpLoadingStore.getState().setProgress(loadTotalRef.current, loadDoneRef.current);
+      useWebpLoadingStore.getState().setProgress(loadTotalRef.current, loadDoneRef.current, ownerRef.current);
     });
   }, []);
+
+  const clearLocalLoadProgress = useCallback(() => {
+    // a frame queued before stopping/resetting would republish stale counts over another page's store
+    if (publishFrameRef.current !== null) {
+      cancelAnimationFrame(publishFrameRef.current);
+      publishFrameRef.current = null;
+    }
+    pendingLoadRef.current.clear();
+    loadTotalRef.current = 0;
+    loadDoneRef.current = 0;
+  }, []);
+
+  const stopWebpQueue = useCallback(() => {
+    // stops this queue instance locally and clears only its own progress (never wiping another page's stores)
+    epochRef.current += 1;
+    demandRef.current.clear();
+    inFlightRef.current.clear();
+    inFlightSigRef.current.clear();
+    clearLocalLoadProgress();
+    useWebpLoadingStore.getState().clearProgressIfOwner(ownerRef.current);
+  }, [clearLocalLoadProgress]);
+
+  useEffect(() => () => stopWebpQueue(), [stopWebpQueue]);
 
   const markLoading = useCallback((demandKey: string) => {
     if (pendingLoadRef.current.has(demandKey)) return;
@@ -100,25 +134,18 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   }, [publishLoadProgress]);
 
   const resetLoadProgress = useCallback(() => {
-    // a frame queued before the reset would republish the old counts over it
-    if (publishFrameRef.current !== null) {
-      cancelAnimationFrame(publishFrameRef.current);
-      publishFrameRef.current = null;
-    }
-    pendingLoadRef.current.clear();
-    loadTotalRef.current = 0;
-    loadDoneRef.current = 0;
+    clearLocalLoadProgress();
     useWebpLoadingStore.getState().reset();
-  }, []);
+  }, [clearLocalLoadProgress]);
 
-  const rememberWebp = useCallback((key: string, path: string) => {
+  const rememberWebp = useCallback((key: string, path: string, sig: string) => {
     const cache = cacheRef.current;
     if (cache.has(key)) cache.delete(key);
     else if (cache.size >= MAX_WEBP_CACHE_ENTRIES) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);
     }
-    cache.set(key, path);
+    cache.set(key, { path, sig });
   }, []);
 
   const publishResult = useCallback((demandKey: string, path: string) => {
@@ -137,7 +164,8 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   const hasVisiblePending = useCallback((): boolean => {
     for (const [demandKey, demand] of demandRef.current) {
       if (!demand.isVisible) continue;
-      if (cacheRef.current.has(demandKey)) continue;
+      const cached = cacheRef.current.get(demandKey);
+      if (cached && cached.sig === jobSignature(demand.job)) continue;
       if (inFlightRef.current.has(demandKey)) continue;
       return true;
     }
@@ -147,7 +175,8 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   const pickNextBatch = useCallback((): BatchPlan => {
     const candidates: QueueDemand[] = [];
     for (const [demandKey, demand] of demandRef.current) {
-      if (cacheRef.current.has(demandKey)) continue;
+      const cached = cacheRef.current.get(demandKey);
+      if (cached && cached.sig === jobSignature(demand.job)) continue;
       if (inFlightRef.current.has(demandKey)) continue;
       candidates.push(demand);
     }
@@ -194,8 +223,12 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
         });
 
         const epoch = epochRef.current;
+        const sentSigs = new Map<string, string>();
         for (const demand of batch) {
+          const sig = jobSignature(demand.job);
+          sentSigs.set(demand.demandKey, sig);
           inFlightRef.current.add(demand.demandKey);
+          inFlightSigRef.current.set(demand.demandKey, sig);
         }
 
         try {
@@ -203,32 +236,57 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
             jobs: batch.map((demand) => demand.job),
           });
 
-          // a batch from before an episode switch is cached but not published
+          // a batch from before an episode switch or hide is cached locally; only publish if this epoch
+          // is still active or the active queue explicitly re-demanded that exact clip/range after re-entry
           const fresh = epoch === epochRef.current;
           for (const item of result.items ?? []) {
             // item.sceneId echoes back the demand key we sent
-            if (item.path) {
-              rememberWebp(item.sceneId, item.path);
-              finishLoading(item.sceneId, true);
-              if (fresh) publishResult(item.sceneId, item.path);
+            const sentSig = sentSigs.get(item.sceneId);
+            if (item.path && sentSig) {
+              rememberWebp(item.sceneId, item.path, sentSig);
+              const currentDemand = demandRef.current.get(item.sceneId);
+              const reDemanded = Boolean(currentDemand && jobSignature(currentDemand.job) === sentSig);
+              if (fresh) {
+                finishLoading(item.sceneId, true);
+                if (!currentDemand || reDemanded) {
+                  demandRef.current.delete(item.sceneId);
+                  publishResult(item.sceneId, item.path);
+                }
+              } else if (reDemanded) {
+                finishLoading(item.sceneId, true);
+                demandRef.current.delete(item.sceneId);
+                publishResult(item.sceneId, item.path);
+              }
             }
             if (item.error) {
-              finishLoading(item.sceneId, false);
-              if (fresh) demandRef.current.delete(item.sceneId);
+              if (fresh) {
+                finishLoading(item.sceneId, false);
+                const currentDemand = demandRef.current.get(item.sceneId);
+                if (!currentDemand || !sentSig || jobSignature(currentDemand.job) === sentSig) {
+                  demandRef.current.delete(item.sceneId);
+                }
+              }
             }
           }
         } catch {
           if (epoch === epochRef.current) {
             for (const demand of batch) {
-              demandRef.current.delete(demand.demandKey);
+              const sentSig = sentSigs.get(demand.demandKey);
+              const currentDemand = demandRef.current.get(demand.demandKey);
+              if (!currentDemand || !sentSig || jobSignature(currentDemand.job) === sentSig) {
+                demandRef.current.delete(demand.demandKey);
+              }
+              finishLoading(demand.demandKey, false);
             }
           }
-          for (const demand of batch) {
-            finishLoading(demand.demandKey, false);
-          }
         } finally {
-          for (const demand of batch) {
-            inFlightRef.current.delete(demand.demandKey);
+          if (epoch === epochRef.current) {
+            for (const demand of batch) {
+              inFlightRef.current.delete(demand.demandKey);
+              if (inFlightSigRef.current.get(demand.demandKey) === sentSigs.get(demand.demandKey)) {
+                inFlightSigRef.current.delete(demand.demandKey);
+              }
+            }
           }
         }
 
@@ -258,11 +316,16 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
 
       const kind = normalizeWebpKind(demand.job.kind);
       const demandKey = makeDemandKey(clipId, kind);
+      const sig = jobSignature(demand.job);
 
-      if (cacheRef.current.has(demandKey)) {
-        const cachedPath = cacheRef.current.get(demandKey);
-        if (cachedPath) publishResult(demandKey, cachedPath);
+      const cached = cacheRef.current.get(demandKey);
+      if (cached && cached.sig === sig) {
+        demandRef.current.delete(demandKey);
+        publishResult(demandKey, cached.path);
         return;
+      }
+      if (cached && cached.sig !== sig) {
+        cacheRef.current.delete(demandKey);
       }
 
       // genuinely needs backend work, count it toward the loading bar
@@ -293,6 +356,18 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
     [finishLoading, markLoading, processQueue, publishResult]
   );
 
+  // lowers an already-queued tile to background priority on unmount/scroll-off without re-enqueuing closed or resolved clips
+  const downgradeWebpDemand = useCallback((clipId: string) => {
+    const demandKey = makeDemandKey(clipId, "animated");
+    const existing = demandRef.current.get(demandKey);
+    if (!existing || (!existing.isVisible && !existing.priority)) return;
+    demandRef.current.set(demandKey, {
+      ...existing,
+      isVisible: false,
+      priority: false,
+    });
+  }, []);
+
   const primeFromDiskCache = useCallback(async (jobs: WebpPrimeJob[]) => {
     const context = contextRef.current;
     // jobs need a cache id, their own (scenepacks) or the queue's (home)
@@ -302,13 +377,13 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
       return;
     }
 
-    // clips resolved this session republish from memory; only new clips hit the backend
+    // clips resolved this session republish from memory; only new or re-trimmed clips hit the backend
     const pending: WebpPrimeJob[] = [];
     const alreadyCached: Array<[string, string]> = [];
     for (const job of cacheableJobs) {
-      const cachedPath = cacheRef.current.get(makeDemandKey(job.clipId, "animated"));
-      if (cachedPath) {
-        alreadyCached.push([job.clipId, cachedPath]);
+      const cached = cacheRef.current.get(makeDemandKey(job.clipId, "animated"));
+      if (cached && cached.sig === jobSignature(job)) {
+        alreadyCached.push([job.clipId, cached.path]);
         continue;
       }
       pending.push(job);
@@ -329,8 +404,10 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
       customPath: context.customPath ?? null,
     });
 
+    const lookupSigs = new Map<string, string>();
     const lookupJobs = pending.map((job) => {
       const demandKey = makeDemandKey(job.clipId, "animated");
+      lookupSigs.set(demandKey, jobSignature(job));
       return buildDemandJob(
         demandKey,
         {
@@ -346,29 +423,38 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
       );
     });
 
+    const startEpoch = epochRef.current;
     const episodeAtStart = context.episodeCacheId;
     try {
       const result = await invoke<SceneWebpBatchResult>("lookup_scene_webp_cache_batch", {
         jobs: lookupJobs,
       });
 
-    // hits in request order, so the grid fills top first
+      if (epochRef.current !== startEpoch || contextRef.current.episodeCacheId !== episodeAtStart) {
+        return;
+      }
+
+      // hits in request order, so the grid fills top first
       const hits: Array<[string, string]> = [];
       for (const item of result.items ?? []) {
         const typed = item as SceneWebpBatchItem;
-        if (!typed.path) continue;
-        rememberWebp(typed.sceneId, typed.path);
+        const sig = lookupSigs.get(typed.sceneId);
+        if (!typed.path || !sig) continue;
+        rememberWebp(typed.sceneId, typed.path, sig);
         // already on disk: never needed an encode, so it leaves the queue and the loading count
-        demandRef.current.delete(typed.sceneId);
-        finishLoading(typed.sceneId, false);
-        const { clipId } = parseDemandKey(typed.sceneId);
-        hits.push([clipId, typed.path]);
+        const currentDemand = demandRef.current.get(typed.sceneId);
+        if (!currentDemand || jobSignature(currentDemand.job) === sig) {
+          demandRef.current.delete(typed.sceneId);
+          finishLoading(typed.sceneId, false);
+          const { clipId } = parseDemandKey(typed.sceneId);
+          hits.push([clipId, typed.path]);
+        }
       }
 
       const setMany = useScenePreviewStore.getState().setAnimatedMany;
       for (let i = 0; i < hits.length; i += PRIME_PUBLISH_CHUNK) {
-        // the user switched episodes mid-publish; the store is already cleared
-        if (contextRef.current.episodeCacheId !== episodeAtStart) break;
+        // the user switched episodes or scenepacks mid-publish; the store is already cleared
+        if (epochRef.current !== startEpoch || contextRef.current.episodeCacheId !== episodeAtStart) break;
         setMany(hits.slice(i, i + PRIME_PUBLISH_CHUNK));
         if (i + PRIME_PUBLISH_CHUNK < hits.length) {
           await nextFrame();
@@ -388,13 +474,11 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
   }, [finishLoading, rememberWebp]);
 
   const resetWebpQueue = useCallback(() => {
-    // drops pending work but keeps cacheref (keys are unique clip ids); the epoch bump fences in-flight batches
-    epochRef.current += 1;
-    demandRef.current.clear();
-    inFlightRef.current.clear();
+    // drops pending work but keeps cacheref (keys are unique clip ids with range signatures); epoch fences in-flight batches
+    stopWebpQueue();
     resetLoadProgress();
     useScenePreviewStore.getState().reset();
-  }, [resetLoadProgress]);
+  }, [resetLoadProgress, stopWebpQueue]);
 
   // resume picks up exactly the demands that piled up while paused
   useEffect(
@@ -424,14 +508,21 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
     void listen<{ sceneId: string; path: string }>("scene_webp_ready", (event) => {
       const { sceneId, path } = event.payload;
       if (!sceneId || !path) return;
-      if (!inFlightRef.current.has(sceneId)) return;
-      rememberWebp(sceneId, path);
+      const sig = inFlightSigRef.current.get(sceneId);
+      if (!sig) return;
+      rememberWebp(sceneId, path, sig);
       finishLoading(sceneId, true);
-      publishResult(sceneId, path);
-    }).then((fn) => {
-      if (cancelled) fn();
-      else unlisten = fn;
-    });
+      const currentDemand = demandRef.current.get(sceneId);
+      if (!currentDemand || jobSignature(currentDemand.job) === sig) {
+        demandRef.current.delete(sceneId);
+        publishResult(sceneId, path);
+      }
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
       if (unlisten) unlisten();
@@ -440,7 +531,9 @@ export default function useViewportAwareWebpQueue(context: WebpQueueContext = {}
 
   return {
     reportWebpDemand,
+    downgradeWebpDemand,
     primeFromDiskCache,
+    stopWebpQueue,
     resetWebpQueue,
   };
 }

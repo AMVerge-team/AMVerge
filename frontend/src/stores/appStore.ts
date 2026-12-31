@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { ClipItem } from "../types/domain";
+import type { ClipPage } from "../components/sidebar/types";
 import { useUIStateStore } from "./UIStore";
 import { useEpisodePanelRuntimeStore } from "./episodeStore";
 
@@ -16,6 +17,8 @@ export type AppState = {
   selectedClips: Set<string>;
   selectedClipsByEpisode: Record<string, string[]>;
   clips: ClipItem[];
+  /** which clip page currently owns `clips` and `importToken` in this shared store */
+  clipsOwnerPage: ClipPage;
   videoIsHEVC: boolean | null;
   /** the episode's codec is one no webview decodes (xvid, mpeg-2...), so previews always go through a proxy */
   videoNeedsProxy: boolean;
@@ -58,6 +61,7 @@ export type AppStateStore = AppState & {
   clearEpisodeSelection: (episodeId: string) => void;
   clearAllEpisodeSelections: () => void;
   setClips: (clips: SetterValue<ClipItem[]>) => void;
+  setClipsOwnerPage: (page: ClipPage) => void;
   setVideoIsHEVC: (isHEVC: SetterValue<boolean | null>) => void;
   setVideoNeedsProxy: (needsProxy: boolean) => void;
   setUserHasHEVC: (hasHEVC: boolean) => void;
@@ -83,6 +87,7 @@ export const DEFAULT_APP_STATE: AppState = {
   selectedClips: new Set(),
   selectedClipsByEpisode: {},
   clips: [],
+  clipsOwnerPage: "home",
   videoIsHEVC: null,
   videoNeedsProxy: false,
   userHasHEVC: false,
@@ -164,6 +169,7 @@ export const useAppStateStore = create<AppStateStore>()((set) => ({
         : { selectedClipsByEpisode: {} };
     }),
   setClips: (val) => set((s) => ({ clips: resolveSetterValue(s.clips, val) })),
+  setClipsOwnerPage: (clipsOwnerPage) => set({ clipsOwnerPage }),
   setVideoIsHEVC: (val) => set((s) => ({ videoIsHEVC: resolveSetterValue(s.videoIsHEVC, val) })),
   setVideoNeedsProxy: (videoNeedsProxy) => set({ videoNeedsProxy }),
   setUserHasHEVC: (hasHEVC) => set({ userHasHEVC: hasHEVC }),

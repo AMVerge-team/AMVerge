@@ -35,6 +35,8 @@ export default function SceneScoutPage() {
   // the grid is shared with home, so its clips are restored on the way out
   const prevClipsRef = useRef<ReturnType<typeof useAppStateStore.getState>["clips"] | null>(null);
   const prevVideoPathRef = useRef<string | null>(null);
+  const prevImportTokenRef = useRef<string | null>(null);
+  const openedEpisodeAtMountRef = useRef<string | null>(null);
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -42,30 +44,70 @@ export default function SceneScoutPage() {
       const state = useAppStateStore.getState();
       prevClipsRef.current = state.clips;
       prevVideoPathRef.current = state.importedVideoPath;
+      prevImportTokenRef.current = state.importToken;
+      openedEpisodeAtMountRef.current = useEpisodePanelRuntimeStore.getState().openedEpisodeId;
       mountedRef.current = true;
     }
 
     return () => {
+      const releaseOwner = () => {
+        if (useAppStateStore.getState().clipsOwnerPage === "sceneScout") {
+          useAppStateStore.getState().setClipsOwnerPage("home");
+        }
+      };
       // jumping to a library episode via "show in episode" owns the home grid
-      if (useUIStateStore.getState().pendingEpisodeJump) return;
-      const state = useAppStateStore.getState();
-      state.setClips(prevClipsRef.current ?? []);
-      state.setImportedVideoPath(prevVideoPathRef.current);
-      state.setImportToken(Date.now().toString());
-      state.setFocusedClip(null);
-      state.setFocusedClipId(null);
-      // restore the opened episode's saved selection when returning to home
-      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
-      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
-      const saved = openedEpisodeId ? state.selectedClipsByEpisode[openedEpisodeId] : undefined;
-      if (openedEp && saved && saved.length > 0) {
-        const validIds = new Set(openedEp.clips.map((c) => c.id));
-        useAppStateStore.setState({
-          selectedClips: new Set(saved.filter((id) => validIds.has(id))),
-        });
-      } else {
-        useAppStateStore.setState({ selectedClips: new Set() });
+      if (useUIStateStore.getState().pendingEpisodeJump) {
+        releaseOwner();
+        return;
       }
+      const state = useAppStateStore.getState();
+      // an active/live import (e.g. drag-drop or command palette) owns the home grid
+      if (state.activeOperation === "import" || state.liveImportEpisodeIds.length > 0) {
+        releaseOwner();
+        return;
+      }
+
+      const { openedEpisodeId, episodes } = useEpisodePanelRuntimeStore.getState();
+      // another episode was opened while leaving this page (e.g. command palette) — don't clobber it;
+      // if episode storage was cleared (openedEpisodeId === null), fall through so foreign scout clips are cleared
+      if (openedEpisodeId !== null && openedEpisodeId !== openedEpisodeAtMountRef.current) {
+        releaseOwner();
+        return;
+      }
+
+      const openedEp = openedEpisodeId ? episodes.find((e) => e.id === openedEpisodeId) : null;
+      const nextClips = openedEp
+        ? openedEp.clips
+        : openedEpisodeAtMountRef.current === null
+          ? (prevClipsRef.current ?? [])
+          : [];
+      const nextVideoPath = openedEp
+        ? openedEp.videoPath
+        : openedEpisodeAtMountRef.current === null
+          ? prevVideoPathRef.current
+          : null;
+      const nextImportToken = openedEp
+        ? `${openedEp.id}:${openedEp.importedAt ?? 0}`
+        : openedEpisodeAtMountRef.current === null
+          ? (prevImportTokenRef.current || Date.now().toString())
+          : Date.now().toString();
+      // restore the opened episode's saved selection when returning to home
+      const saved = openedEpisodeId ? state.selectedClipsByEpisode[openedEpisodeId] : undefined;
+      const validIds = openedEp ? new Set(openedEp.clips.map((c) => c.id)) : null;
+      const nextSelected =
+        openedEp && saved && saved.length > 0 && validIds
+          ? new Set(saved.filter((id) => validIds.has(id)))
+          : new Set<string>();
+
+      useAppStateStore.setState({
+        clips: nextClips,
+        importedVideoPath: nextVideoPath,
+        importToken: nextImportToken,
+        clipsOwnerPage: "home",
+        focusedClip: null,
+        focusedClipId: null,
+        selectedClips: nextSelected,
+      });
     };
   }, []);
 
@@ -90,13 +132,16 @@ export default function SceneScoutPage() {
   );
 
   useEffect(() => {
-    const state = useAppStateStore.getState();
-    state.setClips(clips);
-    state.setImportedVideoPath(null);
-    state.setImportToken(Date.now().toString());
-    state.setSelectedClips(new Set());
-    state.setFocusedClip(null);
-    state.setFocusedClipId(null);
+    // claim shared clip store atomically so Home never paints or queues scout clips across page switches
+    useAppStateStore.setState({
+      clipsOwnerPage: "sceneScout",
+      clips,
+      importedVideoPath: null,
+      importToken: Date.now().toString(),
+      selectedClips: new Set(),
+      focusedClip: null,
+      focusedClipId: null,
+    });
   }, [clips]);
 
   // both tabs show the centered layout until the session's first search or flow

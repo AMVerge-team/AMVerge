@@ -39,6 +39,7 @@ import {
 } from "../../features/clips/skipRanges.ts";
 import { useMergeModeStore } from "../../stores/mergeModeStore.ts";
 import {
+  flattenLeafClips,
   isMergedClip,
   mergeClipsInList,
   syncEpisodeClips,
@@ -58,6 +59,13 @@ import { openTools } from "../../stores/toolsStore.ts";
 import { noteGridScroll } from "./gridScroll.ts";
 import type { ExportContainer } from "../../features/export/profileTypes.ts";
 import { useIntroStore } from "../../features/intro/introStore.ts";
+import { needsReencodeProfile } from "../../features/export/clipSpecs.ts";
+import { claimProcess } from "../../features/processes/singleProcess.ts";
+import { showNotice } from "../../features/notice/notice.ts";
+import { errorMessage } from "../../features/export/exportOptions.ts";
+import { formatUserError } from "../../utils/errorHandling.ts";
+
+const EXPORT_CANCELED = "Export canceled.";
 
 const SCROLL_SAVE_DELAY_MS = 250;
 const SCROLL_RESTORE_MAX_FRAMES = 120;
@@ -98,6 +106,23 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
 
   const defaultCols = useUIStateStore((state) => state.cols);
   const activePage = useUIStateStore((state) => state.activePage);
+  const clipsOwnerPage = useAppStateStore((state) => state.clipsOwnerPage);
+  // home stays mounted behind display:none while other pages are active; gate hidden work on its own page
+  // and wait until the shared appStore clips/importToken actually belong to this page (prevents 1-frame foreign commits)
+  const ownerPageRef = useRef(activePage);
+  const ownsGridData = clipsOwnerPage === ownerPageRef.current;
+  const pageVisible = activePage === ownerPageRef.current && ownsGridData;
+  const effectiveActive = active && pageVisible;
+  const activeImportTokenRef = useRef(ownsGridData ? importToken : "");
+  if (pageVisible) {
+    activeImportTokenRef.current = importToken;
+  }
+  const gridImportToken = activeImportTokenRef.current;
+  const activeClipsRef = useRef<ClipItem[]>(ownsGridData ? rawClips : []);
+  if (ownsGridData) {
+    activeClipsRef.current = rawClips;
+  }
+  const pageRawClips = ownsGridData ? rawClips : activeClipsRef.current;
   // one field, not the whole settings store, so a settings change doesn't re-render the grid
   const episodesPath = useGeneralSettingsStore((state) => state.episodesPath);
   const openedEpisodeId = useEpisodePanelRuntimeStore((state) => state.openedEpisodeId);
@@ -113,9 +138,9 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
   }, [activePage, openedEpisode]);
 
   const clips = useMemo(() => {
-    if (!hideSkipRanges || !skipRanges || skipRanges.length === 0) return rawClips;
-    return rawClips.filter((c) => clipSkipKind(c, skipRanges) === null);
-  }, [rawClips, hideSkipRanges, skipRanges]);
+    if (!hideSkipRanges || !skipRanges || skipRanges.length === 0) return pageRawClips;
+    return pageRawClips.filter((c) => clipSkipKind(c, skipRanges) === null);
+  }, [pageRawClips, hideSkipRanges, skipRanges]);
   // just the opened episode's import method
   const openedImportMethod = useEpisodePanelRuntimeStore(
     (state) => state.episodes.find((e) => e.id === state.openedEpisodeId)?.importMethod
@@ -278,21 +303,21 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
 
   const episodeVideoPreview = useMemo(() => {
     // pack clips are always materialized videos, whatever their source episode used
-    if (activePage === "scenepacks") return true;
+    if (ownerPageRef.current === "scenepacks") return true;
 
     // scout results play a bounded range of the source video
-    if (activePage === "sceneScout") return true;
+    if (ownerPageRef.current === "sceneScout") return true;
 
     return (
       openedImportMethod === "video_files" ||
       (openedImportMethod === undefined && clips.some((c) => Boolean(c.clipPath)))
     );
-  }, [activePage, openedImportMethod, clips]);
+  }, [openedImportMethod, clips]);
 
   // proxy queue: manages HEVC/H.264 proxy generation and prioritization
   const { requestProxySequential, reportProxyDemand } = useViewportAwareProxyQueue();
   // webp queue: generates scene previews using viewport/hover priority
-  const { reportWebpDemand, primeFromDiskCache, resetWebpQueue } = useViewportAwareWebpQueue({
+  const { reportWebpDemand, downgradeWebpDemand, primeFromDiskCache, stopWebpQueue, resetWebpQueue } = useViewportAwareWebpQueue({
     episodeCacheId: openedEpisodeId,
     customPath: episodesPath,
   });
@@ -310,20 +335,28 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     : `${gridColumns * 640 + (gridColumns - 1) * 15}px`;
 
   const handleDownloadSingleClip = useCallback(async (clip: (typeof clips)[number]) => {
+    let exportStarted = false;
     try {
       // read at call time so this callback passed to every tile stays stable
       const settings = useGeneralSettingsStore.getState();
       const activeProfile = settings.exportProfiles.find(
         (candidate) => candidate.id === settings.activeExportProfileId
       ) ?? settings.exportProfiles[0];
-      let format: ExportContainer = activeProfile?.container ?? "mp4";
+      if (!activeProfile) return;
+      let format: ExportContainer = activeProfile.container ?? "mp4";
       const fileName = singleClipBaseName(clip);
       const srcs = clipExportSpecs(clip);
+      if (srcs.length === 0) return;
+      if (needsReencodeProfile(flattenLeafClips(clip), activeProfile, srcs.length > 1)) {
+        await showNotice(t("jobs:export.mixedCutsTitle"), t("jobs:export.mixedCutsMsg"));
+        return;
+      }
       const sourcePath = srcs[0]?.input;
       let source: ExportSourceStreams = { videoCodec: null, audioCodecs: [] };
-      if (activeProfile?.workflow === "video_remux" && sourcePath) {
+      if (activeProfile.workflow === "video_remux" && sourcePath) {
         try {
-          source = await invoke<ExportSourceStreams>("probe_export_source_streams", { videoPath: sourcePath });
+          const probed = await invoke<ExportSourceStreams>("probe_export_source_streams", { videoPath: sourcePath });
+          if (probed) source = probed;
         } catch (error) {
           console.warn("Could not inspect remux source streams", error);
         }
@@ -337,6 +370,8 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       });
 
       if (!savePath) return;
+      if (!(await claimProcess("export"))) return;
+      exportStarted = true;
 
       useAppStateStore.setState({ exportMerges: srcs.length > 1, activeOperation: "export" });
       setLoading(true);
@@ -370,12 +405,24 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
 
       await deliverExportedFiles(exportedFiles);
     } catch (err) {
-      console.error("Single clip download failed:", err);
+      if (errorMessage(err) === EXPORT_CANCELED) {
+        console.info("Export canceled by the user");
+      } else {
+        console.error("Single clip download failed:", err);
+        const userMessage = formatUserError(
+          "Export could not complete",
+          err,
+          "Check Console for details, or verify source file access and output folder permissions."
+        );
+        void showNotice(t("jobs:export.failedTitle"), userMessage);
+      }
     } finally {
-      setLoading(false);
-      useAppStateStore.getState().setActiveOperation(null);
+      if (exportStarted) {
+        setLoading(false);
+        useAppStateStore.getState().setActiveOperation(null);
+      }
     }
-  }, [setLoading]);
+  }, [setLoading, t]);
 
   // exit merge order mode whenever the user switches episode or page
   useEffect(() => {
@@ -512,6 +559,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     gridEl,
     itemCount: displayedClips.length,
     columns: gridColumns,
+    enabled: pageVisible,
   });
   const visibleClips = useMemo(
     () =>
@@ -569,14 +617,14 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     };
   }, [rememberEpisodeScroll]);
   useLayoutEffect(() => {
-    if (activePage !== "home") return;
+    if (!pageVisible || ownerPageRef.current !== "home") return;
     const el = containerRef.current;
     if (!el) return;
     const target = lastScrollTopRef.current;
     if (target > 0 && Math.abs(el.scrollTop - target) > 1) {
       el.scrollTop = target;
     }
-  }, [activePage]);
+  }, [pageVisible]);
 
   // keep the scroll position across non-import loading toggles
   const savedScrollRef = useRef<number | null>(null);
@@ -601,7 +649,11 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     prevLoadingRef.current = gridBusy;
   }, [gridBusy]);
 
+  const lastActiveTokenRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!pageVisible) return;
+    if (lastActiveTokenRef.current === importToken) return;
+    lastActiveTokenRef.current = importToken;
     // new import - discard any pending scroll restore and go to the top
     savedScrollRef.current = null;
     lastScrollTopRef.current = 0;
@@ -609,15 +661,21 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     resetWebpQueue();
     // every fresh episode view starts with preview all off
     useUIStateStore.getState().setGridPreview(false);
-  }, [importToken, resetWebpQueue]);
+  }, [pageVisible, importToken, resetWebpQueue]);
 
   const pendingEpisodeJump = useUIStateStore((s) => s.pendingEpisodeJump);
 
   // an episode reopens where it was left; the grid needs a few frames to reach its full height first
+  const lastRestoredScrollKeyRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!pageVisible) return;
     const ui = useUIStateStore.getState();
+    if (ui.activePage !== "home" || !openedEpisodeId) return;
+    const restoreKey = `${openedEpisodeId}::${importToken}`;
+    if (lastRestoredScrollKeyRef.current === restoreKey) return;
+    lastRestoredScrollKeyRef.current = restoreKey;
     if (ui.pendingEpisodeJump && ui.pendingEpisodeJump.episodeId === openedEpisodeId) return;
-    const target = ui.activePage === "home" && openedEpisodeId ? ui.episodeScrollTops[openedEpisodeId] ?? 0 : 0;
+    const target = ui.episodeScrollTops[openedEpisodeId] ?? 0;
     if (target <= 0) return;
 
     lastScrollTopRef.current = target;
@@ -645,15 +703,33 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       cancelAnimationFrame(frame);
       restoringScrollRef.current = false;
     };
-  }, [importToken, openedEpisodeId]);
+  }, [pageVisible, importToken, openedEpisodeId]);
 
   // "show in episode" jump: wait until the target episode's grid renders, then scroll to that clip's row
   useEffect(() => {
-    if (!active || activePage !== "home" || !pendingEpisodeJump || pendingEpisodeJump.episodeId !== openedEpisodeId) {
+    if (!effectiveActive || activePage !== "home" || !pendingEpisodeJump || pendingEpisodeJump.episodeId !== openedEpisodeId) {
       return;
     }
-    const targetIndex = clips.findIndex((c) => c.id === pendingEpisodeJump.clipId);
-    if (targetIndex === -1) return;
+    const targetIndex = displayedClips.findIndex((c) => c.id === pendingEpisodeJump.clipId);
+    if (targetIndex === -1) {
+      // clear a blocking character or skip filter so the requested scene becomes visible
+      if (activeCharacterFilterId && clips.some((c) => c.id === pendingEpisodeJump.clipId)) {
+        setEpisodeCharacterFilter(openedEpisodeId, null);
+        return;
+      }
+      const episodeLoaded =
+        openedEpisode !== null &&
+        (rawClips === openedEpisode.clips ||
+          (rawClips.length > 0 && rawClips[0].id.startsWith(openedEpisodeId)));
+      if (episodeLoaded && hideSkipRanges && rawClips.some((c) => c.id === pendingEpisodeJump.clipId)) {
+        useSkipFilterStore.setState({ hideSkipRanges: false });
+        return;
+      }
+      if (episodeLoaded) {
+        useUIStateStore.getState().setPendingEpisodeJump(null);
+      }
+      return;
+    }
 
     restoringScrollRef.current = true;
     let frames = 0;
@@ -690,16 +766,41 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       cancelAnimationFrame(frame);
       restoringScrollRef.current = false;
     };
-  }, [active, activePage, pendingEpisodeJump, openedEpisodeId, clips, gridEl, gridColumns]);
+  }, [
+    effectiveActive,
+    activePage,
+    pendingEpisodeJump,
+    openedEpisodeId,
+    openedEpisode,
+    rawClips,
+    clips,
+    displayedClips,
+    activeCharacterFilterId,
+    setEpisodeCharacterFilter,
+    hideSkipRanges,
+    gridEl,
+    gridColumns,
+  ]);
+
+  // stop local offscreen webp encodes whenever this grid hides without wiping shared stores for the active page
+  const prevPageVisibleRef = useRef(pageVisible);
+  useEffect(() => {
+    if (prevPageVisibleRef.current && !pageVisible) {
+      stopWebpQueue();
+    }
+    prevPageVisibleRef.current = pageVisible;
+  }, [pageVisible, stopWebpQueue]);
 
   // the open episode was deleted or closed: its webp previews stop with it
   useEffect(() => {
-    if (!openedEpisodeId) resetWebpQueue();
-  }, [openedEpisodeId, resetWebpQueue]);
+    if (ownerPageRef.current !== "home" || openedEpisodeId) return;
+    if (pageVisible) resetWebpQueue();
+    else stopWebpQueue();
+  }, [pageVisible, openedEpisodeId, resetWebpQueue, stopWebpQueue]);
 
   // registers every clip, not just mounted tiles, so the loading total is the episode's
   useEffect(() => {
-    if (episodeVideoPreview) return;
+    if (!effectiveActive || episodeVideoPreview) return;
     // read, don't subscribe; clips with a preview are skipped so the total doesn't shrink as you scroll
     const resolved = useScenePreviewStore.getState().animatedByClipId;
     for (let index = 0; index < clips.length; index++) {
@@ -709,7 +810,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       if (!job) continue;
       reportWebpDemand(clip.id, { isVisible: false, order: index, priority: false, job });
     }
-  }, [clips, episodeVideoPreview, openedEpisodeId, reportWebpDemand, importToken]);
+  }, [effectiveActive, clips, episodeVideoPreview, openedEpisodeId, reportWebpDemand, gridImportToken]);
 
   // on launch the tiles wait hidden under the splash, then fade in a little slower once it has gone
   const splashDone = useIntroStore((s) => s.splashDone);
@@ -737,7 +838,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
     }, slowAppear ? 2200 : 1400);
     return () => window.clearTimeout(timeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importToken, splashDone, introHold]);
+  }, [gridImportToken, splashDone, introHold]);
 
   // diagonal stagger from the top-left tile, capped so huge grids finish promptly; the launch reveal is slower
   const appearDelayFor = useCallback(
@@ -752,7 +853,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
 
   // wait until this page is visible before priming disk webp previews
   useEffect(() => {
-    if (!active) return;
+    if (!effectiveActive) return;
     // pack clips come from many episodes, so each job carries its own cache id
     if (activePage === "scenepacks") {
       if (clips.length === 0) return;
@@ -809,7 +910,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       .filter((job): job is NonNullable<typeof job> => Boolean(job));
 
     void primeFromDiskCache(jobs);
-  }, [active, clips, episodeVideoPreview, openedEpisodeId, primeFromDiskCache, activePage]);
+  }, [effectiveActive, clips, episodeVideoPreview, openedEpisodeId, primeFromDiskCache, activePage]);
 
   // ctrl + wheel to adjust the grid column count
   const setStoreCols = useUIStateStore((state) => state.setCols);
@@ -924,7 +1025,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
             </div>
           )}
           <div
-            key={importToken}
+            key={gridImportToken}
             className={`clips-grid${introHold ? " clips-grid-intro-hold" : ""}${dimExistingClips ? " is-loading-dim" : ""}`}
             ref={setGridEl}
             style={{
@@ -935,25 +1036,27 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               paddingBottom: gridWindow.padBottom ? `calc(15px + ${gridWindow.padBottom}px)` : undefined,
             }}
           >
-            {visibleClips.map(({ clip, index }) => (
-              <LazyClip
-                key={clip.id}
-                clip={clip}
-                index={index}
-                videoPreviewMode={episodeVideoPreview}
-                requestProxySequential={requestProxySequential}
-                reportProxyDemand={reportProxyDemand}
-                reportWebpDemand={reportWebpDemand}
-                reportStaggerDemand={reportStaggerDemand}
-                onClipClick={handleClipClick}
-                onClipDoubleClick={handleClipDoubleClick}
-                onToggleSelection={handleToggleSelection}
-                onDownloadClip={handleDownloadSingleClip}
-                onClipContextMenu={handleClipContextMenu}
-                appearDelayMs={appearDelayFor(index)}
-                active={active}
-              />
-            ))}
+            {pageVisible &&
+              visibleClips.map(({ clip, index }) => (
+                <LazyClip
+                  key={clip.id}
+                  clip={clip}
+                  index={index}
+                  videoPreviewMode={episodeVideoPreview}
+                  requestProxySequential={requestProxySequential}
+                  reportProxyDemand={reportProxyDemand}
+                  reportWebpDemand={reportWebpDemand}
+                  downgradeWebpDemand={downgradeWebpDemand}
+                  reportStaggerDemand={reportStaggerDemand}
+                  onClipClick={handleClipClick}
+                  onClipDoubleClick={handleClipDoubleClick}
+                  onToggleSelection={handleToggleSelection}
+                  onDownloadClip={handleDownloadSingleClip}
+                  onClipContextMenu={handleClipContextMenu}
+                  appearDelayMs={appearDelayFor(index)}
+                  active={effectiveActive}
+                />
+              ))}
           </div>
 
           <SelectionActionBar />
