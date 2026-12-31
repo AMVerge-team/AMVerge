@@ -340,5 +340,12 @@
     "upgradingMany": "",
     "upgradeMenu": "",
     "badgeTooltip": ""
+  },
+  "progress": {
+    "loadingModel": "",
+    "loadingModelPct": "",
+    "downloadingModel": "",
+    "downloadingModelSize": "",
+    "downloadingModelSizePct": ""
   }
 }
