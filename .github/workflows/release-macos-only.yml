@@ -151,6 +151,8 @@ jobs:
 
       - name: Build macOS app bundle
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target ${{ matrix.rust_target }} --bundles app --config ${{ matrix.tauri_config }}
 
       - name: Archive app bundle

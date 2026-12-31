@@ -88,6 +88,8 @@ jobs:
 
       - name: Build Windows installer
         working-directory: frontend/src-tauri
+        env:
+          AMVERGE_SKIP_SIDECAR_BUILD: "1"
         run: cargo tauri build --target x86_64-pc-windows-msvc --config tauri.windows.conf.json
 
       - name: Collect Windows release assets
