@@ -108,7 +108,10 @@
       "features": "功能",
       "discord": "",
       "storage": "存储"
-    }
+    },
+    "searchPlaceholder": "",
+    "searchAria": "",
+    "clearSearch": ""
   },
   "scenepacksPage": {
     "failed": "失败：{{error}}"
