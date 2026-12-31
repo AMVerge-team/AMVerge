@@ -108,7 +108,10 @@
       "features": "Fonctionnalités",
       "discord": "",
       "storage": "Stockage"
-    }
+    },
+    "searchPlaceholder": "",
+    "searchAria": "",
+    "clearSearch": ""
   },
   "scenepacksPage": {
     "failed": "Échec : {{error}}"
