@@ -7,7 +7,8 @@ use tauri::AppHandle;
 use crate::state::ActiveInstall;
 use crate::utils::logging::{console_log, sanitize_for_console};
 use crate::utils::sidecar::{
-    ai_env_dir, ai_env_python, ai_env_ready, bundled_cli_version, runtime_dir, uv_cache_dir,
+    ai_env_dir, ai_env_python, ai_env_ready, bundled_cli_version, ensure_ai_location_dirs,
+    resolve_ai_location, runtime_dir, uv_cache_dir,
 };
 
 #[cfg(not(target_os = "macos"))]
@@ -244,9 +245,10 @@ pub(crate) fn install_ai_pack_inner(
     gpu_decode: Option<bool>,
     backend: Option<&str>,
 ) -> Result<(), String> {
+    let ai_loc = resolve_ai_location(app)?;
+    ensure_ai_location_dirs(&ai_loc)?;
     let env_dir = ai_env_dir(app)?;
     let python = ai_env_python(app)?;
-    std::fs::create_dir_all(runtime_dir(app)?).map_err(|e| e.to_string())?;
 
     let has_nelux = installed_distributions(app, &python)
         .map(|d| d.contains_key("nelux"))
@@ -518,6 +520,7 @@ pub(crate) fn install_ai_pack_inner(
         let _ = std::fs::remove_dir_all(cache);
     }
 
+    let _ = crate::commands::extension_sync::write_app_paths_file(app, None);
     emit_progress(app, pack.id, "cleanup", 100, false, "Done.");
     console_log("DEPS|install", &format!("pack={} ok", pack.id));
     Ok(())

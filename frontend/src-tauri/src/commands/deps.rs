@@ -17,8 +17,8 @@ use crate::utils::logging::console_log;
 use crate::utils::paths::STORAGE_MOVE_LOCK;
 use crate::utils::process::kill_process_tree;
 use crate::utils::sidecar::{
-    ai_env_dir, ai_env_python, ai_env_ready, default_ai_root, legacy_cli_config_dir,
-    legacy_scout_model_dir, patch_pyvenv_home, resolve_ai_location,
+    ai_env_dir, ai_env_python, ai_env_ready, default_ai_root, ensure_ai_location_dirs,
+    legacy_cli_config_dir, legacy_scout_model_dir, patch_pyvenv_home, resolve_ai_location,
     resolve_ai_location_for_move, save_custom_ai_root, uv_cache_dir, uv_python_dir,
     SIGLIP_CACHE_DIR_NAME,
 };
@@ -248,7 +248,11 @@ pub async fn move_ai_storage_to_new_dir(
         };
 
         if same_fs_path(&old_loc.root, &target_loc.root) {
-            save_custom_ai_root(&app_for_task, pointer_to_save.as_deref())?;
+            if old_loc.config_dir.is_some() || old_loc.hf_home_dir.is_some() {
+                ensure_ai_location_dirs(&target_loc)?;
+                save_custom_ai_root(&app_for_task, pointer_to_save.as_deref())?;
+                crate::commands::extension_sync::write_app_paths_file(&app_for_task, None)?;
+            }
             return Ok(());
         }
 
@@ -488,6 +492,7 @@ pub async fn move_ai_storage_to_new_dir(
             }
         }
 
+        ensure_ai_location_dirs(&target_loc)?;
         save_custom_ai_root(&app_for_task, pointer_to_save.as_deref())?;
 
         for sub in ["python", "pyenv", "uv-cache"] {
