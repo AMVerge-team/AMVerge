@@ -63,6 +63,20 @@ export default function useEpisodePanelDragDrop({
     pointerId: number;
   } | null>(null);
 
+  const isSelfOrDescendant = (
+    ancestorId: string,
+    candidateId: string | null
+  ): boolean => {
+    let cursor = candidateId;
+    const visited = new Set<string>();
+    while (cursor !== null) {
+      if (cursor === ancestorId || visited.has(cursor)) return true;
+      visited.add(cursor);
+      cursor = folderById.get(cursor)?.parentId ?? null;
+    }
+    return false;
+  };
+
   const computeDropTarget = (
     clientX: number,
     clientY: number,
@@ -126,7 +140,7 @@ export default function useEpisodePanelDragDrop({
       const folderId =
         folderEl.getAttribute(folderAttr) || "";
 
-      if (!folderId) return null;
+      if (!folderId || isSelfOrDescendant(source.id, folderId)) return null;
 
       const rect = folderEl.getBoundingClientRect();
       const third = rect.height / 3;
@@ -232,14 +246,19 @@ export default function useEpisodePanelDragDrop({
     }
 
     if (target.kind === "folder") {
-      if (target.folderId === source.id) return;
+      if (isSelfOrDescendant(source.id, target.folderId)) return;
 
       onMoveFolder(source.id, target.folderId);
       return;
     }
 
     if (target.kind === "folder-reorder") {
-      if (target.folderId === source.id) return;
+      if (
+        target.folderId === source.id ||
+        isSelfOrDescendant(source.id, target.parentFolderId)
+      ) {
+        return;
+      }
 
       const siblings = (
         foldersByParentId.get(target.parentFolderId) ?? []
