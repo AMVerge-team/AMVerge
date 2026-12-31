@@ -226,7 +226,7 @@ export default function AiInstallModal() {
   return (
     <>
     <div className="pxm-overlay">
-      <div className="pxm-modal aid-modal">
+      <div className="pxm-modal aid-modal" role="dialog" aria-modal="true" aria-label={modalTitle}>
         <header className="pxm-header">
           <span className="pxm-title">{modalTitle}</span>
           <div className="pxm-actions">

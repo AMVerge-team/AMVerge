@@ -30,6 +30,7 @@
     "bigger": "Clipuri mai mari, mai putine coloane",
     "smaller": "Clipuri mai mici, mai multe coloane",
     "gridCols_one": "Grila: <strong>{{count}}</strong> col",
+    "gridCols_few": "Grila: <strong>{{count}}</strong> col",
     "gridCols_other": "Grila: <strong>{{count}}</strong> col",
     "unpin": "Anuleaza fixarea ferestrei",
     "pin": "Pastreaza fereastra deasupra",
@@ -75,6 +76,7 @@
     "sceneScout": "Scene Scout",
     "events": "Evenimente comunitare",
     "newEvents_one": "{{count}} eveniment nou",
+    "newEvents_few": "{{count}} evenimente noi",
     "newEvents_other": "{{count}} evenimente noi",
     "muteEvents": "Dezactiveaza notificarile de evenimente",
     "unmuteEvents": "Activeaza notificarile de evenimente"
@@ -135,6 +137,7 @@
     "episode": {
       "fallbackName": "Episodul {{id}}",
       "subtitle_one": "{{count}} scena taiata • {{path}}",
+      "subtitle_few": "{{count}} scene taiate • {{path}}",
       "subtitle_other": "{{count}} scene taiate • {{path}}",
       "readyInWorkspace": "Pregatit in spatiul de lucru",
       "localFile": "Fisier video local",
@@ -142,6 +145,7 @@
     },
     "scenepack": {
       "subtitle_one": "{{count}} scena in colectie",
+      "subtitle_few": "{{count}} scene in colectie",
       "subtitle_other": "{{count}} scene in colectie",
       "meta": "Folder Scenepack personalizat",
       "description": "Rasfoieste, filtreaza si exporta in lot clipurile adunate in acest scenepack."
@@ -149,8 +153,10 @@
     "scoutDb": {
       "subtitle": "{{episodes}} • {{scenes}}",
       "episodes_one": "{{count}} episod",
+      "episodes_few": "{{count}} episoade",
       "episodes_other": "{{count}} episoade",
       "scenes_one": "{{count}} scena",
+      "scenes_few": "{{count}} scene",
       "scenes_other": "{{count}} scene",
       "description": "Deschide aceasta baza de date in Scene Scout si cauta in ea."
     },
@@ -175,6 +181,7 @@
     "selectAll": {
       "title": "Selecteaza toate clipurile",
       "subtitle_one": "Selecteaza {{count}} scena din timeline",
+      "subtitle_few": "Selecteaza toate cele {{count}} scene din timeline",
       "subtitle_other": "Selecteaza toate cele {{count}} scene din timeline",
       "meta": "Selectie in lot",
       "description": "Selecteaza fiecare scena pentru export in lot, combinare sau grupare in scenepack."
@@ -182,6 +189,7 @@
     "clearSelection": {
       "title": "Deselecteaza clipurile",
       "subtitle_one": "Deselecteaza {{count}} scena selectata",
+      "subtitle_few": "Deselecteaza cele {{count}} scene selectate",
       "subtitle_other": "Deselecteaza cele {{count}} scene selectate",
       "meta": "Deselecteaza tot",
       "description": "Goleste selectia curenta din grila."
@@ -208,6 +216,7 @@
       "description": "Ascunde sau readuce panoul din dreapta cu redarea video si controalele de export."
     },
     "columns_one": "Momentan {{count}} coloana pe rand",
+    "columns_few": "Momentan {{count}} coloane pe rand",
     "columns_other": "Momentan {{count}} coloane pe rand",
     "zoomIn": {
       "title": "Grila: Mareste (Clipuri mai mari)",

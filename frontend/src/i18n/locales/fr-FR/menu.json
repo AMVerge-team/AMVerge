@@ -71,6 +71,7 @@
     "chooseScreenshots": "Choisir des captures",
     "noScreenshot": "Aucune capture choisie",
     "screenshotsSelected_one": "{{count}} capture choisie",
+    "screenshotsSelected_many": "{{count}} captures choisies",
     "screenshotsSelected_other": "{{count}} captures choisies",
     "submitting": "Envoi…",
     "submit": "Envoyer le rapport",

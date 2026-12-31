@@ -128,7 +128,7 @@
 .console-action-icon:hover {
     border-color: var(--accent);
     color: var(--accent);
-    background: rgba(var(--accent-rgb), 0.12);
+    background: rgb(var(--accent-rgb) / 0.12);
 }
 
 .console-action-icon.clear:hover {

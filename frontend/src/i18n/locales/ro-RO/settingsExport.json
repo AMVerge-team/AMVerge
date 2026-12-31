@@ -96,11 +96,14 @@
       "label": "Encodari paralele",
       "locked": "Disponibil doar pe GPU-uri care pot rula mai mult de o encodare simultan.",
       "description_one": "Cate exporturi ruleaza simultan. Acest codec suporta pana la {{count}}.",
+      "description_few": "Cate exporturi ruleaza simultan. Acest codec suporta pana la {{count}}.",
       "description_other": "Cate exporturi ruleaza simultan. Acest codec suporta pana la {{count}}."
     },
     "parallelMax_one": "Maxim ({{count}} export)",
+    "parallelMax_few": "Maxim ({{count}} exporturi)",
     "parallelMax_other": "Maxim ({{count}} exporturi)",
     "parallelCount_one": "{{count}} export",
+    "parallelCount_few": "{{count}} exporturi",
     "parallelCount_other": "{{count}} exporturi"
   },
   "icons": {
@@ -275,6 +278,7 @@
     "scenepacksOff": {
       "title": "Dezactiveaza Scenepack-urile",
       "message_one": "Ai {{count}} Scenepack. Vrei sa il stergi si pe acesta, sau doar sa dezactivezi functia si sa il pastrezi pentru mai tarziu?",
+      "message_few": "Ai {{count}} Scenepack-uri. Vrei sa le stergi si pe acestea, sau doar sa dezactivezi functia si sa le pastrezi pentru mai tarziu?",
       "message_other": "Ai {{count}} Scenepack-uri. Vrei sa le stergi si pe acestea, sau doar sa dezactivezi functia si sa le pastrezi pentru mai tarziu?",
       "delete": "Sterge Scenepack-urile",
       "keep": "Pastreaza Scenepack-urile",
@@ -297,6 +301,7 @@
     },
     "loading": "Se incarca modelele…",
     "count_one": "{{count}} model",
+    "count_few": "{{count}} modele",
     "count_other": "{{count}} modele",
     "notAvailable": "Indisponibil",
     "downloaded": "Descarcat",

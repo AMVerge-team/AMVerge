@@ -180,7 +180,7 @@ export default function CropModal({
   // portalled to <body>: inside the blurred, animated settings panel "fixed" pins to that panel
   return createPortal(
     <div className="crop-modal-overlay">
-      <div className="crop-modal">
+      <div className="crop-modal" role="dialog" aria-modal="true" aria-label={title ?? t("crop.title")}>
         <div className="crop-modal-header">
           <div className="header-left">
             <FaExpand className="header-icon" />

@@ -280,7 +280,7 @@
 .footer-btn.primary:hover:not(:disabled) {
     background: var(--accent);
     color: black;
-    box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.4);
+    box-shadow: 0 0 20px rgb(var(--accent-rgb) / 0.4);
 }
 
 .spinner {

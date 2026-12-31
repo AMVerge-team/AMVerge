@@ -109,17 +109,17 @@ export default function PostExportPassesModal() {
     );
   }
 
+  const modalTitle = finished
+    ? errors.length > 0
+      ? t("passes.finishedWithErrors")
+      : t("passes.complete")
+    : t("passes.title");
+
   return (
     <div className="pxm-overlay">
-      <div className="pxm-modal">
+      <div className="pxm-modal" role="dialog" aria-modal="true" aria-label={modalTitle}>
         <header className="pxm-header">
-          <span className="pxm-title">
-            {finished
-              ? errors.length > 0
-                ? t("passes.finishedWithErrors")
-                : t("passes.complete")
-              : t("passes.title")}
-          </span>
+          <span className="pxm-title">{modalTitle}</span>
           <div className="pxm-actions">
             <Tooltip content={t("terminal.minimize")}>
               <button type="button" className="pxm-btn" onClick={() => setMinimized(true)} aria-label={t("terminal.minimize")}>

@@ -3,6 +3,7 @@
     "fallbackEpisode": "épisode",
     "fallbackFolder": "dossier",
     "episodeCount_one": "{{count}} épisode",
+    "episodeCount_many": "{{count}} épisodes",
     "episodeCount_other": "{{count}} épisodes",
     "searchPlaceholder": "Rechercher un épisode…",
     "clearSearch": "Effacer la recherche",
@@ -19,6 +20,7 @@
       "showInFolder": "Afficher dans le dossier",
       "deleteDisabled": "Supprimer l'élément sélectionné (sélectionnez d'abord un épisode ou un dossier)",
       "deleteSelectedEpisodes_one": "Supprimer {{count}} épisode sélectionné",
+      "deleteSelectedEpisodes_many": "Supprimer {{count}} épisodes sélectionnés",
       "deleteSelectedEpisodes_other": "Supprimer {{count}} épisodes sélectionnés",
       "deleteSelectedEpisode": "Supprimer l'épisode sélectionné",
       "deleteSelectedFolder": "Supprimer le dossier sélectionné"
@@ -28,6 +30,7 @@
       "addSubfolder": "Ajouter un sous-dossier",
       "showInExplorer": "Afficher dans l'Explorateur de fichiers",
       "deleteEpisodes_one": "Supprimer {{count}} épisode",
+      "deleteEpisodes_many": "Supprimer {{count}} épisodes",
       "deleteEpisodes_other": "Supprimer {{count}} épisodes"
     },
     "row": {
@@ -57,11 +60,13 @@
       "titleFolder": "Supprimer le dossier",
       "titleEpisode": "Supprimer l'épisode",
       "scoutFootnote_one": "{{count}} episode will also be removed from Scene Scout.",
+      "scoutFootnote_many": "{{count}} episodes will also be removed from Scene Scout.",
       "scoutFootnote_other": "{{count}} episodes will also be removed from Scene Scout.",
       "messageFolder": "Supprimer ce dossier ?",
       "checkingDatabases": "Vérification des bases Scene Scout…",
       "note": "Tous les fichiers de clips en cache seront aussi supprimés du disque.",
       "subjectEpisodes_one": "The following episode will be deleted:",
+      "subjectEpisodes_many": "The following {{count}} episodes will be deleted:",
       "subjectEpisodes_other": "The following {{count}} episodes will be deleted:",
       "subjectEpisode": "The following episode will be deleted:"
     }
@@ -80,6 +85,7 @@
     },
     "row": {
       "addingClips_one": "Ajout de {{count}} clip…",
+      "addingClips_many": "Ajout de {{count}} clips…",
       "addingClips_other": "Ajout de {{count}} clips…",
       "nothingStored": "Rien d'enregistré pour l'instant"
     },
@@ -113,6 +119,7 @@
   "addToScenepack": {
     "title": "Ajouter au Scenepack",
     "titleCount_one": "Ajouter {{count}} clip à un Scenepack",
+    "titleCount_many": "Ajouter {{count}} clips à un Scenepack",
     "titleCount_other": "Ajouter {{count}} clips à un Scenepack",
     "existing": "Existant",
     "createNew": "Créer",
@@ -121,8 +128,10 @@
     "adding": "Ajout…",
     "createAndAdd": "Créer et ajouter",
     "addClips_one": "Ajouter le clip",
+    "addClips_many": "Ajouter {{count}} clips",
     "addClips_other": "Ajouter {{count}} clips",
     "failed_one": "Impossible d'ajouter le clip au Scenepack.",
+    "failed_many": "Impossible d'ajouter les {{count}} clips au Scenepack.",
     "failed_other": "Impossible d'ajouter les {{count}} clips au Scenepack.",
     "nothingToAdd": "Rien à ajouter."
   },
@@ -134,12 +143,14 @@
   },
   "selection": {
     "count_one": "{{count}} sélectionné",
+    "count_many": "{{count}} sélectionnés",
     "count_other": "{{count}} sélectionnés",
     "addSelectedTooltip": "Ajouter les clips sélectionnés à un Scenepack",
     "deselectAll": "Tout désélectionner",
     "clear": "Effacer",
     "clearSelection": "Effacer la sélection",
     "addingProgress_one": "Ajout de {{count}} clip…",
+    "addingProgress_many": "Ajout de {{count}} clips…",
     "addingProgress_other": "Ajout de {{count}} clips…",
     "addFailed": "Impossible d'ajouter les clips au Scenepack.",
     "createAndAddAll": "Créer et tout ajouter"
@@ -150,6 +161,7 @@
     "openInTools": "Ouvrir dans Tools",
     "videoFilter": "Vidéo",
     "deleteClips_one": "Supprimer le clip",
+    "deleteClips_many": "Supprimer {{count}} clips",
     "deleteClips_other": "Supprimer {{count}} clips",
     "select": "Sélectionner le clip",
     "deselect": "Désélectionner le clip",

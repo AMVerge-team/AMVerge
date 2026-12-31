@@ -10,6 +10,7 @@
     "loadingDatabases": "Chargement des bases…",
     "noDatabases": "Aucune base pour l'instant. Créez-en une pour commencer à indexer des épisodes.",
     "sceneCount_one": "{{count}} scène",
+    "sceneCount_many": "{{count}} scènes",
     "sceneCount_other": "{{count}} scènes",
     "empty": "vide"
   },
@@ -27,6 +28,7 @@
   "searchField": {
     "placeholderOne": "Décrivez une scène à chercher dans « {{name}} »…",
     "placeholderMany_one": "Décrivez une scène à chercher dans {{count}} base sélectionnée…",
+    "placeholderMany_many": "Décrivez une scène à chercher dans {{count}} bases sélectionnées…",
     "placeholderMany_other": "Décrivez une scène à chercher dans {{count}} bases sélectionnées…",
     "selectedDatabaseFallback": "base sélectionnée",
     "placeholderAny": "Décrivez la scène que vous cherchez…",
@@ -53,6 +55,7 @@
     "selectAll": "Tout sélectionner",
     "listLabel": "Bases",
     "episodeCount_one": "{{count}} épisode",
+    "episodeCount_many": "{{count}} épisodes",
     "episodeCount_other": "{{count}} épisodes",
     "confirmFlow": "Trouver les clips qui enchaînent"
   },

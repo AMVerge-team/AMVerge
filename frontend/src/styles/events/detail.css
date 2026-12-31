@@ -630,7 +630,7 @@
   padding: 0;
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  border: 1px solid rgb(var(--accent-rgb) / 0.35);
   background: rgba(255, 255, 255, 0.03);
   color: #ffffff;
   font-family: inherit;
@@ -923,7 +923,7 @@
 .ev-inspector-icon-btn:hover {
   border-color: var(--accent);
   color: #ffffff;
-  background: rgba(var(--accent-rgb), 0.14);
+  background: rgb(var(--accent-rgb) / 0.14);
 }
 
 .ev-inspector-icon-btn.is-copied {
@@ -941,7 +941,7 @@
   padding: 9px 14px;
   border-radius: 9px;
   border: 1px solid var(--accent);
-  background: rgba(var(--accent-rgb), 0.16);
+  background: rgb(var(--accent-rgb) / 0.16);
   color: #ffffff;
   font-family: inherit;
   font-size: 13px;
@@ -951,8 +951,8 @@
 }
 
 .ev-inspector-discord-btn:hover {
-  background: rgba(var(--accent-rgb), 0.28);
-  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
+  background: rgb(var(--accent-rgb) / 0.28);
+  box-shadow: 0 0 14px rgb(var(--accent-rgb) / 0.35);
 }
 
 .ev-inspector-owner-actions {
