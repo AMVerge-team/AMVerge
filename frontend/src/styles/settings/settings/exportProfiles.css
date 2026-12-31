@@ -35,6 +35,20 @@
     justify-content: flex-end;
 }
 
+.export-setting-row:has(.settings-quick-presets) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+}
+
+.export-setting-row:has(.settings-quick-presets) .setting-text {
+    flex: 1 1 200px;
+}
+
+.export-setting-row:has(.settings-quick-presets) .settings-control {
+    flex: 0 1 auto;
+    max-width: 100%;
+}
+
 .export-setting-row .settings-control.export-setting-control {
     height: auto;
 }
@@ -80,9 +94,16 @@
     white-space: nowrap;
 }
 
+.setting-description a,
 .export-setting-description a {
     color: var(--accent);
     text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.setting-description a:hover,
+.export-setting-description a:hover {
+    opacity: 0.85;
 }
 
 .export-setting-control {

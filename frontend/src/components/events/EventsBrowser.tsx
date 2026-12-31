@@ -20,6 +20,17 @@ import type { CommunityEvent } from "./types";
 
 /** event cards stop being readable past four across; the shared `cols` is only clamped here */
 export const MAX_EVENT_COLUMNS = 4;
+const MIN_EVENT_CARD_WIDTH_PX = 220;
+const EVENT_GRID_GAP_PX = 14;
+const EVENT_PANE_H_PADDING_PX = 32;
+
+export function resolveEventGridColumns(requestedCols: number, paneWidthPx: number): number {
+  const clamped = Math.min(MAX_EVENT_COLUMNS, Math.max(1, requestedCols));
+  if (!Number.isFinite(paneWidthPx) || paneWidthPx <= 0) return clamped;
+  const contentWidth = Math.max(0, paneWidthPx - EVENT_PANE_H_PADDING_PX);
+  const maxFit = Math.max(1, Math.floor((contentWidth + EVENT_GRID_GAP_PX) / (MIN_EVENT_CARD_WIDTH_PX + EVENT_GRID_GAP_PX)));
+  return Math.min(clamped, maxFit);
+}
 
 let clearHighlightsTimer: number | undefined;
 
@@ -125,6 +136,20 @@ export default function EventsBrowser() {
   const setStoreCols = useUIStateStore((s) => s.setCols);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const wheelAccumRef = useRef(0);
+  const [paneWidth, setPaneWidth] = useState(0);
+
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const measure = () => setPaneWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const effectiveCols = resolveEventGridColumns(cols, paneWidth);
 
   useEffect(() => {
     const el = paneRef.current;
@@ -300,7 +325,7 @@ export default function EventsBrowser() {
             title={section.title}
             events={section.events}
             onOpen={handleOpenEvent}
-            cols={cols}
+            cols={effectiveCols}
             deletable={(event) => canDelete(event, profile?.id)}
             onDelete={requestDelete}
             collapsed={collapsed.has(section.title)}

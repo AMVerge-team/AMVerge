@@ -170,7 +170,7 @@ export default function StorageMoveModal() {
                   onClick={() => useStorageMoveStore.getState().minimize()}
                   aria-label={t("storage:minimize")}
                 >
-                  🗕
+                  ─
                 </button>
               </Tooltip>
             ) : (
@@ -183,52 +183,44 @@ export default function StorageMoveModal() {
           </div>
         </header>
 
-        <div className="pxm-progress">
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              width: "100%",
-              marginBottom: 4,
-            }}
-          >
-            <span className="pxm-bar-label">{t("storage:progress")}</span>
-            {stage === "moving" && (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 10,
-                  fontSize: "0.75rem",
-                  color: "rgba(255, 255, 255, 0.65)",
-                }}
-              >
-                {speedText && (
-                  <span>
-                    {t("storage:speed")}{" "}
-                    <strong style={{ color: "#38bdf8", fontFamily: "monospace" }}>
-                      {speedText}
-                    </strong>
-                  </span>
-                )}
-                {transferredText && (
-                  <span>
-                    {t("storage:size")}{" "}
-                    <strong style={{ color: "#ffffff", fontFamily: "monospace" }}>
-                      {transferredText}
-                    </strong>
-                  </span>
-                )}
+        <div className="pxm-progress-head">
+          <span className="pxm-bar-label">{t("storage:progress")}</span>
+          {stage === "moving" && (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 10,
+                fontSize: "0.75rem",
+                color: "rgba(255, 255, 255, 0.65)",
+              }}
+            >
+              {speedText && (
                 <span>
-                  {t("storage:elapsed")}{" "}
-                  <strong style={{ color: "#ffffff", fontFamily: "monospace" }}>
-                    {formatDuration(elapsed)}
+                  {t("storage:speed")}{" "}
+                  <strong style={{ color: "#38bdf8", fontFamily: "monospace" }}>
+                    {speedText}
                   </strong>
                 </span>
-              </div>
-            )}
-          </div>
+              )}
+              {transferredText && (
+                <span>
+                  {t("storage:size")}{" "}
+                  <strong style={{ color: "#ffffff", fontFamily: "monospace" }}>
+                    {transferredText}
+                  </strong>
+                </span>
+              )}
+              <span>
+                {t("storage:elapsed")}{" "}
+                <strong style={{ color: "#ffffff", fontFamily: "monospace" }}>
+                  {formatDuration(elapsed)}
+                </strong>
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="pxm-progress">
           <div className="progress-bar pxm-bar">
             <div
               className={`progress-fill${indeterminate ? " aid-fill-indeterminate" : ""}`}

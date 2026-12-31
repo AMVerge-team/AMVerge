@@ -30,6 +30,7 @@ import {
   type MenuTabId,
 } from "../../features/navigation/registry";
 import { t } from "../../i18n";
+import { isMacPlatform } from "../../features/shortcuts/matcher";
 
 const MIN_COLS = 1;
 const MAX_COLS = 9;
@@ -177,6 +178,7 @@ function sceneScoutCommands(d: CommandDeps): CommandItem[] {
 }
 
 function actionCommands(d: CommandDeps): CommandItem[] {
+  const isMac = isMacPlatform();
   const items: CommandItem[] = [
     {
       id: "act-import",
@@ -184,7 +186,7 @@ function actionCommands(d: CommandDeps): CommandItem[] {
       title: t("shell:commands.import.title"),
       subtitle: t("shell:commands.import.subtitle"),
       icon: FaFolder,
-      shortcut: "Ctrl+I",
+      shortcut: isMac ? "⌘I" : "Ctrl+I",
       action: () => {
         d.closePalette();
         d.onImportClick();
@@ -244,7 +246,7 @@ function actionCommands(d: CommandDeps): CommandItem[] {
       title: t("shell:commands.selectAll.title"),
       subtitle: t("shell:commands.selectAll.subtitle", { count: d.clips.length }),
       icon: FaThLarge,
-      shortcut: "Ctrl+A",
+      shortcut: isMac ? "⌘A" : "Ctrl+A",
       action: () => {
         d.closePalette();
         d.setSelectedClips(new Set(d.clips.map((c) => c.id)));

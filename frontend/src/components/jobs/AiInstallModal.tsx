@@ -238,7 +238,7 @@ export default function AiInstallModal() {
                   onClick={() => useAiDepsStore.getState().minimize()}
                   aria-label={t("aiInstall.minimize")}
                 >
-                  🗕
+                  ─
                 </button>
               </Tooltip>
             ) : (
@@ -302,8 +302,8 @@ export default function AiInstallModal() {
                 {t("aiInstall.uvMissing")}
               </p>
             ) : null}
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-              <span className="aid-note" style={{ margin: 0 }}>
+            <div className="aid-storage-row">
+              <span className="aid-note">
                 {t("storage:aiPath")}: {status?.aiCustomPath || status?.aiRootPath || t("storage:defaultLocation")}
               </span>
               <button type="button" className="aid-link-btn" onClick={() => void chooseStorage()} disabled={movingStorage}>
@@ -329,20 +329,21 @@ export default function AiInstallModal() {
 
         {stage === "installing" || stage === "done" || stage === "error" ? (
           <>
+            <div className="pxm-progress-head">
+              <span className="pxm-bar-label">{t("aiInstall.progress")}</span>
+              {stage === "installing" && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.65)" }}>
+                  {speedText && (
+                    <span>{t("aiInstall.speed")}<strong style={{ color: "#38bdf8", fontFamily: "monospace" }}>{speedText}</strong></span>
+                  )}
+                  {transferredText && (
+                    <span>{t("aiInstall.size")}<strong style={{ color: "#ffffff", fontFamily: "monospace" }}>{transferredText}</strong></span>
+                  )}
+                  <span>{t("aiInstall.elapsed")}<strong style={{ color: "#ffffff", fontFamily: "monospace" }}>{formatDuration(elapsed)}</strong></span>
+                </div>
+              )}
+            </div>
             <div className="pxm-progress">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", marginBottom: 4 }}>
-                <span className="pxm-bar-label">{t("aiInstall.progress")}</span>
-                {stage === "installing" && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.65)" }}>
-                    {speedText && (
-                      <span>{t("aiInstall.speed")}<strong style={{ color: "#38bdf8", fontFamily: "monospace" }}>{speedText}</strong></span>
-                    )}
-                    {transferredText && (
-                      <span>{t("aiInstall.size")}<strong style={{ color: "#ffffff", fontFamily: "monospace" }}>{transferredText}</strong></span>
-                    )}
-                    <span>{t("aiInstall.elapsed")}<strong style={{ color: "#ffffff", fontFamily: "monospace" }}>{formatDuration(elapsed)}</strong></span>                  </div>
-                )}
-              </div>
               <div className="progress-bar pxm-bar">
                 <div
                   className={`progress-fill${indeterminate ? " aid-fill-indeterminate" : ""}`}

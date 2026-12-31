@@ -190,7 +190,7 @@
 .res-input-group span {
     font-family: var(--app-font);
     font-size: 0.8rem;
-    color: rgba(255, 255, 255, 0.3);
+    color: rgba(255, 255, 255, 0.65);
     margin-right: 6px;
 }
 
@@ -217,7 +217,53 @@
 
 .zoom-section input[type="range"] {
     width: 100%;
-    margin-top: 5px;
+    margin-top: 8px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+.zoom-section input[type="range"]::-webkit-slider-runnable-track {
+    background: rgba(255, 255, 255, 0.1);
+    height: 6px;
+    border-radius: 3px;
+}
+
+.zoom-section input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    margin-top: -5px;
+    background-color: var(--accent);
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    box-shadow: 0 0 10px var(--accent);
+    cursor: pointer;
+}
+
+.zoom-section input[type="range"]:focus::-webkit-slider-runnable-track {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.zoom-section input[type="range"]::-moz-range-track {
+    background: rgba(255, 255, 255, 0.1);
+    height: 6px;
+    border-radius: 3px;
+}
+
+.zoom-section input[type="range"]::-moz-range-thumb {
+    border: none;
+    background-color: var(--accent);
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    box-shadow: 0 0 10px var(--accent);
+    cursor: pointer;
+}
+
+.zoom-section input[type="range"]:focus::-moz-range-track {
+    background: rgba(255, 255, 255, 0.15);
 }
 
 .crop-modal-footer {
@@ -298,7 +344,7 @@
     to { transform: rotate(360deg); }
 }
 
-button:disabled {
+.crop-modal-overlay button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }

@@ -250,10 +250,15 @@ body.is-resizing-sidebar {
     display: block;
 }
 
-.episode-panel-action:hover {
+.episode-panel-action:hover:not(:disabled) {
     border: 1px solid rgb(var(--accent-rgb));
     color: var(--accent);
     box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.18);
+}
+
+.episode-panel-action:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 .episode-panel-list {
@@ -615,7 +620,7 @@ body.is-resizing-sidebar {
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 10000;
+    z-index: 10800;
 }
 
 .episode-modal {

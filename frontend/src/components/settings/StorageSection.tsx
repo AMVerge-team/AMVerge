@@ -488,7 +488,7 @@ export default function StorageSection() {
                   className="buttons emergency"
                   type="button"
                   onClick={() => setShowClearPanelConfirm(true)}
-                  style={{ width: "auto", padding: "0 16px", marginBottom: 0, color: "red" }}
+                  style={{ width: "auto", padding: "0 16px", marginBottom: 0 }}
                   disabled={busy || clearingPanel}
                 >
                   {clearingPanel ? t("storage:clearingDots") : t("storage:clearEpisodeStorage")}
@@ -506,7 +506,7 @@ export default function StorageSection() {
                   className="buttons emergency"
                   type="button"
                   onClick={() => setShowClearScenepacksConfirm(true)}
-                  style={{ width: "auto", padding: "0 16px", marginBottom: 0, color: "red" }}
+                  style={{ width: "auto", padding: "0 16px", marginBottom: 0 }}
                   disabled={busy || clearingScenepacks}
                 >
                   {clearingScenepacks ? t("storage:clearingDots") : t("storage:clearScenepacks")}

@@ -1413,8 +1413,13 @@
     transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.flow-db-prompt-option:hover {
+.flow-db-prompt-option:hover:not(:disabled) {
     border-color: rgb(var(--accent-rgb) / 0.5);
+}
+
+.flow-db-prompt-option:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 .flow-db-prompt-option.is-selected {

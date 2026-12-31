@@ -22,13 +22,18 @@ export default function Console() {
 
   const filteredLogs = useMemo(() => {
     return logs.filter((log) => {
-      if (levelFilter !== "all" && log.level !== levelFilter) return false;
+      if (levelFilter === "info") {
+        if (log.level !== "log") return false;
+      } else if (levelFilter !== "all" && log.level !== levelFilter) {
+        return false;
+      }
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         return (
           log.message.toLowerCase().includes(query) ||
           log.source.toLowerCase().includes(query) ||
-          log.level.toLowerCase().includes(query)
+          log.level.toLowerCase().includes(query) ||
+          (log.level === "log" && "info".includes(query))
         );
       }
       return true;
