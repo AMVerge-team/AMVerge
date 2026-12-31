@@ -108,7 +108,10 @@
       "features": "",
       "discord": "",
       "storage": ""
-    }
+    },
+    "searchPlaceholder": "",
+    "searchAria": "",
+    "clearSearch": ""
   },
   "scenepacksPage": {
     "failed": ""
