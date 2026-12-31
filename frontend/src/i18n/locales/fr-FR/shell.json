@@ -101,7 +101,10 @@
       "features": "Fonctionnalités",
       "discord": "Discord RPC",
       "storage": "Stockage"
-    }
+    },
+    "searchPlaceholder": "Rechercher dans les paramètres...",
+    "searchAria": "Rechercher dans les paramètres",
+    "clearSearch": "Effacer la recherche"
   },
   "scenepacksPage": {
     "failed": "Échec : {{error}}"

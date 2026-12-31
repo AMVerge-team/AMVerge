@@ -229,5 +229,12 @@
   },
   "error": {
     "more": "More"
+  },
+  "progress": {
+    "loadingModel": "Chargement du modèle IA…",
+    "loadingModelPct": "Chargement du modèle IA… ({{pct}}%)",
+    "downloadingModel": "Téléchargement du modèle IA…",
+    "downloadingModelSize": "Téléchargement du modèle IA (~3,5 Go)…",
+    "downloadingModelSizePct": "Téléchargement du modèle IA (~3,5 Go)… ({{pct}}%)"
   }
 }

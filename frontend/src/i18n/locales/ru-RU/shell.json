@@ -108,7 +108,10 @@
       "features": "Функции",
       "discord": "Discord RPC",
       "storage": "Хранилище"
-    }
+    },
+    "searchPlaceholder": "Поиск по настройкам...",
+    "searchAria": "Поиск по настройкам",
+    "clearSearch": "Очистить поиск"
   },
   "scenepacksPage": {
     "failed": "Ошибка: {{error}}"

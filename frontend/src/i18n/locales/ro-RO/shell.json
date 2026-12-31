@@ -101,7 +101,10 @@
       "features": "Caracteristici",
       "discord": "Discord RPC",
       "storage": "Stocare"
-    }
+    },
+    "searchPlaceholder": "Caută în setări...",
+    "searchAria": "Caută în setări",
+    "clearSearch": "Șterge căutarea"
   },
   "scenepacksPage": {
     "failed": "Esuat: {{error}}"

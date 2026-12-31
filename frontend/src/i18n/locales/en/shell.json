@@ -108,7 +108,10 @@
       "features": "Features",
       "discord": "Discord RPC",
       "storage": "Storage"
-    }
+    },
+    "searchPlaceholder": "Search settings...",
+    "searchAria": "Search settings",
+    "clearSearch": "Clear search"
   },
   "scenepacksPage": {
     "failed": "Failed: {{error}}"

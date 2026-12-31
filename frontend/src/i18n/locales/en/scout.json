@@ -340,5 +340,12 @@
     "upgradingMany": "Upgrading {{done}}/{{total}}...",
     "upgradeMenu": "Upgrade to v4",
     "badgeTooltip": "Uses schema v{{version}}. Click to upgrade to v4."
+  },
+  "progress": {
+    "loadingModel": "Loading AI model…",
+    "loadingModelPct": "Loading AI model… ({{pct}}%)",
+    "downloadingModel": "Downloading AI model…",
+    "downloadingModelSize": "Downloading AI model (~3.5 GB)…",
+    "downloadingModelSizePct": "Downloading AI model (~3.5 GB)… ({{pct}}%)"
   }
 }

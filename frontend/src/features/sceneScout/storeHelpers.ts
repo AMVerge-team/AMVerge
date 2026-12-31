@@ -4,6 +4,7 @@ import { scoutDeleteVideo, scoutListVideos } from "./api";
 import type { ScoutDatabase, ScoutIndexProgress } from "./types";
 import { useAppStateStore } from "../../stores/appStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
+import { t } from "../../i18n";
 
 export type SelectMode = "single" | "toggle" | "range";
 
@@ -88,11 +89,11 @@ export async function withModelLoadingCard<T>(search: () => Promise<T>): Promise
     appState.setProgressMsg(
       stage === "downloading_model"
         ? pct > 0
-          ? `Downloading AI model (~3.5 GB)… (${pct}%)`
-          : "Downloading AI model (~3.5 GB)…"
+          ? t("scout:progress.downloadingModelSizePct", { pct })
+          : t("scout:progress.downloadingModelSize")
         : pct > 0
-          ? `Loading AI model… (${pct}%)`
-          : "Loading AI model…"
+          ? t("scout:progress.loadingModelPct", { pct })
+          : t("scout:progress.loadingModel")
     );
   });
 

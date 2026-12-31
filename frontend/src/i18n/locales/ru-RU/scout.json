@@ -340,5 +340,12 @@
     "upgradingMany": "Обновление {{done}}/{{total}}...",
     "upgradeMenu": "Обновить до v4",
     "badgeTooltip": "Используется схема v{{version}}. Нажмите, чтобы обновить до v4."
+  },
+  "progress": {
+    "loadingModel": "Загрузка ИИ-модели…",
+    "loadingModelPct": "Загрузка ИИ-модели… ({{pct}}%)",
+    "downloadingModel": "Скачивание ИИ-модели…",
+    "downloadingModelSize": "Скачивание ИИ-модели (~3,5 ГБ)…",
+    "downloadingModelSizePct": "Скачивание ИИ-модели (~3,5 ГБ)… ({{pct}}%)"
   }
 }

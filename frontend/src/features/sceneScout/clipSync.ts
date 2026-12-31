@@ -11,6 +11,7 @@ import { useAppStateStore } from "../../stores/appStore";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore";
 import { samePath, useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useGeneralSettingsStore } from "../../stores/settingsStore";
+import { t } from "../../i18n";
 import type { ClipItem, EpisodeEntry } from "../../types/domain";
 import { episodeSceneRanges } from "./precutEpisodes";
 import { scoutAddVideo, scoutListVideos, scoutListVideosBatch } from "./api";
@@ -274,7 +275,11 @@ export async function syncDatabaseNewClips(sync: PendingDatabaseSync): Promise<v
     if (stage === "loading_model" || stage === "downloading_model") {
       const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
       appState.setProgress(pct);
-      appState.setProgressMsg(stage === "downloading_model" ? "Downloading AI model..." : "Loading AI model...");
+      appState.setProgressMsg(
+        stage === "downloading_model"
+          ? t("scout:progress.downloadingModel")
+          : t("scout:progress.loadingModel")
+      );
     } else if (stage === "sampling") {
       const pct = total > 0 ? Math.round((done / total) * 80) : 0;
       appState.setProgress(pct);
@@ -410,7 +415,11 @@ export async function redetectScoutVideos(
     if (stage === "downloading_model" || stage === "loading_model") {
       const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
       appState.setProgress(pct);
-      appState.setProgressMsg(stage === "downloading_model" ? "Downloading AI model…" : "Loading AI model…");
+      appState.setProgressMsg(
+        stage === "downloading_model"
+          ? t("scout:progress.downloadingModel")
+          : t("scout:progress.loadingModel")
+      );
       useAppStateStore.setState({ bgProgress: null });
     } else if (stage === "detecting") {
       appState.setProgressMsg(runsAi ? "Detecting scenes with AI…" : "Detecting scenes with Keyframe…");

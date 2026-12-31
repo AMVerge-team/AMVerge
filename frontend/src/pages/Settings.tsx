@@ -116,15 +116,15 @@ export default function Settings({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search settings..."
-              aria-label="Search settings"
+              placeholder={t("settingsPage.searchPlaceholder")}
+              aria-label={t("settingsPage.searchAria")}
             />
             {search && (
               <button
                 type="button"
                 className="settings-search-clear"
                 onClick={() => setSearch("")}
-                aria-label="Clear search"
+                aria-label={t("settingsPage.clearSearch")}
               >
                 <FaTimes aria-hidden="true" />
               </button>

@@ -226,5 +226,12 @@
   },
   "error": {
     "more": "More"
+  },
+  "progress": {
+    "loadingModel": "正在加载 AI 模型…",
+    "loadingModelPct": "正在加载 AI 模型… ({{pct}}%)",
+    "downloadingModel": "正在下载 AI 模型…",
+    "downloadingModelSize": "正在下载 AI 模型 (~3.5 GB)…",
+    "downloadingModelSizePct": "正在下载 AI 模型 (~3.5 GB)… ({{pct}}%)"
   }
 }

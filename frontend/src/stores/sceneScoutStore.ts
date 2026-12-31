@@ -4,6 +4,7 @@ import { logScopedError } from "../utils/errorHandling";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPackInstalled } from "../features/aiDeps/packs";
+import { t } from "../i18n";
 
 import {
   scoutAddVideo,
@@ -1579,15 +1580,19 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
               const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : null;
               appState.setProgressMsg(
                 pct !== null && pct > 0
-                  ? `Downloading AI model (~3.5 GB)… (${pct}%)`
-                  : "Downloading AI model (~3.5 GB)…"
+                  ? t("scout:progress.downloadingModelSizePct", { pct })
+                  : t("scout:progress.downloadingModelSize")
               );
               if (pct !== null) appState.setProgress(pct);
               useAppStateStore.setState((s) => ({ ...s, bgProgress: null }));
             } else if (stage === "loading_model") {
               appState.setLoading(true);
               const pct = total > 1 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : null;
-              appState.setProgressMsg(pct !== null && pct > 0 ? `Loading AI model… (${pct}%)` : "Loading AI model…");
+              appState.setProgressMsg(
+                pct !== null && pct > 0
+                  ? t("scout:progress.loadingModelPct", { pct })
+                  : t("scout:progress.loadingModel")
+              );
               if (pct !== null) appState.setProgress(pct);
               useAppStateStore.setState((s) => ({ ...s, bgProgress: null }));
             } else if (stage === "detecting") {

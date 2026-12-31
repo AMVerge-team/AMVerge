@@ -99,7 +99,10 @@
       "features": "功能",
       "discord": "Discord RPC",
       "storage": "存储"
-    }
+    },
+    "searchPlaceholder": "搜索设置...",
+    "searchAria": "搜索设置",
+    "clearSearch": "清除搜索"
   },
   "scenepacksPage": {
     "failed": "失败：{{error}}"
