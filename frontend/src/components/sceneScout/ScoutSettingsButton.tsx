@@ -62,11 +62,17 @@ export function ScoutSettingsButton({ rerun, className = "" }: Props) {
     return () => window.removeEventListener("mousedown", onDown);
   }, [settingsOpen]);
 
-  useEscapeToClose(() => setSettingsOpen(false), settingsOpen);
-
   // while set, the result count trigger is a text field; sticky so an empty custom box stays open
   const [editingTopK, setEditingTopK] = useState(false);
   const [topKDraft, setTopKDraft] = useState("");
+
+  useEscapeToClose(() => {
+    if (editingTopK) {
+      setEditingTopK(false);
+      return;
+    }
+    setSettingsOpen(false);
+  }, settingsOpen);
 
   const topKOptions = useMemo(() => {
     const presets = TOP_K_OPTIONS.filter((o) => o.value !== CUSTOM_TOP_K);

@@ -16,7 +16,6 @@ export function SceneScoutFlowToolbar() {
   const { t } = useTranslation("scout");
   const flowFrom = useSceneScoutStore((s) => s.flowFrom);
   const flowSearching = useSceneScoutStore((s) => s.flowSearching);
-  const flowError = useSceneScoutStore((s) => s.flowError);
   const selectedDatabases = useSceneScoutStore((s) => s.selectedDatabases);
   const startFlowSearch = useSceneScoutStore((s) => s.startFlowSearch);
   const runFlowSearch = useSceneScoutStore((s) => s.runFlowSearch);
@@ -80,13 +79,6 @@ export function SceneScoutFlowToolbar() {
           {/* same spot and control as the Search tab: plays every visible match tile in turn */}
           <PreviewAllToggle />
           <SelectionCount />
-
-          {/* inline, so the row keeps home's height and the preview pane never shifts */}
-          {flowError && (
-            <Tooltip content={flowError}>
-              <p className="events-error scene-scout-toolbar-error">{flowError}</p>
-            </Tooltip>
-          )}
         </div>
       </div>
     </main>
