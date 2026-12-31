@@ -40,11 +40,20 @@ pub(crate) fn resolve_davinci_executable() -> Option<PathBuf> {
         }
     }
 
-    let candidates = [
-        r"C:\Program Files\Blackmagic Design\DaVinci Resolve\Resolve.exe",
-        r"C:\Program Files\blackmagic design\DaVinci Resolve\Resolve.exe",
+    let mut candidates = vec![
+        PathBuf::from(r"C:\Program Files\Blackmagic Design\DaVinci Resolve\Resolve.exe"),
+        PathBuf::from(r"C:\Program Files\blackmagic design\DaVinci Resolve\Resolve.exe"),
     ];
-    candidates.iter().map(PathBuf::from).find(|p| p.exists())
+    if let Ok(program_files) = std::env::var("ProgramFiles") {
+        let pf = PathBuf::from(program_files)
+            .join("Blackmagic Design")
+            .join("DaVinci Resolve")
+            .join("Resolve.exe");
+        if !candidates.contains(&pf) {
+            candidates.insert(0, pf);
+        }
+    }
+    candidates.into_iter().find(|p| p.exists())
 }
 
 #[cfg(target_os = "windows")]

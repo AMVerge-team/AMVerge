@@ -1,5 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TEMP_SCRIPT_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(target_os = "windows")]
 use super::staging::normalize_windows_editor_import_path;
@@ -17,6 +20,7 @@ pub(crate) fn runtime_temp_path(prefix: &str, extension: &str) -> Result<PathBuf
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis();
+    let seq = TEMP_SCRIPT_SEQ.fetch_add(1, Ordering::Relaxed);
 
     let mut path = script_runtime_dir();
     fs::create_dir_all(&path).map_err(|e| {
@@ -27,9 +31,10 @@ pub(crate) fn runtime_temp_path(prefix: &str, extension: &str) -> Result<PathBuf
     })?;
 
     path.push(format!(
-        "{prefix}_{}_{}.{}",
+        "{prefix}_{}_{}_{}.{}",
         std::process::id(),
         ts,
+        seq,
         extension
     ));
 
