@@ -31,6 +31,36 @@ const ASPECT_RATIOS = [
   { id: "free", value: undefined },
 ];
 
+/** converts a crop box over a center-scaled (`transform: scale(zoom)`) image into clamped natural pixel coordinates */
+export function computeNaturalCropRect(
+  activeCrop: { x: number; y: number; width: number; height: number },
+  imgWidth: number,
+  imgHeight: number,
+  naturalWidth: number,
+  naturalHeight: number,
+  zoom: number
+): { x: number; y: number; width: number; height: number } {
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const safeW = imgWidth > 0 ? imgWidth : 1;
+  const safeH = imgHeight > 0 ? imgHeight : 1;
+
+  // CSS `transform: scale(zoom)` scales around the image's center (W/2, H/2) while ReactCrop measures unscaled layout px
+  const unzoomedX = safeW / 2 + (activeCrop.x - safeW / 2) / safeZoom;
+  const unzoomedY = safeH / 2 + (activeCrop.y - safeH / 2) / safeZoom;
+  const unzoomedW = activeCrop.width / safeZoom;
+  const unzoomedH = activeCrop.height / safeZoom;
+
+  const scaleX = naturalWidth / safeW;
+  const scaleY = naturalHeight / safeH;
+
+  const x = Math.min(naturalWidth, Math.max(0, unzoomedX * scaleX));
+  const y = Math.min(naturalHeight, Math.max(0, unzoomedY * scaleY));
+  const width = Math.min(naturalWidth - x, Math.max(1, unzoomedW * scaleX));
+  const height = Math.min(naturalHeight - y, Math.max(1, unzoomedH * scaleY));
+
+  return { x, y, width, height };
+}
+
 export default function CropModal({
   image,
   title,
@@ -122,16 +152,22 @@ export default function CropModal({
     if (!activeCrop) return;
 
     setLoading(true);
-    const scaleX = imgRef.current.naturalWidth / imgRef.current.width;
-    const scaleY = imgRef.current.naturalHeight / imgRef.current.height;
+    const rect = computeNaturalCropRect(
+      activeCrop,
+      imgRef.current.width,
+      imgRef.current.height,
+      imgRef.current.naturalWidth,
+      imgRef.current.naturalHeight,
+      zoom
+    );
 
     try {
       await Promise.resolve(
         onCropComplete({
-          x: activeCrop.x * scaleX,
-          y: activeCrop.y * scaleY,
-          width: activeCrop.width * scaleX,
-          height: activeCrop.height * scaleY,
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
           rotation,
           flip,
         })
@@ -151,7 +187,7 @@ export default function CropModal({
             <h3>{title ?? t("crop.title")}</h3>
           </div>
           <Tooltip content={t("crop.resetTooltip")}>
-            <button className="reset-btn" onClick={handleReset}>
+            <button className="reset-btn" onClick={handleReset} disabled={loading}>
               <FaSyncAlt /> {t("common:reset")}
             </button>
           </Tooltip>
@@ -277,7 +313,7 @@ export default function CropModal({
         <div className="crop-modal-footer">
           <p className="crop-hint">{hint ?? t("crop.hint")}</p>
           <div className="footer-actions">
-            <button className="footer-btn cancel" onClick={onClose}>{t("common:cancel")}</button>
+            <button className="footer-btn cancel" onClick={onClose} disabled={loading}>{t("common:cancel")}</button>
             <button className="footer-btn primary" onClick={handleSave} disabled={loading}>
               {loading ? <div className="spinner"></div> : t("crop.saveApply")}
             </button>

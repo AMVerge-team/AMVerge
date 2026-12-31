@@ -11,7 +11,7 @@ import { ConfirmModal } from "./general/ConfirmModal";
 import { errorText, showNotice } from "../../features/notice/notice";
 import { formatBytes, type AiEnvStatus } from "../../features/aiDeps/packs";
 import { FEATURES } from "../../features/featureToggles";
-import { processLabel, runningProcess } from "../../features/processes/singleProcess";
+import { processLabel, runningProcess, useToolsRunState } from "../../features/processes/singleProcess";
 import { rebaseStoragePaths, restoreOpenedEpisodeGrid } from "../../features/storage/rebaseStoragePaths";
 import { useAiDepsStore } from "../../stores/aiDepsStore";
 import { useAppStateStore } from "../../stores/appStore";
@@ -19,6 +19,7 @@ import { useGeneralSettingsStore } from "../../stores/settingsStore";
 import { useScenePreviewStore } from "../../stores/scenePreviewStore";
 import { useSceneScoutStore } from "../../stores/sceneScoutStore";
 import { useStorageMoveStore } from "../../stores/storageMoveStore";
+import { useUIStateStore } from "../../stores/UIStore";
 import { clearEpisodePanelCache } from "../../utils/episodeUtils";
 import { clearScenepacksStorage } from "../../utils/scenepackStorage";
 
@@ -50,6 +51,7 @@ export default function StorageSection() {
   const status = useAiDepsStore((s) => s.status);
   const aiInstallRunning = useAiDepsStore((s) => s.stage === "installing");
   const moveModalRunning = useStorageMoveStore((s) => s.stage === "moving");
+  const toolsRunning = useToolsRunState((s) => s.running);
   const activeJob = useAppStateStore(() => runningProcess());
 
   const [breakdown, setBreakdown] = useState<StorageBreakdown | null>(null);
@@ -85,6 +87,7 @@ export default function StorageSection() {
     moveModalRunning ||
     removingAi ||
     aiInstallRunning ||
+    toolsRunning ||
     activeJob !== null;
 
   const isMac = navigator.userAgent.includes("Mac OS X");
@@ -124,6 +127,9 @@ export default function StorageSection() {
       setError(t("jobs:process.conflictRunning", { process: processLabel(active) }));
       return;
     }
+    const pageAtStart = useUIStateStore.getState().activePage;
+    const prevClips = useAppStateStore.getState().clips;
+    let movedOk = false;
     setError(null);
     setMovingEpisodesTo(selected ?? defaultEpisodesPathLabel);
     useStorageMoveStore.getState().begin(t("storage:movingEpisodes"));
@@ -141,6 +147,7 @@ export default function StorageSection() {
 
       setGeneralSettings((prev) => ({ ...prev, episodesPath: selected }));
       await rebaseStoragePaths(selected ?? undefined);
+      movedOk = true;
       try {
         const leftovers = await invoke<string[]>("finalize_storage_move", {
           oldDir: episodesPath,
@@ -154,7 +161,11 @@ export default function StorageSection() {
     } catch (err) {
       useStorageMoveStore.getState().fail(errorText(err));
     } finally {
-      restoreOpenedEpisodeGrid();
+      if (useUIStateStore.getState().activePage === "home") {
+        restoreOpenedEpisodeGrid();
+      } else if (!movedOk && pageAtStart === useUIStateStore.getState().activePage) {
+        useAppStateStore.getState().setClips(prevClips);
+      }
       setMovingEpisodesTo(null);
       await refreshAll();
     }
@@ -207,6 +218,11 @@ export default function StorageSection() {
   };
 
   const clearPreviewCache = async () => {
+    const active = runningProcess();
+    if (active) {
+      setError(t("jobs:process.conflictRunning", { process: processLabel(active) }));
+      return;
+    }
     setClearingPreviews(true);
     setError(null);
     try {
@@ -411,7 +427,7 @@ export default function StorageSection() {
                   type="button"
                   className="aid-btn"
                   onClick={() => void clearPreviewCache()}
-                  disabled={clearingPreviews || previewCacheBytes === 0}
+                  disabled={busy || clearingPreviews || previewCacheBytes === 0}
                 >
                   {clearingPreviews ? t("storage:clearing") : t("storage:clear")}
                 </button>

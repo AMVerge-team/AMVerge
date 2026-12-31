@@ -21,11 +21,15 @@ const MAX_LOGS = 200;
 
 type Stage = "confirm" | "installing" | "done" | "error";
 
+type ActiveInstallRun = {
+  promise: Promise<void>;
+  canceledMinimized: boolean;
+};
+
 /// resolver for the promise `ensurePack` handed out; control flow, not state
 let pendingResolve: ((installed: boolean) => void) | null = null;
 let conflictResolve: ((installed: boolean) => void) | null = null;
-let activeInstallPromise: Promise<void> | null = null;
-let canceledMinimized = false;
+let activeInstallRun: ActiveInstallRun | null = null;
 
 function settle(installed: boolean) {
   const resolve = pendingResolve;
@@ -145,8 +149,9 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     // dev builds run against the cli checkout's venv; nothing to provision
     if (status && !status.managed) return true;
 
-    // if this same target is already open/installing, surface it and join its completion without resetting anything
-    if ((get().open || get().stage === "installing") && get().pack === id) {
+    // if this same target is already open/installing as a normal pack install (not repairGpu/setGpuDecode),
+    // surface it and join its completion without resetting anything
+    if ((get().open || get().stage === "installing") && get().pack === id && get().job === null) {
       if (!get().open) set({ open: true });
       return new Promise<boolean>((resolve) => {
         const previous = pendingResolve;
@@ -202,18 +207,17 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
     }
 
     set({ conflictCanceling: true, message: t("jobs:aiDeps.canceling"), indeterminate: true });
-    const inFlight = activeInstallPromise;
+    const inFlight = activeInstallRun;
     await invoke("abort_ai_install").catch((err) =>
       logScopedError("aiDepsStore.ts:abort_ai_install", err, { level: "warn" })
     );
     if (inFlight) {
-      await inFlight.catch((err) =>
+      await inFlight.promise.catch((err) =>
         logScopedError("aiDepsStore.ts:activeInstallPromise", err, { level: "warn" })
       );
     }
     await get().refresh();
 
-    canceledMinimized = false;
     settle(false);
     const nextResolve = conflictResolve;
     conflictResolve = null;
@@ -237,7 +241,6 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
   startInstall: async () => {
     const { pack, status, gpuPreference } = get();
     if (!pack || get().stage === "installing") return;
-    canceledMinimized = false;
 
     // driven by hardware, not the installed variant, which made a cpu torch sticky
     const gpu = wantsCudaWheel(status, gpuPreference);
@@ -251,8 +254,9 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
       error: null,
     });
 
-    let run!: Promise<void>;
-    run = (async () => {
+    const run: ActiveInstallRun = { promise: Promise.resolve(), canceledMinimized: false };
+    activeInstallRun = run;
+    const promise = (async () => {
       try {
         // gpudecode left out: gpu decoding is its own setting, and the env keeps whatever it has
         const next = await invoke<AiEnvStatus>("install_ai_pack", {
@@ -261,11 +265,12 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
           gpuDecode: undefined,
           backend,
         });
+        if (activeInstallRun !== run) return;
         const installed = isTargetSatisfied(next, pack);
-        if (canceledMinimized) {
-          canceledMinimized = false;
+        if (run.canceledMinimized) {
+          activeInstallRun = null;
           settle(false);
-          set({ open: false, pack: null, status: next });
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null, status: next });
           return;
         }
         set({
@@ -278,14 +283,16 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
         });
         if (installed) settle(true);
       } catch (err) {
-        if (canceledMinimized) {
-          canceledMinimized = false;
+        if (activeInstallRun !== run) return;
+        if (run.canceledMinimized) {
+          activeInstallRun = null;
           settle(false);
-          set({ open: false, pack: null });
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
           await get().refresh();
           return;
         }
         const message = String(err);
+        activeInstallRun = null;
         set({
           stage: "error",
           indeterminate: false,
@@ -294,12 +301,12 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
         });
         await get().refresh();
       } finally {
-        if (activeInstallPromise === run) activeInstallPromise = null;
+        if (activeInstallRun === run) activeInstallRun = null;
       }
     })();
 
-    activeInstallPromise = run;
-    await run;
+    run.promise = promise;
+    await promise;
   },
 
   repairGpu: async () => {
@@ -308,6 +315,10 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
       return;
     }
     const status = get().status ?? (await get().refresh());
+    if (get().stage === "installing") {
+      set({ open: true });
+      return;
+    }
     const installed = (Object.keys(status?.packs ?? {}) as AiPackId[]).filter(
       (id) => status?.packs?.[id],
     );
@@ -328,8 +339,9 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
       job: { title: t("jobs:aiDeps.gpuSupport"), done: t("jobs:aiDeps.gpuSupportInstalled") },
     });
 
-    let run!: Promise<void>;
-    run = (async () => {
+    const run: ActiveInstallRun = { promise: Promise.resolve(), canceledMinimized: false };
+    activeInstallRun = run;
+    const promise = (async () => {
       try {
         const targetBackend =
           status?.recommendedBackend && status.recommendedBackend !== "cpu"
@@ -342,6 +354,13 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
           gpuDecode: undefined,
           backend: targetBackend,
         });
+        if (activeInstallRun !== run) return;
+        if (run.canceledMinimized) {
+          activeInstallRun = null;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null, status: next });
+          return;
+        }
         const gpuActive = Boolean(next.torchVariant && next.torchVariant !== "cpu");
         set({
           status: next,
@@ -354,21 +373,32 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
               ? null
               : t("jobs:aiDeps.stillCpuError"),
         });
+        settle(isTargetSatisfied(next, installed[0]));
       } catch (err) {
+        if (activeInstallRun !== run) return;
+        if (run.canceledMinimized) {
+          activeInstallRun = null;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
+          await get().refresh();
+          return;
+        }
+        activeInstallRun = null;
         set({
           stage: "error",
           indeterminate: false,
           error: String(err),
           message: t("jobs:aiDeps.reinstallFailed"),
         });
+        settle(false);
         await get().refresh();
       } finally {
-        if (activeInstallPromise === run) activeInstallPromise = null;
+        if (activeInstallRun === run) activeInstallRun = null;
       }
     })();
 
-    activeInstallPromise = run;
-    await run;
+    run.promise = promise;
+    await promise;
   },
 
   setGpuDecode: async (enabled) => {
@@ -391,8 +421,9 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
         : { title: t("jobs:aiDeps.removingGpuDecodeTitle"), done: t("jobs:aiDeps.gpuDecodeRemoved") },
     });
 
-    let run!: Promise<void>;
-    run = (async () => {
+    const run: ActiveInstallRun = { promise: Promise.resolve(), canceledMinimized: false };
+    activeInstallRun = run;
+    const promise = (async () => {
       try {
         // nelux needs the cuda build, so turning it on always asks for it
         const next = await invoke<AiEnvStatus>("install_ai_pack", {
@@ -401,6 +432,13 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
           gpuDecode: enabled,
           backend: "cuda",
         });
+        if (activeInstallRun !== run) return;
+        if (run.canceledMinimized) {
+          activeInstallRun = null;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null, status: next });
+          return;
+        }
         const ok = next.gpuDecodeInstalled === enabled;
         set({
           status: next,
@@ -410,33 +448,52 @@ export const useAiDepsStore = create<AiDepsStore>((set, get) => ({
           message: ok ? (enabled ? t("jobs:aiDeps.gpuDecodeInstalledMsg") : t("jobs:aiDeps.gpuDecodeRemovedMsg")) : t("jobs:aiDeps.nothingChanged"),
           error: ok ? null : enabled ? t("jobs:aiDeps.neluxMissing") : t("jobs:aiDeps.neluxStillInstalled"),
         });
+        settle(isTargetSatisfied(next, "ml"));
       } catch (err) {
+        if (activeInstallRun !== run) return;
+        if (run.canceledMinimized) {
+          activeInstallRun = null;
+          settle(false);
+          set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
+          await get().refresh();
+          return;
+        }
+        activeInstallRun = null;
         set({
           stage: "error",
           indeterminate: false,
           error: String(err),
           message: enabled ? t("jobs:aiDeps.installFailed") : t("jobs:aiDeps.removalFailed"),
         });
+        settle(false);
         await get().refresh();
       } finally {
-        if (activeInstallPromise === run) activeInstallPromise = null;
+        if (activeInstallRun === run) activeInstallRun = null;
       }
     })();
 
-    activeInstallPromise = run;
-    await run;
+    run.promise = promise;
+    await promise;
   },
 
   cancel: () => {
+    const targetRun = activeInstallRun;
     const wasMinimized = !get().open;
-    if (wasMinimized) canceledMinimized = true;
+    if (wasMinimized && targetRun) targetRun.canceledMinimized = true;
     set({ message: t("jobs:aiDeps.canceling"), indeterminate: true });
     invoke("abort_ai_install")
       .catch((err) => logScopedError("aiDepsStore.ts:cancelInstall:abort_ai_install", err, { level: "warn" }))
       .finally(() => {
         if (wasMinimized) {
-          settle(false);
-          set({ open: false, pack: null });
+          if (targetRun && activeInstallRun === targetRun) {
+            // detach the unwinding run so its late completion/error can never clobber a newly opened install
+            activeInstallRun = null;
+            settle(false);
+            set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
+          } else if (!targetRun && !activeInstallRun && get().stage === "installing" && !get().open) {
+            settle(false);
+            set({ open: false, pack: null, stage: "confirm", indeterminate: false, job: null });
+          }
         }
         void get().refresh();
       });

@@ -1,4 +1,4 @@
-import { useCallback, useRef, startTransition } from "react";
+import { useCallback, startTransition } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
@@ -7,6 +7,7 @@ import { ClipItem, EpisodeEntry } from "../types/domain";
 import { fileNameFromPath, truncateFileName } from "../utils/episodeUtils";
 import { buildEpisodeCacheId, logImportError } from "../features/import/manifest";
 import {
+  DETECT_CANCELED,
   discardEpisodeCache,
   hasLanded,
   runImportPipeline as runEpisodeImport,
@@ -50,10 +51,16 @@ function mergeLiveClipPatches(snapshot: ClipItem[], liveClips?: ClipItem[]): Cli
   });
 }
 
-export function useImportPipeline({ abortedRef }: Params) {
-  const episodeState = useEpisodePanelRuntimeStore();
-  const generalSettings = useGeneralSettingsStore();
+// shared across all useImportExport mount sites so a stale aborted run never clears a newer import's loader
+let activeImportGen = 0;
 
+function isDetectCanceled(err: unknown, aborted: boolean): boolean {
+  if (aborted) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg === DETECT_CANCELED;
+}
+
+export function useImportPipeline({ abortedRef }: Params) {
   const setLoading = useAppStateStore((s) => s.setLoading);
   const setActiveOperation = useAppStateStore((s) => s.setActiveOperation);
   const setBgImportProgress = useAppStateStore((s) => s.setBgImportProgress);
@@ -62,23 +69,23 @@ export function useImportPipeline({ abortedRef }: Params) {
   const setBatchDone = useAppStateStore((s) => s.setBatchDone);
   const setBatchCurrentFile = useAppStateStore((s) => s.setBatchCurrentFile);
 
-  // bumped per import so a stale run cannot clear the loader of a newer one
-  const importGenRef = useRef(0);
-
   // a batch streams every episode but only the first one takes the view
   const runImportPipeline = useCallback(
-    (file: string, episodeId: string, focusGrid = true) =>
-      runEpisodeImport(file, episodeId, {
+    (file: string, episodeId: string, focusGrid = true) => {
+      const { importMethod, sceneDetectionMethod } = useGeneralSettingsStore.getState();
+      const { selectedFolderId } = useEpisodePanelRuntimeStore.getState();
+      return runEpisodeImport(file, episodeId, {
         focusGrid,
-        folderId: episodeState.selectedFolderId,
-        importMethod: generalSettings.importMethod,
-        detection: generalSettings.sceneDetectionMethod,
+        folderId: selectedFolderId,
+        importMethod,
+        detection: sceneDetectionMethod,
         // the ✕ during the handoff stops everything, so nothing is queued after it
         onUncut: () => {
           if (!abortedRef.current) queueReencode(episodeId);
         },
-      }),
-    [generalSettings.sceneDetectionMethod, generalSettings.importMethod, abortedRef, episodeState.selectedFolderId]
+      });
+    },
+    [abortedRef]
   );
 
   // no detection: every video (folders searched) lands as one clip each in a single library entry
@@ -104,12 +111,13 @@ export function useImportPipeline({ abortedRef }: Params) {
 
       const name = plainEpisodeName(videos);
       const episodeId = buildEpisodeCacheId(name);
-      const gen = ++importGenRef.current;
+      const gen = ++activeImportGen;
       abortedRef.current = false;
       console.info("[import] start", { mode: "plain", videos: videos.length, move });
 
       try {
         const app = useAppStateStore.getState();
+        const { episodesPath } = useGeneralSettingsStore.getState();
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
         useAppStateStore.setState({
@@ -129,26 +137,27 @@ export function useImportPipeline({ abortedRef }: Params) {
           episodeCacheId: episodeId,
           paths: videos,
           moveToStorage: move,
-          customPath: generalSettings.episodesPath,
+          customPath: episodesPath,
         });
+        const epStore = useEpisodePanelRuntimeStore.getState();
         const clips = plainClipItems(episodeId, imported);
-        const entry = plainEpisodeEntry(episodeId, name, episodeState.selectedFolderId, clips);
+        const entry = plainEpisodeEntry(episodeId, name, epStore.selectedFolderId, clips);
 
-        episodeState.setEpisodes((prev) => [entry, ...prev.filter((ep) => ep.id !== episodeId)]);
-        episodeState.setSelectedEpisodeId(episodeId);
-        episodeState.setOpenedEpisodeId(episodeId);
+        epStore.setEpisodes((prev) => [entry, ...prev.filter((ep) => ep.id !== episodeId)]);
+        epStore.setSelectedEpisodeId(episodeId);
+        epStore.setOpenedEpisodeId(episodeId);
         useAppStateStore.getState().setImportedVideoPath(entry.videoPath);
         useAppStateStore.setState({ clips });
         console.info("[import] plain import completed", { episodeId, clips: clips.length });
       } catch (err) {
-        if (importGenRef.current !== gen) return;
+        if (activeImportGen !== gen) return;
         const message = err instanceof Error ? err.message : String(err);
         if (message !== PLAIN_IMPORT_CANCELED) {
           logImportError("plain.import_plain_videos", err, { episodeId, videos: videos.length });
           void showNotice(t("jobs:plainImport.failedTitle"), message);
         }
       } finally {
-        if (importGenRef.current === gen) {
+        if (activeImportGen === gen) {
           useAppStateStore.setState({
             activeDetectionMethod: null,
             activeImportMethod: null,
@@ -160,7 +169,7 @@ export function useImportPipeline({ abortedRef }: Params) {
         console.info("[import] finished", { mode: "plain", episodeId, importGeneration: gen });
       }
     },
-    [episodeState, generalSettings.episodesPath, abortedRef, setActiveOperation, setLoading, setImportToken]
+    [abortedRef, setActiveOperation, setLoading, setImportToken]
   );
 
   const handleImport = useCallback(
@@ -174,12 +183,13 @@ export function useImportPipeline({ abortedRef }: Params) {
       if (!(await claimProcess("import"))) return;
 
       const episodeId = buildEpisodeCacheId(file);
-      const gen = ++importGenRef.current;
+      const gen = ++activeImportGen;
       abortedRef.current = false;
+      const { episodesPath, sceneDetectionMethod, importMethod } = useGeneralSettingsStore.getState();
       console.info("[import] start", {
         mode: "single",
         file,
-        episodePath: generalSettings.episodesPath,
+        episodePath: episodesPath,
       });
 
       try {
@@ -187,8 +197,8 @@ export function useImportPipeline({ abortedRef }: Params) {
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
         useAppStateStore.setState({
-          activeDetectionMethod: generalSettings.sceneDetectionMethod,
-          activeImportMethod: generalSettings.importMethod,
+          activeDetectionMethod: sceneDetectionMethod,
+          activeImportMethod: importMethod,
           batchCurrentFile: truncateFileName(fileNameFromPath(file)),
         });
         setActiveOperation("import");
@@ -203,8 +213,9 @@ export function useImportPipeline({ abortedRef }: Params) {
         const { episodeEntry, sceneCount } = await runImportPipeline(file, episodeId);
 
         // replace, not duplicate, the entry the streaming listener may have added
+        const epStore = useEpisodePanelRuntimeStore.getState();
         let finalClips = episodeEntry.clips;
-        episodeState.setEpisodes((prev) => {
+        epStore.setEpisodes((prev) => {
           const live = prev.find((ep) => ep.id === episodeId);
           finalClips = mergeLiveClipPatches(episodeEntry.clips, live?.clips);
           return [
@@ -212,8 +223,8 @@ export function useImportPipeline({ abortedRef }: Params) {
             ...prev.filter((ep) => ep.id !== episodeId),
           ];
         });
-        episodeState.setSelectedEpisodeId(episodeId);
-        episodeState.setOpenedEpisodeId(episodeId);
+        epStore.setSelectedEpisodeId(episodeId);
+        epStore.setOpenedEpisodeId(episodeId);
         useAppStateStore.setState({ clips: finalClips });
 
         console.info("[import] detect_scenes completed", {
@@ -223,16 +234,20 @@ export function useImportPipeline({ abortedRef }: Params) {
           scenes: sceneCount,
         });
       } catch (err) {
-        if (importGenRef.current !== gen) return;
-        logImportError("single.detect_scenes", err, {
-          file,
-          episodeId,
-          episodePath: generalSettings.episodesPath,
-          importGeneration: gen,
-        });
+        if (activeImportGen !== gen) return;
+        if (isDetectCanceled(err, abortedRef.current)) {
+          console.info("[import] single import canceled by user", { episodeId });
+        } else {
+          logImportError("single.detect_scenes", err, {
+            file,
+            episodeId,
+            episodePath: episodesPath,
+            importGeneration: gen,
+          });
+        }
         useAppStateStore.setState({ bgProgress: null });
       } finally {
-        if (importGenRef.current === gen) {
+        if (activeImportGen === gen) {
           useAppStateStore.setState({
             activeDetectionMethod: null,
             activeImportMethod: null,
@@ -244,7 +259,7 @@ export function useImportPipeline({ abortedRef }: Params) {
         console.info("[import] finished", { mode: "single", file, episodeId, importGeneration: gen });
       }
     },
-    [episodeState, generalSettings.episodesPath, abortedRef, runImportPipeline, handlePlainImport]
+    [abortedRef, runImportPipeline, handlePlainImport, setActiveOperation, setLoading, setImportToken]
   );
 
   const handleBatchImport = useCallback(
@@ -256,13 +271,14 @@ export function useImportPipeline({ abortedRef }: Params) {
       }
       if (!(await claimProcess("import"))) return;
 
-      const gen = ++importGenRef.current;
+      const gen = ++activeImportGen;
       abortedRef.current = false;
       const completedEpisodes: EpisodeEntry[] = [];
+      const { episodesPath, sceneDetectionMethod, importMethod } = useGeneralSettingsStore.getState();
       console.info("[import] start", {
         mode: "batch",
         files: files.length,
-        episodePath: generalSettings.episodesPath,
+        episodePath: episodesPath,
       });
 
       try {
@@ -270,8 +286,8 @@ export function useImportPipeline({ abortedRef }: Params) {
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
         useAppStateStore.setState({
-          activeDetectionMethod: generalSettings.sceneDetectionMethod,
-          activeImportMethod: generalSettings.importMethod,
+          activeDetectionMethod: sceneDetectionMethod,
+          activeImportMethod: importMethod,
         });
         setActiveOperation("import");
         // batch shows the minimizable full loader; bgimportprogress lets closing the card abort the rest
@@ -289,7 +305,7 @@ export function useImportPipeline({ abortedRef }: Params) {
 
         for (let i = 0; i < files.length; i++) {
           if (abortedRef.current) break;
-          if (importGenRef.current !== gen) return;
+          if (activeImportGen !== gen) return;
 
           const file = files[i];
           const episodeId = buildEpisodeCacheId(file);
@@ -298,7 +314,10 @@ export function useImportPipeline({ abortedRef }: Params) {
           setBatchCurrentFile(truncateFileName(fileName));
           useAppStateStore.getState().setProgress(0);
           useAppStateStore.getState().setProgressMsg(t("jobs:import.starting"));
-          useAppStateStore.setState({ bgProgress: null });
+          // only clear bgProgress before Episode 0 finishes; later episodes must not wipe Episode 0's Phase-2 bar
+          if (completedEpisodes.length === 0) {
+            useAppStateStore.setState({ bgProgress: null });
+          }
           console.info("[import] batch file begin", {
             index: i + 1,
             total: files.length,
@@ -319,27 +338,33 @@ export function useImportPipeline({ abortedRef }: Params) {
               scenes: sceneCount,
             });
 
-            if (abortedRef.current || importGenRef.current !== gen) {
+            if (abortedRef.current || activeImportGen !== gen) {
               if (!hasLanded(episodeId)) discardEpisodeCache(episodeId);
               break;
             }
 
+            const epStore = useEpisodePanelRuntimeStore.getState();
             completedEpisodes.push(episodeEntry);
-            // replaces the entry the streaming listener inserted
-            episodeState.setEpisodes((prev) => [
-              episodeEntry,
-              ...prev.filter((ep) => ep.id !== episodeEntry.id),
-            ]);
+            // replaces the entry the streaming listener inserted, preserving live clip patches
+            epStore.setEpisodes((prev) => {
+              const live = prev.find((ep) => ep.id === episodeEntry.id);
+              const mergedClips = mergeLiveClipPatches(episodeEntry.clips, live?.clips);
+              return [
+                { ...episodeEntry, clips: mergedClips },
+                ...prev.filter((ep) => ep.id !== episodeEntry.id),
+              ];
+            });
             setBgImportProgress({ done: i + 1, total: files.length });
 
             // the first finished episode opens and the loader minimizes; later ones only fill the sidebar
             if (completedEpisodes.length === 1) {
-              episodeState.setSelectedEpisodeId(episodeEntry.id);
-              episodeState.setOpenedEpisodeId(episodeEntry.id);
+              epStore.setSelectedEpisodeId(episodeEntry.id);
+              epStore.setOpenedEpisodeId(episodeEntry.id);
               useAppStateStore.getState().setImportedVideoPath(episodeEntry.videoPath);
               setImportToken(Date.now().toString());
               startTransition(() => {
-                useAppStateStore.getState().setClips(episodeEntry.clips);
+                const latest = useEpisodePanelRuntimeStore.getState().episodes.find((ep) => ep.id === episodeEntry.id);
+                useAppStateStore.getState().setClips(latest?.clips ?? episodeEntry.clips);
               });
               setLoading(false);
             }
@@ -352,20 +377,20 @@ export function useImportPipeline({ abortedRef }: Params) {
             });
           } catch (err) {
             if (!(abortedRef.current && hasLanded(episodeId))) discardEpisodeCache(episodeId);
-            if (abortedRef.current) break;
+            if (isDetectCanceled(err, abortedRef.current)) break;
             logImportError("batch.detect_scenes", err, {
               index: i + 1,
               total: files.length,
               file,
               fileName,
               episodeId,
-              episodePath: generalSettings.episodesPath,
+              episodePath: episodesPath,
             });
             setBgImportProgress({ done: i + 1, total: files.length });
           }
         }
       } finally {
-        if (importGenRef.current === gen) {
+        if (activeImportGen === gen) {
           useAppStateStore.setState({
             activeDetectionMethod: null,
             activeImportMethod: null,
@@ -386,7 +411,7 @@ export function useImportPipeline({ abortedRef }: Params) {
         });
       }
     },
-    [episodeState, generalSettings.episodesPath, abortedRef, setBgImportProgress, runImportPipeline, handlePlainImport]
+    [abortedRef, setBgImportProgress, runImportPipeline, handlePlainImport, setActiveOperation, setLoading, setImportToken, setBatchTotal, setBatchDone, setBatchCurrentFile]
   );
 
   // the picker comes first: a running job is only questioned once there is something to start
@@ -457,20 +482,21 @@ export function useImportPipeline({ abortedRef }: Params) {
       await dropFromReencodeQueue(episodeId);
 
       const newEpisodeId = buildEpisodeCacheId(episode.videoPath);
-      const gen = ++importGenRef.current;
+      const gen = ++activeImportGen;
       let redetectedEntry: EpisodeEntry | null = null;
       abortedRef.current = false;
+      const { episodesPath, importMethod } = useGeneralSettingsStore.getState();
       console.info("[import] start", {
         mode: "redetect",
         episodeId,
         newEpisodeId,
         targetMethod,
         file: episode.videoPath,
-        episodePath: generalSettings.episodesPath,
+        episodePath: episodesPath,
       });
 
       try {
-        const redetectImportMethod = episode.importMethod ?? generalSettings.importMethod;
+        const redetectImportMethod = episode.importMethod ?? importMethod;
         const app = useAppStateStore.getState();
         app.setProgress(0);
         app.setProgressMsg(t("jobs:import.starting"));
@@ -508,8 +534,9 @@ export function useImportPipeline({ abortedRef }: Params) {
         };
         redetectedEntry = mergedEntry;
 
+        const epStore = useEpisodePanelRuntimeStore.getState();
         let finalClips = mergedEntry.clips;
-        episodeState.setEpisodes((prev) => {
+        epStore.setEpisodes((prev) => {
           const live = prev.find((ep) => ep.id === newEpisodeId);
           finalClips = mergeLiveClipPatches(mergedEntry.clips, live?.clips);
           const entryWithLiveClips: EpisodeEntry = { ...mergedEntry, clips: finalClips };
@@ -531,8 +558,8 @@ export function useImportPipeline({ abortedRef }: Params) {
           return [entryWithLiveClips, ...prev];
         });
 
-        episodeState.setSelectedEpisodeId(newEpisodeId);
-        episodeState.setOpenedEpisodeId(newEpisodeId);
+        epStore.setSelectedEpisodeId(newEpisodeId);
+        epStore.setOpenedEpisodeId(newEpisodeId);
         useAppStateStore.getState().clearEpisodeSelection(episodeId);
         useEpisodePanelMetadataStore.getState().clearEpisodeExported(episodeId);
         useEpisodePanelMetadataStore.getState().setLastOpenedEpisodeId(newEpisodeId);
@@ -567,18 +594,22 @@ export function useImportPipeline({ abortedRef }: Params) {
         }
       } catch (err) {
         if (!hasLanded(newEpisodeId)) discardEpisodeCache(newEpisodeId);
-        if (importGenRef.current !== gen) return;
-        logImportError("redetect.detect_scenes", err, {
-          file: episode.videoPath,
-          episodeId,
-          newEpisodeId,
-          targetMethod,
-          episodePath: generalSettings.episodesPath,
-          importGeneration: gen,
-        });
+        if (activeImportGen !== gen) return;
+        if (isDetectCanceled(err, abortedRef.current)) {
+          console.info("[import] redetect canceled by user", { episodeId, newEpisodeId });
+        } else {
+          logImportError("redetect.detect_scenes", err, {
+            file: episode.videoPath,
+            episodeId,
+            newEpisodeId,
+            targetMethod,
+            episodePath: episodesPath,
+            importGeneration: gen,
+          });
+        }
         useAppStateStore.setState({ bgProgress: null });
       } finally {
-        if (importGenRef.current === gen) {
+        if (activeImportGen === gen) {
           useAppStateStore.setState({
             activeDetectionMethod: null,
             activeImportMethod: null,
@@ -595,15 +626,12 @@ export function useImportPipeline({ abortedRef }: Params) {
         });
       }
 
-      if (redetectedEntry && !abortedRef.current && importGenRef.current === gen) {
+      if (redetectedEntry && !abortedRef.current && activeImportGen === gen) {
         markVideoRedetected(episode.videoPath, targetMethod);
         void ensureScoutVideosLoaded();
       }
     },
     [
-      episodeState,
-      generalSettings.episodesPath,
-      generalSettings.importMethod,
       abortedRef,
       setActiveOperation,
       setLoading,

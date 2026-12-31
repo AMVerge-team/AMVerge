@@ -656,8 +656,10 @@ export default function CharacterBuildModal() {
     setBusyAction(`rename:${characterId}`);
     setLocalError(null);
     try {
-      const origin = charOriginRef.current?.[characterId];
-      if (origin) {
+      const origins = charOriginRef.current;
+      if (origins) {
+        const origin = origins[characterId];
+        if (!origin) return;
         await invoke<CharacterScanResult>("rename_character", {
           dbPath: origin.dbPath,
           characterId: origin.rawId,
@@ -693,25 +695,62 @@ export default function CharacterBuildModal() {
     }
   };
 
+  const queryNameSuggestionsAcrossDbs = async (
+    queryDb: (dbPath: string) => Promise<CharacterNameSuggestion[]>
+  ): Promise<Record<string, CharacterNameSuggestion>> => {
+    if (!result) return {};
+    const origins = charOriginRef.current;
+    const map: Record<string, CharacterNameSuggestion> = {};
+    if (!origins) {
+      const suggestions = await queryDb(result.dbPath);
+      for (const s of suggestions) {
+        map[s.characterId] = s;
+      }
+      return map;
+    }
+
+    // group combined multi-episode characters by source dbPath so every episode DB is queried
+    // and returned raw IDs map back to their prefixed UI IDs (`${idx}::${rawId}`)
+    const uiIdsByDbAndRaw = new Map<string, Map<string, string[]>>();
+    for (const [uiId, orig] of Object.entries(origins)) {
+      let byRaw = uiIdsByDbAndRaw.get(orig.dbPath);
+      if (!byRaw) {
+        byRaw = new Map();
+        uiIdsByDbAndRaw.set(orig.dbPath, byRaw);
+      }
+      const list = byRaw.get(orig.rawId) ?? [];
+      list.push(uiId);
+      byRaw.set(orig.rawId, list);
+    }
+
+    for (const [dbPath, byRaw] of uiIdsByDbAndRaw) {
+      const suggestions = await queryDb(dbPath);
+      for (const s of suggestions) {
+        const uiIds = byRaw.get(s.characterId);
+        if (!uiIds) continue;
+        for (const uiId of uiIds) {
+          map[uiId] = { ...s, characterId: uiId };
+        }
+      }
+    }
+    return map;
+  };
+
   const handleSuggestNames = async () => {
     if (!result || !animeTitle.trim() || suggesting || autoNaming) return;
     setSuggesting(true);
     setLocalError(null);
     try {
-      const suggestions = await invoke<CharacterNameSuggestion[]>(
-        "suggest_character_names",
-        {
-          dbPath: result.dbPath,
-          animeTitle: animeTitle.trim(),
-        }
+      const title = animeTitle.trim();
+      const map = await queryNameSuggestionsAcrossDbs((dbPath) =>
+        invoke<CharacterNameSuggestion[]>("suggest_character_names", {
+          dbPath,
+          animeTitle: title,
+        })
       );
-      const map: Record<string, CharacterNameSuggestion> = {};
-      for (const s of suggestions) {
-        map[s.characterId] = s;
-      }
       setSuggestionsByCharId(map);
-      if (suggestions.length === 0) {
-        setLocalError(`No character name matches found for "${animeTitle.trim()}".`);
+      if (Object.keys(map).length === 0) {
+        setLocalError(`No character name matches found for "${title}".`);
       }
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : String(err));
@@ -725,18 +764,11 @@ export default function CharacterBuildModal() {
     setAutoNaming(true);
     setLocalError(null);
     try {
-      const suggestions = await invoke<CharacterNameSuggestion[]>(
-        "auto_name_characters",
-        {
-          dbPath: result.dbPath,
-        }
+      const map = await queryNameSuggestionsAcrossDbs((dbPath) =>
+        invoke<CharacterNameSuggestion[]>("auto_name_characters", { dbPath })
       );
-      const map: Record<string, CharacterNameSuggestion> = {};
-      for (const s of suggestions) {
-        map[s.characterId] = s;
-      }
       setSuggestionsByCharId(map);
-      if (suggestions.length === 0) {
+      if (Object.keys(map).length === 0) {
         setLocalError("No confident character name matches were found automatically.");
       }
     } catch (err) {

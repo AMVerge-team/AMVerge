@@ -965,12 +965,12 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         try {
           const v = await scoutListVideos(name, customPath());
           set((state) => ({
-            videos: v,
+            ...(state.openedDatabase && samePath(state.openedDatabase, name) ? { videos: v } : {}),
             videosByDatabase: { ...state.videosByDatabase, [name]: v },
           }));
         } catch (err) {
           set((state) => ({
-            videos: [],
+            ...(state.openedDatabase && samePath(state.openedDatabase, name) ? { videos: [] } : {}),
             videosByDatabase: { ...state.videosByDatabase, [name]: [] },
             error: scoutError(err),
           }));
@@ -1019,7 +1019,7 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
             };
           });
 
-          if (deletedFilePath) {
+          if (deletedFilePath && useUIStateStore.getState().activePage === "sceneScout") {
             const appClips = useAppStateStore.getState().clips;
             const filteredClips = appClips.filter((clip) => !samePath(clip.src, deletedFilePath));
             if (filteredClips.length !== appClips.length) {
@@ -1706,7 +1706,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                     });
                     if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
                     if (pendingCut) {
-                      await pendingCut;
+                      try {
+                        await pendingCut;
+                      } catch (cutErr) {
+                        logScopedError("sceneScoutStore.ts:pendingCut", cutErr, { level: "warn" });
+                      }
                       pendingCut = null;
                       if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
                     }
@@ -1717,7 +1721,11 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
                     }).then(() => {});
                   } else {
                     if (pendingCut) {
-                      await pendingCut;
+                      try {
+                        await pendingCut;
+                      } catch (cutErr) {
+                        logScopedError("sceneScoutStore.ts:pendingCut", cutErr, { level: "warn" });
+                      }
                       pendingCut = null;
                       if (queueStopRequested || importAbortRef.current) throw new Error(DETECT_CANCELED);
                     }
@@ -1944,7 +1952,10 @@ export const useSceneScoutStore = create<SceneScoutState & SceneScoutActions>()(
         }
       },
 
-      clearResults: () => set({ results: [], lastQuery: "", lastQueryImage: null, query: "", queryImage: null, error: null }),
+      clearResults: () => {
+        searchGen += 1;
+        set({ results: [], lastQuery: "", lastQueryImage: null, query: "", queryImage: null, searching: false, error: null });
+      },
 
       updateSettings: (changes) =>
         set((state) => ({ settings: { ...state.settings, ...changes } })),
