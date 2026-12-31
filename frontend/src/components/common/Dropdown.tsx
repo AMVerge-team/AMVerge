@@ -22,6 +22,8 @@ interface DropdownProps<T> {
   showTriggerDescription?: boolean;
   /** render menu in document.body so scrolled containers never clip it */
   portal?: boolean;
+  /** fallback label shown when no option matches `value` (e.g. empty disabled picker) */
+  placeholder?: string;
   /** optional footer rendered at the bottom of the dropdown menu */
   footer?: (close: () => void) => ReactNode;
 }
@@ -35,6 +37,7 @@ export default function Dropdown<T extends string | number>({
   preferredDirection = "auto",
   showTriggerDescription = true,
   portal = false,
+  placeholder,
   footer,
 }: DropdownProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
@@ -166,7 +169,7 @@ export default function Dropdown<T extends string | number>({
             {renderOptionContent(selectedOption, true, triggerHovered)}
           </div>
         ) : (
-          <HoverMarqueeText text={String(value)} className="dropdown-value" hovered={triggerHovered} />
+          <HoverMarqueeText text={placeholder ?? String(value)} className="dropdown-value" hovered={triggerHovered} />
         )}
         {/* the arrow animates its own turn from the open state; a css rotation on top doubled it into a full spin */}
         <FaChevronDown className={`dropdown-icon${isOpen ? " is-open" : ""}`} open={isOpen} />

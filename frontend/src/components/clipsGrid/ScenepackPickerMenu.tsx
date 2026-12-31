@@ -298,7 +298,7 @@ export function ScenepackPickerMenu({
                 onExportAudio();
               }}
             >
-              <FaMusic style={{ marginRight: 8, opacity: 0.8 }} />
+              <FaMusic aria-hidden="true" />
               Export Audio (MP3)
             </button>
           )}
@@ -311,7 +311,7 @@ export function ScenepackPickerMenu({
                 onExportVocals();
               }}
             >
-              <FaMicrophone style={{ marginRight: 8, opacity: 0.8 }} />
+              <FaMicrophone aria-hidden="true" />
               Export Voicelines (AI)
             </button>
           )}

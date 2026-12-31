@@ -59,7 +59,7 @@ export default memo(function EpisodeRow({
   if (isDropTarget) rowClass += " is-drop-target";
 
   const paddingLeft =
-    folderId === null ? undefined : `${8 + depth * 12 + 28}px`;
+    folderId === null ? undefined : `${8 + Math.min(depth, 4) * 10 + 14}px`;
 
   // episodes from before the import-method field are inferred from whether their clips have cut files
   const isWebpEpisode =

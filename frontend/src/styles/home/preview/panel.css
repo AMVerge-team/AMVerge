@@ -119,3 +119,37 @@
 .preview-empty-title {
     font-weight: 600;
 }
+
+@media (max-height: 760px) {
+    .preview-container {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+        -ms-overflow-style: auto;
+    }
+
+    .preview-container::-webkit-scrollbar {
+        display: block;
+        width: 8px;
+        height: 8px;
+    }
+}
+
+@media (max-height: 640px) {
+    .preview-container {
+        padding: 10px 14px 14px;
+    }
+
+    .preview-window {
+        max-height: 155px;
+    }
+
+    .preview-container .clip-filmstrip-bar {
+        padding: 5px 8px;
+        gap: 5px;
+        margin-top: 6px;
+    }
+
+    .preview-container .clip-filmstrip-track {
+        height: 32px;
+    }
+}

@@ -362,3 +362,22 @@
 .panel-toggle-button.episode-panel-toggle {
     margin-right: 8px;
 }
+
+@media (max-width: 1040px) {
+    .clips-import {
+        gap: 6px;
+    }
+
+    .import-buttons-container {
+        padding-left: 8px;
+        padding-right: 2px;
+    }
+
+    .import-buttons-container.home-toolbar-buttons {
+        gap: 5px;
+    }
+
+    .import-button.icon-action-button.import-text-button {
+        padding: 0 0.65rem;
+    }
+}
