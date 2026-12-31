@@ -28,6 +28,7 @@ import { useGeneralSettingsStore } from "../../stores/settingsStore.ts";
 import { useEpisodePanelRuntimeStore } from "../../stores/episodeStore.ts";
 import { clipExportSpecs, singleClipBaseName } from "../../features/export/clipSpecs.ts";
 import { deliverExportedFiles } from "../../features/export/deliverExports.ts";
+import { normalizeSelectedGpuBackend, type ExportOptionsPayload } from "../../features/export/exportOptions.ts";
 import { remuxAudioModeForSource, remuxContainerForSource, type ExportSourceStreams } from "../../features/export/remuxPolicy.ts";
 import { useScenepacksStore } from "../../stores/scenepackStore.ts";
 import { useContextMenuStore } from "../../stores/contextMenuStore.ts";
@@ -340,7 +341,8 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
       useAppStateStore.setState({ exportMerges: srcs.length > 1, activeOperation: "export" });
       setLoading(true);
 
-      const exportOptions = {
+      const gpuBackend = normalizeSelectedGpuBackend(activeProfile.gpuBackend);
+      const exportOptions: ExportOptionsPayload = {
         profileId: activeProfile.id,
         workflow: activeProfile.workflow,
         editorTarget: activeProfile.editorTarget,
@@ -353,6 +355,7 @@ export default function ClipsContainer({ cols, active = true }: { cols?: number;
               ? "copy"
               : activeProfile.audioMode,
         hardwareMode: activeProfile.hardwareMode,
+        ...(gpuBackend ? { gpuBackend } : {}),
         parallelExports: activeProfile.parallelExports,
       };
 

@@ -14,12 +14,12 @@ import {
   isCodecGpuEligible,
   normalizeExportProfile,
   resolveEffectiveGpuBackend,
+  resolveGpuBackendAndEncoderForCodec,
   supportsAudioMode,
   supportsContainerSelection,
   usesEncoding,
   type ExportProfile,
   type ExportWorkflow,
-  type GpuEncoderCapabilities,
   type NvidiaEncoderProfile,
 } from "../../../features/export/profiles";
 import { renderProfileIcon } from "../../../features/export/profileIconUtils";
@@ -29,20 +29,6 @@ import ProfileIconPicker from "./ProfileIconPicker";
 import ExportCodecSettings from "./ExportCodecSettings";
 import ExportHardwareSettings from "./ExportHardwareSettings";
 import SettingsSection from "../../common/SettingsSection";
-
-function resolveGpuEncoderForCodec(
-  codec: ExportProfile["codec"],
-  capabilities: GpuEncoderCapabilities
-): string | null {
-  if (codec === "av1_main" || codec === "av1") return capabilities.av1Encoder;
-
-  const family = getCodecFamily(codec);
-
-  if (family === "h264") return capabilities.h264Encoder;
-  if (family === "h265") return capabilities.h265Encoder;
-
-  return null;
-}
 
 export default function ExportSection() {
   const { t } = useTranslation("settingsExport");
@@ -89,25 +75,29 @@ export default function ExportSection() {
   const showAudioSetting = supportsAudioMode(activeProfile.workflow);
   const showContainerSetting = supportsContainerSelection(activeProfile.workflow);
 
-  const codecGpuEligible = isCodecGpuEligible(activeProfile.codec);
-  const selectedGpuEncoder = resolveGpuEncoderForCodec(activeProfile.codec, gpuCapabilities);
-  const gpuReadyForCodec = Boolean(selectedGpuEncoder);
-  const encoderLockedToCpu = encodingWorkflow && !codecGpuEligible;
-
-  const effectiveGpuBackend = resolveEffectiveGpuBackend(
-    activeProfile.gpuBackend,
-    gpuCapabilities.preferredBackend,
-    gpuCapabilities.availableBackends
+  const isProResCodec = getCodecFamily(activeProfile.codec) === "prores";
+  const codecGpuEligible = isCodecGpuEligible(
+    activeProfile.codec,
+    gpuProbeComplete ? gpuCapabilities : undefined
   );
-  const nvidiaParallelLimit = getParallelExportLimit(activeProfile);
-  const parallelLimit =
-    !encodingWorkflow || activeProfile.hardwareMode === "cpu"
-      ? 1
-      : !codecGpuEligible || !gpuReadyForCodec
-        ? 1
-        : effectiveGpuBackend === "nvidia"
-          ? nvidiaParallelLimit
-          : 1;
+  const encoderLockedToCpu =
+    encodingWorkflow && (isProResCodec ? gpuProbeComplete && !codecGpuEligible : !codecGpuEligible);
+
+  const resolvedGpu = resolveGpuBackendAndEncoderForCodec(
+    activeProfile.codec,
+    gpuCapabilities,
+    activeProfile.gpuBackend
+  );
+  const effectiveGpuBackend =
+    resolvedGpu?.backend ??
+    resolveEffectiveGpuBackend(
+      activeProfile.gpuBackend,
+      gpuCapabilities.preferredBackend,
+      gpuCapabilities.availableBackends
+    );
+  const selectedGpuEncoder = resolvedGpu?.encoder ?? null;
+  const gpuReadyForCodec = Boolean(selectedGpuEncoder);
+  const parallelLimit = getParallelExportLimit(activeProfile, gpuCapabilities);
 
   const parallelLocked = parallelLimit <= 1;
   const effectiveParallelExports = Math.min(activeProfile.parallelExports, parallelLimit);
@@ -136,18 +126,13 @@ export default function ExportSection() {
       ? nvidiaDetection.profile
       : "unsupported";
 
-    const detectedEncoderForCodec = resolveGpuEncoderForCodec(activeProfile.codec, gpuCapabilities);
-
-    const nextParallelLimit =
-      resolvedProfile !== "unsupported" &&
-      effectiveGpuBackend === "nvidia" &&
-      Boolean(detectedEncoderForCodec) &&
-      codecGpuEligible
-        ? getParallelExportLimit({
-            ...activeProfile,
-            nvidiaEncoderProfile: resolvedProfile,
-          })
-        : 1;
+    const nextParallelLimit = getParallelExportLimit(
+      {
+        ...activeProfile,
+        nvidiaEncoderProfile: resolvedProfile,
+      },
+      gpuCapabilities
+    );
 
     const clampedParallelExports = Math.max(
       1,
@@ -165,30 +150,27 @@ export default function ExportSection() {
     }
   }, [
     activeProfile,
-    activeProfile.id,
-    activeProfile.nvidiaEncoderProfile,
-    activeProfile.parallelExports,
-    activeProfile.codec,
-    codecGpuEligible,
     encodingWorkflow,
     gpuProbeComplete,
     gpuCapabilities,
-    effectiveGpuBackend,
     nvidiaDetection.hasNvidiaGpu,
     nvidiaDetection.profile,
     updateExportProfile,
   ]);
 
-  // codecs that have no gpu encoder path (for example prores) must be cpu
+  // codecs that have no gpu encoder path on this host must be cpu
   useEffect(() => {
-    if (!encoderLockedToCpu) return;
+    if (!gpuProbeComplete || !encoderLockedToCpu) return;
     if (activeProfile.hardwareMode === "cpu") return;
 
     updateExportProfile(activeProfile.id, { hardwareMode: "cpu" });
-  }, [activeProfile.hardwareMode, activeProfile.id, encoderLockedToCpu, updateExportProfile]);
+  }, [activeProfile.hardwareMode, activeProfile.id, encoderLockedToCpu, gpuProbeComplete, updateExportProfile]);
 
   useEffect(() => {
-    const normalized = normalizeExportProfile(activeProfile);
+    const normalized = normalizeExportProfile(
+      activeProfile,
+      gpuProbeComplete ? gpuCapabilities : undefined
+    );
 
     if (
       normalized.parallelExports !== activeProfile.parallelExports ||
@@ -205,7 +187,7 @@ export default function ExportSection() {
         nvidiaEncoderProfile: normalized.nvidiaEncoderProfile,
       });
     }
-  }, [activeProfile, updateExportProfile]);
+  }, [activeProfile, gpuCapabilities, gpuProbeComplete, updateExportProfile]);
 
   const updateActiveProfile = (changes: Partial<ExportProfile>) => {
     updateExportProfile(activeProfile.id, changes);

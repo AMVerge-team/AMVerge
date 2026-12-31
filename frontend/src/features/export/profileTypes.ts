@@ -89,8 +89,10 @@ export type GpuEncoderCapabilities = {
   preferredBackend: string;
   availableBackends: string[];
   availableVideoEncoders: string[];
+  backendEncoders?: Record<string, string[]>;
   h264Encoder: string | null;
   h265Encoder: string | null;
   av1Encoder: string | null;
+  proresEncoder?: string | null;
   maxParallelExports: number;
 };

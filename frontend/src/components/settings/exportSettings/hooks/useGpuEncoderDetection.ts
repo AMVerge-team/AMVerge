@@ -16,9 +16,11 @@ const DEFAULT_GPU_CAPABILITIES: GpuEncoderCapabilities = {
   preferredBackend: "none",
   availableBackends: [],
   availableVideoEncoders: [],
+  backendEncoders: {},
   h264Encoder: null,
   h265Encoder: null,
   av1Encoder: null,
+  proresEncoder: null,
   maxParallelExports: 1,
 };
 
