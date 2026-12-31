@@ -25,6 +25,7 @@
 
 .scout-error-more {
     display: inline;
+    white-space: nowrap;
     padding: 0;
     margin-left: 4px;
     border: none;

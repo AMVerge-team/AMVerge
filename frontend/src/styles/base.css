@@ -115,13 +115,20 @@ body::before {
 }
 
 .buttons {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     height: 30px;
-    width: 100px;
+    min-width: 100px;
+    width: auto;
+    padding: 0 12px;
+    margin: 0;
     font-family: var(--app-font);
     font-size: 14px;
     font-weight: var(--font-weight-label);
+    line-height: 1;
+    white-space: nowrap;
     border: 1px solid white;
-    margin-bottom: 5px;
     background: rgba(15, 0, 0, 0.1);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
@@ -130,7 +137,7 @@ body::before {
     cursor: pointer;
 }
 
-.buttons:hover {
+.buttons:hover:not(:disabled) {
     border-color: var(--accent);
     background: rgb(var(--accent-rgb) / 0.16);
     color: var(--accent);
@@ -141,22 +148,12 @@ body::before {
 }
 
 .buttons.emergency {
-    height: 30px;
-    width: 100px;
-    font-family: var(--app-font);
-    font-size: 20px;
-    border: 1px solid white;
-    margin-bottom: 5px;
     background: black;
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
-    color: white;
-    border-radius: 8px;
-    cursor: pointer;
 }
 
-.buttons.emergency:hover {
+.buttons.emergency:hover:not(:disabled) {
     border-color: red;
+    background: black;
 }
 
 :focus-visible {
