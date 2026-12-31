@@ -295,8 +295,8 @@
 }
 
 .export-profile-select .dropdown-item.active .dropdown-item-icon {
-    background: rgb(0 240 122 / 0.12) !important;
-    border-color: rgb(0 240 122 / 0.38) !important;
+    background: rgb(var(--accent-rgb) / 0.14) !important;
+    border-color: rgb(var(--accent-rgb) / 0.42) !important;
     color: var(--selector-active-fg) !important;
 }
 
