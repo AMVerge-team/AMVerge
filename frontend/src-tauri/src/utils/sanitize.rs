@@ -1,3 +1,4 @@
+use std::net::Ipv6Addr;
 use std::path::Path;
 use std::process::Command;
 
@@ -140,8 +141,248 @@ pub fn probe_video_error_meta(app: &AppHandle, path: &str) -> Option<VideoErrorM
     })
 }
 
+fn is_hard_path_terminator(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r' | '\t' | '"' | '\'' | '<' | '>' | '|' | ')' | ']' | '}' | ',' | ';'
+    )
+}
+
 fn is_path_terminator(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '|' | ')' | ']' | '}' | ',' | ';')
+    c.is_whitespace() || is_hard_path_terminator(c)
+}
+
+fn starts_new_path_or_url(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.is_empty() {
+        return false;
+    }
+    if b[0] == b'/' || (b.len() >= 2 && b[0] == b'\\' && b[1] == b'\\') {
+        return true;
+    }
+    if b.len() >= 3
+        && b[0].is_ascii_alphabetic()
+        && b[1] == b':'
+        && (b[2] == b'\\' || b[2] == b'/')
+    {
+        return true;
+    }
+    let lower = s.to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("file://")
+}
+
+fn is_prose_stop_word(word: &str) -> bool {
+    matches!(
+        word.to_ascii_lowercase().as_str(),
+        "and"
+            | "or"
+            | "from"
+            | "to"
+            | "in"
+            | "at"
+            | "with"
+            | "for"
+            | "plus"
+            | "into"
+            | "on"
+            | "by"
+            | "via"
+            | "vs"
+            | "is"
+            | "was"
+            | "were"
+            | "are"
+            | "failed"
+            | "crashed"
+            | "error"
+            | "during"
+            | "while"
+            | "when"
+            | "after"
+            | "before"
+    )
+}
+
+fn has_known_file_extension(token: &str) -> bool {
+    let trimmed = token.trim_end_matches(['.', ':', '!', '?']);
+    let Some((_, ext)) = trimmed.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "mkv"
+            | "mp4"
+            | "mov"
+            | "avi"
+            | "webm"
+            | "ts"
+            | "m2ts"
+            | "flv"
+            | "wmv"
+            | "mp3"
+            | "wav"
+            | "flac"
+            | "aac"
+            | "ogg"
+            | "m4a"
+            | "png"
+            | "jpg"
+            | "jpeg"
+            | "webp"
+            | "gif"
+            | "bmp"
+            | "srt"
+            | "ass"
+            | "ssa"
+            | "vtt"
+            | "json"
+            | "log"
+            | "txt"
+            | "db"
+            | "sqlite"
+            | "exe"
+            | "dll"
+            | "dylib"
+            | "so"
+            | "app"
+            | "ps1"
+            | "jsx"
+            | "py"
+            | "aep"
+            | "prproj"
+            | "drp"
+            | "zip"
+            | "7z"
+            | "tar"
+            | "gz"
+            | "onnx"
+            | "pth"
+            | "pt"
+            | "ckpt"
+            | "safetensors"
+            | "bin"
+    )
+}
+
+fn should_continue_path_across_space(
+    rest_after_space: &str,
+    allow_backslash: bool,
+    allow_slash: bool,
+    seen_sep: bool,
+) -> bool {
+    if rest_after_space.is_empty()
+        || rest_after_space.starts_with(' ')
+        || starts_new_path_or_url(rest_after_space)
+    {
+        return false;
+    }
+
+    let first_ch = rest_after_space.chars().next().unwrap();
+    if is_hard_path_terminator(first_ch) {
+        return false;
+    }
+
+    let mut look_end = 0;
+    for (idx, ch) in rest_after_space.char_indices() {
+        if is_hard_path_terminator(ch) {
+            break;
+        }
+        look_end = idx + ch.len_utf8();
+        if look_end >= 120 {
+            break;
+        }
+    }
+    let slice = &rest_after_space[..look_end];
+    let first_word = slice.split(' ').next().unwrap_or("");
+    if is_prose_stop_word(first_word) {
+        return false;
+    }
+
+    // Check whether a path separator appears before any stop-word or new path root.
+    let mut word_offset = 0usize;
+    let mut words_checked = 0usize;
+    for word in slice.split(' ') {
+        if word.is_empty() {
+            break;
+        }
+        if words_checked > 0
+            && (is_prose_stop_word(word) || starts_new_path_or_url(&slice[word_offset..]))
+        {
+            break;
+        }
+        if (allow_backslash && word.contains('\\')) || (allow_slash && word.contains('/')) {
+            return true;
+        }
+        if seen_sep && words_checked < 3 && has_known_file_extension(word) {
+            return true;
+        }
+        words_checked += 1;
+        word_offset += word.len() + 1;
+        if words_checked >= 4 {
+            break;
+        }
+    }
+
+    false
+}
+
+fn scan_path_end(
+    input: &str,
+    start: usize,
+    initial_end: usize,
+    allow_backslash: bool,
+    allow_slash: bool,
+) -> (usize, usize) {
+    let bytes = input.as_bytes();
+    let open_quote = if start > 0 && matches!(bytes[start - 1], b'"' | b'\'') {
+        Some(bytes[start - 1] as char)
+    } else {
+        None
+    };
+
+    let mut end = initial_end;
+    let mut sep_count = input[start..initial_end]
+        .chars()
+        .filter(|&c| (allow_backslash && c == '\\') || (allow_slash && c == '/'))
+        .count();
+
+    while end < bytes.len() {
+        let ch = input[end..].chars().next().unwrap();
+        if let Some(q) = open_quote {
+            if ch == q || matches!(ch, '\n' | '\r' | '\t') {
+                break;
+            }
+            if (allow_backslash && ch == '\\') || (allow_slash && ch == '/') {
+                sep_count += 1;
+            }
+            end += ch.len_utf8();
+            continue;
+        }
+
+        if ch == ' ' {
+            let after_space = &input[end + 1..];
+            if should_continue_path_across_space(
+                after_space,
+                allow_backslash,
+                allow_slash,
+                sep_count > 0,
+            ) {
+                end += 1;
+                continue;
+            }
+            break;
+        }
+
+        if is_path_terminator(ch) {
+            break;
+        }
+        if (allow_backslash && ch == '\\') || (allow_slash && ch == '/') {
+            sep_count += 1;
+        }
+        end += ch.len_utf8();
+    }
+
+    (end, sep_count)
 }
 
 fn scrub_file_uris(input: &str) -> String {
@@ -200,14 +441,7 @@ fn scrub_windows_paths(input: &str) -> String {
             && (bytes[i + 2].is_ascii_alphanumeric() || matches!(bytes[i + 2], b'_' | b'-' | b'.'))
             && (i == 0 || (!bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'\\'))
         {
-            let mut end = i + 2;
-            while end < bytes.len() {
-                let ch = input[end..].chars().next().unwrap();
-                if is_path_terminator(ch) {
-                    break;
-                }
-                end += ch.len_utf8();
-            }
+            let (end, _) = scan_path_end(input, i, i + 2, true, false);
             let segment = &input[i + 2..end];
             if let Some(sep) = segment.find('\\') {
                 if sep > 0 && sep + 1 < segment.len() {
@@ -225,15 +459,9 @@ fn scrub_windows_paths(input: &str) -> String {
             && (bytes[i + 2] == b'\\' || bytes[i + 2] == b'/')
             && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
         {
-            // Find end of path token
-            let mut end = i + 3;
-            while end < bytes.len() {
-                let ch = input[end..].chars().next().unwrap();
-                if is_path_terminator(ch) {
-                    break;
-                }
-                end += ch.len_utf8();
-            }
+            let allow_backslash = bytes[i + 2] == b'\\';
+            let allow_slash = bytes[i + 2] == b'/';
+            let (end, _) = scan_path_end(input, i, i + 3, allow_backslash, allow_slash);
 
             let segment = &input[i..end];
             let lower = segment.to_ascii_lowercase();
@@ -272,21 +500,12 @@ fn scrub_unix_paths(input: &str) -> String {
                 );
 
             if !is_url_scheme && !prev_is_slash && prev_ok {
-                let mut end = i + 1;
-                let mut slash_count = 0usize;
-                while end < bytes.len() {
-                    let ch = input[end..].chars().next().unwrap();
-                    if is_path_terminator(ch) {
-                        break;
-                    }
-                    if ch == '/' {
-                        slash_count += 1;
-                    }
-                    end += ch.len_utf8();
-                }
+                let (end, total_slashes) = scan_path_end(input, i, i + 1, false, true);
+                let slash_count = total_slashes.saturating_sub(1);
 
                 let segment = &input[i..end];
-                if segment.starts_with("/Users/") || segment.starts_with("/home/") {
+                let lower_seg = segment.to_ascii_lowercase();
+                if lower_seg.starts_with("/users/") || lower_seg.starts_with("/home/") {
                     out.push_str("<HOME_USER>");
                     i = end;
                     continue;
@@ -296,7 +515,7 @@ fn scrub_unix_paths(input: &str) -> String {
                 // Avoid scrubbing short API paths like `/api/crash-reports`
                 if slash_count >= 1
                     && segment.len() > 3
-                    && !segment.starts_with("/api/")
+                    && !lower_seg.starts_with("/api/")
                 {
                     out.push_str("<MEDIA_PATH>");
                     i = end;
@@ -420,8 +639,121 @@ fn scrub_ipv4(input: &str) -> String {
     out
 }
 
+fn is_ipv6_candidate_char(b: u8) -> bool {
+    b.is_ascii_hexdigit() || matches!(b, b':' | b'.')
+}
+
+fn looks_like_real_ipv6(addr: &str) -> bool {
+    let colon_count = addr.bytes().filter(|&b| b == b':').count();
+    if colon_count < 2 {
+        return false;
+    }
+    if addr.parse::<Ipv6Addr>().is_err() {
+        return false;
+    }
+    // Avoid scrubbing bare `::` or Rust/C++ hex-only scoped identifiers like `db::add`.
+    let has_digit = addr.bytes().any(|b| b.is_ascii_digit());
+    colon_count >= 3 || has_digit
+}
+
+fn scrub_ipv6(input: &str) -> String {
+    if !input.contains(':') {
+        return input.to_string();
+    }
+
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+
+    while i < bytes.len() {
+        let prev_boundary = i == 0
+            || (!bytes[i - 1].is_ascii_alphanumeric() && !matches!(bytes[i - 1], b'_' | b':'));
+        if prev_boundary && (bytes[i].is_ascii_hexdigit() || bytes[i] == b':') {
+            let mut end = i;
+            while end < bytes.len() && is_ipv6_candidate_char(bytes[end]) {
+                end += 1;
+            }
+            // Optional RFC 6874 zone identifier like `%en0`
+            let mut zone_end = end;
+            if zone_end < bytes.len() && bytes[zone_end] == b'%' {
+                zone_end += 1;
+                while zone_end < bytes.len()
+                    && (bytes[zone_end].is_ascii_alphanumeric()
+                        || matches!(bytes[zone_end], b'_' | b'-' | b'.'))
+                {
+                    zone_end += 1;
+                }
+            }
+            let next_boundary = zone_end == bytes.len()
+                || (!bytes[zone_end].is_ascii_alphanumeric()
+                    && !matches!(bytes[zone_end], b'_' | b':'));
+            let core = &input[i..end];
+            if next_boundary && looks_like_real_ipv6(core) {
+                out.push_str("<IP>");
+                i = zone_end;
+                continue;
+            }
+        }
+
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+
+    out
+}
+
 fn is_secret_value_char(c: char) -> bool {
     !c.is_whitespace() && !matches!(c, '"' | '\'' | ',' | ';' | ')' | ']' | '}')
+}
+
+fn match_json_secret_key(rem_lower: &str) -> Option<(usize, bool)> {
+    const JSON_SECRET_NAMES: &[&str] = &[
+        "authorization",
+        "x-amverge-api-key",
+        "x-amverge-signature",
+        "session_token",
+        "sessiontoken",
+        "access_token",
+        "accesstoken",
+        "refresh_token",
+        "refreshtoken",
+        "signing_secret",
+        "signingsecret",
+        "client_secret",
+        "clientsecret",
+        "private_key",
+        "privatekey",
+        "api_key",
+        "apikey",
+        "api-key",
+        "password",
+        "passwd",
+        "secret",
+        "token",
+    ];
+
+    let bytes = rem_lower.as_bytes();
+    let quote = *bytes.first()?;
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+    let after_open = &rem_lower[1..];
+    for &name in JSON_SECRET_NAMES {
+        if after_open.starts_with(name) {
+            let close_pos = 1 + name.len();
+            if bytes.get(close_pos) == Some(&quote) {
+                let mut p = close_pos + 1;
+                while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
+                    p += 1;
+                }
+                if bytes.get(p) == Some(&b':') {
+                    return Some((p + 1, name == "authorization"));
+                }
+            }
+        }
+    }
+    None
 }
 
 fn scrub_secrets(input: &str) -> String {
@@ -435,11 +767,17 @@ fn scrub_secrets(input: &str) -> String {
         "authorization:",
         "x-amverge-api-key:",
         "x-amverge-signature:",
+        "session_token=",
+        "sessiontoken=",
+        "access_token=",
+        "accesstoken=",
+        "refresh_token=",
+        "refreshtoken=",
+        "signing_secret=",
         "api_key=",
         "apikey=",
         "api-key=",
         "token=",
-        "access_token=",
         "secret=",
         "password=",
         "passwd=",
@@ -449,6 +787,48 @@ fn scrub_secrets(input: &str) -> String {
 
     while i < bytes.len() {
         let rem_lower = &lower[i..];
+
+        if let Some((key_len, key_is_auth)) = match_json_secret_key(rem_lower) {
+            result.push_str(&input[i..i + key_len]);
+            i += key_len;
+            while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+                result.push(bytes[i] as char);
+                i += 1;
+            }
+            if i < bytes.len() && matches!(bytes[i], b'"' | b'\'') {
+                let val_quote = bytes[i];
+                result.push(val_quote as char);
+                i += 1;
+                if key_is_auth {
+                    for scheme in ["bearer ", "basic ", "token "] {
+                        if lower[i..].starts_with(scheme) {
+                            result.push_str(&input[i..i + scheme.len()]);
+                            i += scheme.len();
+                            while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+                                result.push(bytes[i] as char);
+                                i += 1;
+                            }
+                            break;
+                        }
+                    }
+                }
+                let val_start = i;
+                while i < bytes.len() && bytes[i] != val_quote && !matches!(bytes[i], b'\n' | b'\r')
+                {
+                    let ch = input[i..].chars().next().unwrap();
+                    i += ch.len_utf8();
+                }
+                if i > val_start {
+                    result.push_str("<REDACTED_SECRET>");
+                }
+                if i < bytes.len() && bytes[i] == val_quote {
+                    result.push(val_quote as char);
+                    i += 1;
+                }
+            }
+            continue;
+        }
+
         let mut matched_key = None;
         for &key in SECRET_KEYS {
             if rem_lower.starts_with(key) {
@@ -527,25 +907,71 @@ fn scrub_secrets(input: &str) -> String {
 }
 
 fn replace_case_insensitive(input: &str, needle: &str, replacement: &str) -> String {
-    if needle.len() < 3 {
+    if needle.chars().count() < 3 {
         return input.to_string();
     }
-    let needle_lower = needle.to_ascii_lowercase();
-    let input_lower = input.to_ascii_lowercase();
-    if !input_lower.contains(&needle_lower) {
+    if needle.is_ascii() {
+        let needle_lower = needle.to_ascii_lowercase();
+        let input_lower = input.to_ascii_lowercase();
+        if !input_lower.contains(&needle_lower) {
+            return input.to_string();
+        }
+
+        let mut out = String::with_capacity(input.len());
+        let mut last = 0;
+        for (idx, _) in input_lower.match_indices(&needle_lower) {
+            if idx >= last {
+                out.push_str(&input[last..idx]);
+                out.push_str(replacement);
+                last = idx + needle.len();
+            }
+        }
+        out.push_str(&input[last..]);
+        return out;
+    }
+
+    let needle_folded: Vec<char> = needle.chars().flat_map(char::to_lowercase).collect();
+    if needle_folded.is_empty() {
+        return input.to_string();
+    }
+    // Map each lowercased char back to its original UTF-8 byte span in `input` so
+    // length-changing Unicode casefolds (e.g. `İ` -> `i\u{307}`) never misalign slices.
+    let mut folded_chars: Vec<(char, usize, usize)> = Vec::with_capacity(input.len());
+    for (byte_idx, ch) in input.char_indices() {
+        let byte_end = byte_idx + ch.len_utf8();
+        for lower_ch in ch.to_lowercase() {
+            folded_chars.push((lower_ch, byte_idx, byte_end));
+        }
+    }
+    if folded_chars.len() < needle_folded.len() {
         return input.to_string();
     }
 
     let mut out = String::with_capacity(input.len());
-    let mut last = 0;
-    for (idx, _) in input_lower.match_indices(&needle_lower) {
-        if idx >= last {
-            out.push_str(&input[last..idx]);
-            out.push_str(replacement);
-            last = idx + needle.len();
+    let mut last_byte = 0usize;
+    let mut pos = 0usize;
+    while pos + needle_folded.len() <= folded_chars.len() {
+        let matches = folded_chars[pos..pos + needle_folded.len()]
+            .iter()
+            .zip(needle_folded.iter())
+            .all(|((fc, _, _), nc)| fc == nc);
+        if matches {
+            let match_start = folded_chars[pos].1;
+            let match_end = folded_chars[pos + needle_folded.len() - 1].2;
+            if match_start >= last_byte {
+                out.push_str(&input[last_byte..match_start]);
+                out.push_str(replacement);
+                last_byte = match_end;
+                pos += needle_folded.len();
+                continue;
+            }
         }
+        pos += 1;
     }
-    out.push_str(&input[last..]);
+    if last_byte == 0 {
+        return input.to_string();
+    }
+    out.push_str(&input[last_byte..]);
     out
 }
 
@@ -554,7 +980,7 @@ fn scrub_env_identities(input: &str) -> String {
     for var in ["USER", "USERNAME", "COMPUTERNAME", "HOSTNAME"] {
         if let Ok(val) = std::env::var(var) {
             let trimmed = val.trim();
-            if trimmed.len() >= 3 && trimmed.is_ascii() {
+            if trimmed.chars().count() >= 3 {
                 out = replace_case_insensitive(&out, trimmed, "<USER>");
             }
         }
@@ -562,7 +988,7 @@ fn scrub_env_identities(input: &str) -> String {
     out
 }
 
-/// Scrubs PII, local filesystem paths, usernames, emails, IPv4 addresses,
+/// Scrubs PII, local filesystem paths, usernames, emails, IPv4/IPv6 addresses,
 /// and bearer/API secrets from crash report text and logs.
 pub fn sanitize_text(input: &str) -> String {
     let s = scrub_secrets(input);
@@ -571,6 +997,7 @@ pub fn sanitize_text(input: &str) -> String {
     let s = scrub_unix_paths(&s);
     let s = scrub_emails(&s);
     let s = scrub_ipv4(&s);
+    let s = scrub_ipv6(&s);
     scrub_env_identities(&s)
 }
 
@@ -632,5 +1059,55 @@ mod tests {
         assert!(!out.contains("alice"));
         assert!(!out.contains("Alice"));
         assert!(!out.contains("NAS-01"));
+    }
+
+    #[test]
+    fn scrubs_paths_containing_spaces_without_eating_surrounding_prose() {
+        let win = r#"Failed to open C:\Users\John Doe\My Videos\Episode 01.mkv during export"#;
+        assert_eq!(sanitize_text(win), "Failed to open <WIN_USER> during export");
+
+        let mac = "Error reading /Users/jane/Library/Application Support/AMVerge/My Clips/ep 01.mp4 at frame 12";
+        assert_eq!(sanitize_text(mac), "Error reading <HOME_USER> at frame 12");
+
+        let quoted = r#"Open "/users/Jane Doe/My Folder/clip name" failed"#;
+        assert_eq!(sanitize_text(quoted), r#"Open "<HOME_USER>" failed"#);
+
+        let unc = r#"Read \\File Server\Anime Archive\Show Ep 01.mkv failed"#;
+        assert_eq!(sanitize_text(unc), "Read <UNC_PATH> failed");
+    }
+
+    #[test]
+    fn scrubs_json_secrets_and_ipv6_without_breaking_rust_paths_or_timestamps() {
+        let json = r#"{"token": "tok_secret_123", "apiKey": "key_456", "password": "pw!", "authorization": "Bearer abc999"}"#;
+        let out = sanitize_text(json);
+        assert!(!out.contains("tok_secret_123"));
+        assert!(!out.contains("key_456"));
+        assert!(!out.contains("pw!"));
+        assert!(!out.contains("abc999"));
+        assert!(out.contains(r#""token": "<REDACTED_SECRET>""#));
+        assert!(out.contains(r#""authorization": "Bearer <REDACTED_SECRET>""#));
+
+        let net = "Connect [2001:db8::1]:443 or fe80::1%en0 at 12:34:56 in std::io::Error and db::add";
+        let net_out = sanitize_text(net);
+        assert_eq!(
+            net_out,
+            "Connect [<IP>]:443 or <IP> at 12:34:56 in std::io::Error and db::add"
+        );
+    }
+
+    #[test]
+    fn scrubs_non_ascii_env_identities_safely() {
+        assert_eq!(
+            replace_case_insensitive("Crash for Müller and MÜLLER", "Müller", "<USER>"),
+            "Crash for <USER> and <USER>"
+        );
+        assert_eq!(
+            replace_case_insensitive("User 山田太郎 failed", "山田太郎", "<USER>"),
+            "User <USER> failed"
+        );
+        assert_eq!(
+            replace_case_insensitive("Host İSTANBUL down", "istanbul", "<USER>"),
+            "Host İSTANBUL down"
+        );
     }
 }

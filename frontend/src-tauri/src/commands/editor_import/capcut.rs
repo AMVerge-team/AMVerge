@@ -54,11 +54,11 @@ pub(super) async fn import_into_capcut(
             );
         }
 
-        let script_path = write_temp_script(
+        let script_guard = TempScriptGuard::new(write_temp_script(
             "amverge_capcut_import",
             "ps1",
             &build_capcut_ui_import_ps(&capcut_media_paths),
-        )?;
+        )?);
 
         let capcut_running = is_capcut_app_process_running();
         if !capcut_running {
@@ -78,7 +78,7 @@ pub(super) async fn import_into_capcut(
             None,
             "CapCut was closed before the import could complete.",
             "CapCut did not become ready in time. Open a project in CapCut and retry.",
-            || run_editor_ui_import_ps(&script_path, "CapCut"),
+            || run_editor_ui_import_ps(script_guard.path(), "CapCut"),
         )
         .await;
 

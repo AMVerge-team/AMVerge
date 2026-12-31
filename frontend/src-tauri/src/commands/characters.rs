@@ -1,6 +1,6 @@
 //! Anime character recognition commands wrapping `amverge characters ...`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -8,14 +8,37 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, BufReader};
 
 use crate::state::ActiveCharacterScan;
 use crate::utils::logging::{console_log, emit_console_log, sanitize_for_console};
-use crate::utils::process::{bind_to_app_lifetime, kill_process_tree};
+use crate::utils::process::{bind_to_app_lifetime, kill_process_tree_async, output_bound};
 use crate::utils::sidecar::amverge_ai_command;
 
 const STDERR_TAIL_BYTES: usize = 32 * 1024;
+
+struct TempFileGuard(PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+struct PidSlotGuard<'a> {
+    slot: &'a Mutex<Option<u32>>,
+    pid: u32,
+}
+
+impl Drop for PidSlotGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.slot.lock() {
+            if *guard == Some(self.pid) {
+                *guard = None;
+            }
+        }
+    }
+}
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -161,19 +184,14 @@ pub(crate) fn compute_scope_key(episode_ids: &[String]) -> Result<String, String
     }
     if ids.len() == 1 {
         let single = ids[0];
-        let safe: String = single
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let trimmed = safe.trim_matches(|c| c == '.' || c == '_' || c == '-');
-        if !trimmed.is_empty() && trimmed.len() <= 64 {
-            return Ok(trimmed.to_string());
+        let is_safe_ascii = single.len() <= 64
+            && !single.contains("..")
+            && single
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+        let trimmed = single.trim_matches(|c| c == '.' || c == '_' || c == '-');
+        if is_safe_ascii && !trimmed.is_empty() && trimmed == single {
+            return Ok(single.to_string());
         }
     }
     let mut hasher = Sha256::new();
@@ -187,15 +205,70 @@ pub(crate) fn compute_scope_key(episode_ids: &[String]) -> Result<String, String
     Ok(digest[..24].to_string())
 }
 
-fn characters_paths(app: &AppHandle, scope_key: &str) -> Result<(PathBuf, PathBuf), String> {
-    let base = app
+fn characters_base_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
         .path()
         .app_cache_dir()
         .map_err(|e| format!("Could not resolve app cache directory: {e}"))?
-        .join("characters");
+        .join("characters"))
+}
+
+fn characters_paths(app: &AppHandle, scope_key: &str) -> Result<(PathBuf, PathBuf), String> {
+    let base = characters_base_dir(app)?;
     let db_path = base.join(format!("{scope_key}.db"));
     let thumbs_dir = base.join("thumbs").join(scope_key);
     Ok((db_path, thumbs_dir))
+}
+
+fn validate_characters_db_path_in_dir(
+    base_dir: &Path,
+    raw_db_path: &str,
+) -> Result<PathBuf, String> {
+    let trimmed = raw_db_path.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return Err("Invalid character database path.".to_string());
+    }
+
+    let candidate = Path::new(trimmed);
+    let is_db_ext = candidate
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("db"));
+    if !is_db_ext {
+        return Err("Character database path must reference a .db file.".to_string());
+    }
+
+    let canonical_base = std::fs::canonicalize(base_dir)
+        .map_err(|_| "Character database directory does not exist.".to_string())?;
+    let canonical_db = std::fs::canonicalize(candidate)
+        .map_err(|_| "Character database not found.".to_string())?;
+
+    if !canonical_db.is_file() || !canonical_db.starts_with(&canonical_base) {
+        return Err("Character database path is outside the allowed cache directory.".to_string());
+    }
+
+    Ok(canonical_db)
+}
+
+fn validate_characters_db_path(app: &AppHandle, raw_db_path: &str) -> Result<String, String> {
+    let base = characters_base_dir(app)?;
+    let validated = validate_characters_db_path_in_dir(&base, raw_db_path)?;
+    Ok(validated.to_string_lossy().to_string())
+}
+
+async fn read_lossy_line<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<Option<String>> {
+    buf.clear();
+    let n = reader.read_until(b'\n', buf).await?;
+    if n == 0 {
+        return Ok(None);
+    }
+    while matches!(buf.last(), Some(b'\n' | b'\r')) {
+        buf.pop();
+    }
+    Ok(Some(String::from_utf8_lossy(buf).into_owned()))
 }
 
 fn forward_stderr(
@@ -206,14 +279,15 @@ fn forward_stderr(
     let accum = Arc::new(Mutex::new(String::new()));
     let task_accum = Arc::clone(&accum);
     let handle = tokio::task::spawn(async move {
-        let mut reader = BufReader::new(stderr).lines();
-        while let Ok(Some(line)) = reader.next_line().await {
+        let mut reader = BufReader::new(stderr);
+        let mut buf = Vec::with_capacity(256);
+        while let Ok(Some(line)) = read_lossy_line(&mut reader, &mut buf).await {
             let sanitized = sanitize_for_console(&line);
             if sanitized.trim().is_empty() {
                 continue;
             }
             if let Ok(mut acc) = task_accum.lock() {
-                acc.push_str(&line);
+                acc.push_str(&sanitized);
                 acc.push('\n');
                 if acc.len() > STDERR_TAIL_BYTES {
                     let mut cut = acc.len() - STDERR_TAIL_BYTES;
@@ -279,7 +353,9 @@ async fn run_characters_json<T: for<'de> Deserialize<'de>>(
 
     console_log("CHARACTERS|spawn", &format!("verb={verb}"));
 
-    let mut child = tokio::process::Command::from(std_cmd)
+    let mut cmd = tokio::process::Command::from(std_cmd);
+    cmd.kill_on_drop(true);
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to run AMVerge CLI: {e}"))?;
     let pid = child.id().unwrap_or_default();
@@ -323,22 +399,181 @@ async fn run_characters_json<T: for<'de> Deserialize<'de>>(
         .map_err(|e| format!("Could not parse character CLI output: {e}"))
 }
 
-fn is_skip_chapter_title(title: &str) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SkipChapterKind {
+    OpEd,
+    ShortSegment,
+}
+
+fn has_prefix_with_boundary(text: &str, prefix: &str) -> bool {
+    let Some(rest) = text.strip_prefix(prefix) else {
+        return false;
+    };
+    rest.is_empty()
+        || rest
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit() || matches!(c, ' ' | '-' | ':' | '_' | '/' | '#'))
+}
+
+fn matches_op_ed_suffix(rest: &str) -> bool {
+    let tail = rest.trim_start_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '-' | ':' | '_' | '/' | '#' | '(' | '[')
+    });
+    if tail.is_empty() {
+        return true;
+    }
+    if tail.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        return true;
+    }
+    const ALLOWED_QUALIFIERS: &[&str] = &[
+        "theme",
+        "credit",
+        "credits",
+        "song",
+        "sequence",
+        "title",
+        "animation",
+        "movie",
+        "video",
+        "op",
+        "ed",
+        "ver",
+        "version",
+        "nc",
+        "creditless",
+    ];
+    ALLOWED_QUALIFIERS
+        .iter()
+        .any(|q| has_prefix_with_boundary(tail, q))
+}
+
+fn classify_skip_chapter(title: &str) -> Option<SkipChapterKind> {
     let t = title.trim().to_ascii_lowercase();
     if t.is_empty() {
-        return false;
+        return None;
     }
-    matches!(
+
+    if matches!(
         t.as_str(),
-        "op" | "opening" | "ed" | "ending" | "preview" | "next" | "teaser" | "recap" | "eyecatch" | "sponsor"
-    ) || t.starts_with("op ")
-        || t.starts_with("ed ")
-        || t.contains("opening")
-        || t.contains("ending")
-        || t.contains("preview")
+        "op" | "opening"
+            | "ed"
+            | "ending"
+            | "credits"
+            | "end credits"
+            | "staff credits"
+            | "theme song"
+            | "intro"
+            | "outro"
+            | "op/ed"
+    ) || t.contains("opening credits")
+        || t.contains("ending credits")
+        || t.contains("end credits")
+        || t.contains("staff credits")
+        || title.contains("オープニング")
+        || title.contains("エンディング")
+        || has_prefix_with_boundary(&t, "op")
+        || has_prefix_with_boundary(&t, "ed")
+        || t.strip_prefix("opening").is_some_and(|rest| {
+            rest.is_empty()
+                || (rest
+                    .chars()
+                    .next()
+                    .is_some_and(|c| !c.is_ascii_alphanumeric())
+                    && matches_op_ed_suffix(rest))
+        })
+        || t.strip_prefix("ending").is_some_and(|rest| {
+            rest.is_empty()
+                || (rest
+                    .chars()
+                    .next()
+                    .is_some_and(|c| !c.is_ascii_alphanumeric())
+                    && matches_op_ed_suffix(rest))
+        })
+    {
+        return Some(SkipChapterKind::OpEd);
+    }
+
+    if matches!(
+        t.as_str(),
+        "preview"
+            | "next"
+            | "next episode"
+            | "next time"
+            | "episode preview"
+            | "teaser"
+            | "recap"
+            | "previously"
+            | "previously on"
+            | "eyecatch"
+            | "eye catch"
+            | "eye-catch"
+            | "sponsor"
+            | "sponsors"
+            | "commercial"
+            | "cm"
+    ) || has_prefix_with_boundary(&t, "preview")
+        || has_prefix_with_boundary(&t, "next episode")
+        || has_prefix_with_boundary(&t, "next time")
+        || has_prefix_with_boundary(&t, "teaser")
+        || has_prefix_with_boundary(&t, "recap")
+        || has_prefix_with_boundary(&t, "previously on")
+        || has_prefix_with_boundary(&t, "eyecatch")
+        || has_prefix_with_boundary(&t, "eye catch")
+        || has_prefix_with_boundary(&t, "eye-catch")
+        || has_prefix_with_boundary(&t, "sponsor")
         || t.contains("next episode")
-        || t.contains("credits")
-        || t.contains("sponsor")
+        || t.contains("episode preview")
+        || t.contains("eyecatch")
+        || t.contains("eye-catch")
+        || title.contains("次回予告")
+        || title.contains("予告")
+        || title.contains("アイキャッチ")
+        || title.contains("提供")
+    {
+        return Some(SkipChapterKind::ShortSegment);
+    }
+
+    None
+}
+
+fn extract_skip_chapter_ranges(json: &serde_json::Value) -> Vec<(f64, f64)> {
+    let Some(chapters) = json.get("chapters").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    let mut ranges = Vec::new();
+    for ch in chapters {
+        let title = ch
+            .get("tags")
+            .and_then(|t| t.get("title").or_else(|| t.get("TITLE")))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let Some(kind) = classify_skip_chapter(title) else {
+            continue;
+        };
+        let start = ch
+            .get("start_time")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<f64>().ok());
+        let end = ch
+            .get("end_time")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<f64>().ok());
+        if let (Some(s), Some(e)) = (start, end) {
+            if !s.is_finite() || !e.is_finite() || s < 0.0 || e <= s {
+                continue;
+            }
+            let duration = e - s;
+            let in_bounds = match kind {
+                SkipChapterKind::OpEd => (20.0..=180.0).contains(&duration),
+                SkipChapterKind::ShortSegment => (5.0..=90.0).contains(&duration),
+            };
+            if in_bounds {
+                ranges.push((s, e));
+            }
+        }
+    }
+    ranges
 }
 
 fn probe_skip_chapter_ranges(app: &AppHandle, source_path: &str) -> Vec<(f64, f64)> {
@@ -350,17 +585,16 @@ fn probe_skip_chapter_ranges(app: &AppHandle, source_path: &str) -> Vec<(f64, f6
     };
     let mut cmd = std::process::Command::new(ffprobe);
     crate::utils::process::apply_no_window(&mut cmd);
-    let Ok(out) = cmd
-        .args([
-            "-v",
-            "quiet",
-            "-print_format",
-            "json",
-            "-show_chapters",
-            source_path,
-        ])
-        .output()
-    else {
+    cmd.args([
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_chapters",
+        "-i",
+        source_path,
+    ]);
+    let Ok(out) = output_bound(&mut cmd) else {
         return Vec::new();
     };
     if !out.status.success() {
@@ -369,34 +603,7 @@ fn probe_skip_chapter_ranges(app: &AppHandle, source_path: &str) -> Vec<(f64, f6
     let Ok(json) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
         return Vec::new();
     };
-    let Some(chapters) = json.get("chapters").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    let mut ranges = Vec::new();
-    for ch in chapters {
-        let title = ch
-            .get("tags")
-            .and_then(|t| t.get("title").or_else(|| t.get("TITLE")))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        if !is_skip_chapter_title(title) {
-            continue;
-        }
-        let start = ch
-            .get("start_time")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<f64>().ok());
-        let end = ch
-            .get("end_time")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<f64>().ok());
-        if let (Some(s), Some(e)) = (start, end) {
-            if e > s {
-                ranges.push((s, e));
-            }
-        }
-    }
-    ranges
+    extract_skip_chapter_ranges(&json)
 }
 
 #[tauri::command]
@@ -425,37 +632,42 @@ pub async fn scan_episode_characters(
 
     let should_skip_op_ed = skip_op_ed.unwrap_or(false);
     let filtered_episodes: Vec<CharacterScanEpisodeInput> = if should_skip_op_ed {
-        episodes
-            .into_iter()
-            .map(|mut ep| {
-                let ranges = probe_skip_chapter_ranges(&app, &ep.source_path);
-                if !ranges.is_empty() {
-                    let before = ep.scenes.len();
-                    let kept: Vec<CharacterScanSceneInput> = ep
-                        .scenes
-                        .iter()
-                        .filter(|sc| {
-                            let mid = 0.5 * (sc.start_sec + sc.end_sec);
-                            !ranges.iter().any(|(s, e)| mid >= *s && mid <= *e)
-                        })
-                        .cloned()
-                        .collect();
-                    if !kept.is_empty() {
-                        console_log(
-                            "CHARACTERS|skip_op_ed",
-                            &format!(
-                                "episode={} skipped={} kept={}",
-                                ep.episode_name,
-                                before.saturating_sub(kept.len()),
-                                kept.len()
-                            ),
-                        );
-                        ep.scenes = kept;
+        let app_for_probe = app.clone();
+        tokio::task::spawn_blocking(move || {
+            episodes
+                .into_iter()
+                .map(|mut ep| {
+                    let ranges = probe_skip_chapter_ranges(&app_for_probe, &ep.source_path);
+                    if !ranges.is_empty() {
+                        let before = ep.scenes.len();
+                        let kept: Vec<CharacterScanSceneInput> = ep
+                            .scenes
+                            .iter()
+                            .filter(|sc| {
+                                let mid = 0.5 * (sc.start_sec + sc.end_sec);
+                                !ranges.iter().any(|(s, e)| mid >= *s && mid <= *e)
+                            })
+                            .cloned()
+                            .collect();
+                        if !kept.is_empty() {
+                            console_log(
+                                "CHARACTERS|skip_op_ed",
+                                &format!(
+                                    "episode={} skipped={} kept={}",
+                                    ep.episode_name,
+                                    before.saturating_sub(kept.len()),
+                                    kept.len()
+                                ),
+                            );
+                            ep.scenes = kept;
+                        }
                     }
-                }
-                ep
-            })
-            .collect()
+                    ep
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(|e| format!("Failed to probe episode chapters: {e}"))?
     } else {
         episodes
     };
@@ -471,6 +683,7 @@ pub async fn scan_episode_characters(
     let body = serde_json::to_vec(&doc).map_err(|e| format!("Failed to serialize scan input: {e}"))?;
     std::fs::write(&tmp_input, body)
         .map_err(|e| format!("Failed to write temporary scan input: {e}"))?;
+    let _tmp_input_guard = TempFileGuard(tmp_input.clone());
 
     let scan_mode = if mode == "full" { "full" } else { "fast" };
     let scan_embedder = match embedder.as_deref() {
@@ -482,10 +695,9 @@ pub async fn scan_episode_characters(
     let tmp_str = tmp_input.to_string_lossy().to_string();
 
     // Abort any lingering previous scan before starting a new one
-    if let Ok(mut slot) = state.pid.lock() {
-        if let Some(prev_pid) = slot.take() {
-            let _ = kill_process_tree(prev_pid);
-        }
+    let prev_pid = state.pid.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(prev_pid) = prev_pid {
+        let _ = kill_process_tree_async(prev_pid).await;
     }
     state.cancel_requested.store(false, Ordering::SeqCst);
 
@@ -493,16 +705,11 @@ pub async fn scan_episode_characters(
     std_cmd
         .arg("characters")
         .arg("scan")
-        .arg("--input-json")
-        .arg(&tmp_str)
-        .arg("--db")
-        .arg(&db_str)
-        .arg("--thumbs-dir")
-        .arg(&thumbs_str)
-        .arg("--mode")
-        .arg(scan_mode)
-        .arg("--embedder")
-        .arg(scan_embedder)
+        .arg(format!("--input-json={tmp_str}"))
+        .arg(format!("--db={db_str}"))
+        .arg(format!("--thumbs-dir={thumbs_str}"))
+        .arg(format!("--mode={scan_mode}"))
+        .arg(format!("--embedder={scan_embedder}"))
         .arg("--ipc")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -515,17 +722,20 @@ pub async fn scan_episode_characters(
         ),
     );
 
-    let mut child = tokio::process::Command::from(std_cmd)
+    let mut cmd = tokio::process::Command::from(std_cmd);
+    cmd.kill_on_drop(true);
+    let mut child = cmd
         .spawn()
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp_input);
-            format!("Failed to start character scan: {e}")
-        })?;
+        .map_err(|e| format!("Failed to start character scan: {e}"))?;
     let pid = child.id().unwrap_or_default();
     bind_to_app_lifetime(pid);
     if let Ok(mut slot) = state.pid.lock() {
         *slot = Some(pid);
     }
+    let _pid_guard = PidSlotGuard {
+        slot: &state.pid,
+        pid,
+    };
 
     let stdout = child
         .stdout
@@ -537,7 +747,8 @@ pub async fn scan_episode_characters(
         .ok_or_else(|| "Character scan produced no stderr stream.".to_string())?;
     let (stderr_task, stderr_accum) = forward_stderr(&app, stderr);
 
-    let mut reader = BufReader::new(stdout).lines();
+    let mut reader = BufReader::new(stdout);
+    let mut line_buf = Vec::with_capacity(1024);
     let mut current_stage = "initializing".to_string();
     let mut last_current: usize = 0;
     let mut last_total: usize = 0;
@@ -545,7 +756,7 @@ pub async fn scan_episode_characters(
     let mut parsed_result: Option<CharacterScanResult> = None;
     let mut ipc_error: Option<String> = None;
 
-    while let Ok(Some(line)) = reader.next_line().await {
+    while let Ok(Some(line)) = read_lossy_line(&mut reader, &mut line_buf).await {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("STAGE|") {
             let mut parts = rest.splitn(2, '|');
@@ -614,13 +825,8 @@ pub async fn scan_episode_characters(
         .await
         .map_err(|e| format!("Character scan process error: {e}"))?;
     let _ = stderr_task.await;
-    let _ = std::fs::remove_file(&tmp_input);
-
-    if let Ok(mut slot) = state.pid.lock() {
-        if *slot == Some(pid) {
-            *slot = None;
-        }
-    }
+    drop(_pid_guard);
+    drop(_tmp_input_guard);
 
     if state.cancel_requested.load(Ordering::SeqCst) {
         console_log("CHARACTERS|scan_canceled", &format!("scope={scope_key}"));
@@ -656,7 +862,7 @@ pub async fn abort_character_scan(state: State<'_, ActiveCharacterScan>) -> Resu
     let pid = state.pid.lock().map_err(|e| e.to_string())?.take();
     if let Some(pid) = pid {
         console_log("CHARACTERS|abort", &format!("killing pid={pid}"));
-        let _ = kill_process_tree(pid);
+        let _ = kill_process_tree_async(pid).await;
     }
     Ok(())
 }
@@ -674,8 +880,8 @@ pub async fn list_episode_characters(
     if !db_path.is_file() {
         return Ok(None);
     }
-    let db_str = db_path.to_string_lossy().to_string();
-    let res: CharacterScanResult = run_characters_json(&app, &["list", "--db", &db_str]).await?;
+    let db_arg = format!("--db={}", db_path.to_string_lossy());
+    let res: CharacterScanResult = run_characters_json(&app, &["list", &db_arg]).await?;
     Ok(Some(res))
 }
 
@@ -689,20 +895,11 @@ pub async fn merge_characters(
     if source_ids.is_empty() {
         return Err("Select at least one source character to merge.".to_string());
     }
-    let sources_csv = source_ids.join(",");
-    run_characters_json(
-        &app,
-        &[
-            "merge",
-            "--db",
-            &db_path,
-            "--target",
-            &target_id,
-            "--sources",
-            &sources_csv,
-        ],
-    )
-    .await
+    let db_path = validate_characters_db_path(&app, &db_path)?;
+    let db_arg = format!("--db={db_path}");
+    let target_arg = format!("--target={target_id}");
+    let sources_arg = format!("--sources={}", source_ids.join(","));
+    run_characters_json(&app, &["merge", &db_arg, &target_arg, &sources_arg]).await
 }
 
 #[tauri::command]
@@ -714,8 +911,10 @@ pub async fn delete_characters(
     if character_ids.is_empty() {
         return Err("No character IDs provided.".to_string());
     }
-    let ids_csv = character_ids.join(",");
-    run_characters_json(&app, &["delete", "--db", &db_path, "--ids", &ids_csv]).await
+    let db_path = validate_characters_db_path(&app, &db_path)?;
+    let db_arg = format!("--db={db_path}");
+    let ids_arg = format!("--ids={}", character_ids.join(","));
+    run_characters_json(&app, &["delete", &db_arg, &ids_arg]).await
 }
 
 #[tauri::command]
@@ -729,19 +928,11 @@ pub async fn rename_character(
     if trimmed.is_empty() {
         return Err("Character name cannot be empty.".to_string());
     }
-    run_characters_json(
-        &app,
-        &[
-            "rename",
-            "--db",
-            &db_path,
-            "--id",
-            &character_id,
-            "--name",
-            trimmed,
-        ],
-    )
-    .await
+    let db_path = validate_characters_db_path(&app, &db_path)?;
+    let db_arg = format!("--db={db_path}");
+    let id_arg = format!("--id={character_id}");
+    let name_arg = format!("--name={trimmed}");
+    run_characters_json(&app, &["rename", &db_arg, &id_arg, &name_arg]).await
 }
 
 #[tauri::command]
@@ -754,11 +945,11 @@ pub async fn suggest_character_names(
     if trimmed.is_empty() {
         return Err("Enter an anime title to search cast names.".to_string());
     }
-    let res: SuggestNamesResponse = run_characters_json(
-        &app,
-        &["suggest-names", "--db", &db_path, "--anime", trimmed],
-    )
-    .await?;
+    let db_path = validate_characters_db_path(&app, &db_path)?;
+    let db_arg = format!("--db={db_path}");
+    let anime_arg = format!("--anime={trimmed}");
+    let res: SuggestNamesResponse =
+        run_characters_json(&app, &["suggest-names", &db_arg, &anime_arg]).await?;
     Ok(res.suggestions)
 }
 
@@ -767,8 +958,9 @@ pub async fn auto_name_characters(
     app: AppHandle,
     db_path: String,
 ) -> Result<Vec<CharacterNameSuggestion>, String> {
-    let res: SuggestNamesResponse =
-        run_characters_json(&app, &["auto-name", "--db", &db_path]).await?;
+    let db_path = validate_characters_db_path(&app, &db_path)?;
+    let db_arg = format!("--db={db_path}");
+    let res: SuggestNamesResponse = run_characters_json(&app, &["auto-name", &db_arg]).await?;
     Ok(res.suggestions)
 }
 
@@ -806,5 +998,82 @@ mod tests {
         assert_eq!(payload.faces_found, 118);
         assert_eq!(payload.tracks_found, 64);
         assert!((payload.quality - 0.87).abs() < 1e-6);
+    }
+
+    #[test]
+    fn non_ascii_single_episode_ids_do_not_collide() {
+        let a = compute_scope_key(&["進撃の巨人_01".to_string()]).unwrap();
+        let b = compute_scope_key(&["鬼滅の刃_01".to_string()]).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(a.len(), 24);
+        assert_eq!(b.len(), 24);
+    }
+
+    #[test]
+    fn traversal_single_episode_id_hashes_safely() {
+        let key = compute_scope_key(&["../evil".to_string()]).unwrap();
+        assert_eq!(key.len(), 24);
+        assert!(!key.contains('.'));
+        assert!(!key.contains('/'));
+    }
+
+    #[test]
+    fn validate_characters_db_path_confines_to_base_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let chars_dir = dir.path().join("characters");
+        std::fs::create_dir_all(&chars_dir).unwrap();
+        let valid_db = chars_dir.join("ep_01.db");
+        std::fs::write(&valid_db, b"sqlite").unwrap();
+
+        let outside_db = dir.path().join("outside.db");
+        std::fs::write(&outside_db, b"sqlite").unwrap();
+
+        let non_db = chars_dir.join("notes.txt");
+        std::fs::write(&non_db, b"text").unwrap();
+
+        assert!(validate_characters_db_path_in_dir(&chars_dir, valid_db.to_str().unwrap()).is_ok());
+        assert!(validate_characters_db_path_in_dir(&chars_dir, outside_db.to_str().unwrap()).is_err());
+        assert!(validate_characters_db_path_in_dir(&chars_dir, non_db.to_str().unwrap()).is_err());
+        assert!(validate_characters_db_path_in_dir(
+            &chars_dir,
+            chars_dir.join("../outside.db").to_str().unwrap()
+        )
+        .is_err());
+        assert!(validate_characters_db_path_in_dir(&chars_dir, "").is_err());
+    }
+
+    #[test]
+    fn skip_chapter_classifier_avoids_story_titles_and_enforces_duration_bounds() {
+        let json = serde_json::json!({
+            "chapters": [
+                { "start_time": "0.0", "end_time": "90.0", "tags": { "title": "OP 1" } },
+                { "start_time": "90.0", "end_time": "600.0", "tags": { "title": "Opening Battle" } },
+                { "start_time": "600.0", "end_time": "645.0", "tags": { "title": "Opening" } },
+                { "start_time": "645.0", "end_time": "1200.0", "tags": { "title": "Opening" } },
+                { "start_time": "1200.0", "end_time": "1290.0", "tags": { "title": "Ending Scene" } },
+                { "start_time": "1290.0", "end_time": "1380.0", "tags": { "title": "ED" } },
+                { "start_time": "1380.0", "end_time": "1395.0", "tags": { "title": "Next Episode Preview" } },
+                { "start_time": "1395.0", "end_time": "1397.0", "tags": { "title": "Preview" } },
+                { "start_time": "1397.0", "end_time": "1410.0", "tags": { "title": "OP" } }
+            ]
+        });
+        let ranges = extract_skip_chapter_ranges(&json);
+        assert_eq!(
+            ranges,
+            vec![(0.0, 90.0), (600.0, 645.0), (1290.0, 1380.0), (1380.0, 1395.0)]
+        );
+    }
+
+    #[tokio::test]
+    async fn read_lossy_line_survives_non_utf8_bytes_without_aborting_stream() {
+        let raw: &[u8] = b"STAGE|scan|Caf\xe9\r\nRESULT|ok\n";
+        let mut reader = BufReader::new(raw);
+        let mut buf = Vec::new();
+        let first = read_lossy_line(&mut reader, &mut buf).await.unwrap().unwrap();
+        let second = read_lossy_line(&mut reader, &mut buf).await.unwrap().unwrap();
+        let eof = read_lossy_line(&mut reader, &mut buf).await.unwrap();
+        assert_eq!(first, "STAGE|scan|Caf\u{FFFD}");
+        assert_eq!(second, "RESULT|ok");
+        assert!(eof.is_none());
     }
 }

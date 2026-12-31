@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::auth::{discard_rejected_session, session_token};
+use super::auth::{discard_rejected_session_async, session_token_async};
 use super::backend::{api_base_url, api_url, http_client};
 
 const HYETTA_EVENTS_URL: &str = "https://hyetta.net/api/events";
@@ -110,6 +110,19 @@ struct ApiEventBody {
     retry_after_seconds: Option<u64>,
 }
 
+fn validate_event_id(event_id: &str) -> Result<&str, String> {
+    let trimmed = event_id.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 128
+        || !trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err("Invalid event identifier.".to_string());
+    }
+    Ok(trimmed)
+}
+
 /// makes the api's relative thumbnail links absolute, since only rust knows the host
 fn absolutize_thumbnails(base: &str, events: &mut [Value]) {
     for event in events.iter_mut() {
@@ -118,7 +131,7 @@ fn absolutize_thumbnails(base: &str, events: &mut [Value]) {
         };
 
         let relative = match object.get("thumbnailUrl").and_then(|v| v.as_str()) {
-            Some(url) if url.starts_with('/') => url.to_string(),
+            Some(url) if url.starts_with('/') && !url.starts_with("//") => url.to_string(),
             _ => continue,
         };
 
@@ -129,12 +142,15 @@ fn absolutize_thumbnails(base: &str, events: &mut [Value]) {
     }
 }
 
-fn require_session() -> Result<String, String> {
-    session_token().ok_or_else(|| "Sign in with Discord to continue.".to_string())
+async fn require_session() -> Result<String, String> {
+    session_token_async()
+        .await
+        .ok_or_else(|| "Sign in with Discord to continue.".to_string())
 }
 
 async fn read_events(url: String, token: Option<String>) -> Result<EventsResponse, String> {
     let client = http_client()?;
+    let had_token = token.is_some();
     let mut request = client.get(url);
 
     if let Some(token) = token {
@@ -150,13 +166,24 @@ async fn read_events(url: String, token: Option<String>) -> Result<EventsRespons
     let parsed = response.json::<ApiEventsBody>().await.ok();
 
     if !status.is_success() {
+        if had_token && status == reqwest::StatusCode::UNAUTHORIZED {
+            discard_rejected_session_async().await;
+            return Ok(EventsResponse {
+                ok: false,
+                message: Some("Your sign-in has expired. Sign in with Discord again.".to_string()),
+                events: Vec::new(),
+                submit_cooldown_seconds: None,
+                ban: None,
+            });
+        }
+
         let message = parsed
             .and_then(|body| body.message)
             .unwrap_or_else(|| format!("Events request failed with HTTP {}.", status.as_u16()));
 
         return Ok(EventsResponse {
             ok: false,
-            message: Some(message.clone()),
+            message: Some(message),
             events: Vec::new(),
             submit_cooldown_seconds: None,
             ban: None,
@@ -218,7 +245,7 @@ pub async fn fetch_hyetta_events() -> Result<Vec<Value>, String> {
 /// the signed-in host's own events, including ones still awaiting review
 #[tauri::command]
 pub async fn fetch_my_events() -> Result<EventsResponse, String> {
-    let token = require_session()?;
+    let token = require_session().await?;
     read_events(api_url("/api/events/mine")?, Some(token)).await
 }
 
@@ -227,7 +254,7 @@ async fn send_submission(
     method: reqwest::Method,
     submission: EventSubmission,
 ) -> Result<EventMutationResponse, String> {
-    let token = require_session()?;
+    let token = require_session().await?;
     let client = http_client()?;
 
     let response = client
@@ -245,7 +272,7 @@ async fn send_submission(
     if !status.is_success() {
         // a refused token fails every later request, so drop it and ask to sign in again
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            discard_rejected_session();
+            discard_rejected_session_async().await;
             return Ok(EventMutationResponse {
                 ok: false,
                 message: Some("Your sign-in has expired. Sign in with Discord again.".to_string()),
@@ -266,10 +293,15 @@ async fn send_submission(
         });
     }
 
+    let mut event = parsed.and_then(|body| body.event);
+    if let (Some(ev), Ok(base)) = (event.as_mut(), api_base_url()) {
+        absolutize_thumbnails(&base, std::slice::from_mut(ev));
+    }
+
     Ok(EventMutationResponse {
         ok: true,
         message: None,
-        event: parsed.and_then(|body| body.event),
+        event,
         retry_after_seconds: None,
     })
 }
@@ -282,7 +314,7 @@ pub async fn submit_event_request(
 }
 
 async fn post_or_delete(url: String, method: reqwest::Method) -> Result<EventMutationResponse, String> {
-    let token = require_session()?;
+    let token = require_session().await?;
     let client = http_client()?;
 
     let response = client
@@ -299,7 +331,7 @@ async fn post_or_delete(url: String, method: reqwest::Method) -> Result<EventMut
     if !status.is_success() {
         // a refused token fails every later request, so drop it and ask to sign in again
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            discard_rejected_session();
+            discard_rejected_session_async().await;
             return Ok(EventMutationResponse {
                 ok: false,
                 message: Some("Your sign-in has expired. Sign in with Discord again.".to_string()),
@@ -331,8 +363,9 @@ async fn post_or_delete(url: String, method: reqwest::Method) -> Result<EventMut
 /// removes one of the host's own events. the server refuses a live approved one
 #[tauri::command]
 pub async fn delete_event_request(event_id: String) -> Result<EventMutationResponse, String> {
+    let id = validate_event_id(&event_id)?;
     post_or_delete(
-        api_url(&format!("/api/events/{event_id}"))?,
+        api_url(&format!("/api/events/{id}"))?,
         reqwest::Method::DELETE,
     )
     .await
@@ -341,8 +374,9 @@ pub async fn delete_event_request(event_id: String) -> Result<EventMutationRespo
 /// marks a denial as seen so its notice is shown once, not on every launch
 #[tauri::command]
 pub async fn acknowledge_event_denial(event_id: String) -> Result<EventMutationResponse, String> {
+    let id = validate_event_id(&event_id)?;
     post_or_delete(
-        api_url(&format!("/api/events/{event_id}/denial-seen"))?,
+        api_url(&format!("/api/events/{id}/denial-seen"))?,
         reqwest::Method::POST,
     )
     .await
@@ -356,8 +390,9 @@ pub async fn acknowledge_ban_notice() -> Result<EventMutationResponse, String> {
 
 #[tauri::command]
 pub async fn acknowledge_event_approval(event_id: String) -> Result<EventMutationResponse, String> {
+    let id = validate_event_id(&event_id)?;
     post_or_delete(
-        api_url(&format!("/api/events/{event_id}/approval-seen"))?,
+        api_url(&format!("/api/events/{id}/approval-seen"))?,
         reqwest::Method::POST,
     )
     .await
@@ -368,8 +403,9 @@ pub async fn update_event_request(
     event_id: String,
     submission: EventSubmission,
 ) -> Result<EventMutationResponse, String> {
+    let id = validate_event_id(&event_id)?;
     send_submission(
-        api_url(&format!("/api/events/{event_id}"))?,
+        api_url(&format!("/api/events/{id}"))?,
         reqwest::Method::PATCH,
         submission,
     )
@@ -382,7 +418,7 @@ pub async fn request_event_video_upload_url(
     content_type: String,
     size_bytes: u64,
 ) -> Result<VideoUploadUrlResponse, String> {
-    let token = require_session()?;
+    let token = require_session().await?;
     let client = http_client()?;
 
     let response = client
@@ -401,7 +437,7 @@ pub async fn request_event_video_upload_url(
 
     if !status.is_success() {
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            discard_rejected_session();
+            discard_rejected_session_async().await;
             return Ok(VideoUploadUrlResponse {
                 ok: false,
                 message: Some("Your sign-in has expired. Sign in with Discord again.".to_string()),
@@ -464,11 +500,22 @@ mod tests {
     }
 
     #[test]
+    fn rejects_event_id_path_traversal_and_query_injection() {
+        assert_eq!(validate_event_id("evt_123-abc").unwrap(), "evt_123-abc");
+        assert!(validate_event_id("").is_err());
+        assert!(validate_event_id("../admin").is_err());
+        assert!(validate_event_id("123/denial-seen").is_err());
+        assert!(validate_event_id("123?admin=1").is_err());
+        assert!(validate_event_id("123%2f456").is_err());
+    }
+
+    #[test]
     fn rewrites_only_relative_thumbnail_urls() {
         let mut events = vec![
             serde_json::json!({ "thumbnailUrl": "/api/events/1/thumbnail" }),
             serde_json::json!({ "thumbnailUrl": Value::Null }),
             serde_json::json!({ "thumbnailUrl": "https://cdn.example/x.png" }),
+            serde_json::json!({ "thumbnailUrl": "//cdn.example/proto.png" }),
         ];
 
         absolutize_thumbnails("https://api.amverge.app", &mut events);
@@ -479,5 +526,6 @@ mod tests {
         );
         assert_eq!(events[1]["thumbnailUrl"], Value::Null);
         assert_eq!(events[2]["thumbnailUrl"], "https://cdn.example/x.png");
+        assert_eq!(events[3]["thumbnailUrl"], "//cdn.example/proto.png");
     }
 }

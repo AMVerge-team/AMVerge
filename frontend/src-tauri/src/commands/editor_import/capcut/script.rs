@@ -1,5 +1,5 @@
 #[cfg(target_os = "windows")]
-use super::super::scripts::escape_ps_single_quoted;
+use super::super::scripts::ps_utf8_string_literal;
 #[cfg(target_os = "windows")]
 use super::super::staging::normalize_windows_editor_import_path;
 
@@ -8,7 +8,7 @@ pub(super) fn build_capcut_ui_import_ps(media_paths: &[String]) -> String {
     let files = media_paths
         .iter()
         .map(|p| normalize_windows_editor_import_path(p))
-        .map(|p| format!("'{}'", escape_ps_single_quoted(&p)))
+        .map(|p| ps_utf8_string_literal(&p))
         .collect::<Vec<_>>()
         .join(",\n    ");
 

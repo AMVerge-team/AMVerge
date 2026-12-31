@@ -13,6 +13,11 @@ use crate::utils::sanitize::{probe_video_error_meta, sanitize_text, VideoErrorMe
 
 type HmacSha256 = Hmac<Sha256>;
 
+const MAX_SCREENSHOT_COUNT: usize = 5;
+const MAX_SCREENSHOT_RAW_BYTES: usize = 8 * 1024 * 1024;
+const MAX_SCREENSHOT_BASE64_BYTES: usize = 12 * 1024 * 1024;
+const MAX_TOTAL_SCREENSHOT_BASE64_BYTES: usize = 25 * 1024 * 1024;
+
 const BUILD_BUG_REPORT_API_URL: Option<&str> = option_env!("AMVERGE_BUG_REPORT_API_URL");
 const BUILD_CRASH_REPORT_API_URL: Option<&str> = option_env!("AMVERGE_CRASH_REPORT_API_URL");
 const BUILD_BUG_REPORT_API_KEY: Option<&str> = option_env!("AMVERGE_BUG_REPORT_API_KEY");
@@ -90,6 +95,70 @@ fn normalize_optional_string(value: Option<String>) -> Option<String> {
     })
 }
 
+fn sanitize_attachment_filename(raw: &str) -> String {
+    let basename = raw
+        .trim()
+        .rsplit(['/', '\\'])
+        .find(|seg| !seg.trim().is_empty())
+        .unwrap_or("screenshot");
+    let cleaned = sanitize_text(basename).trim().to_string();
+    if cleaned.is_empty() {
+        "screenshot".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn validate_and_sanitize_screenshots(
+    screenshots: Vec<ScreenshotAttachment>,
+) -> Result<Vec<ScreenshotAttachment>, String> {
+    if screenshots.len() > MAX_SCREENSHOT_COUNT {
+        return Err(format!(
+            "You can attach up to {MAX_SCREENSHOT_COUNT} screenshots per bug report."
+        ));
+    }
+
+    let mut total_base64_bytes = 0usize;
+    let mut sanitized = Vec::with_capacity(screenshots.len());
+    for mut att in screenshots {
+        if !att
+            .mime_type
+            .trim()
+            .to_ascii_lowercase()
+            .starts_with("image/")
+        {
+            return Err("Only image files are allowed for screenshots.".to_string());
+        }
+        if att.size_bytes > MAX_SCREENSHOT_RAW_BYTES
+            || att.data_base64.len() > MAX_SCREENSHOT_BASE64_BYTES
+        {
+            return Err("One or more screenshots exceed the 8MB limit.".to_string());
+        }
+        total_base64_bytes = total_base64_bytes.saturating_add(att.data_base64.len());
+        if total_base64_bytes > MAX_TOTAL_SCREENSHOT_BASE64_BYTES {
+            return Err("Total screenshot attachment size exceeds the limit.".to_string());
+        }
+        att.name = sanitize_attachment_filename(&att.name);
+        sanitized.push(att);
+    }
+
+    Ok(sanitized)
+}
+
+fn resolve_signing_config(
+    key_id: Option<String>,
+    signing_secret: Option<String>,
+    label: &str,
+) -> Result<Option<(String, String)>, String> {
+    match (key_id, signing_secret) {
+        (Some(id), Some(secret)) => Ok(Some((id, secret))),
+        (None, None) => Ok(None),
+        _ => Err(format!(
+            "Incomplete signing configuration for {label}: both key ID and signing secret must be configured together."
+        )),
+    }
+}
+
 async fn post_signed_dashboard_json<T: Serialize>(
     endpoint: &str,
     api_key: &str,
@@ -101,37 +170,40 @@ async fn post_signed_dashboard_json<T: Serialize>(
     let raw_body = serde_json::to_string(payload)
         .map_err(|e| format!("Failed to serialize {label} payload: {e}"))?;
 
-    let mut request_builder = client
-        .post(endpoint)
-        .header("content-type", "application/json")
-        .header("x-amverge-api-key", api_key)
-        .body(raw_body.clone());
-
     let key_id = read_config_var("AMVERGE_BUG_REPORT_KEY_ID", BUILD_BUG_REPORT_KEY_ID);
     let signing_secret = read_config_var(
         "AMVERGE_BUG_REPORT_SIGNING_SECRET",
         BUILD_BUG_REPORT_SIGNING_SECRET,
     );
+    let signing = resolve_signing_config(key_id, signing_secret, label)?;
 
-    if let (Some(key_id), Some(signing_secret)) = (key_id, signing_secret) {
+    let mut request_builder = client
+        .post(endpoint)
+        .header("content-type", "application/json")
+        .header("x-amverge-api-key", api_key);
+
+    if let Some((key_id, signing_secret)) = signing {
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|e| format!("System clock is invalid: {e}"))?
             .as_secs();
-        let signed_payload = format!("{timestamp}.{raw_body}");
+        let ts_str = timestamp.to_string();
 
         let mut mac = HmacSha256::new_from_slice(signing_secret.as_bytes())
             .map_err(|e| format!("Invalid signing secret: {e}"))?;
-        mac.update(signed_payload.as_bytes());
+        mac.update(ts_str.as_bytes());
+        mac.update(b".");
+        mac.update(raw_body.as_bytes());
         let signature = hex::encode(mac.finalize().into_bytes());
 
         request_builder = request_builder
             .header("x-amverge-key-id", key_id)
-            .header("x-amverge-timestamp", timestamp.to_string())
+            .header("x-amverge-timestamp", ts_str)
             .header("x-amverge-signature", signature);
     }
 
     let response = request_builder
+        .body(raw_body)
         .send()
         .await
         .map_err(|e| format!("Failed to submit {label}: {e}"))?;
@@ -152,8 +224,9 @@ pub async fn submit_bug_report(
     let api_key = read_config_var("AMVERGE_BUG_REPORT_API_KEY", BUILD_BUG_REPORT_API_KEY)
         .ok_or_else(|| "Bug report API key is not configured on this build.".to_string())?;
 
+    let _ = request.redaction_applied;
     let bug_type = request.bug_type.trim().to_string();
-    let issue_text = request.issue_text.trim().to_string();
+    let issue_text = sanitize_text(request.issue_text.trim());
     if issue_text.is_empty() {
         return Ok(BugReportResponse {
             ok: false,
@@ -162,8 +235,8 @@ pub async fn submit_bug_report(
         });
     }
 
-    let video_reference = normalize_optional_string(request.video_reference);
-    let console_logs = normalize_optional_string(request.console_logs);
+    let video_reference = normalize_optional_string(request.video_reference).map(|v| sanitize_text(&v));
+    let console_logs = normalize_optional_string(request.console_logs).map(|v| sanitize_text(&v));
     if console_logs.is_none() {
         return Ok(BugReportResponse {
             ok: false,
@@ -172,18 +245,40 @@ pub async fn submit_bug_report(
         });
     }
 
+    let screenshots = match validate_and_sanitize_screenshots(request.screenshots.unwrap_or_default()) {
+        Ok(valid) => valid,
+        Err(message) => {
+            return Ok(BugReportResponse {
+                ok: false,
+                message,
+                report_id: None,
+            });
+        }
+    };
+
+    let screenshot_names: Vec<String> = if !screenshots.is_empty() {
+        screenshots.iter().map(|s| s.name.clone()).collect()
+    } else {
+        request
+            .screenshot_names
+            .iter()
+            .take(MAX_SCREENSHOT_COUNT)
+            .map(|n| sanitize_attachment_filename(n))
+            .collect()
+    };
+
     let payload = DashboardBugReportPayload {
         bug_type,
         issue_text,
-        pc_specs: normalize_optional_string(request.pc_specs),
+        pc_specs: normalize_optional_string(request.pc_specs).map(|v| sanitize_text(&v)),
         contact: normalize_optional_string(request.contact),
         video_reference: video_reference.clone(),
         video_url: video_reference,
-        screenshot_names: request.screenshot_names,
-        screenshots: request.screenshots.unwrap_or_default(),
+        screenshot_names,
+        screenshots,
         console_logs,
         console_log_count: request.console_log_count,
-        redaction_applied: request.redaction_applied.unwrap_or(false),
+        redaction_applied: true,
         app_version: app.package_info().version.to_string(),
         app_identifier: app.package_info().name.clone(),
         os: std::env::consts::OS.to_string(),
@@ -256,19 +351,35 @@ struct DashboardCrashReportPayload {
     arch: String,
 }
 
+fn derive_crash_report_endpoint(bug_url: &str) -> Option<String> {
+    let mut url = reqwest::Url::parse(bug_url.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return None;
+    }
+    let trimmed_path = url.path().trim_end_matches('/');
+    let new_path = if let Some(base) = trimmed_path.strip_suffix("/api/bug-reports") {
+        format!("{base}/api/crash-reports")
+    } else if let Some(base) = trimmed_path.strip_suffix("/bug-reports") {
+        format!("{base}/api/crash-reports")
+    } else {
+        format!("{trimmed_path}/api/crash-reports")
+    };
+    url.set_path(&new_path);
+    Some(url.to_string())
+}
+
 fn resolve_crash_report_endpoint() -> Option<String> {
-    if let Some(explicit) = read_config_var("AMVERGE_CRASH_REPORT_API_URL", BUILD_CRASH_REPORT_API_URL) {
-        return Some(explicit);
+    if let Some(explicit) =
+        read_config_var("AMVERGE_CRASH_REPORT_API_URL", BUILD_CRASH_REPORT_API_URL)
+    {
+        let parsed = reqwest::Url::parse(explicit.trim()).ok()?;
+        if matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some() {
+            return Some(parsed.to_string());
+        }
+        return None;
     }
     let bug_url = read_config_var("AMVERGE_BUG_REPORT_API_URL", BUILD_BUG_REPORT_API_URL)?;
-    let trimmed = bug_url.trim_end_matches('/');
-    if let Some(base) = trimmed.strip_suffix("/api/bug-reports") {
-        Some(format!("{base}/api/crash-reports"))
-    } else if let Some(base) = trimmed.strip_suffix("/bug-reports") {
-        Some(format!("{base}/api/crash-reports"))
-    } else {
-        Some(format!("{trimmed}/api/crash-reports"))
-    }
+    derive_crash_report_endpoint(&bug_url)
 }
 
 fn normalize_fingerprint_text(text: &str) -> String {
@@ -391,7 +502,14 @@ pub fn init_rust_panic_hook(app: &AppHandle) {
                 let _ = std::fs::create_dir_all(parent);
             }
             if let Ok(json) = serde_json::to_string(&report) {
-                let _ = std::fs::write(path, json);
+                let tmp = path.with_extension(format!("json.tmp.{}", std::process::id()));
+                if std::fs::write(&tmp, &json).is_ok() && std::fs::rename(&tmp, path).is_err() {
+                    let _ = std::fs::remove_file(path);
+                    if std::fs::rename(&tmp, path).is_err() {
+                        let _ = std::fs::remove_file(&tmp);
+                        let _ = std::fs::write(path, &json);
+                    }
+                }
             }
         }
 
@@ -555,5 +673,64 @@ mod tests {
 
         assert_eq!(fp1, fp2);
         assert_ne!(fp1, fp3);
+    }
+
+    #[test]
+    fn derive_crash_endpoint_preserves_query_and_rewrites_path() {
+        assert_eq!(
+            derive_crash_report_endpoint("https://dash.amverge.com/api/bug-reports?env=prod"),
+            Some("https://dash.amverge.com/api/crash-reports?env=prod".to_string())
+        );
+        assert_eq!(
+            derive_crash_report_endpoint("https://dash.amverge.com/v1/bug-reports/"),
+            Some("https://dash.amverge.com/v1/api/crash-reports".to_string())
+        );
+        assert_eq!(
+            derive_crash_report_endpoint("https://dash.amverge.com/"),
+            Some("https://dash.amverge.com/api/crash-reports".to_string())
+        );
+        assert_eq!(derive_crash_report_endpoint("file:///etc/passwd"), None);
+    }
+
+    #[test]
+    fn resolve_signing_config_fails_closed_when_partial() {
+        assert!(resolve_signing_config(None, None, "bug report").unwrap().is_none());
+        assert!(resolve_signing_config(Some("k1".into()), Some("s1".into()), "bug report")
+            .unwrap()
+            .is_some());
+        assert!(resolve_signing_config(Some("k1".into()), None, "bug report").is_err());
+        assert!(resolve_signing_config(None, Some("s1".into()), "bug report").is_err());
+    }
+
+    #[test]
+    fn screenshot_validation_enforces_caps_and_strips_paths() {
+        let make_att = |name: &str, size_bytes: usize, b64_len: usize| ScreenshotAttachment {
+            name: name.to_string(),
+            mime_type: "image/png".to_string(),
+            size_bytes,
+            data_base64: "A".repeat(b64_len),
+        };
+
+        let ok = validate_and_sanitize_screenshots(vec![make_att(
+            r"C:\Users\Alice\Desktop\shot.png",
+            1024,
+            100,
+        )])
+        .unwrap();
+        assert_eq!(ok[0].name, "shot.png");
+
+        let too_many = (0..6).map(|i| make_att(&format!("s{i}.png"), 10, 16)).collect();
+        assert!(validate_and_sanitize_screenshots(too_many).is_err());
+
+        let too_big = vec![make_att("huge.png", MAX_SCREENSHOT_RAW_BYTES + 1, 16)];
+        assert!(validate_and_sanitize_screenshots(too_big).is_err());
+
+        let bad_mime = vec![ScreenshotAttachment {
+            name: "bad.txt".to_string(),
+            mime_type: "text/plain".to_string(),
+            size_bytes: 10,
+            data_base64: "AAAA".to_string(),
+        }];
+        assert!(validate_and_sanitize_screenshots(bad_mime).is_err());
     }
 }

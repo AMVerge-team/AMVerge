@@ -86,9 +86,20 @@ pub(crate) fn stage_windows_editor_import_paths_inner(
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis();
+    let safe_slug: String = editor_slug
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
+        .collect();
+    let safe_slug = if safe_slug.is_empty() {
+        "editor".to_string()
+    } else {
+        safe_slug
+    };
     let mut stage_dir = script_runtime_dir()
         .join("staged_media")
-        .join(editor_slug.trim().to_ascii_lowercase());
+        .join(safe_slug);
     stage_dir.push(format!("{}_{}", std::process::id(), ts));
     fs::create_dir_all(&stage_dir).map_err(|e| {
         format!(
@@ -105,9 +116,9 @@ pub(crate) fn stage_windows_editor_import_paths_inner(
         }
 
         let source = PathBuf::from(&normalized);
-        if !source.exists() {
+        if !source.is_file() {
             return Err(format!(
-                "Media path does not exist for editor import: {}",
+                "Media path does not exist or is not a file for editor import: {}",
                 source.display()
             ));
         }
