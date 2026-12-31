@@ -17,18 +17,21 @@ pub struct ActiveSidecar {
 }
 
 impl ActiveSidecar {
-    /// removes and returns the pids of `episode`'s process, or of every process when `none`
-    pub fn take_pids(&self, episode: Option<&str>) -> Vec<u32> {
+    /// removes and returns `episode`'s running sidecar handles (or all when `none`) so callers can kill and reap them
+    pub fn take_procs(&self, episode: Option<&str>) -> Vec<(u32, SidecarProc)> {
         let Ok(mut procs) = self.procs.lock() else { return Vec::new() };
         let pids: Vec<u32> = procs
             .iter()
             .filter(|(_, p)| episode.is_none() || p.episode_cache_id.as_deref() == episode)
             .map(|(pid, _)| *pid)
             .collect();
-        for pid in &pids {
-            procs.remove(pid);
+        let mut taken = Vec::with_capacity(pids.len());
+        for pid in pids {
+            if let Some(proc) = procs.remove(&pid) {
+                taken.push((pid, proc));
+            }
         }
-        pids
+        taken
     }
 }
 

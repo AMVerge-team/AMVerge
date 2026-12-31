@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
@@ -13,7 +14,22 @@ use super::types::{ScoutDatabase, ScoutVideo};
 
 const DEFAULT_MODEL_VERSION: &str = "google/siglip2-so400m-patch16-naflex";
 const SUPPORTED_SUFFIXES: &[&str] = &[".scoutdb", ".db", ".scdb", ".sqlite", ".sqlite3"];
-const LISTED_SUFFIXES: &[&str] = &["scoutdb", "db", "scdb"];
+const LISTED_SUFFIXES: &[&str] = &["scoutdb", "db", "scdb", "sqlite", "sqlite3"];
+
+/// Extracts the final path component across both `/` and `\` separators so Windows-authored
+/// `.scoutdb` entries display clean filenames on macOS/Linux (and vice versa).
+pub(super) fn cross_os_file_name(path: &str) -> String {
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        return path.to_string();
+    }
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(path)
+        .to_string()
+}
 
 fn sanitize_db_name(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
@@ -36,31 +52,40 @@ fn sanitize_db_name(raw: &str) -> String {
     }
 }
 
-fn looks_like_path(s: &str) -> bool {
+fn has_supported_suffix(s: &str) -> bool {
     let low = s.to_lowercase();
-    SUPPORTED_SUFFIXES.iter().any(|suf| low.ends_with(suf)) || s.contains('/') || s.contains('\\')
+    SUPPORTED_SUFFIXES.iter().any(|suf| low.ends_with(suf))
+}
+
+fn is_explicit_path(s: &str) -> bool {
+    Path::new(s).is_absolute() || s.contains('/') || s.contains('\\')
 }
 
 pub(super) fn resolve_db_path(raw: &str, root: &Path) -> PathBuf {
-    let candidate = PathBuf::from(raw);
-    if candidate.is_file() {
-        return std::fs::canonicalize(&candidate).unwrap_or(candidate);
-    }
-    if looks_like_path(raw) {
-        let mut p = candidate;
-        let has_supported_ext = p
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| {
-                let dotted = format!(".{}", e.to_lowercase());
-                SUPPORTED_SUFFIXES.contains(&dotted.as_str())
-            })
-            .unwrap_or(false);
-        if !has_supported_ext {
+    if is_explicit_path(raw) {
+        let mut p = PathBuf::from(raw);
+        if p.is_file() {
+            return std::fs::canonicalize(&p).unwrap_or(p);
+        }
+        if !has_supported_suffix(raw) {
             p.set_extension("scoutdb");
         }
         return std::fs::canonicalize(&p).unwrap_or(p);
     }
+
+    // Bare filenames with a supported suffix (e.g. "anime.scoutdb") resolve under `root`, never CWD.
+    if has_supported_suffix(raw) && raw != "." && raw != ".." {
+        let in_root = root.join(raw);
+        if in_root.is_file() {
+            return std::fs::canonicalize(&in_root).unwrap_or(in_root);
+        }
+        let candidate = PathBuf::from(raw);
+        if candidate.is_file() {
+            return std::fs::canonicalize(&candidate).unwrap_or(candidate);
+        }
+        return in_root;
+    }
+
     let filename = format!("{}.scoutdb", sanitize_db_name(raw));
     let joined = root.join(filename);
     std::fs::canonicalize(&joined).unwrap_or(joined)
@@ -75,39 +100,47 @@ pub(super) fn strip_verbatim_prefix(p: PathBuf) -> String {
     s
 }
 
-fn open_ro(path: &Path) -> Option<Connection> {
-    if !path.is_file() {
-        return None;
-    }
-    Connection::open_with_flags(
+fn open_ro(path: &Path) -> Result<Connection, rusqlite::Error> {
+    let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .ok()
+    )?;
+    let _ = conn.busy_timeout(Duration::from_millis(5000));
+    Ok(conn)
 }
 
-fn table_set(conn: &Connection) -> HashSet<String> {
+enum DbInfoRead {
+    Found(Box<ScoutDatabase>),
+    NotScoutDb,
+    BusyOrError,
+}
+
+fn table_set(conn: &Connection) -> Result<HashSet<String>, rusqlite::Error> {
     let mut set = HashSet::new();
-    if let Ok(mut stmt) = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table'") {
-        if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
-            set.extend(rows.flatten());
-        }
+    let mut stmt = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    for row in rows {
+        set.insert(row?);
     }
-    set
+    Ok(set)
 }
 
-fn column_set(conn: &Connection, table: &str) -> HashSet<String> {
+fn column_set(conn: &Connection, table: &str) -> Result<HashSet<String>, rusqlite::Error> {
     let mut set = HashSet::new();
     let sql = format!("PRAGMA table_info(\"{table}\")");
-    if let Ok(mut stmt) = conn.prepare(&sql) {
-        if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(1)) {
-            set.extend(rows.flatten());
-        }
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+    for row in rows {
+        set.insert(row?);
     }
-    set
+    Ok(set)
 }
 
-fn is_legit_scene_scout_schema(conn: &Connection, tables: &HashSet<String>, uv: i64) -> bool {
+fn is_legit_scene_scout_schema(
+    conn: &Connection,
+    tables: &HashSet<String>,
+    uv: i64,
+) -> Result<bool, rusqlite::Error> {
     let has_v4_tables = [
         "processed_videos",
         "scenes",
@@ -119,58 +152,61 @@ fn is_legit_scene_scout_schema(conn: &Connection, tables: &HashSet<String>, uv: 
     .all(|t| tables.contains(*t));
 
     if has_v4_tables {
-        let pv = column_set(conn, "processed_videos");
-        let sc = column_set(conn, "scenes");
-        let ve = column_set(conn, "video_embeddings");
+        let pv = column_set(conn, "processed_videos")?;
+        let sc = column_set(conn, "scenes")?;
+        let ve = column_set(conn, "video_embeddings")?;
         if pv.contains("filepath")
             && ["video_id", "scene_index", "start_time_ms", "end_time_ms"]
                 .iter()
                 .all(|c| sc.contains(*c))
             && ["video_id", "embeddings"].iter().all(|c| ve.contains(*c))
         {
-            return true;
+            return Ok(true);
         }
     }
 
     if uv > 4 && tables.contains("db_metadata") && tables.contains("processed_videos") {
-        let pv = column_set(conn, "processed_videos");
+        let pv = column_set(conn, "processed_videos")?;
         if pv.contains("filepath") {
-            return true;
+            return Ok(true);
         }
     }
 
     if tables.contains("scene_embeddings") {
-        let se = column_set(conn, "scene_embeddings");
+        let se = column_set(conn, "scene_embeddings")?;
         if ["scene_index", "start_time_ms", "end_time_ms", "embedding"]
             .iter()
             .all(|c| se.contains(*c))
             && (se.contains("video_id") || se.contains("filepath"))
         {
-            return true;
+            return Ok(true);
         }
     }
 
     if tables.contains("processed_videos") {
-        let pv = column_set(conn, "processed_videos");
+        let pv = column_set(conn, "processed_videos")?;
         if pv.contains("filepath")
             && (pv.contains("modified_at")
                 || pv.contains("model_version")
                 || pv.contains("scene_count"))
         {
-            return true;
+            return Ok(true);
         }
     }
 
-    false
+    Ok(false)
 }
 
 fn open_v4_ro(path: &Path) -> Option<Connection> {
-    let conn = open_ro(path)?;
+    if !path.is_file() {
+        return None;
+    }
+    let conn = open_ro(path).ok()?;
     let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok()?;
     if user_version > 4 {
         return None;
     }
-    let tables = table_set(&conn);
+    let tables = table_set(&conn).ok()?;
     let has_v4_core = ["processed_videos", "scenes", "video_embeddings", "db_metadata", "preprocessing_configs"]
         .iter()
         .all(|t| tables.contains(*t));
@@ -186,21 +222,64 @@ pub(super) fn validate_database_file(path: &str) -> Result<ScoutDatabase, String
     if !candidate.is_file() {
         return Err(format!("{name} is not a valid Scene Scout database."));
     }
-    read_database_info_file_any(candidate)
-        .ok_or_else(|| format!("{name} is not a valid Scene Scout database."))
+    match read_database_info_file_any(candidate) {
+        DbInfoRead::Found(db) => Ok(*db),
+        DbInfoRead::NotScoutDb | DbInfoRead::BusyOrError => {
+            Err(format!("{name} is not a valid Scene Scout database."))
+        }
+    }
 }
 
 pub(super) fn try_read_database_info_v4(raw: &str, root: &str) -> Option<ScoutDatabase> {
     let resolved = resolve_db_path(raw, Path::new(root));
-    read_database_info_file_any(&resolved)
+    match read_database_info_file_any(&resolved) {
+        DbInfoRead::Found(db) => Some(*db),
+        DbInfoRead::NotScoutDb | DbInfoRead::BusyOrError => None,
+    }
 }
 
-fn read_database_info_file_any(path: &Path) -> Option<ScoutDatabase> {
-    let conn = open_ro(path)?;
-    let tables = table_set(&conn);
-    let uv: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok()?;
-    if !is_legit_scene_scout_schema(&conn, &tables, uv) {
-        return None;
+fn classify_sqlite_error(err: &rusqlite::Error) -> DbInfoRead {
+    match err {
+        rusqlite::Error::SqliteFailure(sqlite_err, _)
+            if matches!(
+                sqlite_err.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            ) =>
+        {
+            DbInfoRead::BusyOrError
+        }
+        rusqlite::Error::SqliteFailure(sqlite_err, _)
+            if matches!(
+                sqlite_err.code,
+                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+            ) =>
+        {
+            DbInfoRead::NotScoutDb
+        }
+        _ => DbInfoRead::NotScoutDb,
+    }
+}
+
+fn read_database_info_file_any(path: &Path) -> DbInfoRead {
+    if !path.is_file() {
+        return DbInfoRead::NotScoutDb;
+    }
+    let conn = match open_ro(path) {
+        Ok(c) => c,
+        Err(ref e) => return classify_sqlite_error(e),
+    };
+    let tables = match table_set(&conn) {
+        Ok(t) => t,
+        Err(ref e) => return classify_sqlite_error(e),
+    };
+    let uv: i64 = match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
+        Ok(v) => v,
+        Err(ref e) => return classify_sqlite_error(e),
+    };
+    match is_legit_scene_scout_schema(&conn, &tables, uv) {
+        Ok(true) => {}
+        Ok(false) => return DbInfoRead::NotScoutDb,
+        Err(ref e) => return classify_sqlite_error(e),
     }
 
     let size_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -343,7 +422,7 @@ fn read_database_info_file_any(path: &Path) -> Option<ScoutDatabase> {
 
     let clean_path = strip_verbatim_prefix(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()));
 
-    Some(ScoutDatabase {
+    DbInfoRead::Found(Box::new(ScoutDatabase {
         name: stem,
         path: clean_path,
         video_count,
@@ -362,7 +441,7 @@ fn read_database_info_file_any(path: &Path) -> Option<ScoutDatabase> {
         media_roots,
         queue_pending_count,
         queue_failed_count,
-    })
+    }))
 }
 
 pub(super) fn try_list_databases_v4(root: &str) -> Option<Vec<ScoutDatabase>> {
@@ -375,7 +454,12 @@ pub(super) fn try_list_databases_v4(root: &str) -> Option<Vec<ScoutDatabase>> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
-            p.is_file()
+            let is_apple_double = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("._"));
+            !is_apple_double
+                && p.is_file()
                 && p.extension()
                     .and_then(|ext| ext.to_str())
                     .map(|ext| LISTED_SUFFIXES.contains(&ext.to_lowercase().as_str()))
@@ -391,8 +475,11 @@ pub(super) fn try_list_databases_v4(root: &str) -> Option<Vec<ScoutDatabase>> {
         if !seen.insert(canon) {
             continue;
         }
-        if let Some(info) = read_database_info_file_any(&p) {
-            out.push(info);
+        match read_database_info_file_any(&p) {
+            DbInfoRead::Found(info) => out.push(*info),
+            DbInfoRead::NotScoutDb => {}
+            // Fall back to the CLI instead of silently omitting a locked/busy database
+            DbInfoRead::BusyOrError => return None,
         }
     }
     Some(out)
@@ -421,7 +508,8 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
     }
     let mut stmt = conn
         .prepare(
-            "SELECT v.id, v.filepath, COALESCE(NULLIF(TRIM(v.status), ''), 'completed'), v.modified_at, v.scene_count,
+            "SELECT v.id, v.filepath, COALESCE(NULLIF(TRIM(v.status), ''), 'completed'),
+                    COALESCE(v.modified_at, 0.0), COALESCE(v.scene_count, 0),
                     pc.model_id, pc.detector, pc.sampling_strategy, pc.sampling_config,
                     v.file_size, v.content_fingerprint, v.duration_ms, v.fps, v.width, v.height
              FROM processed_videos v
@@ -434,11 +522,7 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
         .query_map([], |r| {
             let id: i64 = r.get(0)?;
             let filepath: String = r.get(1)?;
-            let name = Path::new(&filepath)
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or(&filepath)
-                .to_string();
+            let name = cross_os_file_name(&filepath);
             let scene_count: i64 = r.get(4)?;
             let raw_cfg: Option<String> = r.get(8)?;
             let sampling_config = raw_cfg.and_then(|s| serde_json::from_str(&s).ok());
@@ -475,21 +559,27 @@ pub(super) fn try_read_videos_v4(raw: &str, root: &str) -> Option<Vec<ScoutVideo
     Some(videos)
 }
 
+/// Reads every v4 database natively, returning `(resolved, unresolved)` so a single legacy pre-v4 DB
+/// never strips rich v4 metadata from the rest of the batch.
 pub(super) fn try_read_videos_batch_v4(
     root: &str,
     databases: &[String],
-) -> Option<HashMap<String, Vec<ScoutVideo>>> {
+) -> (HashMap<String, Vec<ScoutVideo>>, Vec<String>) {
     let mut out = HashMap::with_capacity(databases.len());
+    let mut unresolved = Vec::new();
     for raw in databases {
         let resolved = resolve_db_path(raw, Path::new(root));
         if !resolved.is_file() {
             out.insert(raw.clone(), Vec::new());
             continue;
         }
-        let videos = try_read_videos_v4(raw, root)?;
-        out.insert(raw.clone(), videos);
+        if let Some(videos) = try_read_videos_v4(raw, root) {
+            out.insert(raw.clone(), videos);
+        } else {
+            unresolved.push(raw.clone());
+        }
     }
-    Some(out)
+    (out, unresolved)
 }
 
 #[cfg(test)]
@@ -711,5 +801,156 @@ mod tests {
         let missing = tmp.path().join("missing.scoutdb");
         assert!(validate_database_file(missing.to_str().unwrap()).is_err());
         assert!(validate_database_file(tmp.path().to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn lists_sqlite_extensions_and_resolves_bare_filenames_under_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db_sqlite = tmp.path().join("anime.sqlite");
+        let db_sqlite3 = tmp.path().join("clips.sqlite3");
+        create_v4_fixture(&db_sqlite);
+        create_v4_fixture(&db_sqlite3);
+
+        let root_str = tmp.path().to_string_lossy().to_string();
+        let listed = try_list_databases_v4(&root_str).expect("should list sqlite/sqlite3");
+        let names: HashSet<String> = listed.into_iter().map(|d| d.name).collect();
+        assert!(names.contains("anime"));
+        assert!(names.contains("clips"));
+
+        let resolved = resolve_db_path("anime.sqlite", tmp.path());
+        assert_eq!(resolved, std::fs::canonicalize(&db_sqlite).unwrap());
+        let missing = resolve_db_path("not_created_yet.scoutdb", tmp.path());
+        assert_eq!(missing, tmp.path().join("not_created_yet.scoutdb"));
+    }
+
+    #[test]
+    fn reads_v4_videos_with_null_modified_at_and_scene_count_and_windows_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("nullable.scoutdb");
+        create_v4_fixture(&db);
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "ALTER TABLE processed_videos RENAME TO pv_old;
+                 CREATE TABLE processed_videos (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     filepath TEXT UNIQUE NOT NULL,
+                     modified_at REAL,
+                     status TEXT,
+                     scene_count INTEGER,
+                     config_id INTEGER,
+                     file_size INTEGER,
+                     content_fingerprint TEXT,
+                     duration_ms INTEGER,
+                     fps REAL,
+                     width INTEGER,
+                     height INTEGER
+                 );
+                 INSERT INTO processed_videos VALUES (1, 'D:\\Anime\\Frieren\\ep01.mkv', NULL, NULL, NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL);
+                 DROP TABLE pv_old;",
+            )
+            .unwrap();
+        }
+        let root = tmp.path().to_string_lossy().to_string();
+        let videos = try_read_videos_v4(db.to_str().unwrap(), &root).expect("null columns should default cleanly");
+        assert_eq!(videos.len(), 1);
+        assert_eq!(videos[0].name, "ep01.mkv");
+        assert_eq!(videos[0].modified_at, 0.0);
+        assert_eq!(videos[0].scene_count, 0);
+    }
+
+    #[test]
+    fn batch_read_keeps_v4_metadata_when_legacy_db_is_present() {
+        let tmp = tempfile::tempdir().unwrap();
+        let v4_db = tmp.path().join("modern.scoutdb");
+        create_v4_fixture(&v4_db);
+        let v3_db = tmp.path().join("legacy.scoutdb");
+        {
+            let conn = Connection::open(&v3_db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE processed_videos (id INTEGER PRIMARY KEY, filepath TEXT UNIQUE);
+                 CREATE TABLE scene_embeddings (id INTEGER PRIMARY KEY, video_id INTEGER);
+                 PRAGMA user_version = 3;",
+            )
+            .unwrap();
+        }
+        let root = tmp.path().to_string_lossy().to_string();
+        let (resolved, unresolved) = try_read_videos_batch_v4(
+            &root,
+            &[
+                v4_db.to_string_lossy().to_string(),
+                v3_db.to_string_lossy().to_string(),
+            ],
+        );
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(
+            resolved[&v4_db.to_string_lossy().to_string()][0].detector.as_deref(),
+            Some("precut")
+        );
+        assert_eq!(unresolved, vec![v3_db.to_string_lossy().to_string()]);
+    }
+
+    #[test]
+    fn skips_thumbs_db_corrupt_files_and_appledouble_entries_without_falling_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let valid_db = tmp.path().join("frieren.scoutdb");
+        create_v4_fixture(&valid_db);
+
+        // Windows Explorer Thumbs.db (OLE Compound File header, not SQLite)
+        std::fs::write(
+            tmp.path().join("Thumbs.db"),
+            b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1not a sqlite database at all",
+        )
+        .unwrap();
+
+        // macOS AppleDouble resource fork (non-SQLite bytes)
+        std::fs::write(
+            tmp.path().join("._foo.scoutdb"),
+            b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ",
+        )
+        .unwrap();
+
+        // AppleDouble prefix must be skipped even if its contents happen to be valid SQLite
+        create_v4_fixture(&tmp.path().join("._valid_shadow.scoutdb"));
+
+        // Corrupt SQLite file (valid header prefix + garbage page payload)
+        let mut corrupt = b"SQLite format 3\0".to_vec();
+        corrupt.extend_from_slice(&[0xFF; 4096]);
+        std::fs::write(tmp.path().join("broken.sqlite"), &corrupt).unwrap();
+
+        let root = tmp.path().to_string_lossy().to_string();
+        let listed = try_list_databases_v4(&root)
+            .expect("non-SQLite/AppleDouble/corrupt files must not force CLI fallback");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "frieren");
+
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+                None,
+            )),
+            DbInfoRead::BusyOrError
+        ));
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_LOCKED),
+                None,
+            )),
+            DbInfoRead::BusyOrError
+        ));
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_NOTADB),
+                None,
+            )),
+            DbInfoRead::NotScoutDb
+        ));
+        assert!(matches!(
+            classify_sqlite_error(&rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
+                None,
+            )),
+            DbInfoRead::NotScoutDb
+        ));
     }
 }

@@ -1,4 +1,85 @@
+use std::io::{BufRead, ErrorKind};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+use tokio::io::{AsyncBufRead, AsyncBufReadExt};
+
+/// reads one line lossily from a blocking buffered reader, retrying `EINTR` and surviving invalid UTF-8 bytes
+pub fn read_lossy_line_sync<R: BufRead>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<Option<String>> {
+    buf.clear();
+    loop {
+        match reader.read_until(b'\n', buf) {
+            Ok(0) => return Ok(None),
+            Ok(_) => {
+                if buf.ends_with(b"\n") {
+                    buf.pop();
+                    if buf.ends_with(b"\r") {
+                        buf.pop();
+                    }
+                }
+                return Ok(Some(String::from_utf8_lossy(buf).into_owned()));
+            }
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// reads one line lossily from an async buffered reader, retrying `EINTR` and surviving invalid UTF-8 bytes
+pub async fn read_lossy_line_async<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<Option<String>> {
+    buf.clear();
+    loop {
+        match reader.read_until(b'\n', buf).await {
+            Ok(0) => return Ok(None),
+            Ok(_) => {
+                if buf.ends_with(b"\n") {
+                    buf.pop();
+                    if buf.ends_with(b"\r") {
+                        buf.pop();
+                    }
+                }
+                return Ok(Some(String::from_utf8_lossy(buf).into_owned()));
+            }
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// RAII registration for a PID in a shared `Vec<u32>`, guaranteeing removal on early `?` or panic
+pub struct PidListGuard {
+    pids: Arc<Mutex<Vec<u32>>>,
+    pid: u32,
+}
+
+impl PidListGuard {
+    pub fn register(pids: Arc<Mutex<Vec<u32>>>, pid: u32) -> Self {
+        if pid != 0 {
+            if let Ok(mut list) = pids.lock() {
+                list.push(pid);
+            }
+        }
+        Self { pids, pid }
+    }
+}
+
+impl Drop for PidListGuard {
+    fn drop(&mut self) {
+        if self.pid != 0 {
+            if let Ok(mut list) = self.pids.lock() {
+                if let Some(pos) = list.iter().position(|&p| p == self.pid) {
+                    list.swap_remove(pos);
+                }
+            }
+        }
+    }
+}
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -137,8 +218,15 @@ pub const KILL_TOOL: &str = "taskkill";
 #[cfg(not(windows))]
 pub const KILL_TOOL: &str = "kill";
 
-/// force-kills `pid` and its tree (taskkill /f /t, or sigkill to the group); blocking
+/// force-kills `pid` and its tree (taskkill /f /t, or sigkill to the group with single-pid fallback); blocking
 pub fn kill_process_tree(pid: u32) -> std::io::Result<std::process::Output> {
+    if pid == 0 {
+        return Err(std::io::Error::new(
+            ErrorKind::InvalidInput,
+            "refusing to kill pid 0",
+        ));
+    }
+
     #[cfg(windows)]
     {
         let mut cmd = Command::new(KILL_TOOL);
@@ -149,7 +237,17 @@ pub fn kill_process_tree(pid: u32) -> std::io::Result<std::process::Output> {
     #[cfg(not(windows))]
     {
         // negative pid targets the process group (the child plus ffmpeg etc.)
-        Command::new(KILL_TOOL).args(["-9", &format!("-{pid}")]).output()
+        let group_res = Command::new(KILL_TOOL)
+            .args(["-9", &format!("-{pid}")])
+            .output();
+        match group_res {
+            Ok(out) if out.status.success() => Ok(out),
+            // if `pid` was not spawned as a process group leader, `-pid` fails with ESRCH: fall back to `pid`
+            Ok(_) => Command::new(KILL_TOOL)
+                .args(["-9", &pid.to_string()])
+                .output(),
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -159,4 +257,111 @@ pub async fn kill_process_tree_async(pid: u32) -> Result<std::process::Output, S
         .await
         .map_err(|e| format!("{KILL_TOOL} task panicked: {e}"))?
         .map_err(|e| format!("Failed to run {KILL_TOOL}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufReader, Cursor, Read};
+
+    struct FailAfterOneChunk {
+        sent: bool,
+    }
+
+    impl Read for FailAfterOneChunk {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if !self.sent {
+                self.sent = true;
+                let bytes = b"first line\n";
+                buf[..bytes.len()].copy_from_slice(bytes);
+                Ok(bytes.len())
+            } else {
+                Err(std::io::Error::new(ErrorKind::BrokenPipe, "simulated broken pipe"))
+            }
+        }
+    }
+
+    #[test]
+    fn read_lossy_line_sync_survives_invalid_utf8_and_crlf() {
+        let raw: &[u8] = b"ok\r\nbad \xff\xfe bytes\ntail";
+        let mut reader = BufReader::new(Cursor::new(raw));
+        let mut buf = Vec::new();
+
+        assert_eq!(
+            read_lossy_line_sync(&mut reader, &mut buf).unwrap().as_deref(),
+            Some("ok")
+        );
+        let second = read_lossy_line_sync(&mut reader, &mut buf).unwrap().unwrap();
+        assert!(second.starts_with("bad "));
+        assert!(second.ends_with(" bytes"));
+        assert!(second.contains('\u{FFFD}'));
+        assert_eq!(
+            read_lossy_line_sync(&mut reader, &mut buf).unwrap().as_deref(),
+            Some("tail")
+        );
+        assert_eq!(read_lossy_line_sync(&mut reader, &mut buf).unwrap(), None);
+    }
+
+    #[test]
+    fn read_lossy_line_sync_propagates_io_error_instead_of_looping() {
+        let mut reader = BufReader::new(FailAfterOneChunk { sent: false });
+        let mut buf = Vec::new();
+        assert_eq!(
+            read_lossy_line_sync(&mut reader, &mut buf).unwrap().as_deref(),
+            Some("first line")
+        );
+        let err = read_lossy_line_sync(&mut reader, &mut buf).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::BrokenPipe);
+    }
+
+    #[tokio::test]
+    async fn read_lossy_line_async_survives_invalid_utf8() {
+        let raw: &[u8] = b"PROGRESS|50|ok\r\nerr \x80\xff msg\n{\"done\":true}";
+        let mut reader = tokio::io::BufReader::new(Cursor::new(raw));
+        let mut buf = Vec::new();
+
+        assert_eq!(
+            read_lossy_line_async(&mut reader, &mut buf).await.unwrap().as_deref(),
+            Some("PROGRESS|50|ok")
+        );
+        let second = read_lossy_line_async(&mut reader, &mut buf).await.unwrap().unwrap();
+        assert!(second.contains('\u{FFFD}'));
+        assert!(second.ends_with(" msg"));
+        assert_eq!(
+            read_lossy_line_async(&mut reader, &mut buf).await.unwrap().as_deref(),
+            Some("{\"done\":true}")
+        );
+        assert_eq!(read_lossy_line_async(&mut reader, &mut buf).await.unwrap(), None);
+    }
+
+    #[test]
+    fn pid_list_guard_removes_pid_on_drop() {
+        let list = Arc::new(Mutex::new(vec![111u32]));
+        {
+            let _guard = PidListGuard::register(Arc::clone(&list), 222);
+            assert_eq!(*list.lock().unwrap(), vec![111, 222]);
+        }
+        assert_eq!(*list.lock().unwrap(), vec![111]);
+    }
+
+    #[test]
+    fn kill_process_tree_rejects_pid_zero() {
+        let err = kill_process_tree(0).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn kill_process_tree_kills_non_group_leader_fallback() {
+        // Spawned without process_group(0), so `kill -9 -pid` fails with ESRCH and fallback kills `pid`.
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn sleep");
+        let pid = child.id();
+        let out = kill_process_tree(pid).expect("kill_process_tree should run");
+        assert!(out.status.success(), "fallback single-pid kill should succeed");
+        let status = child.wait().expect("reap killed child");
+        assert!(!status.success());
+    }
 }
