@@ -1,84 +1,88 @@
 {
   "preview": {
-    "sceneLoadFailed": "Couldn't load this scene. Its episode may have moved.",
-    "loading": "Loading preview",
-    "noClip": "No clip selected"
+    "sceneLoadFailed": "Не удалось загрузить эту сцену. Возможно, её эпизод был перемещён.",
+    "loading": "Загрузка предпросмотра",
+    "noClip": "Клип не выбран"
   },
   "player": {
-    "play": "Play",
-    "pause": "Pause",
-    "mute": "Mute",
-    "unmute": "Unmute",
-    "volume": "Volume",
-    "speed": "Playback speed",
-    "fullscreen": "Fullscreen"
+    "play": "Воспроизвести",
+    "pause": "Пауза",
+    "mute": "Выключить звук",
+    "unmute": "Включить звук",
+    "volume": "Громкость",
+    "speed": "Скорость воспроизведения",
+    "fullscreen": "Во весь экран"
   },
   "export": {
-    "title": "Export settings",
-    "untitledProfile": "Untitled Profile",
-    "editSettings": "Edit export settings",
-    "destinationPlaceholder": "Select destination...",
-    "browseFolder": "Browse for output folder",
-    "mergeLabelLine1": "MERGE",
-    "mergeLabelLine2": "CLIPS",
-    "mergeClips": "Merge clips",
-    "davinciOn": "Exported clips go to the DaVinci Resolve timeline",
-    "davinciOff": "Send exported clips to the DaVinci Resolve timeline (Studio only)",
-    "davinciAria": "Send exported clips to DaVinci Resolve",
-    "previewLanguageAria": "Preview language selector",
-    "previewLanguage": "Language",
-    "postPasses": "Post-export",
-    "postPassesToggle": "Enable post-export passes",
-    "postPassesHint": "Choose depth map and upscaling options before exporting",
-    "postPassesDisabledHint": "Enable Depth map or Upscaling in Settings > Features first",
-    "configurePostPasses": "Configure post-export passes in export settings. Turning this off keeps your configuration.",
-    "previewLanguageLine1": "PREVIEW",
-    "previewLanguageLine2": "LANGUAGE",
-    "selectAtLeastOne": "Select at least one clip to export",
-    "exportSelected": "Export selected clips",
-    "exportNow": "Export Now",
-    "unknownError": "Unknown error"
+    "title": "Настройки экспорта",
+    "untitledProfile": "Профиль без названия",
+    "editSettings": "Изменить настройки экспорта",
+    "destinationPlaceholder": "Выберите папку назначения...",
+    "browseFolder": "Выбрать папку для сохранения",
+    "mergeLabelLine1": "ОБЪЕДИНИТЬ",
+    "mergeLabelLine2": "КЛИПЫ",
+    "mergeClips": "Объединить клипы",
+    "davinciOn": "Экспортированные клипы отправляются на таймлайн DaVinci Resolve",
+    "davinciOff": "Отправлять экспортированные клипы на таймлайн DaVinci Resolve (только Studio)",
+    "davinciAria": "Отправлять экспортированные клипы в DaVinci Resolve",
+    "previewLanguageAria": "Выбор языка предпросмотра",
+    "previewLanguage": "Язык предпросмотра",
+    "postPasses": "После экспорта",
+    "postPassesToggle": "Включить обработку после экспорта",
+    "postPassesHint": "Настройте карту глубины и апскейлинг перед экспортом",
+    "postPassesDisabledHint": "Сначала включите «Карту глубины» или «Апскейлинг» в «Настройки > Функции»",
+    "configurePostPasses": "Настройте обработку после экспорта в настройках экспорта. Если выключить этот параметр, ваша конфигурация сохранится.",
+    "previewLanguageLine1": "ЯЗЫК",
+    "previewLanguageLine2": "ПРЕДПРОСМОТРА",
+    "selectAtLeastOne": "Выберите хотя бы один клип для экспорта",
+    "exportSelected": "Экспортировать выбранные клипы",
+    "sendToAE": "Отправить в AE",
+    "afterEffectsHint": "Добавить просматриваемую сцену в активную композицию After Effects на позицию курсора (Ctrl+Alt+J)",
+    "exportNow": "Экспортировать",
+    "exportAll": "Экспортировать все ({{clips}} клип. · {{episodes}} эп.)",
+    "unknownError": "Неизвестная ошибка"
   },
   "mergeModal": {
-    "title": "Merged file name",
-    "placeholder": "Enter file name...",
-    "export": "Export"
+    "title": "Имя объединённого файла",
+    "placeholder": "Введите имя файла...",
+    "export": "Экспортировать"
   },
   "howToUse": {
     "titles": {
-      "library": "How to use",
-      "scenepacks": "How to use Scenepacks",
-      "sceneScoutSearch": "How to use Scene Scout",
-      "sceneScoutFlow": "How to use Match"
+      "library": "Как пользоваться",
+      "scenepacks": "Как пользоваться сценпаками",
+      "sceneScoutSearch": "Как пользоваться Scene Scout",
+      "sceneScoutFlow": "Как пользоваться Match"
     },
-    "hide": "Hide the guide",
-    "show": "Show the guide",
-    "showTour": "Show the walkthrough again",
+    "hide": "Скрыть руководство",
+    "show": "Показать руководство",
+    "showTour": "Показать обучение ещё раз",
     "steps": {
-      "select": "Select clips with <b>{{mod}} + Click</b>, <b>Shift + Click</b>, or <b>Double Click</b>",
-      "exportNow": "Click <b>Export Now</b> to export what you picked",
+      "select": "Выделяйте клипы с помощью <b>{{mod}} + Клик</b>, <b>Shift + Клик</b> или <b>Двойной клик</b>",
+      "exportNow": "Нажмите <b>Экспортировать</b>, чтобы экспортировать выбранное",
       "scenepacks": {
-        "create": "Create a Scenepack in the left panel",
-        "add": "In the <b>Library</b>, select clips and click <b>Add to Scenepack</b>",
-        "open": "Open a Scenepack to see its clips"
+        "create": "Создайте сценпак на левой панели",
+        "add": "В <b>Библиотеке</b> выберите клипы и нажмите <b>Добавить в сценпак</b>",
+        "characters": "Или нажмите <b>Собрать по персонажам</b>, чтобы просканировать эпизоды и автоматически сгруппировать сцены по персонажам",
+        "open": "Откройте сценпак, чтобы увидеть его клипы"
       },
       "sceneScoutSearch": {
-        "database": "Create or open a <b>Database</b> in the left panel",
-        "searching": "Move it into <b>Searching</b>: <b>Double Click</b> it, drag it up, or right click it. Only databases in Searching are searched",
-        "addEpisode": "Click <b>Add Episode</b> to index episodes into it",
-        "describe": "Describe a scene in the search bar and press <b>Enter</b>",
-        "preview": "Single click a result to <b>Preview</b> it"
+        "database": "Создайте или откройте <b>базу данных</b> на левой панели",
+        "searching": "Перенесите её в раздел <b>Поиск</b>: <b>двойной клик</b> по ней, перетащите вверх или нажмите правой кнопкой. Поиск выполняется только по базам данных в разделе «Поиск»",
+        "addEpisode": "Нажмите <b>Добавить эпизод</b>, чтобы проиндексировать эпизоды в неё",
+        "describe": "Опишите сцену в строке поиска и нажмите <b>Enter</b>",
+        "preview": "Нажмите на результат один раз, чтобы открыть <b>предпросмотр</b>"
       },
       "sceneScoutFlow": {
-        "import": "Click <b>Import</b>, or right-click a clip and pick <b>Find matching clips</b>",
-        "matches": "Matches are scenes that look like they continue from your clip's last frame",
-        "resize": "Drag the line between your clip and the matches to resize them",
-        "preview": "Single click a match to <b>Preview</b> it"
+        "import": "Нажмите <b>Импорт</b> или щёлкните правой кнопкой по клипу и выберите <b>Найти похожие клипы</b>",
+        "matches": "Совпадения — это сцены, которые выглядят как продолжение вашего клипа с его последнего кадра",
+        "resize": "Перетащите линию между вашим клипом и совпадениями, чтобы изменить их размер",
+        "preview": "Нажмите на совпадение один раз, чтобы открыть <b>предпросмотр</b>"
       },
       "library": {
-        "focus": "Single click to <b>Focus</b> a clip",
-        "profile": "Select <b>Export Profile</b> for export settings",
-        "start": "Click <b>Export Now</b> to start the process"
+        "focus": "Нажмите один раз, чтобы выбрать клип в <b>фокус</b>",
+        "profile": "Выберите <b>профиль экспорта</b> для настроек экспорта",
+        "start": "Нажмите <b>Экспортировать</b>, чтобы запустить процесс"
       }
     }
   }

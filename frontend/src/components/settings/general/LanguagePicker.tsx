@@ -30,6 +30,7 @@ export default function LanguagePicker() {
     { value: "zh-CN", label: t("language.zh-CN"), icon: renderFlagIcon("zh-CN") },
     { value: "fr-FR", label: t("language.fr-FR"), icon: renderFlagIcon("fr-FR") },
     { value: "ro-RO", label: t("language.ro-RO"), icon: renderFlagIcon("ro-RO") },
+    { value: "ru-RU", label: t("language.ru-RU"), icon: renderFlagIcon("ru-RU") },
   ];
 
   return (

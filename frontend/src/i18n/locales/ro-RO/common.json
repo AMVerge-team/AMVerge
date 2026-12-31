@@ -22,7 +22,8 @@
     "en": "Engleza",
     "zh-CN": "Chineza",
     "fr-FR": "Français",
-    "ro-RO": "Română"
+    "ro-RO": "Română",
+    "ru-RU": "Русский"
   },
   "showInFileManager": "Afiseaza in {{manager}}",
   "fileManagers": {

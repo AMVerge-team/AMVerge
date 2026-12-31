@@ -1,340 +1,349 @@
 {
   "app": {
-    "resetFailedTitle": "Reset failed",
-    "resetFailed": "Failed to reset episode directory: {{error}}",
+    "resetFailedTitle": "Сброс не удался",
+    "resetFailed": "Не удалось сбросить каталог эпизодов: {{error}}",
     "aiPack": {
-      "ml": "AI Scene Detection",
-      "depth": "Depth Maps",
-      "upscale": "Upscaling",
-      "generic": "AI Models"
+      "ml": "ИИ-детекция сцен",
+      "depth": "Карты глубины",
+      "upscale": "Апскейлинг",
+      "generic": "ИИ-модели"
     },
     "progress": {
-      "sampling": "Sampling frames",
-      "embedding": "Embedding scenes",
-      "searching": "Searching scenes",
-      "thumbnails": "Generating thumbnails",
-      "reencoding": "Reencoding",
-      "processing": "Processing clips",
-      "previews": "Generating previews {{done}}/{{total}}",
-      "downloading": "Downloading {{name}}"
+      "sampling": "Выборка кадров",
+      "embedding": "Вычисление эмбеддингов сцен",
+      "searching": "Поиск сцен",
+      "thumbnails": "Создание миниатюр",
+      "reencoding": "Перекодирование",
+      "processing": "Обработка клипов",
+      "previews": "Создание предпросмотров {{done}}/{{total}}",
+      "downloading": "Загрузка {{name}}"
     }
   },
   "layout": {
-    "dropFiles": "Drag file(s) here.",
-    "resizeSidebar": "Resize sidebar"
+    "dropFiles": "Перетащите файл(ы) сюда.",
+    "dropScoutQueue": "Отпустите, чтобы добавить в очередь «{{name}}»",
+    "dropScoutQueueSub": "Изображения используются для поиска по картинке",
+    "dropScoutFlow": "Перетащите одно видео для поиска похожих или добавьте в очередь «{{name}}»",
+    "dropScoutCreate": "Отпустите, чтобы создать новую коллекцию",
+    "dropScoutFlowCreate": "Перетащите одно видео для поиска похожих или создайте новую коллекцию",
+    "dropScoutImport": "Отпустите, чтобы импортировать коллекцию",
+    "dropScoutImportMany": "Отпустите, чтобы импортировать {{count}} коллекций",
+    "dropScoutImportAndQueue": "Отпустите, чтобы импортировать коллекцию и поставить видео в очередь",
+    "dropScoutNoCollection": "Сначала создайте коллекцию.",
+    "resizeSidebar": "Изменить ширину боковой панели"
   },
   "navbar": {
-    "quickNav": "Quick navigation (Esc)",
-    "menu": "Menu",
-    "joinDiscord": "Join AMVerge Discord",
-    "bigger": "Bigger tiles, fewer columns",
-    "smaller": "Smaller tiles, more columns",
-    "gridCols_one": "Grid: <strong>{{count}}</strong> col",
-    "gridCols_other": "Grid: <strong>{{count}}</strong> cols",
-    "unpin": "Unpin window",
-    "pin": "Keep window on top",
-    "minimize": "Minimize",
-    "restore": "Restore",
-    "maximize": "Maximize"
+    "quickNav": "Быстрая навигация (Esc)",
+    "menu": "Меню",
+    "joinDiscord": "Присоединиться к AMVerge Discord",
+    "bigger": "Крупнее плитки, меньше столбцов",
+    "smaller": "Мельче плитки, больше столбцов",
+    "gridCols_one": "Сетка: <strong>{{count}}</strong> столбец",
+    "gridCols_other": "Сетка: <strong>{{count}}</strong> столбца",
+    "unpin": "Открепить окно",
+    "pin": "Поверх всех окон",
+    "minimize": "Свернуть",
+    "restore": "Восстановить",
+    "maximize": "Развернуть"
   },
   "quickMenu": {
-    "ariaLabel": "Quick menu",
-    "title": "Quick Navigation",
-    "subtitle": "Quickly jump between pages, search, or configure preferences.",
+    "ariaLabel": "Быстрое меню",
+    "title": "Быстрая навигация",
+    "subtitle": "Быстро переходите между страницами, ищите или настраивайте параметры.",
     "search": {
-      "title": "Search",
-      "desc": "Search across episodes, scenepacks, settings, and commands"
+      "title": "Поиск",
+      "desc": "Поиск по эпизодам, сценпакам, настройкам и командам"
     },
     "tools": {
-      "title": "Tools",
-      "desc": "Upscale a clip or turn it into a depth map"
+      "title": "Инструменты",
+      "desc": "Увеличьте клип или превратите его в карту глубины"
     },
     "menu": {
-      "title": "Menu",
-      "desc": "About, Update Logs, Console, Credits, and Bug Reports"
+      "title": "Меню",
+      "desc": "О программе, история обновлений, консоль, авторы и сообщения об ошибках"
     },
     "settings": {
-      "title": "Settings",
-      "desc": "General options, export profiles, appearance, and AI models"
+      "title": "Настройки",
+      "desc": "Общие параметры, профили экспорта, оформление и ИИ-модели"
     }
   },
   "splash": {
-    "tagline": "Scene selection made easy."
+    "tagline": "Подбор сцен стал простым."
   },
   "features": {
-    "aiSceneDetection": "AI Scene Detection",
+    "aiSceneDetection": "ИИ-детекция сцен",
     "sceneScout": "Scene Scout",
-    "scenepacks": "Scenepacks",
-    "depthPass": "Depth Map Pass",
-    "upscalePass": "Upscale Pass",
-    "turnOn": "Turn on {{feature}} in Settings › Features"
+    "scenepacks": "Сценпаки",
+    "depthPass": "Проход карты глубины",
+    "upscalePass": "Проход апскейлинга",
+    "turnOn": "Включите {{feature}} в Настройки › Функции"
   },
   "sidebar": {
-    "library": "Library",
-    "scenepacks": "Scenepacks",
+    "library": "Библиотека",
+    "scenepacks": "Сценпаки",
     "sceneScout": "Scene Scout",
-    "events": "Community Events",
-    "newEvents_one": "{{count}} new event",
-    "newEvents_other": "{{count}} new events",
-    "muteEvents": "Mute event notifications",
-    "unmuteEvents": "Unmute event notifications"
+    "events": "События сообщества",
+    "newEvents_one": "{{count}} новое событие",
+    "newEvents_other": "{{count}} новых события",
+    "muteEvents": "Отключить уведомления о событиях",
+    "unmuteEvents": "Включить уведомления о событиях"
   },
   "menuPage": {
-    "label": "Menu",
+    "label": "Меню",
     "tabs": {
-      "about": "About",
-      "console": "Console",
-      "logs": "Update Logs",
-      "credits": "Credits",
-      "resources": "Resources",
-      "bugreport": "Report Bug"
+      "about": "О программе",
+      "console": "Консоль",
+      "logs": "История обновлений",
+      "credits": "Авторы",
+      "resources": "Ресурсы",
+      "bugreport": "Сообщить об ошибке"
     }
   },
   "settingsPage": {
-    "title": "Settings",
+    "title": "Настройки",
     "tabs": {
-      "general": "General",
-      "export": "Export",
-      "appearance": "Appearance",
-      "features": "Features",
+      "general": "Общие",
+      "export": "Экспорт",
+      "appearance": "Оформление",
+      "features": "Функции",
       "discord": "Discord RPC",
-      "storage": "Storage"
+      "storage": "Хранилище"
     }
   },
   "scenepacksPage": {
-    "failed": "Failed: {{error}}"
+    "failed": "Ошибка: {{error}}"
   },
   "palette": {
-    "ariaLabel": "Spotlight Command Center",
-    "placeholder": "Search episodes, scenepacks, actions, settings, menu...",
-    "clear": "Clear search",
-    "emptyTitle": "No matching results found",
-    "emptyHint": "Try searching another title or use category filter chips above",
-    "navigate": "Navigate",
-    "open": "Open",
-    "nextFilter": "Next Filter",
-    "close": "Close",
+    "ariaLabel": "Центр команд Spotlight",
+    "placeholder": "Поиск эпизодов, сценпаков, действий, настроек, меню...",
+    "clear": "Очистить поиск",
+    "emptyTitle": "Ничего не найдено",
+    "emptyHint": "Попробуйте другое название или используйте фильтры категорий выше",
+    "navigate": "Перейти",
+    "open": "Открыть",
+    "nextFilter": "Следующий фильтр",
+    "close": "Закрыть",
     "chips": {
-      "all": "All",
-      "episodes": "Episodes",
-      "scenepacks": "Scenepacks",
+      "all": "Все",
+      "episodes": "Эпизоды",
+      "scenepacks": "Сценпаки",
       "sceneScout": "Scene Scout",
-      "actions": "Actions",
-      "settings": "Settings",
-      "menu": "System & Menu"
+      "actions": "Действия",
+      "settings": "Настройки",
+      "menu": "Система и меню"
     },
     "inspector": {
-      "empty": "Select an item to view preview",
-      "target": "Target",
-      "execute": "Execute Command",
-      "reveal": "Reveal in {{manager}}"
+      "empty": "Выберите элемент для просмотра предпросмотра",
+      "target": "Цель",
+      "execute": "Выполнить команду",
+      "reveal": "Показать в {{manager}}"
     }
   },
   "commands": {
-    "openShortcut": "↵ Open",
+    "openShortcut": "↵ Открыть",
     "episode": {
-      "fallbackName": "Episode {{id}}",
-      "subtitle_one": "{{count}} cut scene • {{path}}",
-      "subtitle_other": "{{count}} cut scenes • {{path}}",
-      "readyInWorkspace": "Ready in workspace",
-      "localFile": "Local video file",
-      "description": "Immediately loads and streams all cut scenes into the grid timeline."
+      "fallbackName": "Эпизод {{id}}",
+      "subtitle_one": "{{count}} вырезанная сцена • {{path}}",
+      "subtitle_other": "{{count}} вырезанной сцены • {{path}}",
+      "readyInWorkspace": "Готово в рабочей области",
+      "localFile": "Локальный видеофайл",
+      "description": "Сразу загружает и передаёт все вырезанные сцены в сетку таймлайна."
     },
     "scenepack": {
-      "subtitle_one": "{{count}} scene in collection",
-      "subtitle_other": "{{count}} scenes in collection",
-      "meta": "Custom Scenepack Folder",
-      "description": "Browse, filter, and batch export clips collected in this scenepack."
+      "subtitle_one": "{{count}} сцена в коллекции",
+      "subtitle_other": "{{count}} сцены в коллекции",
+      "meta": "Папка пользовательских сценпаков",
+      "description": "Просмотр, фильтрация и пакетный экспорт клипов, собранных в этом сценпаке."
     },
     "scoutDb": {
       "subtitle": "{{episodes}} • {{scenes}}",
-      "episodes_one": "{{count}} episode",
-      "episodes_other": "{{count}} episodes",
-      "scenes_one": "{{count}} scene",
-      "scenes_other": "{{count}} scenes",
-      "description": "Opens this database in Scene Scout and searches it."
+      "episodes_one": "{{count}} эпизод",
+      "episodes_other": "{{count}} эпизода",
+      "scenes_one": "{{count}} сцена",
+      "scenes_other": "{{count}} сцены",
+      "description": "Открывает эту базу данных в Scene Scout и выполняет поиск."
     },
     "scoutSearch": {
-      "title": "Scene Scout: Search",
-      "subtitle": "Find scenes by describing them",
-      "meta": "Scene Scout Search",
-      "description": "Describe a scene in words and Scene Scout finds it across your databases."
+      "title": "Scene Scout: Поиск",
+      "subtitle": "Находите сцены по описанию",
+      "meta": "Поиск Scene Scout",
+      "description": "Опишите сцену словами — Scene Scout найдёт её по вашим базам данных."
     },
     "scoutFlow": {
-      "title": "Scene Scout: Find matching clips",
-      "subtitle": "Pick a video file and find scenes that could follow it",
-      "meta": "Match Search",
-      "description": "Finds scenes that look like they follow the last frame of the file you pick."
+      "title": "Scene Scout: Найти похожие клипы",
+      "subtitle": "Выберите видеофайл и найдите сцены, которые могут следовать за ним",
+      "meta": "Поиск Match",
+      "description": "Находит сцены, которые выглядят так, будто следуют за последним кадром выбранного файла."
     },
     "import": {
-      "title": "Import New Episode",
-      "subtitle": "Select video file to detect and cut into scene clips",
-      "meta": "Scene Detection Pipeline",
-      "description": "Open file dialog to run TransNetV2 AI or fast keyframe demux."
+      "title": "Импорт нового эпизода",
+      "subtitle": "Выберите видеофайл для детекции и нарезки на клипы сцен",
+      "meta": "Конвейер детекции сцен",
+      "description": "Открыть диалог выбора файла для запуска TransNetV2 AI или быстрого демуксинга по ключевым кадрам."
     },
     "selectAll": {
-      "title": "Select All Clips",
-      "subtitle_one": "Highlight all {{count}} scene in timeline",
-      "subtitle_other": "Highlight all {{count}} scenes in timeline",
-      "meta": "Bulk Selection",
-      "description": "Selects every scene for batch export, merging, or scenepack grouping."
+      "title": "Выделить все клипы",
+      "subtitle_one": "Выделить все {{count}} сцену на таймлайне",
+      "subtitle_other": "Выделить все {{count}} сцены на таймлайне",
+      "meta": "Массовое выделение",
+      "description": "Выделяет все сцены для пакетного экспорта, объединения или группировки в сценпаки."
     },
     "clearSelection": {
-      "title": "Clear Clip Selection",
-      "subtitle_one": "Deselect currently selected {{count}} scene",
-      "subtitle_other": "Deselect currently selected {{count}} scenes",
-      "meta": "Deselect All",
-      "description": "Clears selection state across the grid."
+      "title": "Снять выделение клипов",
+      "subtitle_one": "Снять выделение с {{count}} выбранной сцены",
+      "subtitle_other": "Снять выделение с {{count}} выбранной сцены",
+      "meta": "Снять всё выделение",
+      "description": "Сбрасывает состояние выделения в сетке."
     },
     "pin": {
-      "unpinTitle": "Unpin Window (Normal Mode)",
-      "pinTitle": "Pin Window (Always on Top)",
-      "subtitle": "Toggle floating companion window for After Effects / Premiere",
-      "meta": "Always on Top Mode",
-      "description": "Shrinks and pins AMVerge floating above your editing application."
+      "unpinTitle": "Открепить окно (обычный режим)",
+      "pinTitle": "Закрепить окно (поверх всех)",
+      "subtitle": "Переключить плавающее окно-компаньон для After Effects / Premiere",
+      "meta": "Режим поверх всех окон",
+      "description": "Уменьшает и закрепляет AMVerge поверх вашего редактора."
     },
     "sidebar": {
-      "hideTitle": "Hide Sidebar",
-      "showTitle": "Show Sidebar",
-      "subtitle": "Toggle left navigation and episode tree panel",
-      "meta": "Sidebar Visibility",
-      "description": "Expands or collapses the left episode panel to save screen space."
+      "hideTitle": "Скрыть боковую панель",
+      "showTitle": "Показать боковую панель",
+      "subtitle": "Переключить левую навигацию и панель дерева эпизодов",
+      "meta": "Видимость боковой панели",
+      "description": "Разворачивает или сворачивает левую панель эпизодов, экономя место на экране."
     },
     "preview": {
-      "showTitle": "Show Video Preview Panel",
-      "hideTitle": "Hide Video Preview Panel",
-      "subtitle": "Toggle the right preview player to expand clip grid full-width",
-      "meta": "Preview Pane Toggle",
-      "description": "Hides or restores the right video playback and export controls pane."
+      "showTitle": "Показать панель видеопредпросмотра",
+      "hideTitle": "Скрыть панель видеопредпросмотра",
+      "subtitle": "Переключить правый плеер предпросмотра, чтобы сетка клипов занимала всю ширину",
+      "meta": "Переключение панели предпросмотра",
+      "description": "Скрывает или восстанавливает правую панель воспроизведения и экспорта."
     },
-    "columns_one": "Currently {{count}} column per row",
-    "columns_other": "Currently {{count}} columns per row",
+    "columns_one": "Сейчас {{count}} столбец в строке",
+    "columns_other": "Сейчас {{count}} столбца в строке",
     "zoomIn": {
-      "title": "Grid: Zoom In (Larger Tiles)",
-      "meta": "Bigger Clip Tiles",
-      "description": "Decreases columns to give each clip thumbnail more screen real estate."
+      "title": "Сетка: приблизить (крупнее плитки)",
+      "meta": "Крупнее плитки клипов",
+      "description": "Уменьшает число столбцов, чтобы каждая миниатюра клипа занимала больше места."
     },
     "zoomOut": {
-      "title": "Grid: Zoom Out (More Columns)",
-      "meta": "Smaller Clip Tiles",
-      "description": "Increases columns to view more scene clips at a glance."
+      "title": "Сетка: отдалить (больше столбцов)",
+      "meta": "Мельче плитки клипов",
+      "description": "Увеличивает число столбцов, позволяя увидеть больше клипов сцен сразу."
     },
     "audio": {
-      "muteTitle": "Mute Audio on Hover",
-      "enableTitle": "Enable Audio on Hover",
-      "subtitle": "Toggle clip hover sound in the scene grid",
-      "meta": "Hover Audio Playback",
-      "description": "Controls whether hovering over a clip tile plays its synchronized audio track."
+      "muteTitle": "Выключить звук при наведении",
+      "enableTitle": "Включить звук при наведении",
+      "subtitle": "Переключить звук при наведении на клип в сетке сцен",
+      "meta": "Звук при наведении",
+      "description": "Определяет, воспроизводится ли синхронная аудиодорожка при наведении на плитку клипа."
     },
     "settingsGeneral": {
-      "title": "Settings: General",
-      "subtitle": "Scene detection methods, episodes storage path, and app defaults",
-      "meta": "General Preferences",
-      "defaultPath": "Default Cache Directory",
-      "description": "Configure detection algorithms, cache locations, and video decode pipelines."
+      "title": "Настройки: Общие",
+      "subtitle": "Методы детекции сцен, путь хранения эпизодов и параметры по умолчанию",
+      "meta": "Общие параметры",
+      "defaultPath": "Каталог кэша по умолчанию",
+      "description": "Настройка алгоритмов детекции, расположения кэша и конвейеров декодирования видео."
     },
     "settingsExport": {
-      "title": "Settings: Export Profiles",
-      "subtitle": "GPU acceleration encoders (NVENC / AMF / QSV) and video codecs",
-      "meta": "Export Configuration",
-      "defaultPath": "Default Export Folder",
-      "description": "Manage export encoders, bitrates, hardware profiles, and container formats."
+      "title": "Настройки: Профили экспорта",
+      "subtitle": "Аппаратные кодировщики GPU (NVENC / AMF / QSV) и видеокодеки",
+      "meta": "Конфигурация экспорта",
+      "defaultPath": "Папка экспорта по умолчанию",
+      "description": "Управление кодировщиками экспорта, битрейтами, аппаратными профилями и форматами контейнеров."
     },
     "settingsAppearance": {
-      "title": "Settings: Appearance",
-      "subtitle": "Custom colors, wallpaper background blur, and clip styling",
-      "meta": "Visual Styling",
-      "accent": "Accent: {{color}}",
-      "description": "Personalize app colors, background images, opacity, and typography."
+      "title": "Настройки: Оформление",
+      "subtitle": "Пользовательские цвета, размытие фонового изображения и стиль клипов",
+      "meta": "Визуальный стиль",
+      "accent": "Акцент: {{color}}",
+      "description": "Настройка цветов приложения, фоновых изображений, прозрачности и типографики."
     },
     "settingsFeatures": {
-      "title": "Settings: Features",
-      "subtitle": "Turn AI Scene Detection, Scene Scout, Scenepacks and export passes on or off",
-      "meta": "Features & storage",
-      "description": "Switch major features on or off, download what they need, and see how much disk space they use."
+      "title": "Настройки: Функции",
+      "subtitle": "Включение и отключение ИИ-детекции сцен, Scene Scout, Сценпаков и проходов экспорта",
+      "meta": "Функции и хранилище",
+      "description": "Включайте и выключайте основные функции, загружайте необходимые компоненты и смотрите, сколько места на диске они занимают."
     },
     "settingsDiscord": {
-      "title": "Settings: Discord Rich Presence",
-      "subtitle": "Configure Discord status badges, filenames, and rich details",
-      "meta": "Discord RPC Integration",
-      "description": "Show your editing status and active clips count on Discord."
+      "title": "Настройки: Discord Rich Presence",
+      "subtitle": "Настройка статусов, имён файлов и подробностей в Discord",
+      "meta": "Интеграция Discord RPC",
+      "description": "Показывать ваш статус редактирования и число активных клипов в Discord."
     },
     "library": {
-      "title": "Library",
-      "subtitle": "Your imported episodes and their clips",
-      "description": "Back to the episode grid."
+      "title": "Библиотека",
+      "subtitle": "Ваши импортированные эпизоды и их клипы",
+      "description": "Назад к сетке эпизодов."
     },
     "scenepacks": {
-      "title": "Scenepacks",
-      "subtitle": "Themed collections of clips",
-      "description": "Browse and export the clips you grouped into Scenepacks."
+      "title": "Сценпаки",
+      "subtitle": "Тематические коллекции клипов",
+      "description": "Просматривайте и экспортируйте клипы, объединённые в Сценпаки."
     },
     "sceneScout": {
       "title": "Scene Scout",
-      "subtitle": "Search your episodes by describing a scene",
-      "description": "Search indexed episodes by text, or find clips that match each other."
+      "subtitle": "Поиск по эпизодам с помощью описания сцены",
+      "description": "Ищите по проиндексированным эпизодам по тексту или находите похожие клипы."
     },
     "events": {
-      "title": "Community Events",
-      "subtitle": "Browse contests, collabs, and jams, or host your own",
-      "description": "Events hosted by the AMVerge community, reviewed before they appear."
+      "title": "События сообщества",
+      "subtitle": "Смотрите конкурсы, коллаборации и джемы или проводите свои",
+      "description": "События сообщества AMVerge, проверенные перед публикацией."
     },
     "console": {
-      "title": "Developer Console Logs",
-      "subtitle": "Live CLI IPC events, backend streams, and diagnostic logs",
-      "meta": "Diagnostic Console",
-      "description": "Inspect live stderr/stdout telemetry from FFmpeg, PyAV, and AI sidecars."
+      "title": "Журнал консоли разработчика",
+      "subtitle": "События CLI IPC в реальном времени, потоки бэкенда и диагностические журналы",
+      "meta": "Диагностическая консоль",
+      "description": "Просмотр телеметрии stderr/stdout от FFmpeg, PyAV и ИИ-сайдкаров в реальном времени."
     },
     "patchNotes": {
-      "title": "Update Logs & Patch Notes",
-      "subtitle": "Read release history and new features in AMVerge v2",
-      "meta": "Version Release Logs",
-      "description": "Browse changelogs, bug fixes, and feature additions."
+      "title": "История обновлений и список изменений",
+      "subtitle": "История релизов и новые функции в AMVerge v2",
+      "meta": "Журнал версий",
+      "description": "Просмотр списков изменений, исправлений ошибок и новых функций."
     },
     "about": {
-      "title": "About AMVerge",
-      "subtitle": "Architecture, system info, and open-source licenses",
-      "meta": "About AMVerge Desktop",
-      "description": "High-performance anime & video scene cutter by Crptk, Moongetsu & team."
+      "title": "Об AMVerge",
+      "subtitle": "Архитектура, сведения о системе и лицензии open source",
+      "meta": "Об AMVerge Desktop",
+      "description": "Высокопроизводительный резак сцен аниме и видео от Crptk и команды."
     },
     "bugReport": {
-      "title": "Report a Bug / Issue",
-      "subtitle": "Submit feedback with diagnostic telemetry or connect to Discord",
-      "meta": "Feedback & Bug Reports",
-      "description": "Submit reproducible bugs directly to the development team."
+      "title": "Сообщить об ошибке / проблеме",
+      "subtitle": "Отправьте отзыв с диагностикой или свяжитесь через Discord",
+      "meta": "Отзывы и сообщения об ошибках",
+      "description": "Отправляйте воспроизводимые ошибки напрямую команде разработчиков."
     }
   },
   "colorPicker": {
-    "choose": "Choose color",
-    "presets": "Presets"
+    "choose": "Выбрать цвет",
+    "presets": "Пресеты"
   },
   "crop": {
-    "title": "Crop & Transform",
-    "hint": "Drag corners to resize freely",
-    "resetTooltip": "Reset all changes",
-    "imageAlt": "Crop me",
-    "aspectRatio": "Aspect Ratio",
-    "free": "Free",
-    "widthShort": "W",
-    "heightShort": "H",
-    "width": "Width",
-    "height": "Height",
-    "rotateFlip": "Rotate & Flip",
-    "rotateLeft": "Rotate left",
-    "rotateRight": "Rotate right",
-    "flipHorizontal": "Flip horizontal",
-    "flipVertical": "Flip vertical",
-    "zoom": "Zoom ({{percent}}%)",
-    "saveApply": "Save & Apply"
+    "title": "Обрезка и трансформация",
+    "hint": "Перетаскивайте углы для изменения размера",
+    "resetTooltip": "Сбросить все изменения",
+    "imageAlt": "Обрежьте меня",
+    "aspectRatio": "Соотношение сторон",
+    "free": "Свободно",
+    "widthShort": "Ш",
+    "heightShort": "В",
+    "width": "Ширина",
+    "height": "Высота",
+    "rotateFlip": "Поворот и отражение",
+    "rotateLeft": "Повернуть влево",
+    "rotateRight": "Повернуть вправо",
+    "flipHorizontal": "Отразить по горизонтали",
+    "flipVertical": "Отразить по вертикали",
+    "zoom": "Масштаб ({{percent}}%)",
+    "saveApply": "Сохранить и применить"
   },
   "infoButton": {
-    "about": "About {{title}}"
+    "about": "О {{title}}"
   },
   "modal": {
-    "closeLabel": "Close {{label}}"
+    "closeLabel": "Закрыть {{label}}"
   },
   "previewAll": {
-    "start": "Preview all clips",
-    "stop": "Stop previewing all clips"
+    "start": "Предпросмотр клипов на экране",
+    "stop": "Остановить автоматический предпросмотр"
   }
 }
