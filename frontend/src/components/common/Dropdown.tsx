@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, type CSSProperties, type ReactNode } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { FaChevronDown } from '../icons/animated';
 import HoverMarqueeText from "./HoverMarqueeText";
@@ -16,6 +16,7 @@ interface DropdownProps<T> {
   options: DropdownOption<T>[];
   value: T;
   onChange: (value: T) => void;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   disabled?: boolean;
   preferredDirection?: "auto" | "up" | "down";
@@ -32,6 +33,7 @@ export default function Dropdown<T extends string | number>({
   options,
   value,
   onChange,
+  onOpenChange,
   className = "",
   disabled = false,
   preferredDirection = "auto",
@@ -47,6 +49,17 @@ export default function Dropdown<T extends string | number>({
   const [hoveredItemValue, setHoveredItemValue] = useState<T | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+
+  const setOpen = useCallback((next: boolean) => {
+    if (isOpenRef.current === next) return;
+    isOpenRef.current = next;
+    setIsOpen(next);
+    onOpenChangeRef.current?.(next);
+  }, []);
 
   const selectedOption = options.find((opt) => opt.value === value);
 
@@ -65,7 +78,7 @@ export default function Dropdown<T extends string | number>({
         !containerRef.current.contains(target) &&
         (!menuRef.current || !menuRef.current.contains(target))
       ) {
-        setIsOpen(false);
+        setOpen(false);
       }
     };
 
@@ -76,7 +89,7 @@ export default function Dropdown<T extends string | number>({
     return () => {
       document.removeEventListener("mousedown", handleClickOutside, true);
     };
-  }, [isOpen]);
+  }, [isOpen, setOpen]);
 
   useLayoutEffect(() => {
     if (!isOpen) return;
@@ -130,12 +143,12 @@ export default function Dropdown<T extends string | number>({
   }, [isOpen, options.length, preferredDirection, portal]);
 
   const toggleDropdown = () => {
-    if (!disabled) setIsOpen(!isOpen);
+    if (!disabled) setOpen(!isOpenRef.current);
   };
 
   const handleSelect = (val: T) => {
     onChange(val);
-    setIsOpen(false);
+    setOpen(false);
   };
 
   const renderOptionContent = (option: DropdownOption<T>, isTrigger = false, hovered = false) => (
@@ -196,7 +209,7 @@ export default function Dropdown<T extends string | number>({
               ))}
               {footer && (
                 <div className="dropdown-footer">
-                  {footer(() => setIsOpen(false))}
+                  {footer(() => setOpen(false))}
                 </div>
               )}
             </div>

@@ -5,6 +5,11 @@ import ReactMarkdown from "react-markdown";
 import Tooltip from "../common/Tooltip";
 import { useEscapeToClose } from "../common/useEscapeToClose";
 import { FaTimes } from "../icons/animated";
+import {
+  parseSafeHttpsUrl,
+  safeMarkdownComponents,
+  safeMarkdownUrlTransform,
+} from "../../utils/safeUrl";
 
 export type StartupNotification = {
   id: string;
@@ -22,19 +27,15 @@ type StartupNotificationModalProps = {
 };
 
 function buildBannerCandidates(rawUrl?: string | null): string[] {
-  if (!rawUrl) {
+  const safeUrl = parseSafeHttpsUrl(rawUrl);
+  if (!safeUrl) {
     return [];
   }
 
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return [];
-  }
-
-  const candidates = [trimmed];
+  const candidates = [safeUrl];
 
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(safeUrl);
     const host = parsed.hostname.toLowerCase();
     const pathParts = parsed.pathname.split("/").filter(Boolean);
 
@@ -44,7 +45,7 @@ function buildBannerCandidates(rawUrl?: string | null): string[] {
         return [...new Set(candidates)];
       }
 
-      let imageId = root.split(".")[0];
+      const imageId = root.split(".")[0];
 
       if (imageId) {
         const directBase = `https://i.imgur.com/${imageId}`;
@@ -77,12 +78,13 @@ function buildBannerCandidates(rawUrl?: string | null): string[] {
 }
 
 function isImgurPageUrl(rawUrl?: string | null): boolean {
-  if (!rawUrl) {
+  const safeUrl = parseSafeHttpsUrl(rawUrl);
+  if (!safeUrl) {
     return false;
   }
 
   try {
-    const parsed = new URL(rawUrl.trim());
+    const parsed = new URL(safeUrl);
     const host = parsed.hostname.toLowerCase();
     return host === "imgur.com" || host === "www.imgur.com" || host === "m.imgur.com";
   } catch {
@@ -91,7 +93,12 @@ function isImgurPageUrl(rawUrl?: string | null): boolean {
 }
 
 async function resolveImgurOEmbedCandidates(rawUrl: string): Promise<string[]> {
-  const endpoint = `https://api.imgur.com/oembed.json?url=${encodeURIComponent(rawUrl)}`;
+  const safeRawUrl = parseSafeHttpsUrl(rawUrl);
+  if (!safeRawUrl) {
+    return [];
+  }
+
+  const endpoint = `https://api.imgur.com/oembed.json?url=${encodeURIComponent(safeRawUrl)}`;
   const response = await fetch(endpoint, { method: "GET" });
   if (!response.ok) {
     return [];
@@ -103,11 +110,13 @@ async function resolveImgurOEmbedCandidates(rawUrl: string): Promise<string[]> {
   };
 
   const candidates: string[] = [];
-  if (typeof payload.url === "string" && payload.url.trim()) {
-    candidates.push(payload.url.trim());
+  if (typeof payload.url === "string") {
+    const safeCandidate = parseSafeHttpsUrl(payload.url);
+    if (safeCandidate) candidates.push(safeCandidate);
   }
-  if (typeof payload.thumbnail_url === "string" && payload.thumbnail_url.trim()) {
-    candidates.push(payload.thumbnail_url.trim());
+  if (typeof payload.thumbnail_url === "string") {
+    const safeThumb = parseSafeHttpsUrl(payload.thumbnail_url);
+    if (safeThumb) candidates.push(safeThumb);
   }
 
   return [...new Set(candidates)];
@@ -202,7 +211,12 @@ export default function StartupNotificationModal({
         </h2>
         
         <div className={`startup-notification-body ${isUpdateMode ? "startup-notification-body--update" : ""}`.trim()}>
-          <ReactMarkdown>{notification.bodyMarkdown}</ReactMarkdown>
+          <ReactMarkdown
+            components={safeMarkdownComponents}
+            urlTransform={safeMarkdownUrlTransform}
+          >
+            {notification.bodyMarkdown}
+          </ReactMarkdown>
         </div>
 
         {!isUpdateMode ? (

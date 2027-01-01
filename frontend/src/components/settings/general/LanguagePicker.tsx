@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
 import Dropdown, { type DropdownOption } from "../../common/Dropdown";
-import { useLanguageStore, type LanguagePreference } from "../../../i18n";
+import {
+  ensureLocaleFont,
+  useLanguageStore,
+  type LanguagePreference,
+} from "../../../i18n";
 import { getLocaleFlag } from "../../../i18n/localeFlags";
 
 function renderFlagIcon(locale: string) {
@@ -39,6 +43,9 @@ export default function LanguagePicker() {
       options={options}
       value={preference}
       onChange={setPreference}
+      onOpenChange={(open) => {
+        if (open) void ensureLocaleFont("zh-CN");
+      }}
       showTriggerDescription={false}
     />
   );
