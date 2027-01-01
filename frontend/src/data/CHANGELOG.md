@@ -5,6 +5,7 @@
 - **Russian (`ru-RU`) Language**: Added full Russian translations across the app and enabled Russian in Settings, plus translated the Settings search bar and AI model loading messages across all supported languages
 - **DaVinci Resolve Direct Timeline Import**: Add clips straight to your DaVinci Resolve timeline without exporting them first, with an optional compound clip toggle
 - **Redesigned Resources Directory**: New two-column Resources page under Menu with category filters (`After Effects`, `Desktop Apps`, `Websites`, `Discord Bots`, `Other`), search, featured picks, dedicated detail pages per tool, and live updates
+- **Feature Ideas in Menu**: Separated **Feature Ideas** from **Bug Reports** with a quick switcher under Menu > Report Bug so you can share ideas without attaching console logs or PC specs
 - **GPU & Export Improvements**: Better per-codec GPU encoder detection, parallel VideoToolbox exports on macOS, proper GPU backend forwarding, and fixed accent colors on active export preset dropdown icons
 - **Preview, Grid & Job Reliability**: Fixed blank clip grids when filters shrink, preview queue leaks, reveal-in-file-manager issues, minimized job aborts, re-encode queue loops, export cancel races, UTF-8 subprocess handling, and app exit shutdown stalls
 - **Scenepacks & Storage Fixes**: Prevented walkthrough data wipes, reorder crashes, folder cycles, and macOS storage overlap or stranded AI model paths
