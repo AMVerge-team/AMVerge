@@ -1,90 +1,59 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { useTranslation } from "react-i18next";
-import { FaChevronDown, FaCommentDots, FaExternalLinkAlt, FaPlay, FaYoutube } from '../icons/animated';
+import {
+  FaArrowLeft,
+  FaCommentDots,
+  FaExternalLinkAlt,
+  FaGithub,
+  FaPlay,
+  FaSearch,
+  FaYoutube,
+} from "../icons/animated";
+import {
+  FALLBACK_RESOURCES,
+  fetchResourcesLive,
+  readCachedResources,
+  type ResourceCategory,
+  type ResourceItem,
+  type ResourceVideoItem,
+} from "../../features/resources/resourcesApi";
 
-import resyncbotLogo from "../../assets/resources/resyncbot.png";
-import sammieRotoLogo from "../../assets/resources/sammie-roto.png";
-import animeclipsLogo from "../../assets/resources/animeclips.png";
-import hyettaLogo from "../../assets/resources/hyetta.png";
-import tsukyioLogo from "../../assets/resources/tsukyio.png";
+type CategoryFilter = "all" | ResourceCategory;
 
-type ResourceVideo = {
-  title: string;
-  /** any youtube link: watch?v=, youtu.be/, shorts/ or embed/ */
-  url: string;
-};
-
-type Resource = {
-  /** key under menu:resources.items holding tagline, details and devnote */
-  id: string;
-  name: string;
-  logo: string;
-  url: string;
-  /** the amverge creator's own take, shown under the description */
-  hasDevNote: boolean;
-  videos: ResourceVideo[];
-};
-
-const RESOURCES: Resource[] = [
-  {
-    id: "resyncbot",
-    name: "ResyncBot",
-    logo: resyncbotLogo,
-    url: "https://www.resyncbot.app/",
-    hasDevNote: true,
-    videos: [
-      { title: "Introducing Resyncbot", url: "https://youtu.be/zV8PnmXrJCs" }
-    ],
-  },
-  {
-    id: "sammieRoto",
-    name: "Sammie Roto",
-    logo: sammieRotoLogo,
-    url: "https://github.com/Zarxrax/Sammie-Roto-2",
-    hasDevNote: true,
-    videos: [
-      { title: "Introducing Sammie-Roto", url: "https://www.youtube.com/watch?v=HWpdLjILhj0" }
-    ],
-  },
-  {
-    id: "animeclips",
-    name: "animeclips.online",
-    logo: animeclipsLogo,
-    url: "https://animeclips.online/",
-    hasDevNote: true,
-    videos: [
-      { title: "how to get anime clips for edits", url: "https://youtu.be/uC2ipIQKmkY" }
-    ],
-  },
-  {
-    id: "hyetta",
-    name: "Hyetta",
-    logo: hyettaLogo,
-    url: "https://hyetta.net/",
-    hasDevNote: true,
-    videos: [],
-  },
-  {
-    id: "tsukyio",
-    name: "Tsukyio",
-    logo: tsukyioLogo,
-    url: "https://tsukyio.com/",
-    hasDevNote: false,
-    videos: [
-      { title: "Introducing the New Tsukyio Project! (feat. @mato.editss)", url: "https://www.youtube.com/watch?v=RTneh96dOUA" }
-    ],
-  },
+const CATEGORY_TABS: { id: CategoryFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "after_effects", label: "After Effects" },
+  { id: "desktop_apps", label: "Desktop Apps" },
+  { id: "websites", label: "Websites" },
+  { id: "other", label: "Other" },
 ];
 
-function youtubeId(url: string): string | null {
-  const match = url.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/)([\w-]{11})/);
+const SUBTYPE_LABELS: Record<string, string> = {
+  extension: "Extension",
+  plugin: "Plugin",
+  scriptui: "ScriptUI",
+};
+
+const PLATFORM_LABELS: Record<string, string> = {
+  win: "Win",
+  mac: "Mac",
+  linux: "Linux",
+  web: "Web",
+  ae: "AE",
+  pr: "PR",
+  resolve: "Resolve",
+};
+
+function youtubeId(video: ResourceVideoItem): string | null {
+  if (/^[\w-]{11}$/.test(video.id)) return video.id;
+  const source = video.url || video.id;
+  const match = source.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/)([\w-]{11})/);
   return match ? match[1] : null;
 }
 
-const YT_ORIGIN = "https://www.youtube-nocookie.com"
+const YT_ORIGIN = "https://www.youtube-nocookie.com";
 
-// the player ignores commands until it is ready, so volume is resent for a few seconds after load
 function startAtHalfVolume(frame: HTMLIFrameElement) {
   const send = (msg: object) => frame.contentWindow?.postMessage(JSON.stringify(msg), YT_ORIGIN);
   let tries = 0;
@@ -95,11 +64,10 @@ function startAtHalfVolume(frame: HTMLIFrameElement) {
   }, 300);
 }
 
-/** a thumbnail until clicked, so no youtube player loads until the user wants one */
-function ResourceVideoCard({ video }: { video: ResourceVideo }) {
+function ResourceVideoCard({ video }: { video: ResourceVideoItem }) {
   const { t } = useTranslation("menu");
   const [playing, setPlaying] = useState(false);
-  const id = youtubeId(video.url);
+  const id = youtubeId(video);
   if (!id) return null;
 
   return (
@@ -112,11 +80,15 @@ function ResourceVideoCard({ video }: { video: ResourceVideo }) {
             onLoad={(e) => startAtHalfVolume(e.currentTarget)}
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
-            // youtube refuses to play without a referrer (error 153)
             referrerPolicy="strict-origin-when-cross-origin"
           />
         ) : (
-          <button type="button" className="resource-video-poster" onClick={() => setPlaying(true)} aria-label={t("resources.play", { title: video.title })}>
+          <button
+            type="button"
+            className="resource-video-poster"
+            onClick={() => setPlaying(true)}
+            aria-label={t("resources.play", { title: video.title })}
+          >
             <img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" />
             <span className="resource-video-play">
               <FaPlay aria-hidden="true" />
@@ -139,14 +111,49 @@ function ResourceVideoCard({ video }: { video: ResourceVideo }) {
   );
 }
 
+function ResourceLogo({ item, size = "md" }: { item: ResourceItem; size?: "md" | "lg" }) {
+  const [broken, setBroken] = useState(false);
+  const cls = size === "lg" ? "resource-logo resource-logo-lg" : "resource-logo";
+  if (!item.logoUrl || broken) {
+    return (
+      <span className={`${cls} resource-logo-fallback`} aria-hidden="true">
+        {item.name.slice(0, 2).toUpperCase()}
+      </span>
+    );
+  }
+  return <img className={cls} src={item.logoUrl} alt="" onError={() => setBroken(true)} />;
+}
+
 const TSUKYIO_STATS_URL = "https://tsukyio.com/api/stats/public";
 const TSUKYIO_FALLBACK_COUNT = "100,000+";
+const SUGGEST_TOOL_URL = "https://github.com/AMVerge-team/AMVerge/issues/new";
 let cachedTsukyioCount: string | null = null;
 
 export default function Resources() {
   const { t } = useTranslation("menu");
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [tsukyioCount, setTsukyioCount] = useState<string>(cachedTsukyioCount ?? TSUKYIO_FALLBACK_COUNT);
+  const [items, setItems] = useState<ResourceItem[]>(
+    () => readCachedResources() ?? FALLBACK_RESOURCES
+  );
+  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tsukyioCount, setTsukyioCount] = useState<string>(
+    cachedTsukyioCount ?? TSUKYIO_FALLBACK_COUNT
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 4500);
+    void fetchResourcesLive(controller.signal)
+      .then((live) => {
+        if (live && live.length > 0) setItems(live);
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (cachedTsukyioCount !== null) return;
@@ -161,9 +168,7 @@ export default function Resources() {
           setTsukyioCount(formatted);
         }
       })
-      .catch(() => {
-        // offline or unreachable: keep fallback count
-      })
+      .catch(() => {})
       .finally(() => window.clearTimeout(timeout));
 
     return () => {
@@ -172,6 +177,151 @@ export default function Resources() {
     };
   }, []);
 
+  const resolveText = (item: ResourceItem) => {
+    const tagline =
+      item.tagline ||
+      (item.i18nKey ? t(`resources.items.${item.i18nKey}.tagline`, { defaultValue: "" }) : "");
+    const description =
+      item.description ||
+      (item.i18nKey
+        ? item.id === "tsukyio"
+          ? t(`resources.items.${item.i18nKey}.details`, {
+              count: tsukyioCount,
+              defaultValue: "",
+            })
+          : t(`resources.items.${item.i18nKey}.details`, { defaultValue: "" })
+        : "");
+    const devNote =
+      item.devNote ||
+      (item.i18nKey && item.id !== "tsukyio"
+        ? t(`resources.items.${item.i18nKey}.devNote`, { defaultValue: "" })
+        : "");
+    return { tagline, description, devNote };
+  };
+
+  const selectedItem = useMemo(
+    () => (selectedId ? items.find((i) => i.id === selectedId) ?? null : null),
+    [items, selectedId]
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((item) => {
+      if (category !== "all" && item.category !== category) return false;
+      if (!q) return true;
+      const { tagline, description } = resolveText(item);
+      return (
+        item.name.toLowerCase().includes(q) ||
+        tagline.toLowerCase().includes(q) ||
+        description.toLowerCase().includes(q) ||
+        item.author.toLowerCase().includes(q) ||
+        item.platforms.some((p) => p.toLowerCase().includes(q))
+      );
+    });
+  }, [items, category, query, tsukyioCount]);
+
+  const featuredItem = useMemo(() => {
+    if (category !== "all" || query.trim()) return null;
+    return items.find((i) => i.featured) ?? null;
+  }, [items, category, query]);
+
+  const gridItems = useMemo(() => {
+    if (!featuredItem) return filteredItems;
+    return filteredItems.filter((i) => i.id !== featuredItem.id);
+  }, [filteredItems, featuredItem]);
+
+  if (selectedItem) {
+    const { tagline, description, devNote } = resolveText(selectedItem);
+    const primaryUrl = selectedItem.websiteUrl || selectedItem.repoUrl;
+    return (
+      <div className="panel menu-panel resources-panel">
+        <div className="resource-detail-nav">
+          <button
+            type="button"
+            className="about-link-btn resource-back-btn"
+            onClick={() => setSelectedId(null)}
+          >
+            <FaArrowLeft aria-hidden="true" />
+            Back to Resources
+          </button>
+        </div>
+
+        <div className="about-card resource-detail-card">
+          <div className="resource-detail-header">
+            <ResourceLogo item={selectedItem} size="lg" />
+            <div className="resource-detail-meta">
+              <div className="resource-detail-title-row">
+                <h2 className="resource-detail-title">{selectedItem.name}</h2>
+                {selectedItem.author && (
+                  <span className="resource-detail-author">by {selectedItem.author}</span>
+                )}
+              </div>
+              {tagline && <p className="resource-detail-tagline">{tagline}</p>}
+              <div className="resource-badges">
+                <span
+                  className={`resource-badge${selectedItem.license === "open_source" ? " is-foss" : ""}`}
+                >
+                  {selectedItem.license === "open_source" ? "Open Source" : "Free"}
+                </span>
+                {selectedItem.subType && SUBTYPE_LABELS[selectedItem.subType] && (
+                  <span className="resource-badge">{SUBTYPE_LABELS[selectedItem.subType]}</span>
+                )}
+                {selectedItem.platforms.map((p) => (
+                  <span key={p} className="resource-badge">
+                    {PLATFORM_LABELS[p] ?? p}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="resource-detail-actions">
+            {primaryUrl && (
+              <button
+                type="button"
+                className="about-link-btn resource-visit-primary"
+                onClick={() => void open(primaryUrl)}
+              >
+                <FaExternalLinkAlt aria-hidden="true" />
+                {t("resources.visit", { name: selectedItem.name })}
+              </button>
+            )}
+            {selectedItem.repoUrl && selectedItem.repoUrl !== primaryUrl && (
+              <button
+                type="button"
+                className="about-link-btn"
+                onClick={() => void open(selectedItem.repoUrl)}
+              >
+                <FaGithub aria-hidden="true" />
+                Source Code
+              </button>
+            )}
+          </div>
+
+          {description && <p className="about-card-text resource-detail-desc">{description}</p>}
+
+          {devNote && (
+            <div className="resource-dev-note">
+              <span className="resource-dev-note-label">
+                <FaCommentDots aria-hidden="true" />
+                {t("resources.devNote")}
+              </span>
+              <p className="about-card-text">{devNote}</p>
+            </div>
+          )}
+
+          {selectedItem.videos.length > 0 && (
+            <div className="resource-videos">
+              {selectedItem.videos.map((video) => (
+                <ResourceVideoCard key={`${selectedItem.id}-${video.id}`} video={video} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="panel menu-panel resources-panel">
       <div className="credits-hero">
@@ -179,60 +329,186 @@ export default function Resources() {
         <p className="about-hero-subtitle">{t("resources.subtitle")}</p>
       </div>
 
-      <div className="resources-list">
-        {RESOURCES.map((resource) => {
-          const isOpen = expanded === resource.name;
-          return (
-            <div key={resource.name} className={`about-card resource-card${isOpen ? " is-open" : ""}`}>
+      <div className="resources-toolbar">
+        <div className="resources-pills" role="tablist" aria-label="Resource categories">
+          {CATEGORY_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={category === tab.id}
+              className={`resources-pill${category === tab.id ? " is-active" : ""}`}
+              onClick={() => setCategory(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="resources-search">
+          <FaSearch className="resources-search-icon" aria-hidden="true" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tools..."
+            aria-label="Search resources"
+          />
+        </div>
+      </div>
+
+      {featuredItem && (
+        <div
+          className="about-card resource-featured"
+          role="button"
+          tabIndex={0}
+          onClick={() => setSelectedId(featuredItem.id)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setSelectedId(featuredItem.id);
+            }
+          }}
+        >
+          <div className="resource-featured-left">
+            <ResourceLogo item={featuredItem} size="md" />
+            <div className="resource-titles">
+              <div className="resource-tile-title-row">
+                <span className="resource-badge is-featured">Featured</span>
+                <span className="resource-name">{featuredItem.name}</span>
+              </div>
+              <span className="resource-tagline">{resolveText(featuredItem).tagline}</span>
+            </div>
+          </div>
+          <div className="resource-tile-links">
+            {featuredItem.repoUrl && (
               <button
                 type="button"
-                className="resource-head"
-                aria-expanded={isOpen}
-                onClick={() => setExpanded(isOpen ? null : resource.name)}
+                className="resource-icon-btn"
+                title="GitHub"
+                aria-label={`${featuredItem.name} GitHub`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void open(featuredItem.repoUrl);
+                }}
               >
-                <img className="resource-logo" src={resource.logo} alt="" />
-                <span className="resource-titles">
-                  <span className="resource-name">{resource.name}</span>
-                  <span className="resource-tagline">{t(`resources.items.${resource.id}.tagline`)}</span>
-                </span>
-                <FaChevronDown className="resource-chevron" aria-hidden="true" />
+                <FaGithub aria-hidden="true" />
               </button>
+            )}
+            {featuredItem.websiteUrl && (
+              <button
+                type="button"
+                className="resource-icon-btn"
+                title="Open Website"
+                aria-label={`Open ${featuredItem.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void open(featuredItem.websiteUrl);
+                }}
+              >
+                <FaExternalLinkAlt aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
-              {isOpen && (
-                <div className="resource-body">
-                  <p className="about-card-text">
-                    {resource.id === "tsukyio"
-                      ? t(`resources.items.${resource.id}.details`, { count: tsukyioCount })
-                      : t(`resources.items.${resource.id}.details`)}
-                  </p>
-
-                  {resource.hasDevNote && (
-                    <div className="resource-dev-note">
-                      <span className="resource-dev-note-label">
-                        <FaCommentDots aria-hidden="true" />
-                        {t("resources.devNote")}
-                      </span>
-                      <p className="about-card-text">{t(`resources.items.${resource.id}.devNote`)}</p>
-                    </div>
-                  )}
-
-                  {resource.videos.length > 0 && (
-                    <div className="resource-videos">
-                      {resource.videos.map((video) => (
-                        <ResourceVideoCard key={video.url} video={video} />
-                      ))}
-                    </div>
-                  )}
-
-                  <button type="button" className="about-link-btn resource-visit" onClick={() => void open(resource.url)}>
-                    <FaExternalLinkAlt aria-hidden="true" />
-                    {t("resources.visit", { name: resource.name })}
-                  </button>
+      {gridItems.length === 0 && !featuredItem ? (
+        <div className="resources-empty">No resources match your filter.</div>
+      ) : (
+        <div className="resources-grid">
+          {gridItems.map((resource) => {
+            const { tagline } = resolveText(resource);
+            return (
+              <div
+                key={resource.id}
+                className="about-card resource-tile"
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedId(resource.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedId(resource.id);
+                  }
+                }}
+              >
+                <div className="resource-tile-head">
+                  <ResourceLogo item={resource} size="md" />
+                  <div className="resource-titles">
+                    <span className="resource-name">{resource.name}</span>
+                    {resource.author && (
+                      <span className="resource-tile-author">{resource.author}</span>
+                    )}
+                  </div>
+                  <div className="resource-tile-links">
+                    {resource.repoUrl && (
+                      <button
+                        type="button"
+                        className="resource-icon-btn"
+                        title="GitHub"
+                        aria-label={`${resource.name} GitHub`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void open(resource.repoUrl);
+                        }}
+                      >
+                        <FaGithub aria-hidden="true" />
+                      </button>
+                    )}
+                    {resource.websiteUrl && (
+                      <button
+                        type="button"
+                        className="resource-icon-btn"
+                        title="Open Website"
+                        aria-label={`Open ${resource.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void open(resource.websiteUrl);
+                        }}
+                      >
+                        <FaExternalLinkAlt aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          );
-        })}
+
+                {tagline && <p className="resource-tile-tagline">{tagline}</p>}
+
+                <div className="resource-badges">
+                  <span
+                    className={`resource-badge${resource.license === "open_source" ? " is-foss" : ""}`}
+                  >
+                    {resource.license === "open_source" ? "Open Source" : "Free"}
+                  </span>
+                  {resource.subType && SUBTYPE_LABELS[resource.subType] && (
+                    <span className="resource-badge">{SUBTYPE_LABELS[resource.subType]}</span>
+                  )}
+                  {resource.platforms.slice(0, 3).map((p) => (
+                    <span key={p} className="resource-badge">
+                      {PLATFORM_LABELS[p] ?? p}
+                    </span>
+                  ))}
+                  {resource.videos.length > 0 && (
+                    <span className="resource-badge">Video</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="resources-footer-cta">
+        <span>Built a free or open-source editing tool?</span>
+        <button
+          type="button"
+          className="about-link-btn"
+          onClick={() => void open(SUGGEST_TOOL_URL)}
+        >
+          <FaExternalLinkAlt aria-hidden="true" />
+          Suggest a Tool
+        </button>
       </div>
     </div>
   );
