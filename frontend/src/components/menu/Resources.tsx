@@ -26,6 +26,7 @@ const CATEGORY_TABS: { id: CategoryFilter; label: string }[] = [
   { id: "after_effects", label: "After Effects" },
   { id: "desktop_apps", label: "Desktop Apps" },
   { id: "websites", label: "Websites" },
+  { id: "discord_bots", label: "Discord Bots" },
   { id: "other", label: "Other" },
 ];
 
@@ -40,6 +41,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   mac: "Mac",
   linux: "Linux",
   web: "Web",
+  discord: "Discord",
   ae: "AE",
   pr: "PR",
   resolve: "Resolve",

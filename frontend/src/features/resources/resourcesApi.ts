@@ -4,7 +4,7 @@ import animeclipsLogo from "../../assets/resources/animeclips.png";
 import hyettaLogo from "../../assets/resources/hyetta.png";
 import tsukyioLogo from "../../assets/resources/tsukyio.png";
 
-export type ResourceCategory = "after_effects" | "desktop_apps" | "websites" | "other";
+export type ResourceCategory = "after_effects" | "desktop_apps" | "websites" | "discord_bots" | "other";
 export type ResourceSubType = "extension" | "plugin" | "scriptui" | "";
 export type ResourceLicense = "open_source" | "free";
 
@@ -51,11 +51,11 @@ export const FALLBACK_RESOURCES: ResourceItem[] = [
     name: "ResyncBot",
     tagline: "Audio & beat sync assistant for anime editors",
     description: "",
-    category: "websites",
+    category: "discord_bots",
     subType: "",
     author: "ResyncBot",
     license: "free",
-    platforms: ["web"],
+    platforms: ["discord"],
     logoUrl: resyncbotLogo,
     websiteUrl: "https://www.resyncbot.app/",
     repoUrl: "",
@@ -157,6 +157,7 @@ function normalizeResource(raw: Partial<ResourceItem>): ResourceItem | null {
     raw.category === "after_effects" ||
     raw.category === "desktop_apps" ||
     raw.category === "websites" ||
+    raw.category === "discord_bots" ||
     raw.category === "other"
       ? raw.category
       : "other";
