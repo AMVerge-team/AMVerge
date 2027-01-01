@@ -17,7 +17,6 @@ on:
   watch:
     types: [started]
   create:
-  delete:
 
 permissions:
   contents: read
