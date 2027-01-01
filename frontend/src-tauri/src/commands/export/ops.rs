@@ -11,7 +11,9 @@ use crate::state::ExportAbortState;
 use crate::utils::ffmpeg::resolve_bundled_tool;
 use crate::utils::logging::{console_log, sanitize_for_console};
 use crate::utils::paths::file_name_only;
-use crate::utils::process::{apply_no_window, bind_to_app_lifetime, kill_process_tree_async, KILL_TOOL};
+use crate::utils::process::{
+    apply_no_window, bind_to_app_lifetime, kill_process_tree_async, PidListGuard, KILL_TOOL,
+};
 
 pub(super) async fn fast_merge_inner(
     app: AppHandle,
@@ -25,73 +27,73 @@ pub(super) async fn fast_merge_inner(
 
     let ffmpeg = resolve_bundled_tool(&app, "ffmpeg")?;
 
-    let mut cmd = Command::new(&ffmpeg);
-    apply_no_window(&mut cmd);
+    let out_for_task = output_path.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let mut cmd = Command::new(&ffmpeg);
+        apply_no_window(&mut cmd);
 
-    let mut filter_parts: Vec<String> = Vec::with_capacity(clips.len() * 2);
-    let mut concat_inputs = String::new();
-    let mut args = vec!["-y".to_string()];
+        let mut filter_parts: Vec<String> = Vec::with_capacity(clips.len() * 2);
+        let mut concat_inputs = String::new();
+        let mut args = vec!["-y".to_string()];
 
-    for (index, clip) in clips.iter().enumerate() {
-        args.push("-i".to_string());
-        args.push(clip.clone());
-        filter_parts.push(format!("[{index}:v:0]setpts=PTS-STARTPTS,format=yuv420p[v{index}]"));
-        filter_parts.push(format!("[{index}:a:0]asetpts=PTS-STARTPTS[a{index}]"));
-        concat_inputs.push_str(&format!("[v{index}][a{index}]"));
-    }
+        for (index, clip) in clips.iter().enumerate() {
+            args.push("-i".to_string());
+            args.push(clip.clone());
+            filter_parts.push(format!("[{index}:v:0]setpts=PTS-STARTPTS,format=yuv420p[v{index}]"));
+            filter_parts.push(format!("[{index}:a:0]asetpts=PTS-STARTPTS[a{index}]"));
+            concat_inputs.push_str(&format!("[v{index}][a{index}]"));
+        }
 
-    let filter_complex = format!(
-        "{};{}concat=n={}:v=1:a=1[v][a]",
-        filter_parts.join(";"),
-        concat_inputs,
-        clips.len()
-    );
+        let filter_complex = format!(
+            "{};{}concat=n={}:v=1:a=1[v][a]",
+            filter_parts.join(";"),
+            concat_inputs,
+            clips.len()
+        );
 
-    args.extend([
-        "-filter_complex".to_string(),
-        filter_complex,
-        "-map".to_string(),
-        "[v]".to_string(),
-        "-map".to_string(),
-        "[a]".to_string(),
-        "-fps_mode".to_string(),
-        "passthrough".to_string(),
-        "-enc_time_base:v".to_string(),
-        "demux".to_string(),
-        "-c:v".to_string(),
-        "libx264".to_string(),
-        "-crf".to_string(),
-        "17".to_string(),
-        "-preset".to_string(),
-        "veryfast".to_string(),
-        "-c:a".to_string(),
-        "aac".to_string(),
-        "-b:a".to_string(),
-        "192k".to_string(),
-        "-movflags".to_string(),
-        "+faststart".to_string(),
-        output_path.clone(),
-    ]);
+        args.extend([
+            "-filter_complex".to_string(),
+            filter_complex,
+            "-map".to_string(),
+            "[v]".to_string(),
+            "-map".to_string(),
+            "[a]".to_string(),
+            "-fps_mode".to_string(),
+            "passthrough".to_string(),
+            "-enc_time_base:v".to_string(),
+            "demux".to_string(),
+            "-c:v".to_string(),
+            "libx264".to_string(),
+            "-crf".to_string(),
+            "17".to_string(),
+            "-preset".to_string(),
+            "veryfast".to_string(),
+            "-c:a".to_string(),
+            "aac".to_string(),
+            "-b:a".to_string(),
+            "192k".to_string(),
+            "-movflags".to_string(),
+            "+faststart".to_string(),
+            out_for_task,
+        ]);
 
-    #[cfg(not(windows))]
-    cmd.process_group(0);
-    let child = cmd
-        .args(&args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Failed to spawn ffmpeg: {e}"))?;
-    let pid = child.id();
-    bind_to_app_lifetime(pid);
-    if let Ok(mut l) = active_pids.lock() {
-        l.push(pid);
-    }
-    let result = child
-        .wait_with_output()
-        .map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
-    if let Ok(mut l) = active_pids.lock() {
-        l.retain(|p| *p != pid);
-    }
+        #[cfg(not(windows))]
+        cmd.process_group(0);
+        let child = cmd
+            .args(&args)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Failed to spawn ffmpeg: {e}"))?;
+        let pid = child.id();
+        bind_to_app_lifetime(pid);
+        let _pid_guard = PidListGuard::register(active_pids, pid);
+        child
+            .wait_with_output()
+            .map_err(|e| format!("Failed waiting for ffmpeg: {e}"))
+    })
+    .await
+    .map_err(|e| format!("ffmpeg merge task panicked: {e}"))??;
 
     if !result.status.success() {
         // ffmpeg's full output goes to the console; the ui only gets one line
@@ -123,139 +125,146 @@ pub(super) async fn fast_split_inner(
         ),
     );
 
-    let mut cmd1 = Command::new(&ffmpeg);
-    apply_no_window(&mut cmd1);
-    #[cfg(not(windows))]
-    cmd1.process_group(0);
-    let child1 = cmd1
-        .args([
-            "-y",
-            "-i",
-            &input_path,
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a?",
-            "-t",
-            &split_time.to_string(),
-            "-vf",
-            "setpts=PTS-STARTPTS",
-            "-af",
-            "asetpts=PTS-STARTPTS",
-            "-fps_mode",
-            "passthrough",
-            "-enc_time_base:v",
-            "demux",
-            "-c:v",
-            "libx264",
-            "-crf",
-            "17",
-            "-preset",
-            "veryfast",
-            "-c:a",
-            "aac",
-            "-movflags",
-            "+faststart",
-            &output_path1,
-        ])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Part 1 failed: {e}"))?;
-    let pid1 = child1.id();
-    bind_to_app_lifetime(pid1);
-    if let Ok(mut l) = active_pids.lock() { l.push(pid1); }
-    let out1 = child1.wait_with_output().map_err(|e| format!("Part 1 failed: {e}"))?;
-    if let Ok(mut l) = active_pids.lock() { l.retain(|p| *p != pid1); }
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let mut cmd1 = Command::new(&ffmpeg);
+        apply_no_window(&mut cmd1);
+        #[cfg(not(windows))]
+        cmd1.process_group(0);
+        let child1 = cmd1
+            .args([
+                "-y",
+                "-i",
+                &input_path,
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a?",
+                "-t",
+                &split_time.to_string(),
+                "-vf",
+                "setpts=PTS-STARTPTS",
+                "-af",
+                "asetpts=PTS-STARTPTS",
+                "-fps_mode",
+                "passthrough",
+                "-enc_time_base:v",
+                "demux",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "17",
+                "-preset",
+                "veryfast",
+                "-c:a",
+                "aac",
+                "-movflags",
+                "+faststart",
+                &output_path1,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Part 1 failed: {e}"))?;
+        let pid1 = child1.id();
+        bind_to_app_lifetime(pid1);
+        let out1 = {
+            let _guard1 = PidListGuard::register(Arc::clone(&active_pids), pid1);
+            child1.wait_with_output().map_err(|e| format!("Part 1 failed: {e}"))?
+        };
 
-    if !out1.status.success() {
-        return Err(format!(
-            "FFmpeg Part 1 failed: {}",
-            String::from_utf8_lossy(&out1.stderr)
-        ));
-    }
+        if !out1.status.success() {
+            return Err(format!(
+                "FFmpeg Part 1 failed: {}",
+                String::from_utf8_lossy(&out1.stderr)
+            ));
+        }
 
-    let mut cmd2 = Command::new(&ffmpeg);
-    apply_no_window(&mut cmd2);
-    #[cfg(not(windows))]
-    cmd2.process_group(0);
-    let child2 = cmd2
-        .args([
-            "-y",
-            "-i",
-            &input_path,
-            "-ss",
-            &split_time.to_string(),
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a?",
-            "-vf",
-            "setpts=PTS-STARTPTS",
-            "-af",
-            "asetpts=PTS-STARTPTS",
-            "-fps_mode",
-            "passthrough",
-            "-enc_time_base:v",
-            "demux",
-            "-c:v",
-            "libx264",
-            "-crf",
-            "17",
-            "-preset",
-            "veryfast",
-            "-c:a",
-            "aac",
-            "-movflags",
-            "+faststart",
-            &output_path2,
-        ])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Part 2 failed: {e}"))?;
-    let pid2 = child2.id();
-    bind_to_app_lifetime(pid2);
-    if let Ok(mut l) = active_pids.lock() { l.push(pid2); }
-    let out2 = child2.wait_with_output().map_err(|e| format!("Part 2 failed: {e}"))?;
-    if let Ok(mut l) = active_pids.lock() { l.retain(|p| *p != pid2); }
+        let mut cmd2 = Command::new(&ffmpeg);
+        apply_no_window(&mut cmd2);
+        #[cfg(not(windows))]
+        cmd2.process_group(0);
+        let child2 = cmd2
+            .args([
+                "-y",
+                "-i",
+                &input_path,
+                "-ss",
+                &split_time.to_string(),
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a?",
+                "-vf",
+                "setpts=PTS-STARTPTS",
+                "-af",
+                "asetpts=PTS-STARTPTS",
+                "-fps_mode",
+                "passthrough",
+                "-enc_time_base:v",
+                "demux",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "17",
+                "-preset",
+                "veryfast",
+                "-c:a",
+                "aac",
+                "-movflags",
+                "+faststart",
+                &output_path2,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Part 2 failed: {e}"))?;
+        let pid2 = child2.id();
+        bind_to_app_lifetime(pid2);
+        let out2 = {
+            let _guard2 = PidListGuard::register(Arc::clone(&active_pids), pid2);
+            child2.wait_with_output().map_err(|e| format!("Part 2 failed: {e}"))?
+        };
 
-    if !out2.status.success() {
-        return Err(format!(
-            "FFmpeg Part 2 failed: {}",
-            String::from_utf8_lossy(&out2.stderr)
-        ));
-    }
+        if !out2.status.success() {
+            return Err(format!(
+                "FFmpeg Part 2 failed: {}",
+                String::from_utf8_lossy(&out2.stderr)
+            ));
+        }
 
-    let mut cmd3 = Command::new(&ffmpeg);
-    apply_no_window(&mut cmd3);
-    #[cfg(not(windows))]
-    cmd3.process_group(0);
-    if let Ok(mut child3) = cmd3
-        .args([
-            "-y",
-            "-ss",
-            &split_time.to_string(),
-            "-i",
-            &input_path,
-            "-frames:v",
-            "1",
-            "-q:v",
-            "2",
-            "-s",
-            "360x202",
-            &thumb_path2,
-        ])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        let pid3 = child3.id();
-        bind_to_app_lifetime(pid3);
-        if let Ok(mut l) = active_pids.lock() { l.push(pid3); }
-        let _ = child3.wait();
-        if let Ok(mut l) = active_pids.lock() { l.retain(|p| *p != pid3); }
-    }
+        let mut cmd3 = Command::new(&ffmpeg);
+        apply_no_window(&mut cmd3);
+        #[cfg(not(windows))]
+        cmd3.process_group(0);
+        if let Ok(mut child3) = cmd3
+            .args([
+                "-y",
+                "-ss",
+                &split_time.to_string(),
+                "-i",
+                &input_path,
+                "-frames:v",
+                "1",
+                "-q:v",
+                "2",
+                "-s",
+                "360x202",
+                &thumb_path2,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            let pid3 = child3.id();
+            bind_to_app_lifetime(pid3);
+            let _guard3 = PidListGuard::register(Arc::clone(&active_pids), pid3);
+            let _ = child3.wait();
+        }
+
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("ffmpeg split task panicked: {e}"))??;
 
     Ok(())
 }
