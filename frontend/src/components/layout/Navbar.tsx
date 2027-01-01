@@ -25,6 +25,8 @@ export default function Navbar({}: NavbarProps) {
     // the same quick navigation that escape opens
     const setQuickMenuOpen = useUIStateStore((s) => s.setQuickMenuOpen);
     const activePage = useUIStateStore((s) => s.activePage);
+    const sidebarWidthPx = useUIStateStore((s) => s.sidebarWidthPx);
+    const sidebarEnabled = useUIStateStore((s) => s.sidebarEnabled);
 
     const refreshAiStatus = useAiDepsStore(s => s.refresh);
 
@@ -62,21 +64,17 @@ export default function Navbar({}: NavbarProps) {
             setGridCenterX(Math.round(Math.min(Math.max(x, leftEdge + half + 12), rightEdge - half - 12)));
         };
 
-        // pages mount and unmount their panes without resizing the navbar, checked once per frame
-        let frame = 0;
-        const tree = new MutationObserver(() => {
-            if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure(); });
-        });
-        tree.observe(document.body, { childList: true, subtree: true });
         panes.observe(nav);
         panes.observe(center);
+        window.addEventListener("resize", measure);
         measure();
+        const frame = requestAnimationFrame(measure);
         return () => {
             cancelAnimationFrame(frame);
-            tree.disconnect();
+            window.removeEventListener("resize", measure);
             panes.disconnect();
         };
-    }, []);
+    }, [activePage, sidebarWidthPx, sidebarEnabled]);
 
     useEffect(() => {
         void refreshAiStatus();

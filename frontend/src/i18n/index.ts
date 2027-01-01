@@ -14,12 +14,13 @@ export * from "./language";
 
 type Resources = Record<string, Record<string, Record<string, unknown>>>;
 
-// every locales/<lang>/<namespace>.json is bundled; no remote loading
-const modules = import.meta.glob<{ default: Record<string, unknown> }>("./locales/*/*.json", { eager: true });
+// only English is eagerly bundled; non-English locales are lazy-loaded on demand
+const enModules = import.meta.glob<{ default: Record<string, unknown> }>("./locales/en/*.json", { eager: true });
+const lazyModules = import.meta.glob<{ default: Record<string, unknown> }>("./locales/*/*.json");
 
 export function collectResources(): Resources {
     const resources: Resources = {};
-    for (const [path, mod] of Object.entries(modules)) {
+    for (const [path, mod] of Object.entries(enModules)) {
         const match = path.match(/\.\/locales\/([^/]+)\/([^/]+)\.json$/);
         if (!match) continue;
         const [, lang, ns] = match;
@@ -30,6 +31,35 @@ export function collectResources(): Resources {
 
 const resources = collectResources();
 export const NAMESPACES = Object.keys(resources.en ?? {});
+
+const loadedLanguages = new Set<string>(["en"]);
+const loadingLanguages = new Map<string, Promise<void>>();
+
+async function loadLocale(language: ResolvedLanguage): Promise<void> {
+    if (loadedLanguages.has(language)) return;
+    const inflight = loadingLanguages.get(language);
+    if (inflight) return inflight;
+
+    const prefix = `./locales/${language}/`;
+    const entries = Object.entries(lazyModules).filter(([path]) => path.startsWith(prefix));
+
+    const promise = (async () => {
+        await Promise.all(
+            entries.map(async ([path, loader]) => {
+                const match = path.match(/\.\/locales\/[^/]+\/([^/]+)\.json$/);
+                if (!match) return;
+                const mod = await loader();
+                i18n.addResourceBundle(language, match[1], mod.default, true, true);
+            })
+        );
+        loadedLanguages.add(language);
+    })().finally(() => {
+        loadingLanguages.delete(language);
+    });
+
+    loadingLanguages.set(language, promise);
+    return promise;
+}
 
 type LanguageState = {
     preference: LanguagePreference;
@@ -50,6 +80,7 @@ export const useLanguageStore = create<LanguageState>((set) => ({
 
 async function applyLanguage(language: ResolvedLanguage) {
     if (typeof document !== "undefined") document.documentElement.lang = language;
+    await loadLocale(language);
     if (i18n.language !== language) await i18n.changeLanguage(language);
 }
 
@@ -67,7 +98,7 @@ export function initI18n() {
 
     void i18n.use(initReactI18next).init({
         resources,
-        lng: language,
+        lng: "en",
         fallbackLng: "en",
         supportedLngs: [...SUPPORTED_LANGUAGES],
         ns: NAMESPACES,
@@ -83,6 +114,10 @@ export function initI18n() {
         saveMissing: import.meta.env.DEV,
         react: { useSuspense: false },
     });
+
+    if (language !== "en") {
+        void applyLanguage(language);
+    }
 
     return i18n;
 }
