@@ -10,11 +10,14 @@ use tauri::{AppHandle, Manager, State};
 #[cfg(not(windows))]
 use std::os::unix::process::CommandExt;
 
-use crate::state::ExportAbortState;
+use crate::state::{ActiveFfmpegPids, ExportAbortState};
 use crate::utils::ffmpeg::resolve_bundled_tool;
 use crate::utils::logging::console_log;
 use crate::utils::paths::file_name_only;
-use crate::utils::process::{apply_no_window, bind_to_app_lifetime, output_bound};
+use crate::utils::process::{apply_no_window, bind_to_app_lifetime, output_bound, PidListGuard};
+
+/// serializes live frame encodes so rapid previews never pile up concurrent libx264 processes
+static LIVE_FRAME_SEM: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 /// video codecs the passes' opencv build decodes reliably; anything else is converted first
 const DIRECT_CODECS: &[&str] = &[
@@ -83,7 +86,11 @@ pub async fn tools_prepare_input(
     };
 
     if range.is_none() && !force.unwrap_or(false) {
-        let codec = probe_video_codec(&app, &input);
+        let app_probe = app.clone();
+        let input_probe = input.clone();
+        let codec = tokio::task::spawn_blocking(move || probe_video_codec(&app_probe, &input_probe))
+            .await
+            .map_err(|e| format!("ffprobe task panicked: {e}"))?;
         if reads_directly(&input, codec.as_deref()) {
             return Ok(input_path);
         }
@@ -137,13 +144,8 @@ pub async fn tools_prepare_input(
             .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
         let pid = child.id();
         bind_to_app_lifetime(pid);
-        if let Ok(mut list) = pids.lock() {
-            list.push(pid);
-        }
+        let _pid_guard = PidListGuard::register(pids, pid);
         let output = child.wait_with_output().map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
-        if let Ok(mut list) = pids.lock() {
-            list.retain(|p| *p != pid);
-        }
         Ok::<_, String>(output)
     })
     .await
@@ -344,23 +346,38 @@ pub fn tools_snapshot_live_frame(app: AppHandle, frame_path: String, seq: u64) -
 #[tauri::command]
 pub async fn tools_encode_live_frame(
     app: AppHandle,
+    ffmpeg_pids: State<'_, ActiveFfmpegPids>,
     frame_path: String,
     input_path: String,
     kind: String,
     quality: String,
     seq: u64,
 ) -> Result<String, String> {
+    let _permit = LIVE_FRAME_SEM
+        .acquire()
+        .await
+        .map_err(|_| "Live frame encoder unavailable.".to_string())?;
     let ffmpeg = resolve_bundled_tool(&app, "ffmpeg")?;
     let dir = live_dir(&app)?;
     // a few slots, so the file the viewer is still showing is never rewritten under it
-    let output = dir.join(format!("live_{}.mp4", seq % 4));
+    let slot = seq % 4;
+    let output = dir.join(format!("live_{slot}.mp4"));
+    let tmp_output = dir.join(format!("live_{slot}.tmp.mp4"));
     let (crf, preset) = export_encoder(&kind, &quality);
-    let colors = if kind == "depth" { Vec::new() } else { color_args(&app, Path::new(&input_path)) };
-
+    let pids = ffmpeg_pids.pids.clone();
+    let app_for_task = app.clone();
     let out = output.clone();
+
     let result = tokio::task::spawn_blocking(move || {
+        let colors = if kind == "depth" {
+            Vec::new()
+        } else {
+            color_args(&app_for_task, Path::new(&input_path))
+        };
         let mut cmd = Command::new(&ffmpeg);
         apply_no_window(&mut cmd);
+        #[cfg(not(windows))]
+        cmd.process_group(0);
         cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-i"]);
         cmd.arg(&frame_path);
         // the cli hands the encoder bgr24 frames; going through bgr24 here gives the same yuv conversion
@@ -368,16 +385,35 @@ pub async fn tools_encode_live_frame(
         cmd.args(["-crf", &crf.to_string(), "-preset", preset, "-profile:v", "high", "-pix_fmt", "yuv420p"]);
         cmd.args(&colors);
         cmd.args(["-an", "-movflags", "+faststart"]);
-        cmd.arg(&out);
-        output_bound(&mut cmd).map_err(|e| format!("Failed to run ffmpeg: {e}"))
+        cmd.arg(&tmp_output);
+        let child = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Failed to run ffmpeg: {e}"))?;
+        let pid = child.id();
+        bind_to_app_lifetime(pid);
+        let _pid_guard = PidListGuard::register(pids, pid);
+        let res = child
+            .wait_with_output()
+            .map_err(|e| format!("Failed waiting for ffmpeg: {e}"))?;
+        if !res.status.success() {
+            let _ = std::fs::remove_file(&tmp_output);
+            let stderr = String::from_utf8_lossy(&res.stderr);
+            return Err(format!(
+                "Could not encode the live frame: {}",
+                stderr.lines().last().unwrap_or("unknown error")
+            ));
+        }
+        std::fs::rename(&tmp_output, &out)
+            .map_err(|e| format!("Could not finalize the live frame: {e}"))?;
+        Ok::<_, String>(())
     })
     .await
-    .map_err(|e| format!("ffmpeg task panicked: {e}"))??;
+    .map_err(|e| format!("ffmpeg task panicked: {e}"))?;
 
-    if !result.status.success() {
-        let stderr = String::from_utf8_lossy(&result.stderr);
-        return Err(format!("Could not encode the live frame: {}", stderr.lines().last().unwrap_or("unknown error")));
-    }
+    result?;
     Ok(output.to_string_lossy().to_string())
 }
 
