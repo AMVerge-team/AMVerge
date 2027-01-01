@@ -1,3 +1,16 @@
+## v2.5.1
+
+### Russian Support, Direct DaVinci Resolve Timeline Import, New Resources Directory & Stability Fixes
+
+- **Russian (`ru-RU`) Language**: Added full Russian translations across the app and enabled Russian in Settings, plus translated the Settings search bar and AI model loading messages across all supported languages
+- **DaVinci Resolve Direct Timeline Import**: Add clips straight to your DaVinci Resolve timeline without exporting them first, with an optional compound clip toggle
+- **Redesigned Resources Directory**: New two-column Resources page under Menu with category filters (`After Effects`, `Desktop Apps`, `Websites`, `Discord Bots`, `Other`), search, featured picks, dedicated detail pages per tool, and live updates
+- **GPU & Export Improvements**: Better per-codec GPU encoder detection, parallel VideoToolbox exports on macOS, proper GPU backend forwarding, and fixed accent colors on active export preset dropdown icons
+- **Preview, Grid & Job Reliability**: Fixed blank clip grids when filters shrink, preview queue leaks, reveal-in-file-manager issues, minimized job aborts, re-encode queue loops, export cancel races, UTF-8 subprocess handling, and app exit shutdown stalls
+- **Scenepacks & Storage Fixes**: Prevented walkthrough data wipes, reorder crashes, folder cycles, and macOS storage overlap or stranded AI model paths
+- **UI & Accessibility Polish**: Fixed over 100 accent-color CSS rules, switch contrast, focus rings, modal focus traps, export dropdown scrolling, selection bar overflow, Scene Scout error layouts, progress bars, console INFO filtering, and Events cards
+- **Security & Privacy**: Confined character database paths, hardened OAuth, Events, and editor automation scripts, and added automatic redaction of sensitive paths/tokens in bug reports
+
 ## v2.5.0
 
 ### Batch Export, Character Recognition, Scene Scout Upgrades & So Much More!
