@@ -82,6 +82,14 @@ pub(crate) fn torch_variant_matches(torch_version: &str, target_backend: &str, m
     parse_torch_variant(torch_version, mps) == target_backend
 }
 
+struct InstallPidGuard<'a>(&'a Mutex<Option<u32>>);
+
+impl Drop for InstallPidGuard<'_> {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+}
+
 pub(crate) fn run_uv_step(
     app: &AppHandle,
     install_state: &ActiveInstall,
@@ -89,15 +97,19 @@ pub(crate) fn run_uv_step(
     mut cmd: Command,
     step_label: &str,
 ) -> Result<(), String> {
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to start {step_label}: {e}"))?;
     crate::utils::process::bind_to_app_lifetime(child.id());
-    if let Ok(mut lock) = install_state.pid.lock() {
-        *lock = Some(child.id());
-    }
+    *install_state.pid.lock().unwrap_or_else(|p| p.into_inner()) = Some(child.id());
+    let _pid_guard = InstallPidGuard(&install_state.pid);
 
     let stdout_handle = child.stdout.take().map(|stdout| {
         let app = app.clone();
@@ -156,9 +168,6 @@ pub(crate) fn run_uv_step(
         .map_err(|e| format!("Failed waiting for {step_label}: {e}"))?;
     if let Some(handle) = stdout_handle {
         let _ = handle.join();
-    }
-    if let Ok(mut lock) = install_state.pid.lock() {
-        *lock = None;
     }
 
     if status.success() {

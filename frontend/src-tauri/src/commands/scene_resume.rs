@@ -13,7 +13,7 @@ use crate::commands::scenepacks::{run_materialize_clips, MaterializeClipSpec, Ma
 use crate::payloads::{ClipReadyPayload, ThumbnailReadyPayload};
 use crate::state::ActiveResume;
 use crate::utils::logging::{console_log, sanitize_for_console};
-use crate::utils::process::kill_process_tree;
+use crate::utils::process::kill_process_tree_async;
 
 /// one video-mode scene the app still shows as unfinished
 #[derive(serde::Deserialize)]
@@ -226,7 +226,7 @@ pub async fn abort_resume_episode(resume_state: State<'_, ActiveResume>) -> Resu
         .unwrap_or_default();
 
     for pid in pids {
-        let _ = kill_process_tree(pid);
+        let _ = kill_process_tree_async(pid).await;
     }
     Ok(())
 }

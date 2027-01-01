@@ -15,7 +15,7 @@ use crate::state::{
 };
 use crate::utils::logging::console_log;
 use crate::utils::paths::STORAGE_MOVE_LOCK;
-use crate::utils::process::kill_process_tree;
+use crate::utils::process::kill_process_tree_async;
 use crate::utils::sidecar::{
     ai_env_dir, ai_env_python, ai_env_ready, default_ai_root, ensure_ai_location_dirs,
     legacy_cli_config_dir, legacy_scout_model_dir, patch_pyvenv_home, resolve_ai_location,
@@ -104,7 +104,7 @@ pub async fn abort_ai_install(install_state: State<'_, ActiveInstall>) -> Result
 
     console_log("DEPS|abort", &format!("killing uv pid={pid}"));
 
-    let _ = kill_process_tree(pid);
+    let _ = kill_process_tree_async(pid).await;
 
     Ok(())
 }
