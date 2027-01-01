@@ -8,6 +8,7 @@
 - **Feature Ideas in Menu**: Separated **Feature Ideas** from **Bug Reports** with a quick switcher under Menu > Report Bug so you can share ideas without attaching console logs or PC specs
 - **GPU & Export Improvements**: Better per-codec GPU encoder detection, parallel VideoToolbox exports on macOS, proper GPU backend forwarding, and fixed accent colors on active export preset dropdown icons
 - **Preview, Grid & Job Reliability**: Fixed blank clip grids when filters shrink, preview queue leaks, reveal-in-file-manager issues, minimized job aborts, re-encode queue loops, export cancel races, UTF-8 subprocess handling, and app exit shutdown stalls
+- **Faster Startup & Backend Stability**: Lazy-loaded app translations for a much smaller startup bundle, removed unused assets, moved FFmpeg/FFprobe work off async worker threads, added automatic executable permission repair on macOS and Linux, and hardened child process cleanup on abort and exit
 - **Scenepacks & Storage Fixes**: Prevented walkthrough data wipes, reorder crashes, folder cycles, and macOS storage overlap or stranded AI model paths
 - **UI & Accessibility Polish**: Fixed over 100 accent-color CSS rules, switch contrast, focus rings, modal focus traps, export dropdown scrolling, selection bar overflow, Scene Scout error layouts, progress bars, console INFO filtering, and Events cards
 - **Security & Privacy**: Confined character database paths, hardened OAuth, Events, and editor automation scripts, and added automatic redaction of sensitive paths/tokens in bug reports
