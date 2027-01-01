@@ -20,7 +20,9 @@ import Dropdown, { type DropdownOption } from "../common/Dropdown";
 import Tooltip from "../common/Tooltip";
 import { useDiscordRPCStatus } from "../../hooks/useDiscordRPC";
 import { useEventsStore } from "../../stores/eventsStore";
-import { FaBug, FaPaperPlane, FaSpinner, FaFileVideo, FaDesktop, FaImage, FaDiscord, FaGithub, FaInfoCircle, FaMicrochip } from '../icons/animated';
+import { FaBug, FaCommentDots, FaPaperPlane, FaSpinner, FaFileVideo, FaDesktop, FaImage, FaDiscord, FaGithub, FaInfoCircle, FaMicrochip } from '../icons/animated';
+
+type ReportMode = "bug" | "feature";
 
 const ENABLE_SUBMIT_COOLDOWN = false;
 const BUG_REPORT_COOLDOWN_MS = 60 * 60 * 1000;
@@ -182,7 +184,9 @@ function AutofillButton({
 
 export default function BugReport() {
   const { t } = useTranslation("menu");
+  const [mode, setMode] = useState<ReportMode>("bug");
   const [bugType, setBugType] = useState("Issue with video");
+  const [ideaTitle, setIdeaTitle] = useState("");
   const [issueText, setIssueText] = useState("");
   const [PCSpecs, setPCSpecs] = useState("");
   const [contact, setContact] = useState("");
@@ -270,14 +274,26 @@ export default function BugReport() {
     setContact(discordUser);
   }
 
+  function onSelectMode(nextMode: ReportMode) {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setSubmitError(null);
+    setSubmitSuccess(null);
+    setIssueError(null);
+  }
+
   async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitError(null);
     setSubmitSuccess(null);
     setIssueError(null);
 
+    const isFeature = mode === "feature";
+
     if (!issueText.trim()) {
-      setIssueError(t("bugReport.errors.issueRequired"));
+      setIssueError(
+        isFeature ? "Please describe your feature idea." : t("bugReport.errors.issueRequired")
+      );
       issueTextRef.current?.focus();
       return;
     }
@@ -321,18 +337,36 @@ export default function BugReport() {
       })
     );
 
-    const request: BugReportRequest = {
-      bugType,
-      issueText: issueText.trim(),
-      pcSpecs: PCSpecs.trim() || null,
-      contact: contact.trim() || null,
-      videoReference: videoReference.trim() || null,
-      screenshotNames: screenshotPayload.map((file) => file.name),
-      screenshots: screenshotPayload,
-      consoleLogs: redactedConsoleLogs,
-      consoleLogCount: logs.length,
-      redactionApplied: true,
-    };
+    const trimmedTitle = ideaTitle.trim();
+    const trimmedBody = issueText.trim();
+    const formattedIssueText =
+      isFeature && trimmedTitle ? `[${trimmedTitle}]\n\n${trimmedBody}` : trimmedBody;
+
+    const request: BugReportRequest = isFeature
+      ? {
+          bugType: "feature_request",
+          issueText: formattedIssueText,
+          pcSpecs: null,
+          contact: contact.trim() || null,
+          videoReference: null,
+          screenshotNames: screenshotPayload.map((file) => file.name),
+          screenshots: screenshotPayload,
+          consoleLogs: "Not attached (feature request)",
+          consoleLogCount: 0,
+          redactionApplied: true,
+        }
+      : {
+          bugType,
+          issueText: formattedIssueText,
+          pcSpecs: PCSpecs.trim() || null,
+          contact: contact.trim() || null,
+          videoReference: videoReference.trim() || null,
+          screenshotNames: screenshotPayload.map((file) => file.name),
+          screenshots: screenshotPayload,
+          consoleLogs: redactedConsoleLogs,
+          consoleLogCount: logs.length,
+          redactionApplied: true,
+        };
 
     try {
       setIsSubmitting(true);
@@ -342,7 +376,11 @@ export default function BugReport() {
         return;
       }
 
-      setSubmitSuccess(res.message || t("bugReport.success"));
+      setSubmitSuccess(
+        res.message ||
+          (isFeature ? "Feature idea submitted. Thanks for sharing!" : t("bugReport.success"))
+      );
+      setIdeaTitle("");
       setIssueText("");
       setIssueError(null);
       setPCSpecs("");
@@ -373,11 +411,41 @@ export default function BugReport() {
     }
   }
 
+  const isFeature = mode === "feature";
+
   return (
     <section className="panel menu-panel bugreport-panel">
       <div className="bugreport-hero">
-        <h2 className="about-hero-title">{t("bugReport.title")}</h2>
-        <p className="about-hero-subtitle">{t("bugReport.subtitle")}</p>
+        <h2 className="about-hero-title">
+          {isFeature ? "Feature Idea" : t("bugReport.title")}
+        </h2>
+        <p className="about-hero-subtitle">
+          {isFeature
+            ? "Share a feature or workflow improvement you would like to see in AMVerge."
+            : t("bugReport.subtitle")}
+        </p>
+        <div className="bugreport-mode-switcher" role="tablist" aria-label="Report type">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isFeature}
+            className={`bugreport-mode-pill${!isFeature ? " active" : ""}`}
+            onClick={() => onSelectMode("bug")}
+          >
+            <FaBug />
+            <span>Bug Report</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isFeature}
+            className={`bugreport-mode-pill${isFeature ? " active" : ""}`}
+            onClick={() => onSelectMode("feature")}
+          >
+            <FaCommentDots />
+            <span>Feature Idea</span>
+          </button>
+        </div>
       </div>
 
       <div className="bugreport-alt-banner">
@@ -409,36 +477,56 @@ export default function BugReport() {
           system's language, which pops French wording into an English app. We
           check the fields ourselves and say it in our own words. */}
       <form onSubmit={onSubmit} className="bugreport-grid" noValidate>
-        {/* Left Column Card: Issue Description */}
+        {/* Left Column Card: Issue Description or Feature Idea */}
         <div className="about-card bugreport-card-main">
           <div className="about-card-header">
             <span className="about-card-icon">
-              <FaBug />
+              {isFeature ? <FaCommentDots /> : <FaBug />}
             </span>
-            <h4>{t("bugReport.details")}</h4>
+            <h4>{isFeature ? "Idea Details" : t("bugReport.details")}</h4>
           </div>
 
-          <div className="bugreport-field">
-            <label className="bugreport-label">{t("bugReport.bugType")}</label>
-            <Dropdown
-              options={getBugTypeOptions()}
-              value={bugType}
-              onChange={setBugType}
-              className="bugreport-dropdown"
-              showTriggerDescription={false}
-            />
-          </div>
+          {isFeature ? (
+            <div className="bugreport-field">
+              <label htmlFor="idea-title" className="bugreport-label">
+                Idea Title
+              </label>
+              <input
+                id="idea-title"
+                type="text"
+                value={ideaTitle}
+                placeholder="Short summary of your idea (optional)"
+                onChange={(e) => setIdeaTitle(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div className="bugreport-field">
+              <label className="bugreport-label">{t("bugReport.bugType")}</label>
+              <Dropdown
+                options={getBugTypeOptions()}
+                value={bugType}
+                onChange={setBugType}
+                className="bugreport-dropdown"
+                showTriggerDescription={false}
+              />
+            </div>
+          )}
 
           <div className="bugreport-field flex-grow">
             <label htmlFor="issue-text" className="bugreport-label">
-              {t("bugReport.description")} <span className="required-star">*</span>
+              {isFeature ? "What would you like to see?" : t("bugReport.description")}{" "}
+              <span className="required-star">*</span>
             </label>
             <textarea
               id="issue-text"
               ref={issueTextRef}
               rows={6}
               value={issueText}
-              placeholder={t("bugReport.descriptionPlaceholder")}
+              placeholder={
+                isFeature
+                  ? "Describe the feature, how it helps your editing workflow, and any useful details..."
+                  : t("bugReport.descriptionPlaceholder")
+              }
               onChange={(e) => {
                 setIssueText(e.target.value);
                 if (issueError) setIssueError(null);
@@ -452,55 +540,59 @@ export default function BugReport() {
 
         {/* Right Column Cards: Context & Attachments */}
         <div className="bugreport-side-col">
-          {/* Card: Video Reference */}
-          <div className="about-card">
-            <div className="about-card-header">
-              <span className="about-card-icon">
-                <FaFileVideo />
-              </span>
-              <h4>{t("bugReport.recording")}</h4>
-            </div>
-            <div className="bugreport-field">
-              <input
-                id="video-reference"
-                type="text"
-                value={videoReference}
-                placeholder={t("bugReport.recordingPlaceholder")}
-                onChange={(e) => setVideoReference(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Card: Specs & Contact */}
-          <div className="about-card">
-            <div className="about-card-header">
-              <span className="about-card-icon">
-                <FaDesktop />
-              </span>
-              <h4>{t("bugReport.systemContact")}</h4>
-            </div>
-            <div className="bugreport-field">
-              <div className="bugreport-label-row">
-                <label htmlFor="pc-specs" className="bugreport-label">
-                  {t("bugReport.pcSpecs")}
-                </label>
-                <AutofillButton
-                  icon={isDetectingSpecs ? <FaSpinner className="spin" /> : <FaMicrochip />}
-                  label={isDetectingSpecs ? t("bugReport.readingSpecs") : t("bugReport.fillSpecs")}
-                  tooltip={t("bugReport.fillSpecsTooltip")}
-                  onClick={() => void onAutoFillSpecs()}
-                  disabled={isDetectingSpecs}
+          {/* Card: Video Reference (Bug Report only) */}
+          {!isFeature && (
+            <div className="about-card">
+              <div className="about-card-header">
+                <span className="about-card-icon">
+                  <FaFileVideo />
+                </span>
+                <h4>{t("bugReport.recording")}</h4>
+              </div>
+              <div className="bugreport-field">
+                <input
+                  id="video-reference"
+                  type="text"
+                  value={videoReference}
+                  placeholder={t("bugReport.recordingPlaceholder")}
+                  onChange={(e) => setVideoReference(e.target.value)}
                 />
               </div>
-              <input
-                id="pc-specs"
-                type="text"
-                value={PCSpecs}
-                placeholder={t("bugReport.pcSpecsPlaceholder")}
-                onChange={(e) => setPCSpecs(e.target.value)}
-              />
-              {specsError && <p className="bugreport-field-error">{specsError}</p>}
             </div>
+          )}
+
+          {/* Card: Specs & Contact (Contact only in Feature Idea mode) */}
+          <div className="about-card">
+            <div className="about-card-header">
+              <span className="about-card-icon">
+                {isFeature ? <FaDiscord /> : <FaDesktop />}
+              </span>
+              <h4>{isFeature ? "Discord / Contact" : t("bugReport.systemContact")}</h4>
+            </div>
+            {!isFeature && (
+              <div className="bugreport-field">
+                <div className="bugreport-label-row">
+                  <label htmlFor="pc-specs" className="bugreport-label">
+                    {t("bugReport.pcSpecs")}
+                  </label>
+                  <AutofillButton
+                    icon={isDetectingSpecs ? <FaSpinner className="spin" /> : <FaMicrochip />}
+                    label={isDetectingSpecs ? t("bugReport.readingSpecs") : t("bugReport.fillSpecs")}
+                    tooltip={t("bugReport.fillSpecsTooltip")}
+                    onClick={() => void onAutoFillSpecs()}
+                    disabled={isDetectingSpecs}
+                  />
+                </div>
+                <input
+                  id="pc-specs"
+                  type="text"
+                  value={PCSpecs}
+                  placeholder={t("bugReport.pcSpecsPlaceholder")}
+                  onChange={(e) => setPCSpecs(e.target.value)}
+                />
+                {specsError && <p className="bugreport-field-error">{specsError}</p>}
+              </div>
+            )}
 
             <div className="bugreport-field">
               <div className="bugreport-label-row">
@@ -580,12 +672,12 @@ export default function BugReport() {
               {isSubmitting ? (
                 <>
                   <FaSpinner className="spin" style={{ marginRight: 8 }} />
-                  {t("bugReport.submitting")}
+                  {isFeature ? "Submitting..." : t("bugReport.submitting")}
                 </>
               ) : (
                 <>
                   <FaPaperPlane style={{ marginRight: 8 }} />
-                  {t("bugReport.submit")}
+                  {isFeature ? "Submit Feature Idea" : t("bugReport.submit")}
                 </>
               )}
             </button>
