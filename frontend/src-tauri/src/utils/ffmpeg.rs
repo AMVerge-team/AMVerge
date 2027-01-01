@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager};
 
+use crate::utils::process::ensure_executable;
+
 pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf, String> {
     let exe_name = if cfg!(windows) {
         format!("{tool_name}.exe")
@@ -29,6 +31,7 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         tauri::path::BaseDirectory::Resource,
     ) {
         if p.exists() {
+            ensure_executable(&p);
             return Ok(p);
         }
     }
@@ -39,6 +42,7 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         tauri::path::BaseDirectory::Resource,
     ) {
         if p.exists() {
+            ensure_executable(&p);
             return Ok(p);
         }
     }
@@ -49,11 +53,13 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         for _ in 0..5 {
             let internal_candidate = dir.join(internal_sidecar).join(&exe_name);
             if internal_candidate.exists() {
+                ensure_executable(&internal_candidate);
                 return Ok(internal_candidate);
             }
 
             let candidate = dir.join("bin").join(&exe_name);
             if candidate.exists() {
+                ensure_executable(&candidate);
                 return Ok(candidate);
             }
             if !dir.pop() {
@@ -67,6 +73,7 @@ pub fn resolve_bundled_tool(app: &AppHandle, tool_name: &str) -> Result<PathBuf,
         for segment in std::env::split_paths(&path_var) {
             let candidate = segment.join(&exe_name);
             if candidate.is_file() {
+                ensure_executable(&candidate);
                 return Ok(candidate);
             }
         }
