@@ -267,12 +267,12 @@ static EXIT_CLEANUP_RAN: AtomicBool = AtomicBool::new(false);
 
 /// empties a tracked pid list, so each pid is killed exactly once
 fn drain_pids(pids: &std::sync::Mutex<Vec<u32>>) -> Vec<u32> {
-    pids.lock().map(|mut l| l.drain(..).collect()).unwrap_or_default()
+    pids.lock().unwrap_or_else(|p| p.into_inner()).drain(..).collect()
 }
 
 /// takes a single tracked pid, leaving the slot empty
 fn take_pid(pid: &std::sync::Mutex<Option<u32>>) -> Option<u32> {
-    pid.lock().ok().and_then(|mut l| l.take())
+    pid.lock().unwrap_or_else(|p| p.into_inner()).take()
 }
 
 fn kill_all_child_processes(app: &tauri::AppHandle) {

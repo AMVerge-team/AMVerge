@@ -19,7 +19,7 @@ pub struct ActiveSidecar {
 impl ActiveSidecar {
     /// removes and returns `episode`'s running sidecar handles (or all when `none`) so callers can kill and reap them
     pub fn take_procs(&self, episode: Option<&str>) -> Vec<(u32, SidecarProc)> {
-        let Ok(mut procs) = self.procs.lock() else { return Vec::new() };
+        let mut procs = self.procs.lock().unwrap_or_else(|p| p.into_inner());
         let pids: Vec<u32> = procs
             .iter()
             .filter(|(_, p)| episode.is_none() || p.episode_cache_id.as_deref() == episode)

@@ -61,9 +61,8 @@ pub struct PidListGuard {
 impl PidListGuard {
     pub fn register(pids: Arc<Mutex<Vec<u32>>>, pid: u32) -> Self {
         if pid != 0 {
-            if let Ok(mut list) = pids.lock() {
-                list.push(pid);
-            }
+            let mut list = pids.lock().unwrap_or_else(|p| p.into_inner());
+            list.push(pid);
         }
         Self { pids, pid }
     }
@@ -72,12 +71,33 @@ impl PidListGuard {
 impl Drop for PidListGuard {
     fn drop(&mut self) {
         if self.pid != 0 {
-            if let Ok(mut list) = self.pids.lock() {
-                if let Some(pos) = list.iter().position(|&p| p == self.pid) {
-                    list.swap_remove(pos);
-                }
+            let mut list = self.pids.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(pos) = list.iter().position(|&p| p == self.pid) {
+                list.swap_remove(pos);
             }
         }
+    }
+}
+
+/// Best-effort ensures a bundled binary has Unix execute bits set (`+x`). No-op on Windows.
+pub fn ensure_executable(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(path) {
+            let mode = meta.permissions().mode();
+            if mode & 0o111 == 0 {
+                let _ = std::fs::set_permissions(
+                    path,
+                    std::fs::Permissions::from_mode(mode | 0o755),
+                );
+            }
+        }
+    }
+
+    #[cfg(not(unix))]
+    {
+        let _ = path;
     }
 }
 
