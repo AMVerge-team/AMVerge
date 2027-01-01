@@ -1,11 +1,13 @@
-use std::io::{BufRead, BufReader};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Manager};
 
-use crate::utils::process::{apply_no_window, bind_to_app_lifetime};
+use crate::utils::process::{
+    apply_no_window, bind_to_app_lifetime, ensure_executable, read_lossy_line_sync, PidListGuard,
+};
 
 const AI_STORAGE_POINTER_FILE: &str = "ai_storage_path.txt";
 pub(crate) const SIGLIP_CACHE_DIR_NAME: &str = "models--google--siglip2-so400m-patch16-naflex";
@@ -709,10 +711,11 @@ pub fn ai_env_ready(app: &AppHandle) -> bool {
 
 /// the dev cli checkout's editable venv, which already has every extra
 fn dev_venv_dir() -> Result<PathBuf, String> {
-    let sibling = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let sibling = manifest_dir
         .ancestors()
         .nth(3)
-        .unwrap()
+        .unwrap_or(manifest_dir.as_path())
         .join("AMVerge-CLI");
     let home = std::env::var_os("HOME").map(|dir| PathBuf::from(dir).join("AMVerge-CLI"));
     let cli_dir = dev_cli_dir(std::env::var("AMVERGE_CLI_DIR").ok().as_deref(), sibling, home);
@@ -761,7 +764,9 @@ pub fn sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn prod_amverge_exe(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(sidecar_dir(app)?.join(exe_name("amverge")))
+    let path = sidecar_dir(app)?.join(exe_name("amverge"));
+    ensure_executable(&path);
+    Ok(path)
 }
 
 /// the `uv` binary shipped as a resource, used to provision the ai env
@@ -781,15 +786,18 @@ pub fn uv_binary(app: &AppHandle) -> Result<PathBuf, String> {
     };
     let rel = format!("bin/uv/{triple}/{}", exe_name("uv"));
 
-    if cfg!(debug_assertions) {
+    let path = if cfg!(debug_assertions) {
         // staged by `npm run fetch:uv`; current_dir is frontend/src-tauri under `tauri dev`
         let dir = std::env::current_dir().map_err(|e| e.to_string())?;
-        return Ok(dir.join("bin").join("uv").join(triple).join(exe_name("uv")));
-    }
+        dir.join("bin").join("uv").join(triple).join(exe_name("uv"))
+    } else {
+        app.path()
+            .resolve(&rel, tauri::path::BaseDirectory::Resource)
+            .map_err(|e| e.to_string())?
+    };
 
-    app.path()
-        .resolve(&rel, tauri::path::BaseDirectory::Resource)
-        .map_err(|e| e.to_string())
+    ensure_executable(&path);
+    Ok(path)
 }
 
 /// the cli version baked into the sidecar, which the ai env installs so they never drift
@@ -921,30 +929,39 @@ where
         .map_err(|e| format!("Failed to spawn {label}: {e}"))?;
     let child_pid = child.id();
     bind_to_app_lifetime(child_pid);
-    if let Some(pids) = pid_tracker {
-        if let Ok(mut lock) = pids.lock() {
-            lock.push(child_pid);
-        }
-    }
+    let _pid_guard = pid_tracker.map(|pids| PidListGuard::register(Arc::clone(pids), child_pid));
 
     let stdout = child.stdout.take().ok_or("Failed to capture stdout")?;
     let stderr = child.stderr.take().ok_or("Failed to capture stderr")?;
 
+    const MAX_STDERR_BYTES: usize = 256 * 1024;
     let stderr_accum = Arc::new(Mutex::new(String::new()));
     let stderr_accum_thread = Arc::clone(&stderr_accum);
     let stderr_handle = tokio::task::spawn_blocking(move || {
-        for line in BufReader::new(stderr).lines().flatten() {
+        let mut reader = BufReader::new(stderr);
+        let mut raw_buf = Vec::new();
+        while let Ok(Some(line)) = read_lossy_line_sync(&mut reader, &mut raw_buf) {
             if let Ok(mut acc) = stderr_accum_thread.lock() {
                 acc.push_str(&line);
                 acc.push('\n');
+                if acc.len() > MAX_STDERR_BYTES {
+                    let excess = acc.len() - MAX_STDERR_BYTES;
+                    let mut cut = excess;
+                    while cut < acc.len() && !acc.is_char_boundary(cut) {
+                        cut += 1;
+                    }
+                    acc.drain(..cut);
+                }
             }
             on_stderr_line(&line);
         }
     });
 
     let stdout_string = tokio::task::spawn_blocking(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut raw_buf = Vec::new();
         let mut buf = String::new();
-        for line in BufReader::new(stdout).lines().flatten() {
+        while let Some(line) = read_lossy_line_sync(&mut reader, &mut raw_buf)? {
             on_stdout_line(&line);
             buf.push_str(&line);
             buf.push('\n');
@@ -960,12 +977,6 @@ where
         .await
         .map_err(|e| format!("wait thread panicked: {e}"))?
         .map_err(|e| format!("Failed waiting for {label}: {e}"))?;
-
-    if let Some(pids) = pid_tracker {
-        if let Ok(mut lock) = pids.lock() {
-            lock.retain(|p| *p != child_pid);
-        }
-    }
 
     let stderr_string = stderr_accum
         .lock()
