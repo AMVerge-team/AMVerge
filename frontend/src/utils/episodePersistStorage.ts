@@ -77,12 +77,116 @@ async function openTransaction(mode: IDBTransactionMode): Promise<IDBTransaction
   }
 }
 
+// explicit markers written inside the single atomic localstorage fallback json after an indexeddb write failure
+const LOCAL_FALLBACK_MARKER = "__amvergeLocalFallback";
+const LOCAL_FALLBACK_BASE_REV = "__amvergeFallbackBaseRev";
+// companion indexeddb key storing the latest confirmed db commit revision without altering SplitIndex shape
+const dbRevKey = (name: string) => `${name}:rev`;
+
+let commitRevCounter = 0;
+const knownDbRev = new Map<string, string | null>();
+
+function nextCommitRev(): string {
+  commitRevCounter += 1;
+  return `${Date.now().toString(36)}-${commitRevCounter}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function safeRemoveLocalStorage(name: string): void {
   try {
     localStorage.removeItem(name);
+    return;
+  } catch {
+    // overwrite any remaining entry so a stale fallback marker cannot outlive a confirmed db write or clear
+  }
+  try {
+    const existing = readLocalStorageRaw(name);
+    if (existing.ok && existing.value === null) return;
+    localStorage.setItem(name, "");
   } catch {
     // ignore restricted localstorage cleanup failures
   }
+}
+
+function readLocalStorageRaw(
+  name: string
+): { ok: true; value: string | null } | { ok: false; error: unknown } {
+  try {
+    return { ok: true, value: localStorage.getItem(name) };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+function markLocalFallbackValue(value: string, baseRev: string | null): string {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return JSON.stringify({
+        ...(parsed as Record<string, unknown>),
+        [LOCAL_FALLBACK_MARKER]: true,
+        [LOCAL_FALLBACK_BASE_REV]: baseRev,
+      });
+    }
+  } catch {
+    // leave non-json values unmodified
+  }
+  return value;
+}
+
+type LocalFallbackInspection =
+  | { marked: false }
+  | { marked: true; valid: true; clean: string; baseRev: string | null }
+  | { marked: true; valid: false };
+
+// validates the full marked fallback payload before letting it supersede valid indexeddb data
+function inspectLocalFallback(raw: string): LocalFallbackInspection {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { marked: false };
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    (parsed as Record<string, unknown>)[LOCAL_FALLBACK_MARKER] !== true
+  ) {
+    return { marked: false };
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const state = record.state;
+  if (
+    !state ||
+    typeof state !== "object" ||
+    Array.isArray(state) ||
+    !Array.isArray((state as Record<string, unknown>).episodes)
+  ) {
+    return { marked: true, valid: false };
+  }
+  if (record.version !== undefined && typeof record.version !== "number") {
+    return { marked: true, valid: false };
+  }
+  const rawBaseRev = record[LOCAL_FALLBACK_BASE_REV];
+  if (rawBaseRev !== undefined && rawBaseRev !== null && typeof rawBaseRev !== "string") {
+    return { marked: true, valid: false };
+  }
+  const baseRev = typeof rawBaseRev === "string" && rawBaseRev.length > 0 ? rawBaseRev : null;
+
+  const episodes = (state as { episodes: unknown[] }).episodes;
+  const seen = new Set<string>();
+  for (const entry of episodes) {
+    if (!isStoredEpisode(entry) || seen.has(entry.id)) {
+      return { marked: true, valid: false };
+    }
+    seen.add(entry.id);
+  }
+
+  const cleanRecord = { ...record };
+  delete cleanRecord[LOCAL_FALLBACK_MARKER];
+  delete cleanRecord[LOCAL_FALLBACK_BASE_REV];
+  return { marked: true, valid: true, clean: JSON.stringify(cleanRecord), baseRev };
 }
 
 function normalizeLegacyPayload(raw: string): string {
@@ -110,7 +214,7 @@ function isValidLegacyPayload(raw: string): boolean {
   }
 }
 
-async function readFromDb(name: string): Promise<string | null> {
+async function readDbEntry(name: string): Promise<{ value: string | null; rev: string | null }> {
   const tx = await openTransaction("readonly");
 
   return new Promise((resolve, reject) => {
@@ -121,13 +225,37 @@ async function readFromDb(name: string): Promise<string | null> {
       fn();
     };
     const store = tx.objectStore(STORE_NAME);
-    const request = store.get(name);
-
-    request.onsuccess = () => {
-      const value = request.result;
-      finish(() => resolve(typeof value === "string" ? value : null));
+    let value: string | null = null;
+    let rev: string | null = null;
+    let valueDone = false;
+    let revDone = false;
+    let txDoneFlag = false;
+    const maybeResolve = () => {
+      if (valueDone && revDone && txDoneFlag) {
+        finish(() => resolve({ value, rev }));
+      }
     };
-    request.onerror = () => finish(() => reject(request.error ?? new Error("Failed to read persist value")));
+
+    const valueReq = store.get(name);
+    valueReq.onsuccess = () => {
+      value = typeof valueReq.result === "string" ? valueReq.result : null;
+      valueDone = true;
+      maybeResolve();
+    };
+    valueReq.onerror = () => finish(() => reject(valueReq.error ?? new Error("Failed to read persist value")));
+
+    const revReq = store.get(dbRevKey(name));
+    revReq.onsuccess = () => {
+      rev = typeof revReq.result === "string" && revReq.result.length > 0 ? revReq.result : null;
+      revDone = true;
+      maybeResolve();
+    };
+    revReq.onerror = () => finish(() => reject(revReq.error ?? new Error("Failed to read persist revision")));
+
+    tx.oncomplete = () => {
+      txDoneFlag = true;
+      maybeResolve();
+    };
     tx.onerror = () => finish(() => reject(tx.error ?? new Error("Failed to read persist value")));
     tx.onabort = () => finish(() => reject(tx.error ?? new Error("IndexedDB read transaction aborted")));
   });
@@ -135,46 +263,93 @@ async function readFromDb(name: string): Promise<string | null> {
 
 async function writeToDb(name: string, value: string): Promise<void> {
   const tx = await openTransaction("readwrite");
+  const rev = nextCommitRev();
 
-  return new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("Failed to write persist value"));
     tx.onabort = () => reject(tx.error ?? new Error("IndexedDB write transaction aborted"));
 
     const store = tx.objectStore(STORE_NAME);
     store.put(value, name);
+    store.put(rev, dbRevKey(name));
   });
+  knownDbRev.set(name, rev);
 }
 
 async function removeFromDb(name: string): Promise<void> {
   const tx = await openTransaction("readwrite");
+  const rev = nextCommitRev();
 
-  return new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("Failed to remove persist value"));
     tx.onabort = () => reject(tx.error ?? new Error("IndexedDB remove transaction aborted"));
 
     const store = tx.objectStore(STORE_NAME);
     store.delete(name);
+    store.put(rev, dbRevKey(name));
   });
+  knownDbRev.set(name, rev);
 }
 
 type DbReadResult =
-  | { status: "found"; value: string }
-  | { status: "missing" }
+  | { status: "found"; value: string; rev: string | null }
+  | { status: "missing"; rev: string | null }
   | { status: "error"; error: unknown };
 
 async function readDbRecord(name: string): Promise<DbReadResult> {
   try {
-    const value = await readFromDb(name);
-    return value !== null ? { status: "found", value } : { status: "missing" };
+    const { value, rev } = await readDbEntry(name);
+    knownDbRev.set(name, rev);
+    return value !== null ? { status: "found", value, rev } : { status: "missing", rev };
   } catch (error) {
     return { status: "error", error };
   }
 }
 
-async function readRawItem(name: string): Promise<{ raw: string | null; readFailed: boolean }> {
+type RawReadResult = {
+  raw: string | null;
+  readFailed: boolean;
+  provisionalBaseRev?: string | null;
+};
+
+async function readRawItem(name: string): Promise<RawReadResult> {
+  const localRead = readLocalStorageRaw(name);
+  const localFallback =
+    localRead.ok && localRead.value !== null ? inspectLocalFallback(localRead.value) : null;
+  if (localFallback?.marked && !localFallback.valid) {
+    console.warn("[episodePersistStorage] ignoring malformed localStorage fallback payload.");
+  }
+
   const dbResult = await readDbRecord(name);
+
+  if (localFallback?.marked && localFallback.valid) {
+    if (dbResult.status === "error") {
+      knownDbRev.set(name, localFallback.baseRev);
+      return {
+        raw: localFallback.clean,
+        readFailed: false,
+        provisionalBaseRev: localFallback.baseRev,
+      };
+    }
+    if (localFallback.baseRev === dbResult.rev) {
+      // no confirmed db write or clear occurred after this fallback: reconcile it back to indexeddb
+      try {
+        await writeToDb(name, localFallback.clean);
+        safeRemoveLocalStorage(name);
+      } catch (error) {
+        console.warn("[episodePersistStorage] IndexedDB fallback reconciliation failed, keeping localStorage fallback.", error);
+      }
+      return { raw: localFallback.clean, readFailed: false };
+    }
+    // a confirmed db write or clear advanced the db revision after this fallback: discard stale backup
+    safeRemoveLocalStorage(name);
+    return dbResult.status === "found"
+      ? { raw: dbResult.value, readFailed: false }
+      : { raw: null, readFailed: false };
+  }
+
   if (dbResult.status === "found") {
     return { raw: dbResult.value, readFailed: false };
   }
@@ -184,14 +359,16 @@ async function readRawItem(name: string): Promise<{ raw: string | null; readFail
     console.warn("[episodePersistStorage] IndexedDB read failed, falling back to localStorage.", dbResult.error);
   }
 
-  let legacy: string | null = null;
-  try {
-    legacy = localStorage.getItem(name);
-  } catch (error) {
-    console.warn("[episodePersistStorage] localStorage read failed.", error);
+  if (!localRead.ok) {
+    console.warn("[episodePersistStorage] localStorage read failed.", localRead.error);
     return { raw: null, readFailed: true };
   }
+  const legacy = localRead.value;
   if (!legacy) return { raw: null, readFailed: idbReadFailed };
+  if (localFallback?.marked) {
+    // malformed marked fallback must never become authoritative empty or migrate into indexeddb
+    return { raw: null, readFailed: idbReadFailed };
+  }
 
   const normalized = normalizeLegacyPayload(legacy);
 
@@ -207,6 +384,21 @@ async function readRawItem(name: string): Promise<{ raw: string | null; readFail
   return { raw: normalized, readFailed: idbReadFailed };
 }
 
+function resolveFallbackBaseRev(name: string): string | null {
+  if (knownDbRev.has(name)) {
+    return knownDbRev.get(name) ?? null;
+  }
+  const existing = readLocalStorageRaw(name);
+  if (existing.ok && existing.value !== null) {
+    const inspected = inspectLocalFallback(existing.value);
+    if (inspected.marked && inspected.valid) {
+      knownDbRev.set(name, inspected.baseRev);
+      return inspected.baseRev;
+    }
+  }
+  return null;
+}
+
 export const episodePersistStorage: StateStorage = {
   getItem: async (name) => (await readRawItem(name)).raw,
 
@@ -219,7 +411,7 @@ export const episodePersistStorage: StateStorage = {
       console.warn("[episodePersistStorage] IndexedDB write failed, falling back to localStorage.", error);
     }
 
-    localStorage.setItem(name, value);
+    localStorage.setItem(name, markLocalFallbackValue(value, resolveFallbackBaseRev(name)));
   },
 
   removeItem: async (name) => {
@@ -252,13 +444,40 @@ function txDone(tx: IDBTransaction): Promise<void> {
 }
 
 function isStoredEpisode(value: unknown): value is StoredEpisode {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    typeof (value as Partial<StoredEpisode>).id === "string" &&
-    (value as StoredEpisode).id.length > 0
-  );
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const entry = value as Record<string, unknown>;
+  if (typeof entry.id !== "string" || entry.id.length === 0) {
+    return false;
+  }
+  if (entry.clips !== undefined) {
+    if (
+      !Array.isArray(entry.clips) ||
+      entry.clips.some((clip) => clip === null || typeof clip !== "object" || Array.isArray(clip))
+    ) {
+      return false;
+    }
+  }
+  if (entry.displayName !== undefined && typeof entry.displayName !== "string") {
+    return false;
+  }
+  if (entry.videoPath !== undefined && typeof entry.videoPath !== "string") {
+    return false;
+  }
+  if (entry.folderId !== undefined && entry.folderId !== null && typeof entry.folderId !== "string") {
+    return false;
+  }
+  if (
+    entry.importedAt !== undefined &&
+    (typeof entry.importedAt !== "number" || !Number.isFinite(entry.importedAt))
+  ) {
+    return false;
+  }
+  if (entry.skipRanges !== undefined && !Array.isArray(entry.skipRanges)) {
+    return false;
+  }
+  return true;
 }
 
 function sanitizeEpisodeList(list: unknown[]): StoredEpisode[] {
@@ -311,7 +530,7 @@ async function readEpisodes(name: string, rawIds: unknown[]): Promise<StoredEpis
   return episodes;
 }
 
-// one transaction: the changed episodes, the removed ones, and the id list land together or not at all
+// one transaction: the changed episodes, the removed ones, the id list, and commit rev land together or not at all
 async function writeSplit(
   name: string,
   index: SplitIndex,
@@ -320,20 +539,24 @@ async function writeSplit(
 ): Promise<void> {
   const serialized = changed.map((ep) => [episodeKey(name, ep.id), JSON.stringify(ep)] as const);
   const tx = await openTransaction("readwrite");
+  const rev = nextCommitRev();
   const store = tx.objectStore(STORE_NAME);
   for (const [key, value] of serialized) store.put(value, key);
   for (const id of removedIds) store.delete(episodeKey(name, id));
   store.put(JSON.stringify(index), name);
+  store.put(rev, dbRevKey(name));
   await txDone(tx);
+  knownDbRev.set(name, rev);
   safeRemoveLocalStorage(name);
 }
 
 type RecoveryReadResult =
-  | { status: "ok"; episodes: StoredEpisode[]; fromSplit: boolean }
+  | { status: "ok"; episodes: StoredEpisode[]; fromSplit: boolean; rev: string | null }
   | { status: "error" };
 
 type EpisodeReadResult<S extends { episodes: StoredEpisode[] }> =
   | { status: "ok"; value: StorageValue<S> | null; fromSplit: boolean }
+  | { status: "provisional"; value: StorageValue<S>; baseRev: string | null }
   | { status: "fallback"; value: StorageValue<S> }
   | { status: "error" };
 
@@ -387,25 +610,66 @@ function mergeEpisodes(
   return merged;
 }
 
-// bounded read-only probe of indexeddb before writing after a failed hydration
+function hasProvisionalDelta(
+  current: StoredEpisode[],
+  baseline: StoredEpisode[]
+): boolean {
+  if (current.length !== baseline.length) return true;
+  for (let i = 0; i < current.length; i += 1) {
+    if (current[i] !== baseline[i]) return true;
+  }
+  return false;
+}
+
+// merges genuine user deltas onto authoritative db episodes when a provisional fallback turns out to be stale
+function mergeSupersededProvisional(
+  dbEpisodes: StoredEpisode[],
+  current: StoredEpisode[],
+  provisional: Map<string, StoredEpisode>
+): StoredEpisode[] {
+  const currentById = new Map(current.map((ep) => [ep.id, ep]));
+  const merged: StoredEpisode[] = [];
+  const seen = new Set<string>();
+  for (const dbEp of dbEpisodes) {
+    if (seen.has(dbEp.id)) continue;
+    seen.add(dbEp.id);
+    const cur = currentById.get(dbEp.id);
+    if (provisional.has(dbEp.id)) {
+      if (!cur) continue;
+      merged.push(cur === provisional.get(dbEp.id) ? dbEp : cur);
+    } else {
+      merged.push(cur ?? dbEp);
+    }
+  }
+  for (const cur of current) {
+    if (seen.has(cur.id)) continue;
+    seen.add(cur.id);
+    // untouched stale entry absent from newer db (e.g. confirmed clear) must never be resurrected
+    if (provisional.has(cur.id) && cur === provisional.get(cur.id)) continue;
+    merged.push(cur);
+  }
+  return merged;
+}
+
+// bounded read-only probe of indexeddb before writing after a failed or provisional hydration
 async function recoverPersistedEpisodes(name: string): Promise<RecoveryReadResult> {
   const dbResult = await readDbRecord(name);
   if (dbResult.status === "error") return { status: "error" };
-  if (dbResult.status === "missing") return { status: "ok", episodes: [], fromSplit: false };
+  if (dbResult.status === "missing") return { status: "ok", episodes: [], fromSplit: false, rev: dbResult.rev };
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(dbResult.value);
   } catch (error) {
     console.warn("[episodePersistStorage] corrupt persisted payload during recovery.", error);
-    return { status: "ok", episodes: [], fromSplit: false };
+    return { status: "ok", episodes: [], fromSplit: false, rev: dbResult.rev };
   }
 
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && (parsed as Partial<SplitIndex>).layout === SPLIT_LAYOUT) {
     const index = parsed as SplitIndex;
     try {
       const episodes = await readEpisodes(name, Array.isArray(index.ids) ? index.ids : []);
-      return { status: "ok", episodes, fromSplit: true };
+      return { status: "ok", episodes, fromSplit: true, rev: dbResult.rev };
     } catch (error) {
       console.warn("[episodePersistStorage] split recovery read failed.", error);
       return { status: "error" };
@@ -415,9 +679,9 @@ async function recoverPersistedEpisodes(name: string): Promise<RecoveryReadResul
   const legacy = parseLegacyPayload<{ episodes: StoredEpisode[] }>(parsed);
   if (!legacy) {
     console.warn("[episodePersistStorage] malformed persisted payload during recovery.");
-    return { status: "ok", episodes: [], fromSplit: false };
+    return { status: "ok", episodes: [], fromSplit: false, rev: dbResult.rev };
   }
-  return { status: "ok", episodes: legacy.state.episodes, fromSplit: false };
+  return { status: "ok", episodes: legacy.state.episodes, fromSplit: false, rev: dbResult.rev };
 }
 
 async function readPersisted<S extends { episodes: StoredEpisode[] }>(
@@ -425,10 +689,16 @@ async function readPersisted<S extends { episodes: StoredEpisode[] }>(
 ): Promise<EpisodeReadResult<S>> {
   let raw: string | null;
   let rawReadFailed = false;
+  let hasProvisional = false;
+  let provisionalBaseRev: string | null = null;
   try {
     const result = await readRawItem(name);
     raw = result.raw;
     rawReadFailed = result.readFailed;
+    if ("provisionalBaseRev" in result) {
+      hasProvisional = true;
+      provisionalBaseRev = result.provisionalBaseRev ?? null;
+    }
   } catch (error) {
     console.warn("[episodePersistStorage] persisted payload read failed, keeping storage untouched.", error);
     return { status: "error" };
@@ -463,6 +733,9 @@ async function readPersisted<S extends { episodes: StoredEpisode[] }>(
     console.warn("[episodePersistStorage] malformed persisted payload, resetting to empty.");
     return rawReadFailed ? { status: "error" } : { status: "ok", value: null, fromSplit: false };
   }
+  if (hasProvisional) {
+    return { status: "provisional", value: legacy, baseRev: provisionalBaseRev };
+  }
   if (rawReadFailed) {
     return { status: "fallback", value: legacy };
   }
@@ -489,11 +762,62 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
   let unseenPrior: StoredEpisode[] = [];
   let fallbackEntries = new Map<string, StoredEpisode>();
   let failedRecoveryList: unknown = undefined;
+  // tracks a marked localstorage fallback hydrated while indexeddb was unreadable so writes verify live db rev first
+  let provisionalFallback = false;
+  let provisionalBaseRev: string | null = null;
+  let provisionalEntries = new Map<string, StoredEpisode>();
+  let provisionalList: StoredEpisode[] = [];
+  let supersededProvisional = false;
+  let supersededPrior: StoredEpisode[] = [];
   // incremented on removeItem so an in-flight write can never resurrect cleared episodes
   let generation = 0;
 
+  const resetProvisionalState = () => {
+    provisionalFallback = false;
+    provisionalBaseRev = null;
+    provisionalEntries = new Map();
+    provisionalList = [];
+    supersededProvisional = false;
+    supersededPrior = [];
+  };
+
   const write = async (name: string, value: StorageValue<S>, gen: number): Promise<boolean> => {
     if (gen !== generation) return false;
+    if (provisionalFallback) {
+      const probed = await recoverPersistedEpisodes(name);
+      if (gen !== generation) return false;
+      if (probed.status === "error") {
+        // indexeddb is still unreadable: preserve genuine local edits under the original baseRev without touching db
+        knownDbRev.set(name, provisionalBaseRev);
+        try {
+          localStorage.setItem(name, markLocalFallbackValue(JSON.stringify(value), provisionalBaseRev));
+          return gen === generation;
+        } catch (fallbackErr) {
+          console.warn("[episodePersistStorage] fallback persistence write failed.", fallbackErr);
+          return false;
+        }
+      }
+      if (probed.rev === provisionalBaseRev) {
+        // db revision matches baseRev: fallback was genuinely newer than db, proceed with normal write
+        resetProvisionalState();
+        written = probed.fromSplit
+          ? new Map(probed.episodes.map((ep) => [ep.id, ep]))
+          : new Map();
+      } else {
+        // db revision advanced past baseRev: stale fallback was superseded by a newer db save or clear
+        provisionalFallback = false;
+        provisionalBaseRev = null;
+        supersededProvisional = true;
+        supersededPrior = probed.episodes;
+        written = probed.fromSplit
+          ? new Map(probed.episodes.map((ep) => [ep.id, ep]))
+          : new Map();
+        if (!hasProvisionalDelta(value.state.episodes, provisionalList)) {
+          safeRemoveLocalStorage(name);
+          return gen === generation;
+        }
+      }
+    }
     if (needsRecovery && !recoveryComplete) {
       const recovered = await recoverPersistedEpisodes(name);
       if (gen !== generation) return false;
@@ -517,8 +841,9 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
           : new Map();
       }
     }
-    const episodes =
-      unseenPrior.length > 0
+    const episodes = supersededProvisional
+      ? mergeSupersededProvisional(supersededPrior, value.state.episodes, provisionalEntries)
+      : unseenPrior.length > 0
         ? mergeEpisodes(unseenPrior, value.state.episodes, fallbackEntries)
         : value.state.episodes;
     const changed = episodes.filter((ep) => written.get(ep.id) !== ep);
@@ -594,6 +919,7 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
         unseenPrior = [];
         fallbackEntries = new Map();
         failedRecoveryList = undefined;
+        resetProvisionalState();
         if (result.value === null) {
           lastList = undefined;
           written = new Map();
@@ -610,10 +936,28 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
       }
 
       // preserve an already-hydrated library if a later restore read fails
-      if (lastList !== undefined && !needsRecovery) {
+      if (lastList !== undefined && !needsRecovery && !provisionalFallback) {
         return null;
       }
 
+      if (result.status === "provisional") {
+        needsRecovery = false;
+        recoveryComplete = false;
+        unseenPrior = [];
+        fallbackEntries = new Map();
+        failedRecoveryList = undefined;
+        provisionalFallback = true;
+        provisionalBaseRev = result.baseRev;
+        provisionalEntries = new Map(result.value.state.episodes.map((ep) => [ep.id, ep]));
+        provisionalList = result.value.state.episodes;
+        supersededProvisional = false;
+        supersededPrior = [];
+        lastList = result.value.state.episodes;
+        written = new Map();
+        return result.value;
+      }
+
+      resetProvisionalState();
       needsRecovery = true;
       recoveryComplete = false;
       unseenPrior = [];
@@ -626,9 +970,9 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
       return null;
     },
     setItem: (name, value) => {
-      if (needsRecovery && lastList === undefined && value.state.episodes.length === 0) return;
-      if (needsRecovery && !recoveryComplete && value.state.episodes === failedRecoveryList && !pending) return;
-      if (value.state.episodes === lastList && !pending) return;
+      if (needsRecovery && lastList === undefined && value.state.episodes.length === 0 && !pending && !writing) return;
+      if (needsRecovery && !recoveryComplete && value.state.episodes === failedRecoveryList && !pending && !writing) return;
+      if (value.state.episodes === lastList && !pending && !writing) return;
       pending = { name, value };
       if (cooldown === null) void flush();
     },
@@ -640,6 +984,7 @@ export function coalescedPersistStorage<S extends { episodes: StoredEpisode[] }>
       unseenPrior = [];
       fallbackEntries = new Map();
       failedRecoveryList = undefined;
+      resetProvisionalState();
       if (cooldown !== null) {
         window.clearTimeout(cooldown);
         cooldown = null;
