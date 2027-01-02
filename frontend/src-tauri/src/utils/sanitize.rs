@@ -144,12 +144,12 @@ pub fn probe_video_error_meta(app: &AppHandle, path: &str) -> Option<VideoErrorM
 fn is_hard_path_terminator(c: char) -> bool {
     matches!(
         c,
-        '\n' | '\r' | '\t' | '"' | '\'' | '<' | '>' | '|' | ')' | ']' | '}' | ',' | ';'
+        '\n' | '\r' | '\t' | '"' | '\'' | '<' | '>' | '|' | '}' | ',' | ';'
     )
 }
 
 fn is_path_terminator(c: char) -> bool {
-    c.is_whitespace() || is_hard_path_terminator(c)
+    c.is_whitespace() || is_hard_path_terminator(c) || matches!(c, ')' | ']')
 }
 
 fn starts_new_path_or_url(s: &str) -> bool {
@@ -269,6 +269,8 @@ fn should_continue_path_across_space(
     allow_backslash: bool,
     allow_slash: bool,
     seen_sep: bool,
+    bracket_depth: usize,
+    paren_depth: usize,
 ) -> bool {
     if rest_after_space.is_empty()
         || rest_after_space.starts_with(' ')
@@ -278,17 +280,37 @@ fn should_continue_path_across_space(
     }
 
     let first_ch = rest_after_space.chars().next().unwrap();
-    if is_hard_path_terminator(first_ch) {
+    if is_hard_path_terminator(first_ch)
+        || (first_ch == ']' && bracket_depth == 0)
+        || (first_ch == ')' && paren_depth == 0)
+    {
         return false;
     }
 
     let mut look_end = 0;
+    let mut b_depth = bracket_depth;
+    let mut p_depth = paren_depth;
     for (idx, ch) in rest_after_space.char_indices() {
         if is_hard_path_terminator(ch) {
             break;
         }
+        if ch == '[' {
+            b_depth += 1;
+        } else if ch == ']' {
+            if b_depth == 0 {
+                break;
+            }
+            b_depth -= 1;
+        } else if ch == '(' {
+            p_depth += 1;
+        } else if ch == ')' {
+            if p_depth == 0 {
+                break;
+            }
+            p_depth -= 1;
+        }
         look_end = idx + ch.len_utf8();
-        if look_end >= 120 {
+        if look_end >= 200 {
             break;
         }
     }
@@ -313,12 +335,12 @@ fn should_continue_path_across_space(
         if (allow_backslash && word.contains('\\')) || (allow_slash && word.contains('/')) {
             return true;
         }
-        if seen_sep && words_checked < 3 && has_known_file_extension(word) {
+        if seen_sep && words_checked < 16 && has_known_file_extension(word) {
             return true;
         }
         words_checked += 1;
         word_offset += word.len() + 1;
-        if words_checked >= 4 {
+        if words_checked >= 16 {
             break;
         }
     }
@@ -339,17 +361,55 @@ fn scan_path_end(
     } else {
         None
     };
+    let escaped_quote = open_quote.is_some() && start >= 2 && bytes[start - 2] == b'\\';
 
     let mut end = initial_end;
     let mut sep_count = input[start..initial_end]
         .chars()
         .filter(|&c| (allow_backslash && c == '\\') || (allow_slash && c == '/'))
         .count();
+    let mut bracket_depth = 0usize;
+    let mut paren_depth = 0usize;
 
     while end < bytes.len() {
         let ch = input[end..].chars().next().unwrap();
         if let Some(q) = open_quote {
-            if ch == q || matches!(ch, '\n' | '\r' | '\t') {
+            if matches!(ch, '\n' | '\r' | '\t') {
+                break;
+            }
+            if escaped_quote && ch == '\\' {
+                let mut bs = 0usize;
+                while end + bs < bytes.len() && bytes[end + bs] == b'\\' {
+                    bs += 1;
+                }
+                if end + bs < bytes.len() && bytes[end + bs] == q as u8 {
+                    if bs % 2 == 1 && bs % 4 == 1 {
+                        if allow_backslash {
+                            sep_count += bs - 1;
+                        }
+                        end += bs - 1;
+                        break;
+                    }
+                    if bs % 2 == 0 {
+                        if allow_backslash {
+                            sep_count += bs;
+                        }
+                        end += bs;
+                        break;
+                    }
+                    if allow_backslash {
+                        sep_count += bs;
+                    }
+                    end += bs + 1;
+                    continue;
+                }
+                if allow_backslash {
+                    sep_count += bs;
+                }
+                end += bs;
+                continue;
+            }
+            if ch == q {
                 break;
             }
             if (allow_backslash && ch == '\\') || (allow_slash && ch == '/') {
@@ -366,7 +426,36 @@ fn scan_path_end(
                 allow_backslash,
                 allow_slash,
                 sep_count > 0,
+                bracket_depth,
+                paren_depth,
             ) {
+                end += 1;
+                continue;
+            }
+            break;
+        }
+
+        if ch == '[' {
+            bracket_depth += 1;
+            end += 1;
+            continue;
+        }
+        if ch == ']' {
+            if bracket_depth > 0 {
+                bracket_depth -= 1;
+                end += 1;
+                continue;
+            }
+            break;
+        }
+        if ch == '(' {
+            paren_depth += 1;
+            end += 1;
+            continue;
+        }
+        if ch == ')' {
+            if paren_depth > 0 {
+                paren_depth -= 1;
                 end += 1;
                 continue;
             }
@@ -707,7 +796,102 @@ fn is_secret_value_char(c: char) -> bool {
     !c.is_whitespace() && !matches!(c, '"' | '\'' | ',' | ';' | ')' | ']' | '}')
 }
 
-fn match_json_secret_key(rem_lower: &str) -> Option<(usize, bool)> {
+fn is_url_scheme_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-')
+}
+
+fn is_url_authority_hard_terminator(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(
+            c,
+            '"' | '`' | '<' | '>' | '[' | ']' | '{' | '}' | '|' | '/' | '?' | '#' | '\\'
+        )
+}
+
+// single-pass linear utf-8-safe url userinfo scrub running before secret/email passes with local @ tracking
+fn scrub_url_credentials(input: &str) -> String {
+    if !input.contains("://") || !input.contains('@') {
+        return input.to_string();
+    }
+
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut last = 0usize;
+    let mut search = 0usize;
+
+    while let Some(rel) = input[search..].find("://") {
+        let sep = search + rel;
+        let auth_start = sep + 3;
+        search = auth_start;
+
+        let scheme_floor = last.max(sep.saturating_sub(32));
+        let mut scheme_start = sep;
+        while scheme_start > scheme_floor && is_url_scheme_char(bytes[scheme_start - 1]) {
+            scheme_start -= 1;
+        }
+        if scheme_start == sep || !bytes[scheme_start].is_ascii_alphabetic() {
+            continue;
+        }
+        if input[..scheme_start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            continue;
+        }
+
+        let opened_by_single_quote = scheme_start > 0 && bytes[scheme_start - 1] == b'\'';
+        let mut auth_end = auth_start;
+        let mut paren_depth = 0usize;
+        let mut last_at: Option<usize> = None;
+        for (off, ch) in input[auth_start..].char_indices() {
+            if is_url_authority_hard_terminator(ch) {
+                break;
+            }
+            if opened_by_single_quote && ch == '\'' {
+                break;
+            }
+            if ch == '(' {
+                paren_depth += 1;
+            } else if ch == ')' {
+                if paren_depth == 0 {
+                    break;
+                }
+                paren_depth -= 1;
+            } else if ch == '@' {
+                last_at = Some(auth_start + off);
+            }
+            auth_end = auth_start + off + ch.len_utf8();
+        }
+        search = auth_end;
+
+        let Some(at_abs) = last_at else {
+            continue;
+        };
+        if at_abs == auth_start {
+            continue;
+        }
+        let host_start = at_abs + 1;
+        let valid_host_start = bytes
+            .get(host_start)
+            .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'[');
+        if !valid_host_start {
+            continue;
+        }
+
+        out.push_str(&input[last..auth_start]);
+        out.push_str("<REDACTED_SECRET>");
+        last = at_abs;
+    }
+
+    if last == 0 {
+        return input.to_string();
+    }
+    out.push_str(&input[last..]);
+    out
+}
+
+fn match_json_secret_key(rem_lower: &str) -> Option<(usize, bool, bool, u8)> {
     const JSON_SECRET_NAMES: &[&str] = &[
         "authorization",
         "x-amverge-api-key",
@@ -734,22 +918,37 @@ fn match_json_secret_key(rem_lower: &str) -> Option<(usize, bool)> {
     ];
 
     let bytes = rem_lower.as_bytes();
-    let quote = *bytes.first()?;
-    if quote != b'"' && quote != b'\'' {
+    let (escaped, quote, name_start) = if bytes.len() >= 2
+        && bytes[0] == b'\\'
+        && matches!(bytes[1], b'"' | b'\'')
+    {
+        (true, bytes[1], 2usize)
+    } else if matches!(bytes.first().copied(), Some(b'"' | b'\'')) {
+        (false, bytes[0], 1usize)
+    } else {
         return None;
-    }
-    let after_open = &rem_lower[1..];
+    };
+
+    let after_open = &rem_lower[name_start..];
     for &name in JSON_SECRET_NAMES {
         if after_open.starts_with(name) {
-            let close_pos = 1 + name.len();
-            if bytes.get(close_pos) == Some(&quote) {
-                let mut p = close_pos + 1;
-                while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
-                    p += 1;
+            let mut p = name_start + name.len();
+            if escaped {
+                if bytes.get(p) != Some(&b'\\') || bytes.get(p + 1) != Some(&quote) {
+                    continue;
                 }
-                if bytes.get(p) == Some(&b':') {
-                    return Some((p + 1, name == "authorization"));
+                p += 2;
+            } else {
+                if bytes.get(p) != Some(&quote) {
+                    continue;
                 }
+                p += 1;
+            }
+            while p < bytes.len() && matches!(bytes[p], b' ' | b'\t' | b'\r' | b'\n') {
+                p += 1;
+            }
+            if bytes.get(p) == Some(&b':') {
+                return Some((p + 1, name == "authorization", escaped, quote));
             }
         }
     }
@@ -788,14 +987,88 @@ fn scrub_secrets(input: &str) -> String {
     while i < bytes.len() {
         let rem_lower = &lower[i..];
 
-        if let Some((key_len, key_is_auth)) = match_json_secret_key(rem_lower) {
+        if let Some((key_len, key_is_auth, escaped, key_quote)) = match_json_secret_key(rem_lower) {
             result.push_str(&input[i..i + key_len]);
             i += key_len;
-            while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+            while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\r' | b'\n') {
                 result.push(bytes[i] as char);
                 i += 1;
             }
-            if i < bytes.len() && matches!(bytes[i], b'"' | b'\'') {
+            if escaped {
+                if i + 1 < bytes.len() && bytes[i] == b'\\' && bytes[i + 1] == key_quote {
+                    result.push('\\');
+                    result.push(key_quote as char);
+                    i += 2;
+                    if key_is_auth {
+                        for scheme in ["bearer ", "basic ", "token "] {
+                            if lower[i..].starts_with(scheme) {
+                                result.push_str(&input[i..i + scheme.len()]);
+                                i += scheme.len();
+                                while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+                                    result.push(bytes[i] as char);
+                                    i += 1;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    let val_start = i;
+                    let mut val_end = i;
+                    let mut close_end = i;
+                    while i < bytes.len() {
+                        if matches!(bytes[i], b'\n' | b'\r') || bytes[i] == key_quote {
+                            val_end = i;
+                            close_end = i;
+                            break;
+                        }
+                        if bytes[i] == b'\\' {
+                            let mut bs = 0usize;
+                            while i + bs < bytes.len() && bytes[i + bs] == b'\\' {
+                                bs += 1;
+                            }
+                            if i + bs < bytes.len() && bytes[i + bs] == key_quote {
+                                if bs % 2 == 1 {
+                                    if bs % 4 == 1 {
+                                        val_end = i + bs - 1;
+                                        close_end = i + bs + 1;
+                                        break;
+                                    }
+                                    i += bs + 1;
+                                    val_end = i;
+                                    close_end = i;
+                                    continue;
+                                }
+                                val_end = i + bs;
+                                close_end = val_end;
+                                break;
+                            }
+                            if bs % 2 == 1
+                                && i + bs < bytes.len()
+                                && !matches!(bytes[i + bs], b'\n' | b'\r')
+                            {
+                                let next_ch = input[i + bs..].chars().next().unwrap();
+                                i += bs + next_ch.len_utf8();
+                            } else {
+                                i += bs;
+                            }
+                            val_end = i;
+                            close_end = i;
+                            continue;
+                        }
+                        let ch = input[i..].chars().next().unwrap();
+                        i += ch.len_utf8();
+                        val_end = i;
+                        close_end = i;
+                    }
+                    if val_end > val_start {
+                        result.push_str("<REDACTED_SECRET>");
+                    }
+                    if close_end > val_end {
+                        result.push_str(&input[val_end..close_end]);
+                    }
+                    i = close_end;
+                }
+            } else if i < bytes.len() && matches!(bytes[i], b'"' | b'\'') {
                 let val_quote = bytes[i];
                 result.push(val_quote as char);
                 i += 1;
@@ -813,8 +1086,19 @@ fn scrub_secrets(input: &str) -> String {
                     }
                 }
                 let val_start = i;
-                while i < bytes.len() && bytes[i] != val_quote && !matches!(bytes[i], b'\n' | b'\r')
-                {
+                while i < bytes.len() && !matches!(bytes[i], b'\n' | b'\r') {
+                    if bytes[i] == b'\\' {
+                        if i + 1 < bytes.len() && !matches!(bytes[i + 1], b'\n' | b'\r') {
+                            let next_ch = input[i + 1..].chars().next().unwrap();
+                            i += 1 + next_ch.len_utf8();
+                            continue;
+                        }
+                        i += 1;
+                        break;
+                    }
+                    if bytes[i] == val_quote {
+                        break;
+                    }
                     let ch = input[i..].chars().next().unwrap();
                     i += ch.len_utf8();
                 }
@@ -859,12 +1143,18 @@ fn scrub_secrets(input: &str) -> String {
                 }
             }
             let val_start = i;
-            while i < bytes.len() {
-                let ch = input[i..].chars().next().unwrap();
-                if !is_secret_value_char(ch) {
-                    break;
+            if input[i..].starts_with("[REDACTED_SECRET]") {
+                i += "[REDACTED_SECRET]".len();
+            } else if input[i..].starts_with("<REDACTED_SECRET>") {
+                i += "<REDACTED_SECRET>".len();
+            } else {
+                while i < bytes.len() {
+                    let ch = input[i..].chars().next().unwrap();
+                    if !is_secret_value_char(ch) {
+                        break;
+                    }
+                    i += ch.len_utf8();
                 }
-                i += ch.len_utf8();
             }
             if i > val_start {
                 result.push_str("<REDACTED_SECRET>");
@@ -991,7 +1281,8 @@ fn scrub_env_identities(input: &str) -> String {
 /// Scrubs PII, local filesystem paths, usernames, emails, IPv4/IPv6 addresses,
 /// and bearer/API secrets from crash report text and logs.
 pub fn sanitize_text(input: &str) -> String {
-    let s = scrub_secrets(input);
+    let s = scrub_url_credentials(input);
+    let s = scrub_secrets(&s);
     let s = scrub_file_uris(&s);
     let s = scrub_windows_paths(&s);
     let s = scrub_unix_paths(&s);
@@ -1108,6 +1399,119 @@ mod tests {
         assert_eq!(
             replace_case_insensitive("Host İSTANBUL down", "istanbul", "<USER>"),
             "Host İSTANBUL down"
+        );
+    }
+
+    #[test]
+    fn scrubs_url_credentials_with_subdelims_long_userinfo_and_preserves_host_and_at_paths() {
+        let long_pw = "x".repeat(520);
+        let long_pct = "%2A".repeat(180);
+        let long_url = format!(
+            "long=https://synthuser:{long_pw}@localhost:8123/api longpct=git+https://synthuser:{long_pct}@host.invalid/index"
+        );
+        assert_eq!(
+            sanitize_text(&long_url),
+            "long=https://<REDACTED_SECRET>@localhost:8123/api longpct=git+https://<REDACTED_SECRET>@host.invalid/index"
+        );
+
+        let input = concat!(
+            "local=http://synthuser:synthpass123@localhost:3128/api/bug-reports ",
+            "ip=https://synthuser:synthpass123@192.0.2.50:8080/simple/torch/ ",
+            "v6=socks5://synthuser:synthpass123@[2001:db8::1]:1080 ",
+            "nopass=https://synth_pat_999999@proxy.example.com/index/ ",
+            "pct=https://synth%20user:p%40ss%21word@proxy.example.com:8080/api ",
+            "atpw=https://synthuser:p@ssword@proxy.example.com:8443/upload ",
+            "sub=https://who:p;a(x),can't=1@localhost:8001/api ",
+            "tokparam=https://synthuser:token=xyz@localhost/path ",
+            "utf8=épisode https://müller:ab,c;päss@proxy.example.com:443/β ",
+            "tok=git+https://synthuser:ghp_synthToken1234567890@proxy.example.com/org/repo.git ",
+            "pre=https://[REDACTED_SECRET]@proxy.example.com:8080/ok ",
+            "path=https://cdn.amverge.app/users/@editor/avatar.png ",
+            "query=https://example.invalid/path?tag=@desk ",
+            "frag=https://api.amverge.app/docs#section@v2 ",
+            "paren=(http://localhost:1420),synth@example.com"
+        );
+        let out = sanitize_text(input);
+        assert_eq!(
+            out,
+            concat!(
+                "local=http://<REDACTED_SECRET>@localhost:3128/api/bug-reports ",
+                "ip=https://<REDACTED_SECRET>@<IP>:8080/simple/torch/ ",
+                "v6=socks5://<REDACTED_SECRET>@[<IP>]:1080 ",
+                "nopass=https://<REDACTED_SECRET>@proxy.example.com/index/ ",
+                "pct=https://<REDACTED_SECRET>@proxy.example.com:8080/api ",
+                "atpw=https://<REDACTED_SECRET>@proxy.example.com:8443/upload ",
+                "sub=https://<REDACTED_SECRET>@localhost:8001/api ",
+                "tokparam=https://<REDACTED_SECRET>@localhost/path ",
+                "utf8=épisode https://<REDACTED_SECRET>@proxy.example.com:443/β ",
+                "tok=git+https://<REDACTED_SECRET>@proxy.example.com/org/repo.git ",
+                "pre=https://[REDACTED_SECRET]@proxy.example.com:8080/ok ",
+                "path=https://cdn.amverge.app/users/@editor/avatar.png ",
+                "query=https://example.invalid/path?tag=@desk ",
+                "frag=https://api.amverge.app/docs#section@v2 ",
+                "paren=(http://localhost:1420),<EMAIL>"
+            )
+        );
+        assert_eq!(sanitize_text(&out), out);
+    }
+
+    #[test]
+    fn scrubs_nested_json_spacing_escaped_quotes_long_paths_and_brackets() {
+        let nested = r#"{"line":"{\"password\":\"SYNTH_VAL\",\"note\":\"sample\"}"}"#;
+        assert_eq!(
+            sanitize_text(nested),
+            r#"{"line":"{\"password\":\"<REDACTED_SECRET>\",\"note\":\"sample\"}"}"#
+        );
+
+        let unclosed_nested = format!("{}{}\nNote: ok", r#"{"line":"{\"token\":\""#, "a".repeat(2048));
+        assert_eq!(
+            sanitize_text(&unclosed_nested),
+            format!("{}{}\nNote: ok", r#"{"line":"{\"token\":\""#, "<REDACTED_SECRET>")
+        );
+
+        let multiline = "{\"password\":\n  \"SYNTH_VAL\", \"ok\": 1}";
+        assert_eq!(
+            sanitize_text(multiline),
+            "{\"password\":\n  \"<REDACTED_SECRET>\", \"ok\": 1}"
+        );
+
+        let unicode_prefix = "İ {\"token\":\"SYNTH_VAL\"}";
+        assert_eq!(
+            sanitize_text(unicode_prefix),
+            "İ {\"token\":\"<REDACTED_SECRET>\"}"
+        );
+
+        let esc_quote = r#"{"token":"test\"SYNTH_VAL","note":"sample"}"#;
+        assert_eq!(
+            sanitize_text(esc_quote),
+            r#"{"token":"<REDACTED_SECRET>","note":"sample"}"#
+        );
+
+        let long_unix = "failed /Users/anon/temp/this one very long folder SYNTH_VAL.mkv\nNote: ok";
+        assert_eq!(sanitize_text(long_unix), "failed <HOME_USER>\nNote: ok");
+
+        let long_win = "C:\\Video\\this one very long folder SYNTH_VAL.mkv\nNote: ok";
+        assert_eq!(sanitize_text(long_win), "<PATH>\nNote: ok");
+
+        let long_file = "file:///home/user/this one very long folder SYNTH_VAL.mkv\nNote: ok";
+        assert_eq!(sanitize_text(long_file), "<HOME_USER>\nNote: ok");
+
+        let win_comma = r#"failed on "C:\Temp\first, SYNTH_VAL.mp4" during export"#;
+        assert_eq!(sanitize_text(win_comma), r#"failed on "<PATH>" during export"#);
+
+        let quoted_brackets = r#""/Users/fake/[01] SYNTH_VAL.mkv" (exit 1)"#;
+        assert_eq!(sanitize_text(quoted_brackets), r#""<HOME_USER>" (exit 1)"#);
+
+        let unquoted_brackets = "Failed to open /Users/fake/[01] SYNTH_VAL.mkv during export";
+        assert_eq!(sanitize_text(unquoted_brackets), "Failed to open <HOME_USER> during export");
+
+        let outer_brackets = "media=[/media/usb/[01] clip.mp4]";
+        assert_eq!(sanitize_text(outer_brackets), "media=[<MEDIA_PATH>]");
+
+        let pre_redacted_kv = "api?token=[REDACTED_SECRET] [token=[REDACTED_SECRET]]";
+        assert_eq!(
+            sanitize_text(pre_redacted_kv),
+            "api?token=<REDACTED_SECRET> [token=<REDACTED_SECRET>]"
         );
     }
 }

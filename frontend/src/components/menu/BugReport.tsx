@@ -31,26 +31,148 @@ const MAX_SCREENSHOT_COUNT = 5;
 const MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_SCREENSHOT_BYTES = 18 * 1024 * 1024;
 
+const JSON_SECRET_KEY =
+  "authorization|x-amverge-api-key|x-amverge-signature|session_?token|access_?token|refresh_?token|signing_?secret|client_?secret|private_?key|api[_-]?key|password|passwd|secret|token";
+const JSON_ESCAPED_SECRET_RE = new RegExp(
+  `(\\\\"(?:${JSON_SECRET_KEY})\\\\"\\s*:\\s*\\\\")(?:(Bearer|Basic|Token)[ \\t]+)?([^"\\\\\\r\\n]*(?:(?:\\\\\\\\\\\\\\\\|\\\\\\\\\\\\"|\\\\\\\\[^"\\\\\\r\\n]|\\\\[^"\\\\\\r\\n])[^"\\\\\\r\\n]*)*)(\\\\")?`,
+  "gi"
+);
+const JSON_DOUBLE_SECRET_RE = new RegExp(
+  `(["'](?:${JSON_SECRET_KEY})["']\\s*:\\s*")(?:(Bearer|Basic|Token)[ \\t]+)?([^"\\\\\\r\\n]*(?:\\\\[^\\r\\n][^"\\\\\\r\\n]*)*)(")?`,
+  "gi"
+);
+const JSON_SINGLE_SECRET_RE = new RegExp(
+  `(["'](?:${JSON_SECRET_KEY})["']\\s*:\\s*')(?:(Bearer|Basic|Token)[ \\t]+)?([^'\\\\\\r\\n]*(?:\\\\[^\\r\\n][^'\\\\\\r\\n]*)*)(')?`,
+  "gi"
+);
+const QUOTED_PATH_ROOT = String.raw`(?:file:\/\/(?:localhost)?\/(?:[A-Za-z]:[\\/]|\/)?|\\\\[A-Za-z0-9._-]+\\|[A-Za-z]:(?:\\|\/(?!\/))|\/(?:Users|home|Volumes|mnt|media)\/)`;
+const QUOTED_ESCAPED_PATH_RE = new RegExp(
+  `(\\\\")${QUOTED_PATH_ROOT}([^"\\\\\\r\\n\\t]*(?:(?:\\\\\\\\\\\\\\\\|\\\\\\\\\\\\"|\\\\\\\\[^"\\\\\\r\\n\\t]|\\\\[^"\\\\\\r\\n\\t])[^"\\\\\\r\\n\\t]*)*)(\\\\")?`,
+  "gi"
+);
+const QUOTED_DOUBLE_PATH_RE = new RegExp(`(")${QUOTED_PATH_ROOT}([^"\\r\\n\\t]+)(")?`, "gi");
+const QUOTED_SINGLE_PATH_RE = new RegExp(`(')${QUOTED_PATH_ROOT}([^'\\r\\n\\t]+)(')?`, "gi");
+const UNQUOTED_PATH_BODY = String.raw`(?:[^\r\n\t"'<>|)\]},;\[]|\[[^\r\n\t"'<>|\[\]]*\])+`;
+const FILE_URI_PATH_RE = new RegExp(
+  String.raw`file:\/\/(?:localhost)?\/(?:[A-Za-z]:[\\/]|\/)?` + UNQUOTED_PATH_BODY,
+  "gi"
+);
+const UNC_PATH_RE = new RegExp(String.raw`\\\\[A-Za-z0-9._-]+\\` + UNQUOTED_PATH_BODY, "g");
+const WIN_DRIVE_PATH_RE = new RegExp(
+  String.raw`(^|[^A-Za-z0-9_])([A-Za-z]:(?:\\|\/(?!\/))` + UNQUOTED_PATH_BODY + ")",
+  "g"
+);
+const UNIX_ROOT_PATH_RE = new RegExp(
+  String.raw`(^|[\s"'(\[{=:,])(\/(?:Users|home|Volumes|mnt|media)\/` + UNQUOTED_PATH_BODY + ")",
+  "gi"
+);
+
+// single-pass linear url userinfo scrub running before kv/token rules with local @ tracking
+function redactUrlCredentials(input: string): string {
+  if (!input.includes("://") || !input.includes("@")) return input;
+
+  const len = input.length;
+  let out = "";
+  let last = 0;
+  let search = 0;
+
+  while (search < len) {
+    const sep = input.indexOf("://", search);
+    if (sep === -1) break;
+    const authStart = sep + 3;
+    search = authStart;
+
+    let schemeStart = sep;
+    const schemeFloor = Math.max(last, sep - 32);
+    while (schemeStart > schemeFloor && /[A-Za-z0-9+.-]/.test(input[schemeStart - 1])) {
+      schemeStart -= 1;
+    }
+    if (schemeStart === sep || !/[A-Za-z]/.test(input[schemeStart])) continue;
+    if (schemeStart > 0 && /[\p{L}\p{N}_]/u.test(input[schemeStart - 1])) continue;
+
+    const openedBySingleQuote = schemeStart > 0 && input[schemeStart - 1] === "'";
+    let p = authStart;
+    let parenDepth = 0;
+    let lastAt = -1;
+    while (p < len) {
+      const ch = input[p];
+      if (/[\s"`<>[\]{}|/?#\\]/.test(ch)) break;
+      if (openedBySingleQuote && ch === "'") break;
+      if (ch === "(") {
+        parenDepth += 1;
+      } else if (ch === ")") {
+        if (parenDepth === 0) break;
+        parenDepth -= 1;
+      } else if (ch === "@") {
+        lastAt = p;
+      }
+      p += 1;
+    }
+    search = p;
+
+    if (lastAt <= authStart) continue;
+    const hostStart = lastAt + 1;
+    if (hostStart >= len || !/[A-Za-z0-9\[]/.test(input[hostStart])) continue;
+
+    out += input.slice(last, authStart) + "[REDACTED_SECRET]";
+    last = lastAt;
+  }
+
+  return last === 0 ? input : out + input.slice(last);
+}
+
+// validate ipv6 literals without matching timestamps (12:34:56) or hex-only scoped ids (db::add)
+function isValidIpv6(core: string): boolean {
+  const colonCount = (core.match(/:/g) ?? []).length;
+  if (colonCount < 2 || (colonCount < 3 && !/\d/.test(core))) return false;
+  const halves = core.split("::");
+  if (halves.length > 2) return false;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves[1] ? halves[1].split(":") : [];
+  const groups = [...left, ...right];
+  if (halves.length === 1 ? groups.length !== 8 : groups.length > 7) return false;
+  return groups.every((g) => /^[0-9A-Fa-f]{1,4}$/.test(g));
+}
+
 export function redactBugReportLogs(serialized: string): string {
   if (!serialized) return "";
 
-  return serialized
+  const redactJsonValue = (
+    full: string,
+    prefix: string,
+    scheme: string | undefined,
+    value: string,
+    suffix: string | undefined
+  ) => (value ? `${prefix}${scheme ? `${scheme} ` : ""}[REDACTED_SECRET]${suffix ?? ""}` : full);
+  const redactQuotedPath = (
+    full: string,
+    open: string,
+    body: string,
+    close: string | undefined
+  ) => (body ? `${open}[REDACTED_PATH]${close ?? ""}` : full);
+
+  return redactUrlCredentials(serialized)
+    .replace(JSON_ESCAPED_SECRET_RE, redactJsonValue)
+    .replace(JSON_DOUBLE_SECRET_RE, redactJsonValue)
+    .replace(JSON_SINGLE_SECRET_RE, redactJsonValue)
     .replace(
-      /(["'](?:authorization|x-amverge-api-key|x-amverge-signature|session_?token|access_?token|refresh_?token|signing_?secret|client_?secret|private_?key|api[_-]?key|password|passwd|secret|token)["']\s*:\s*["'])(?:(Bearer|Basic|Token)\s+)?[^"'\r\n]+(["'])/gi,
-      (_, prefix: string, scheme: string | undefined, suffix: string) =>
-        `${prefix}${scheme ? `${scheme} ` : ""}[REDACTED_SECRET]${suffix}`
-    )
-    .replace(
-      /\b(Authorization:\s*(?:Bearer|Basic|Token)\s+|Bearer\s+|x-amverge-api-key:\s*|x-amverge-signature:\s*|(?:session_?token|access_?token|refresh_?token|api[_-]?key|token|secret|password|passwd)=)([^\s"'`,;)\]}]+)/gi,
+      /\b(Authorization:[ \t]*(?:(?:Bearer|Basic|Token)[ \t]+)?|Bearer[ \t]+|x-amverge-api-key:[ \t]*|x-amverge-signature:[ \t]*|(?:session_?token|access_?token|refresh_?token|signing_?secret|client_?secret|private_?key|api[_-]?key|token|secret|password|passwd)=[ \t]*)(?:\[REDACTED_SECRET\]|[^\s"'`,;)\]}]+)/gi,
       "$1[REDACTED_SECRET]"
     )
     .replace(/\b(?:sk-|ghp_|gho_|xoxb-|xoxp-|eyJ)[A-Za-z0-9._-]{10,}\b/g, "[REDACTED_SECRET]")
-    .replace(/file:\/\/(?:localhost)?\/(?:[A-Za-z]:[\\/]|\/)?[^\r\n"'<>|)\]},;]+/gi, "[REDACTED_PATH]")
-    .replace(/\\\\[A-Za-z0-9._-]+\\[^\r\n"'<>|)\]},;]+/g, "[REDACTED_PATH]")
-    .replace(/(^|[^A-Za-z0-9_])([A-Za-z]:(?:\\|\/(?!\/))[^\r\n\t"'<>|)\]},;]+)/g, "$1[REDACTED_PATH]")
-    .replace(/(^|[\s"'(\[{=:,])(\/(?:Users|home|Volumes|mnt|media)\/[^\r\n\t"'<>|)\]},;]+)/gi, "$1[REDACTED_PATH]")
+    .replace(QUOTED_ESCAPED_PATH_RE, redactQuotedPath)
+    .replace(QUOTED_DOUBLE_PATH_RE, redactQuotedPath)
+    .replace(QUOTED_SINGLE_PATH_RE, redactQuotedPath)
+    .replace(FILE_URI_PATH_RE, "[REDACTED_PATH]")
+    .replace(UNC_PATH_RE, "[REDACTED_PATH]")
+    .replace(WIN_DRIVE_PATH_RE, "$1[REDACTED_PATH]")
+    .replace(UNIX_ROOT_PATH_RE, "$1[REDACTED_PATH]")
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]")
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[REDACTED_IP]");
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[REDACTED_IP]")
+    .replace(
+      /(^|[^A-Za-z0-9_:])([0-9A-Fa-f:]{2,39})(?:%[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_:])/g,
+      (full, prefix: string, core: string) => (isValidIpv6(core) ? `${prefix}[REDACTED_IP]` : full)
+    );
 }
 
 // values are sent to the backend as-is; only labels are translated
